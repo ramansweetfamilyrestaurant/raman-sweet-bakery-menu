@@ -8,7 +8,18 @@ import { triggerHaptic } from '../utils/haptics';
 
 export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddToCart, onUpdateCartQuantity, cartItems = [], modifiersEnabled = true, currencySymbol = '₹', lang = 'en' }) {
   const symbol = getCurrencySymbol(currencySymbol);
-  const bestsellers = dishes.filter(d => d.must_try || d.bestseller || d.is_must_try || d.is_bestseller).slice(0, 10);
+  const bestsellers = dishes.filter(d => {
+    const b = String(d.badge || '').toLowerCase();
+    return Boolean(
+      d.must_try ||
+      d.bestseller ||
+      d.is_must_try ||
+      d.is_bestseller ||
+      b.includes('must try') ||
+      b.includes('bestseller') ||
+      b.includes('popular')
+    );
+  }).slice(0, 10);
 
   if (!bestsellers || bestsellers.length === 0) return null;
 

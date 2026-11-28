@@ -318,6 +318,12 @@ export default function AdminDashboard({
         upi_id: infoData.upi_id || '',
         upi_payee_name: infoData.upi_payee_name || '',
         print_upi_qr: (infoData.print_upi_qr !== undefined && infoData.print_upi_qr !== null) ? Number(infoData.print_upi_qr) : 1,
+        printer_mode: infoData.printer_mode || 'single',
+        printer_paper_width: infoData.printer_paper_width || '80mm',
+        auto_print_kot: Boolean(infoData.auto_print_kot === 1 || infoData.auto_print_kot === true),
+        auto_print_bill: Boolean(infoData.auto_print_bill === 1 || infoData.auto_print_bill === true),
+        ...(infoData.menu_preferences && typeof infoData.menu_preferences === 'object' ? infoData.menu_preferences : {}),
+        menu_preferences: infoData.menu_preferences || {},
         filters_visibility: { ...defaultVis, ...infoData.filters_visibility }
       };
     }
@@ -2507,7 +2513,10 @@ export default function AdminDashboard({
   };
 
   useEffect(() => {
-    const isAlarmOn = settingsForm?.order_alarm_enabled !== false;
+    const isAlarmOn =
+      settingsForm?.order_alarm_enabled !== false &&
+      settingsForm?.order_alarm_enabled !== 0 &&
+      settingsForm?.order_alarm_enabled !== '0';
     orderAlarmEnabledRef.current = isAlarmOn;
     if (!isAlarmOn) {
       stopPendingAlarm();
@@ -2551,12 +2560,9 @@ export default function AdminDashboard({
 
   const handleOpenCreateCombo = () => {
     const currentCount = (combos || []).length;
-    const planKey = (settingsForm.plan_tier || (info && info.plan_tier) || 'pro').toLowerCase();
-    const maxCombos = (restaurantInfo?.max_combos !== undefined && restaurantInfo?.max_combos !== null)
-      ? Number(restaurantInfo.max_combos)
-      : ((info?.max_combos !== undefined && info?.max_combos !== null)
-        ? Number(info.max_combos)
-        : (planInfo?.max_combos !== undefined ? planInfo.max_combos : (planKey === 'basic' ? 3 : planKey === 'pro' ? 10 : 9999)));
+    const caps = resolveTenantCapabilities(restaurantInfo, settingsForm, subscriptionStatus);
+    const maxCombos = Number(caps?.max_combos ?? 9999);
+    const planKey = String(settingsForm?.plan_tier || restaurantInfo?.plan_tier || 'pro').toLowerCase();
 
     if (currentCount >= maxCombos) {
       setComboLimitModalInfo({
@@ -2859,6 +2865,7 @@ export default function AdminDashboard({
           id: infoData.id,
           name: infoData.name || '',
           slug: infoData.slug || '',
+          tagline: infoData.tagline || '',
           logo: infoData.logo || '',
           phone: infoData.phone || '',
           address: infoData.address || '',
@@ -2915,6 +2922,8 @@ export default function AdminDashboard({
           upi_id: infoData.upi_id || '',
           upi_payee_name: infoData.upi_payee_name || '',
           print_upi_qr: (infoData.print_upi_qr !== undefined && infoData.print_upi_qr !== null) ? Number(infoData.print_upi_qr) : 1,
+          ...(infoData.menu_preferences && typeof infoData.menu_preferences === 'object' ? infoData.menu_preferences : {}),
+          menu_preferences: infoData.menu_preferences || {},
           filters_visibility: { ...defaultVis, ...infoData.filters_visibility }
         });
       } else {
@@ -3228,10 +3237,10 @@ export default function AdminDashboard({
     const isTarget = (dish.badge || '').toLowerCase().includes(targetBadge.toLowerCase()) ||
       (targetBadge.toLowerCase().includes('must try') && Boolean(dish.must_try));
     const newBadge = isTarget ? '' : targetBadge;
-    const newMustTry = targetBadge.toLowerCase().includes('must try') ? (!isTarget ? 1 : 0) : (dish.must_try ? 1 : 0);
+    const newMustTry = newBadge.toLowerCase().includes('must try') ? 1 : 0;
 
     try {
-      // Optimistic state update
+      // Optimistic state update matching persisted backend field (`badge`)
       setDishes(prev => prev.map(d => String(d.id) === String(dish.id) ? { ...d, badge: newBadge, must_try: newMustTry } : d));
 
       const res = await fetch(`/api/admin/dishes/${dish.id}`, {
@@ -3241,14 +3250,14 @@ export default function AdminDashboard({
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
-          badge: newBadge,
-          must_try: newMustTry
+          badge: newBadge
         })
       });
-      if (!res.ok) throw new Error('Failed to update badge');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || data.message || 'Failed to update badge');
     } catch (err) {
       console.error('Badge toggle error:', err);
-      alert(`Failed to update ${targetBadge} badge`);
+      alert(err.message || `Failed to update ${targetBadge} badge`);
       loadData(true);
     }
   };
@@ -5164,8 +5173,8 @@ export default function AdminDashboard({
               ? Boolean(subscriptionStatus.matrix_permissions.modifiers_enabled)
               : (restaurantInfo?.modifiers_enabled !== undefined ? Boolean(restaurantInfo.modifiers_enabled) : true)
           }
-          currencySymbol={restaurantInfo?.currency_symbol || settingsForm?.currency_symbol || '₹'}
-          restaurantInfo={restaurantInfo}
+          currencySymbol={mergedRestaurantInfo?.currency_symbol || '₹'}
+          restaurantInfo={mergedRestaurantInfo}
           onSave={handleSaveDish}
           onClose={() => setDishModalData(null)}
         />
@@ -5175,7 +5184,7 @@ export default function AdminDashboard({
         <CategoryFormModal
           category={catModalData === 'new' ? null : catModalData}
           token={token}
-          restaurantInfo={restaurantInfo}
+          restaurantInfo={mergedRestaurantInfo}
           onSave={handleSaveCategory}
           onClose={() => setCatModalData(null)}
         />
@@ -5186,16 +5195,21 @@ export default function AdminDashboard({
           combo={comboModalData === 'new' ? null : comboModalData}
           dishes={dishes}
           token={token}
-          restaurantInfo={restaurantInfo}
+          restaurantInfo={mergedRestaurantInfo}
           onSave={async (data) => {
-            if (comboModalData === 'new') {
+            const isNew = comboModalData === 'new';
+            if (isNew) {
               await createCombo(data, token);
             } else {
               await updateCombo(comboModalData.id, data, token);
             }
+            if (search && data?.name && !data.name.toLowerCase().includes(search.toLowerCase().trim())) {
+              setSearch('');
+            }
             const updated = await fetchAdminCombos(token).catch(() => []);
             setCombos(Array.isArray(updated) ? updated : []);
             setComboModalData(null);
+            showToast(`✅ ${data?.name || 'Combo'} ${isNew ? 'added' : 'updated'}`, 2600);
           }}
           onClose={() => setComboModalData(null)}
         />

@@ -250,7 +250,7 @@ export default function MenuView({
     }
 
     return list;
-  }, [safeDishes, search, selectedCatFilter, dietFilter, priceFilter, sortBy, activeCategoryObj]);
+  }, [safeDishes, search, selectedCatFilter, dietFilter, priceFilter, sortBy, activeCategoryObj, isPureVegRestaurant]);
 
   // Filtered categories for Categories Workspace
   const filteredCategories = useMemo(() => {
@@ -306,19 +306,50 @@ export default function MenuView({
 
   const handleBulkAvailability = async (isAvailable) => {
     if (selectedDishIds.length === 0 || !onToggleAvailability) return;
+    const failedIds = [];
     for (const id of selectedDishIds) {
-      await onToggleAvailability(id, isAvailable);
+      try {
+        await onToggleAvailability(id, isAvailable);
+      } catch {
+        failedIds.push(id);
+      }
     }
-    setSelectedDishIds([]);
+    if (failedIds.length > 0) {
+      alert(`${failedIds.length} item(s) could not be updated.`);
+    }
+    setSelectedDishIds(failedIds);
   };
 
   const handleBulkDelete = async () => {
     if (selectedDishIds.length === 0 || !onDeleteDish) return;
     if (!window.confirm(`Are you sure you want to delete ${selectedDishIds.length} selected ${terminology.dishPlural?.toLowerCase() || 'items'}?`)) return;
+    const failedIds = [];
     for (const id of selectedDishIds) {
-      await onDeleteDish(id);
+      try {
+        await onDeleteDish(id);
+      } catch {
+        failedIds.push(id);
+      }
     }
-    setSelectedDishIds([]);
+    if (failedIds.length > 0) {
+      alert(`${failedIds.length} item(s) could not be deleted.`);
+    }
+    setSelectedDishIds(failedIds);
+  };
+
+  const handleCommitInlinePrice = (dish) => {
+    const rawVal = String(inlinePriceVal ?? '').trim();
+    const numVal = Number(rawVal);
+    if (rawVal === '' || !Number.isFinite(numVal) || numVal < 0) {
+      alert('Please enter a valid non-negative price.');
+      return;
+    }
+    if (dish.price_half !== undefined && dish.price_half !== null && dish.price_half !== '' && Number(dish.price_half) > numVal) {
+      alert('Full price cannot be lower than half price.');
+      return;
+    }
+    onUpdateQuickPrice && onUpdateQuickPrice(dish.id, numVal, dish.price_half);
+    setInlinePriceDishId(null);
   };
 
   const handleQuickPriceSubmit = (e) => {
@@ -344,8 +375,12 @@ export default function MenuView({
     setQuickPriceDish(null);
   };
 
-  const handleMoveCategory = (index, direction) => {
+  const handleMoveCategory = (categoryIdOrIndex, direction) => {
     if (!onReorderCategories) return;
+    const index = typeof categoryIdOrIndex === 'number' && !safeCategories.some(c => c.id === categoryIdOrIndex)
+      ? categoryIdOrIndex
+      : safeCategories.findIndex(c => String(c.id) === String(categoryIdOrIndex));
+    if (index < 0) return;
     const newIndex = direction === 'up' ? index - 1 : index + 1;
     if (newIndex < 0 || newIndex >= safeCategories.length) return;
 
@@ -658,25 +693,28 @@ export default function MenuView({
                   minWidth: '170px'
                 }}>
                   <button
-                    onClick={() => { onOpenAddDish(); setShowAddMenuDropdown(false); }}
-                    style={{ width: '100%', textAlign: 'left', padding: '8px 12px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#0F172A', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+                    disabled={Boolean(dishQuota.isAtLimit)}
+                    onClick={() => { if (!dishQuota.isAtLimit) { onOpenAddDish(); setShowAddMenuDropdown(false); } }}
+                    style={{ width: '100%', textAlign: 'left', padding: '8px 12px', borderRadius: '8px', border: 'none', background: 'transparent', color: dishQuota.isAtLimit ? '#94A3B8' : '#0F172A', fontSize: '0.78rem', fontWeight: 700, cursor: dishQuota.isAtLimit ? 'not-allowed' : 'pointer', opacity: dishQuota.isAtLimit ? 0.65 : 1, display: 'flex', alignItems: 'center', gap: '8px' }}
                   >
-                    <Plus size={14} color="#16A34A" />
-                    <span>+ Add {terminology.dishSingular || 'Item'}</span>
+                    <Plus size={14} color={dishQuota.isAtLimit ? '#94A3B8' : '#16A34A'} />
+                    <span>+ Add {terminology.dishSingular || 'Item'}{dishQuota.isAtLimit ? ' (Limit)' : ''}</span>
                   </button>
                   <button
-                    onClick={() => { onOpenAddCategory(); setShowAddMenuDropdown(false); }}
-                    style={{ width: '100%', textAlign: 'left', padding: '8px 12px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#0F172A', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+                    disabled={catQuota.isAtLimit}
+                    onClick={() => { if (!catQuota.isAtLimit) { onOpenAddCategory(); setShowAddMenuDropdown(false); } }}
+                    style={{ width: '100%', textAlign: 'left', padding: '8px 12px', borderRadius: '8px', border: 'none', background: 'transparent', color: catQuota.isAtLimit ? '#94A3B8' : '#0F172A', fontSize: '0.78rem', fontWeight: 700, cursor: catQuota.isAtLimit ? 'not-allowed' : 'pointer', opacity: catQuota.isAtLimit ? 0.65 : 1, display: 'flex', alignItems: 'center', gap: '8px' }}
                   >
-                    <FolderPlus size={14} color="#0284C7" />
-                    <span>+ Add Category</span>
+                    <FolderPlus size={14} color={catQuota.isAtLimit ? '#94A3B8' : '#0284C7'} />
+                    <span>+ Add Category{catQuota.isAtLimit ? ' (Limit)' : ''}</span>
                   </button>
                   <button
-                    onClick={() => { onOpenAddCombo(); setShowAddMenuDropdown(false); }}
-                    style={{ width: '100%', textAlign: 'left', padding: '8px 12px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#0F172A', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+                    disabled={comboQuota.isAtLimit}
+                    onClick={() => { if (!comboQuota.isAtLimit) { onOpenAddCombo(); setShowAddMenuDropdown(false); } }}
+                    style={{ width: '100%', textAlign: 'left', padding: '8px 12px', borderRadius: '8px', border: 'none', background: 'transparent', color: comboQuota.isAtLimit ? '#94A3B8' : '#0F172A', fontSize: '0.78rem', fontWeight: 700, cursor: comboQuota.isAtLimit ? 'not-allowed' : 'pointer', opacity: comboQuota.isAtLimit ? 0.65 : 1, display: 'flex', alignItems: 'center', gap: '8px' }}
                   >
-                    <Package size={14} color="#9333EA" />
-                    <span>+ Add Combo</span>
+                    <Package size={14} color={comboQuota.isAtLimit ? '#94A3B8' : '#9333EA'} />
+                    <span>+ Add Combo{comboQuota.isAtLimit ? ' (Limit)' : ''}</span>
                   </button>
                 </div>
               </>
@@ -841,39 +879,42 @@ export default function MenuView({
               color: '#0F172A'
             }}>
               <button
-                onClick={() => { onOpenAddDish(); setShowMobileAddDropdown(false); }}
-                style={{ width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: '10px', border: 'none', background: 'transparent', color: '#0F172A', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px' }}
+                disabled={Boolean(dishQuota.isAtLimit)}
+                onClick={() => { if (!dishQuota.isAtLimit) { onOpenAddDish(); setShowMobileAddDropdown(false); } }}
+                style={{ width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: '10px', border: 'none', background: 'transparent', color: dishQuota.isAtLimit ? '#94A3B8' : '#0F172A', fontSize: '0.82rem', fontWeight: 700, cursor: dishQuota.isAtLimit ? 'not-allowed' : 'pointer', opacity: dishQuota.isAtLimit ? 0.65 : 1, display: 'flex', alignItems: 'center', gap: '10px' }}
               >
                 <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Plus size={16} />
                 </div>
                 <div>
                   <strong>+ Add {terminology.dishSingular || 'Item'}</strong>
-                  <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>Add single {terminology.dishSingular?.toLowerCase() || 'item'}</span>
+                  <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>{dishQuota.isAtLimit ? 'Plan limit reached' : `Add single ${terminology.dishSingular?.toLowerCase() || 'item'}`}</span>
                 </div>
               </button>
               <button
-                onClick={() => { onOpenAddCategory(); setShowMobileAddDropdown(false); }}
-                style={{ width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: '10px', border: 'none', background: 'transparent', color: '#0F172A', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px' }}
+                disabled={catQuota.isAtLimit}
+                onClick={() => { if (!catQuota.isAtLimit) { onOpenAddCategory(); setShowMobileAddDropdown(false); } }}
+                style={{ width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: '10px', border: 'none', background: 'transparent', color: catQuota.isAtLimit ? '#94A3B8' : '#0F172A', fontSize: '0.82rem', fontWeight: 700, cursor: catQuota.isAtLimit ? 'not-allowed' : 'pointer', opacity: catQuota.isAtLimit ? 0.65 : 1, display: 'flex', alignItems: 'center', gap: '10px' }}
               >
                 <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: '#EFF6FF', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <FolderPlus size={16} />
                 </div>
                 <div>
                   <strong>+ Add Category</strong>
-                  <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>Create a new food section</span>
+                  <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>{catQuota.isAtLimit ? 'Plan limit reached' : 'Create a new food section'}</span>
                 </div>
               </button>
               <button
-                onClick={() => { onOpenAddCombo(); setShowMobileAddDropdown(false); }}
-                style={{ width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: '10px', border: 'none', background: 'transparent', color: '#0F172A', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px' }}
+                disabled={comboQuota.isAtLimit}
+                onClick={() => { if (!comboQuota.isAtLimit) { onOpenAddCombo(); setShowMobileAddDropdown(false); } }}
+                style={{ width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: '10px', border: 'none', background: 'transparent', color: comboQuota.isAtLimit ? '#94A3B8' : '#0F172A', fontSize: '0.82rem', fontWeight: 700, cursor: comboQuota.isAtLimit ? 'not-allowed' : 'pointer', opacity: comboQuota.isAtLimit ? 0.65 : 1, display: 'flex', alignItems: 'center', gap: '10px' }}
               >
                 <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: '#FAF5FF', color: '#9333EA', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Package size={16} />
                 </div>
                 <div>
                   <strong>+ Add Combo</strong>
-                  <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>Create value meal bundle</span>
+                  <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>{comboQuota.isAtLimit ? 'Plan limit reached' : 'Create value meal bundle'}</span>
                 </div>
               </button>
             </div>
@@ -2374,10 +2415,7 @@ export default function MenuView({
                                     onChange={(e) => setInlinePriceVal(e.target.value)}
                                     onKeyDown={(e) => {
                                       if (e.key === 'Enter') {
-                                        if (inlinePriceVal !== '' && Number(inlinePriceVal) >= 0) {
-                                          onUpdateQuickPrice && onUpdateQuickPrice(dish.id, Number(inlinePriceVal), dish.price_half);
-                                        }
-                                        setInlinePriceDishId(null);
+                                        handleCommitInlinePrice(dish);
                                       } else if (e.key === 'Escape') {
                                         setInlinePriceDishId(null);
                                       }
@@ -2394,12 +2432,7 @@ export default function MenuView({
                                   />
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      if (inlinePriceVal !== '' && Number(inlinePriceVal) >= 0) {
-                                        onUpdateQuickPrice && onUpdateQuickPrice(dish.id, Number(inlinePriceVal), dish.price_half);
-                                      }
-                                      setInlinePriceDishId(null);
-                                    }}
+                                    onClick={() => handleCommitInlinePrice(dish)}
                                     style={{ background: '#16A34A', color: '#FFFFFF', border: 'none', borderRadius: '4px', width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
                                     title="Save Price (Enter)"
                                   >
@@ -2708,10 +2741,10 @@ export default function MenuView({
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                 {[
-                  { label: `+ Add ${terminology.dishSingular || 'Item'}`, icon: Plus, color: '#16A34A', onClick: onOpenAddDish },
-                  { label: 'Bulk Upload', icon: UploadCloud, color: '#0284C7', onClick: () => setShowBulkUploadModal(true) },
+                  { label: `+ Add ${terminology.dishSingular || 'Item'}`, icon: Plus, color: '#16A34A', onClick: onOpenAddDish, isDisabled: Boolean(dishQuota.isAtLimit) },
+                  { label: 'Bulk Upload', icon: UploadCloud, color: '#0284C7', onClick: () => setShowBulkUploadModal(true), isDisabled: Boolean(dishQuota.isAtLimit) },
                   { label: 'Manage Categories', icon: FolderPlus, color: '#D97706', onClick: () => setActiveSubTab && setActiveSubTab('categories') },
-                  { label: 'Create Combo', icon: Package, color: '#9333EA', onClick: onOpenAddCombo },
+                  { label: 'Create Combo', icon: Package, color: '#9333EA', onClick: onOpenAddCombo, isDisabled: Boolean(comboQuota.isAtLimit) },
                   {
                     label: 'View Menu',
                     icon: Eye,
@@ -2727,7 +2760,8 @@ export default function MenuView({
                   return (
                     <button
                       key={idx}
-                      onClick={act.onClick}
+                      disabled={Boolean(act.isDisabled)}
+                      onClick={() => { if (!act.isDisabled && act.onClick) act.onClick(); }}
                       className="widget-action-row"
                       style={{
                         display: 'flex',
@@ -2738,10 +2772,11 @@ export default function MenuView({
                         borderRadius: '8px',
                         border: 'none',
                         background: 'transparent',
-                        color: '#0F172A',
+                        color: act.isDisabled ? '#94A3B8' : '#0F172A',
                         fontSize: '0.78rem',
                         fontWeight: 700,
-                        cursor: 'pointer',
+                        cursor: act.isDisabled ? 'not-allowed' : 'pointer',
+                        opacity: act.isDisabled ? 0.6 : 1,
                         textAlign: 'left'
                       }}
                     >
@@ -2904,7 +2939,10 @@ export default function MenuView({
                 }
               }
             `}} />
-            {filteredCategories.map((cat, idx) => {
+            {filteredCategories.map((cat) => {
+              const realCatIdx = safeCategories.findIndex(c => String(c.id) === String(cat.id));
+              const isFirstCat = realCatIdx <= 0;
+              const isLastCat = realCatIdx === -1 || realCatIdx >= safeCategories.length - 1;
               const dishCount = safeDishes.filter(d =>
                 String(d.category_id) === String(cat.id) ||
                 (d.category_name && d.category_name.toLowerCase() === (cat.name || '').toLowerCase()) ||
@@ -3005,19 +3043,19 @@ export default function MenuView({
                     <div style={{ display: 'flex', gap: '4px' }}>
                       <button
                         type="button"
-                        disabled={idx === 0}
-                        onClick={(e) => { e.stopPropagation(); handleMoveCategory(idx, 'up'); }}
+                        disabled={isFirstCat}
+                        onClick={(e) => { e.stopPropagation(); handleMoveCategory(cat.id, 'up'); }}
                         style={{
                           width: '28px',
                           height: '28px',
                           borderRadius: '8px',
                           border: '1px solid #E2E8F0',
-                          background: idx === 0 ? '#F1F5F9' : '#FFFFFF',
-                          color: idx === 0 ? '#94A3B8' : '#475569',
+                          background: isFirstCat ? '#F1F5F9' : '#FFFFFF',
+                          color: isFirstCat ? '#94A3B8' : '#475569',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          cursor: idx === 0 ? 'not-allowed' : 'pointer',
+                          cursor: isFirstCat ? 'not-allowed' : 'pointer',
                           transition: 'all 0.15s'
                         }}
                         title="Move Up"
@@ -3026,19 +3064,19 @@ export default function MenuView({
                       </button>
                       <button
                         type="button"
-                        disabled={idx === safeCategories.length - 1}
-                        onClick={(e) => { e.stopPropagation(); handleMoveCategory(idx, 'down'); }}
+                        disabled={isLastCat}
+                        onClick={(e) => { e.stopPropagation(); handleMoveCategory(cat.id, 'down'); }}
                         style={{
                           width: '28px',
                           height: '28px',
                           borderRadius: '8px',
                           border: '1px solid #E2E8F0',
-                          background: idx === safeCategories.length - 1 ? '#F1F5F9' : '#FFFFFF',
-                          color: idx === safeCategories.length - 1 ? '#94A3B8' : '#475569',
+                          background: isLastCat ? '#F1F5F9' : '#FFFFFF',
+                          color: isLastCat ? '#94A3B8' : '#475569',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          cursor: idx === safeCategories.length - 1 ? 'not-allowed' : 'pointer',
+                          cursor: isLastCat ? 'not-allowed' : 'pointer',
                           transition: 'all 0.15s'
                         }}
                         title="Move Down"
@@ -3700,7 +3738,7 @@ export default function MenuView({
               <button onClick={() => setDeleteConfirmDish(null)} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid #E2E8F0', background: '#F8FAFC', fontWeight: 700, cursor: 'pointer' }}>
                 Cancel
               </button>
-              <button onClick={() => { onDeleteDish(deleteConfirmDish.id); setDeleteConfirmDish(null); }} style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#DC2626', color: '#FFFFFF', fontWeight: 800, cursor: 'pointer' }}>
+              <button onClick={() => { onDeleteDish(deleteConfirmDish.id); setSelectedDishIds(prev => prev.filter(id => String(id) !== String(deleteConfirmDish.id))); setDeleteConfirmDish(null); }} style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#DC2626', color: '#FFFFFF', fontWeight: 800, cursor: 'pointer' }}>
                 Delete
               </button>
             </div>

@@ -933,6 +933,13 @@ router.get('/menu-bundle', async (req, res) => {
     if (!filtersVis) {
       filtersVis = { must_try: true, combo: true, special: true, under100: true };
     }
+    let menuPrefs = resto.menu_preferences;
+    if (typeof menuPrefs === 'string') {
+      try { menuPrefs = JSON.parse(menuPrefs); } catch (e) { menuPrefs = {}; }
+    }
+    if (!menuPrefs || typeof menuPrefs !== 'object') {
+      menuPrefs = {};
+    }
 
     const saasP = (planRows && planRows.length > 0) ? planRows[0] : {};
     
@@ -990,6 +997,8 @@ router.get('/menu-bundle', async (req, res) => {
       google_maps_url: resto.google_maps_url || '',
       fssai_lic_no: resto.fssai_lic_no || '',
       filters_visibility: filtersVis,
+      menu_preferences: menuPrefs,
+      ...menuPrefs,
       currency_symbol: sym,
       plan_tier: resto.plan_tier || 'pro',
       plan_name: isComplimentary ? (planTierKey === 'enterprise' ? 'Enterprise VIP Access' : (saasP.name ? (saasP.name.includes('VIP') ? saasP.name : `${saasP.name} (VIP Access)`) : (planTierKey === 'basic' ? 'Basic Plan (VIP Access)' : 'Pro Plan (VIP Access)'))) : (saasP.name || (planTierKey === 'enterprise' ? 'Enterprise Plan' : planTierKey === 'basic' ? 'Basic Plan' : 'Pro Plan')),
@@ -1129,6 +1138,13 @@ router.get('/info', async (req, res) => {
     if (!filtersVis || typeof filtersVis !== 'object') {
       filtersVis = { must_try: true, combo: true, special: true, under100: true };
     }
+    let menuPrefs = resto.menu_preferences;
+    if (typeof menuPrefs === 'string') {
+      try { menuPrefs = JSON.parse(menuPrefs); } catch (e) { menuPrefs = {}; }
+    }
+    if (!menuPrefs || typeof menuPrefs !== 'object') {
+      menuPrefs = {};
+    }
 
     // Increment QR scan count silently if public customer request and qualifies for scan (Filters bots)
     const isExplicitInfoNewScan = req.query.scan === '1' || req.query.is_new_scan === '1' || req.query.is_new_scan === 'true';
@@ -1201,6 +1217,8 @@ router.get('/info', async (req, res) => {
       google_review_url: resto.google_review_url || '',
       google_maps_url: resto.google_maps_url || '',
       fssai_lic_no: resto.fssai_lic_no || '',
+      menu_preferences: menuPrefs,
+      ...menuPrefs,
       filters_visibility: filtersVis,
       currency_symbol: (resto.currency_symbol !== null && resto.currency_symbol !== undefined) ? resto.currency_symbol : '₹',
       plan_tier: resto.plan_tier || 'pro',
@@ -1256,8 +1274,13 @@ router.get('/info', async (req, res) => {
       custom_domain: resto.custom_domain || '',
       table_verification_mode: resto.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
       staff_verification_timeout_seconds: Number(resto.staff_verification_timeout_seconds) || 120,
+      order_alarm_enabled: resto.order_alarm_enabled !== undefined && resto.order_alarm_enabled !== null ? Boolean(resto.order_alarm_enabled !== 0 && resto.order_alarm_enabled !== false && resto.order_alarm_enabled !== '0') : true,
       kds_screen_enabled: resto.kds_screen_enabled !== undefined && resto.kds_screen_enabled !== null ? Number(resto.kds_screen_enabled) : 1,
       kds_pin_configured: Boolean(resto.kds_pin_hash),
+      printer_mode: resto.printer_mode || 'single',
+      printer_paper_width: resto.printer_paper_width || '80mm',
+      auto_print_kot: Number(resto.auto_print_kot) || 0,
+      auto_print_bill: Number(resto.auto_print_bill) || 0,
       onboarding_completed: resto.onboarding_completed !== undefined && resto.onboarding_completed !== null ? (resto.onboarding_completed === true || resto.onboarding_completed === 1 || resto.onboarding_completed === 'true') : true,
       location_initialized: resto.location_initialized !== undefined && resto.location_initialized !== null ? (resto.location_initialized === true || resto.location_initialized === 1 || resto.location_initialized === 'true') : false,
       latitude: resto.latitude !== undefined && resto.latitude !== null ? Number(resto.latitude) : null,

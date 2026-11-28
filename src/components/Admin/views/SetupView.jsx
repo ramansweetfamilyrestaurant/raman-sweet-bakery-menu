@@ -538,6 +538,33 @@ export default function SetupView({
     outside_geofence_action: settingsForm?.outside_geofence_action || 'block'
   });
 
+  useEffect(() => {
+    if (hasUnsavedLocation) return;
+    setInitialLocationSnapshot({
+      address: settingsForm?.address || '',
+      latitude: settingsForm?.latitude || 26.6500,
+      longitude: settingsForm?.longitude || 84.5800,
+      max_distance_meters: settingsForm?.max_distance_meters || 500,
+      require_location_verification: settingsForm?.require_location_verification !== false,
+      verify_before_table_ordering: settingsForm?.verify_before_table_ordering !== false,
+      allow_outside_geofence: settingsForm?.allow_outside_geofence === true,
+      show_permission_explanation: settingsForm?.show_permission_explanation !== false,
+      outside_geofence_action: settingsForm?.outside_geofence_action || 'block'
+    });
+  }, [
+    hasUnsavedLocation,
+    settingsForm?.id,
+    settingsForm?.address,
+    settingsForm?.latitude,
+    settingsForm?.longitude,
+    settingsForm?.max_distance_meters,
+    settingsForm?.require_location_verification,
+    settingsForm?.verify_before_table_ordering,
+    settingsForm?.allow_outside_geofence,
+    settingsForm?.show_permission_explanation,
+    settingsForm?.outside_geofence_action
+  ]);
+
   const [testLocationState, setTestLocationState] = useState({
     testing: false,
     tested: false,
@@ -624,7 +651,10 @@ export default function SetupView({
     if (savingForm) return;
     setSavingForm(true);
     try {
-      await handleSaveSettings();
+      await handleSaveSettings({
+        ...settingsForm,
+        location_initialized: true
+      });
       setHasUnsavedLocation(false);
       setInitialLocationSnapshot({
         address: settingsForm.address || '',
@@ -646,9 +676,36 @@ export default function SetupView({
     }
   };
 
+  const PREF_CURRENCY_TO_SYMBOL = {
+    '₹ INR': '₹',
+    '$ USD': '$',
+    '€ EUR': '€',
+    '£ GBP': '£',
+    AED: 'د.إ'
+  };
+  const SYMBOL_TO_PREF_CURRENCY = {
+    '₹': '₹ INR',
+    '$': '$ USD',
+    '€': '€ EUR',
+    '£': '£ GBP',
+    'د.إ': 'AED',
+    AED: 'AED'
+  };
+  const resolvePrefCurrencyFromSettings = (form) =>
+    form?.currency || SYMBOL_TO_PREF_CURRENCY[form?.currency_symbol] || '₹ INR';
+  const formatTaxRateLabel = (rate) => {
+    if (rate == null || rate === '') return '5% GST';
+    const num = Number(rate);
+    return num === 0 ? '0% (No Tax)' : `${num}% GST`;
+  };
+  const resolveOrderAlarmEnabled = (form) =>
+    form?.order_alarm_enabled !== false && form?.order_alarm_enabled !== 0 && form?.order_alarm_enabled !== '0';
+  const resolveKdsScreenEnabled = (form) =>
+    Boolean(form?.kds_screen_enabled !== false && form?.kds_screen_enabled !== 0 && form?.kds_screen_enabled !== '0');
+
   // Menu Preferences States
-  const [prefCurrency, setPrefCurrency] = useState(settingsForm.currency || '₹ INR');
-  const [prefGst, setPrefGst] = useState(settingsForm.tax_rate != null ? `${settingsForm.tax_rate}% GST` : '5% GST');
+  const [prefCurrency, setPrefCurrency] = useState(resolvePrefCurrencyFromSettings(settingsForm));
+  const [prefGst, setPrefGst] = useState(formatTaxRateLabel(settingsForm.tax_rate));
   const [prefPriceDisplay, setPrefPriceDisplay] = useState(settingsForm.price_display || 'Full & Half');
   const [prefLanguage, setPrefLanguage] = useState(settingsForm.language || 'English');
   const [prefShowSoldOut, setPrefShowSoldOut] = useState(settingsForm.show_sold_out ?? false);
@@ -656,7 +713,7 @@ export default function SetupView({
   const [prefShowDishImages, setPrefShowDishImages] = useState(settingsForm.show_dish_images ?? true);
   const [prefAllowSearch, setPrefAllowSearch] = useState(settingsForm.allow_search ?? true);
   const [prefMenuLayout, setPrefMenuLayout] = useState(settingsForm.menu_layout || 'grid');
-  const [prefDishesPerRow, setPrefDishesPerRow] = useState(settingsForm.dishes_per_row || 2);
+  const [prefDishesPerRow, setPrefDishesPerRow] = useState(settingsForm.dishes_per_row ?? 'auto');
   const [prefDefaultCategory, setPrefDefaultCategory] = useState(settingsForm.default_category || 'All Dishes');
   const [prefShowCategoryName, setPrefShowCategoryName] = useState(settingsForm.show_category_name ?? true);
   const [prefShowDescription, setPrefShowDescription] = useState(settingsForm.show_description ?? true);
@@ -699,8 +756,8 @@ export default function SetupView({
   ));
 
   // Orders & Devices States
-  const [deviceOrderAlarm, setDeviceOrderAlarm] = useState(settingsForm.order_alarm_enabled !== false);
-  const [deviceKdsScreen, setDeviceKdsScreen] = useState(Boolean(settingsForm.kds_screen_enabled !== false && settingsForm.kds_screen_enabled !== 0));
+  const [deviceOrderAlarm, setDeviceOrderAlarm] = useState(resolveOrderAlarmEnabled(settingsForm));
+  const [deviceKdsScreen, setDeviceKdsScreen] = useState(resolveKdsScreenEnabled(settingsForm));
   const [devicePrinterMode, setDevicePrinterMode] = useState(settingsForm.printer_mode || 'single'); // 'single' | 'dual'
   const [deviceMainPrinter, setDeviceMainPrinter] = useState(settingsForm.main_printer || 'Default System Thermal Printer');
   const [devicePaperWidth, setDevicePaperWidth] = useState(settingsForm.printer_paper_width || '80mm');
@@ -716,7 +773,7 @@ export default function SetupView({
   const [deviceSaveSuccess, setDeviceSaveSuccess] = useState(false);
   const [showPrinterPairingModal, setShowPrinterPairingModal] = useState(false);
 
-  // Synchronize device and UPI settings when settingsForm or restaurantInfo updates from server
+  // Synchronize Menu Preferences, device, and UPI settings when settingsForm or restaurantInfo updates from server
   useEffect(() => {
     const upiId = settingsForm?.upi_id || restaurantInfo?.upi_id || '';
     const payee = settingsForm?.upi_payee_name || restaurantInfo?.upi_payee_name || '';
@@ -728,14 +785,114 @@ export default function SetupView({
     }
   }, [settingsForm?.upi_id, settingsForm?.upi_payee_name, settingsForm?.print_upi_qr, restaurantInfo?.upi_id, restaurantInfo?.upi_payee_name, restaurantInfo?.print_upi_qr]);
 
+  useEffect(() => {
+    setPrefCurrency(resolvePrefCurrencyFromSettings(settingsForm));
+    setPrefGst(formatTaxRateLabel(settingsForm?.tax_rate));
+    setPrefPriceDisplay(settingsForm?.price_display || 'Full & Half');
+    setPrefLanguage(settingsForm?.language || 'English');
+    setPrefShowSoldOut(settingsForm?.show_sold_out ?? false);
+    setPrefShowOutOfStock(settingsForm?.show_out_of_stock ?? true);
+    setPrefShowDishImages(settingsForm?.show_dish_images ?? true);
+    setPrefAllowSearch(settingsForm?.allow_search ?? true);
+    setPrefMenuLayout(settingsForm?.menu_layout || 'grid');
+    setPrefDishesPerRow(settingsForm?.dishes_per_row ?? 'auto');
+    setPrefDefaultCategory(settingsForm?.default_category || 'All Dishes');
+    setPrefShowCategoryName(settingsForm?.show_category_name ?? true);
+    setPrefShowDescription(settingsForm?.show_description ?? true);
+    setPrefShowPrepTime(settingsForm?.show_prep_time ?? false);
+    setPrefShowVegLabel(settingsForm?.show_veg_label ?? true);
+    setPrefShowBestsellerBadge(settingsForm?.show_bestseller_badge ?? true);
+    setPrefAllowDigitalOrdering(settingsForm?.allow_digital_ordering ?? true);
+    setPrefOrderThrottling(settingsForm?.order_throttling ?? false);
+    setPrefDietaryFilters(settingsForm?.show_dietary_filters ?? true);
+    setPrefWaiterCall(settingsForm?.show_waiter_call ?? true);
+    setPrefSeoRichSnippets(settingsForm?.seo_rich_snippets ?? true);
+    setPrefSocialCards(settingsForm?.social_share_cards ?? true);
+    setPrefFiltersVisibility({ ...defaultFiltersVis, ...(settingsForm?.filters_visibility || {}) });
+  }, [settingsForm?.id, settingsForm?.currency_symbol, settingsForm?.menu_preferences, settingsForm?.filters_visibility]);
+
+  useEffect(() => {
+    setDeviceOrderAlarm(resolveOrderAlarmEnabled(settingsForm));
+    setDeviceKdsScreen(resolveKdsScreenEnabled(settingsForm));
+    setDevicePrinterMode(settingsForm?.printer_mode || 'single');
+    setDevicePaperWidth(settingsForm?.printer_paper_width || '80mm');
+    setDeviceAutoPrintKot(Boolean(settingsForm?.auto_print_kot === 1 || settingsForm?.auto_print_kot === true));
+    setDeviceAutoPrintBill(Boolean(settingsForm?.auto_print_bill === 1 || settingsForm?.auto_print_bill === true));
+    if (settingsForm?.main_printer) setDeviceMainPrinter(settingsForm.main_printer);
+    if (settingsForm?.connection_type) setDeviceConnectionType(settingsForm.connection_type);
+    if (settingsForm?.kot_printer_target !== undefined) setDeviceKotTarget(settingsForm.kot_printer_target || '');
+    if (settingsForm?.bill_printer_target !== undefined) setDeviceBillTarget(settingsForm.bill_printer_target || '');
+  }, [
+    settingsForm?.id,
+    settingsForm?.order_alarm_enabled,
+    settingsForm?.kds_screen_enabled,
+    settingsForm?.printer_mode,
+    settingsForm?.printer_paper_width,
+    settingsForm?.auto_print_kot,
+    settingsForm?.auto_print_bill,
+    settingsForm?.main_printer,
+    settingsForm?.connection_type,
+    settingsForm?.kot_printer_target,
+    settingsForm?.bill_printer_target
+  ]);
+
+  // Hydrate saved thermal printer roles/targets from /api/admin/printers
+  useEffect(() => {
+    if (!token || (activeSubPage !== 'orders-devices' && openDrawer !== 'devices')) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/admin/printers', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        const printersList = Array.isArray(data.printers) ? data.printers : [];
+        const mainP = printersList.find(p => p.role === 'main');
+        const kitchenP = printersList.find(p => p.role === 'kitchen');
+        const billP = printersList.find(p => p.role === 'billing');
+
+        const hydratedMain = mainP?.name || settingsForm?.main_printer || 'Default System Thermal Printer';
+        const hydratedConn = mainP?.connection_type || settingsForm?.connection_type || 'browser_dialog';
+        const hydratedKot = kitchenP?.target_address || '';
+        const hydratedBill = billP?.target_address || '';
+
+        setDeviceMainPrinter(hydratedMain);
+        setDeviceConnectionType(hydratedConn);
+        setDeviceKotTarget(hydratedKot);
+        setDeviceBillTarget(hydratedBill);
+
+        if (setSettingsForm) {
+          setSettingsForm(prev => prev ? ({
+            ...prev,
+            main_printer: hydratedMain,
+            connection_type: hydratedConn,
+            kot_printer_target: hydratedKot,
+            bill_printer_target: hydratedBill,
+            printer_mode: data.printer_mode || prev.printer_mode || 'single',
+            printer_paper_width: data.printer_paper_width || prev.printer_paper_width || '80mm',
+            auto_print_kot: data.auto_print_kot !== undefined ? Boolean(data.auto_print_kot) : prev.auto_print_kot,
+            auto_print_bill: data.auto_print_bill !== undefined ? Boolean(data.auto_print_bill) : prev.auto_print_bill
+          }) : prev);
+        }
+      } catch (err) {
+        console.warn('Could not load saved printers:', err);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [token, activeSubPage, openDrawer]);
+
   const handleSaveMenuPreferences = async (e) => {
     if (e) e.preventDefault();
     setSavingForm(true);
     try {
-      const updated = {
-        ...settingsForm,
+      const parsedGst = parseInt(prefGst, 10);
+      const resolvedTaxRate = Number.isNaN(parsedGst) ? 5 : parsedGst;
+      const resolvedSymbol = PREF_CURRENCY_TO_SYMBOL[prefCurrency] || settingsForm.currency_symbol || '₹';
+      const prefPayload = {
         currency: prefCurrency,
-        tax_rate: parseInt(prefGst, 10) || 5,
+        tax_rate: resolvedTaxRate,
         price_display: prefPriceDisplay,
         language: prefLanguage,
         show_sold_out: prefShowSoldOut,
@@ -755,12 +912,26 @@ export default function SetupView({
         show_dietary_filters: prefDietaryFilters,
         show_waiter_call: prefWaiterCall,
         seo_rich_snippets: prefSeoRichSnippets,
-        social_share_cards: prefSocialCards,
+        social_share_cards: prefSocialCards
+      };
+      const updated = {
+        ...settingsForm,
+        currency_symbol: resolvedSymbol,
+        ...prefPayload,
+        menu_preferences: prefPayload,
         filters_visibility: prefFiltersVisibility
       };
-      if (setSettingsForm) setSettingsForm(updated);
       if (handleSaveSettings) {
         await handleSaveSettings(updated);
+      }
+      if (setSettingsForm) {
+        setSettingsForm(prev => ({
+          ...(prev || {}),
+          currency_symbol: resolvedSymbol,
+          ...prefPayload,
+          menu_preferences: { ...((prev && prev.menu_preferences) || {}), ...prefPayload },
+          filters_visibility: prefFiltersVisibility
+        }));
       }
       setPrefSaveSuccess(true);
       setTimeout(() => setPrefSaveSuccess(false), 3500);
@@ -775,9 +946,8 @@ export default function SetupView({
     if (e) e.preventDefault();
     setSavingForm(true);
     try {
-      const updated = {
-        ...settingsForm,
-        order_alarm_enabled: deviceOrderAlarm,
+      const deviceFields = {
+        order_alarm_enabled: Boolean(deviceOrderAlarm),
         kds_screen_enabled: deviceKdsScreen ? 1 : 0,
         printer_mode: devicePrinterMode,
         main_printer: deviceMainPrinter,
@@ -791,9 +961,63 @@ export default function SetupView({
         upi_id: deviceUpiId ? deviceUpiId.trim() : '',
         upi_payee_name: deviceUpiPayeeName ? deviceUpiPayeeName.trim() : ''
       };
-      if (setSettingsForm) setSettingsForm(updated);
+      const updated = {
+        ...settingsForm,
+        ...deviceFields
+      };
       if (handleSaveSettings) {
         await handleSaveSettings(updated);
+      }
+      if (token) {
+        const printersPayload = [
+          {
+            role: 'main',
+            name: deviceMainPrinter || 'Main Receipt Printer',
+            connection_type: deviceConnectionType || 'browser_dialog',
+            paper_width: devicePaperWidth || '80mm',
+            auto_print_kot: deviceAutoPrintKot ? 1 : 0,
+            auto_print_bill: deviceAutoPrintBill ? 1 : 0
+          },
+          ...((devicePrinterMode === 'dual' || deviceKotTarget) ? [{
+            role: 'kitchen',
+            name: 'Kitchen KOT Printer',
+            connection_type: deviceConnectionType || 'browser_dialog',
+            target_address: deviceKotTarget || '',
+            paper_width: devicePaperWidth || '80mm',
+            auto_print_kot: deviceAutoPrintKot ? 1 : 0
+          }] : []),
+          ...((devicePrinterMode === 'dual' || deviceBillTarget) ? [{
+            role: 'billing',
+            name: 'Customer Bill Printer',
+            connection_type: deviceConnectionType || 'browser_dialog',
+            target_address: deviceBillTarget || '',
+            paper_width: devicePaperWidth || '80mm',
+            auto_print_bill: deviceAutoPrintBill ? 1 : 0
+          }] : [])
+        ];
+        const printRes = await fetch('/api/admin/printers', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            printer_mode: devicePrinterMode,
+            auto_print_kot: deviceAutoPrintKot ? 1 : 0,
+            auto_print_bill: deviceAutoPrintBill ? 1 : 0,
+            printer_paper_width: devicePaperWidth,
+            printers: printersPayload
+          })
+        });
+        const printData = await printRes.json().catch(() => ({}));
+        if (!printRes.ok) {
+          const msg = printData.message || printData.error || 'Failed to save printer configuration';
+          alert(msg);
+          throw new Error(msg);
+        }
+      }
+      if (setSettingsForm) {
+        setSettingsForm(prev => ({ ...(prev || {}), ...deviceFields }));
       }
       setDeviceSaveSuccess(true);
       setTimeout(() => setDeviceSaveSuccess(false), 3500);
@@ -1219,9 +1443,11 @@ export default function SetupView({
         ...settingsForm,
         ...(isHotel ? { total_rooms: settingsForm.total_rooms !== undefined && settingsForm.total_rooms !== '' ? Math.max(0, parseInt(settingsForm.total_rooms, 10) || 0) : 0 } : {})
       };
-      if (setSettingsForm) setSettingsForm(updated);
       if (handleSaveSettings) {
         await handleSaveSettings(updated);
+      }
+      if (setSettingsForm) {
+        setSettingsForm(prev => ({ ...(prev || {}), ...updated }));
       }
       setSaveSuccessMsg('✅ Settings saved successfully!');
       setTimeout(() => setSaveSuccessMsg(''), 3000);
@@ -2315,10 +2541,10 @@ export default function SetupView({
           gst_number: isGstRegistered ? rawGstin : '',
           ...(isHotel ? { total_rooms: settingsForm.total_rooms !== undefined && settingsForm.total_rooms !== '' ? Math.max(0, parseInt(settingsForm.total_rooms, 10) || 0) : 0 } : {})
         };
-        if (setSettingsForm) setSettingsForm(updated);
         if (handleSaveSettings) {
           await handleSaveSettings(updated);
         }
+        if (setSettingsForm) setSettingsForm(updated);
         setBpSaveSuccess(true);
         setTimeout(() => setBpSaveSuccess(false), 3500);
       } catch (err) {
@@ -3634,8 +3860,8 @@ export default function SetupView({
   const renderMenuPreferencesFullPage = () => {
     // Check if there are unsaved changes
     const hasPrefChanges =
-      prefCurrency !== (settingsForm.currency || '₹ INR') ||
-      prefGst !== (settingsForm.tax_rate != null ? `${settingsForm.tax_rate}% GST` : '5% GST') ||
+      prefCurrency !== resolvePrefCurrencyFromSettings(settingsForm) ||
+      prefGst !== formatTaxRateLabel(settingsForm.tax_rate) ||
       prefPriceDisplay !== (settingsForm.price_display || 'Full & Half') ||
       prefLanguage !== (settingsForm.language || 'English') ||
       prefShowSoldOut !== (settingsForm.show_sold_out ?? false) ||
@@ -3643,7 +3869,7 @@ export default function SetupView({
       prefShowDishImages !== (settingsForm.show_dish_images ?? true) ||
       prefAllowSearch !== (settingsForm.allow_search ?? true) ||
       prefMenuLayout !== (settingsForm.menu_layout || 'grid') ||
-      prefDishesPerRow !== (settingsForm.dishes_per_row || 'auto') ||
+      String(prefDishesPerRow) !== String(settingsForm.dishes_per_row ?? 'auto') ||
       prefDefaultCategory !== (settingsForm.default_category || 'All Dishes') ||
       prefShowCategoryName !== (settingsForm.show_category_name ?? true) ||
       prefShowDescription !== (settingsForm.show_description ?? true) ||
@@ -3659,8 +3885,8 @@ export default function SetupView({
       JSON.stringify(prefFiltersVisibility) !== JSON.stringify({ ...defaultFiltersVis, ...(settingsForm.filters_visibility || {}) });
 
     const handleDiscardMenuPreferences = () => {
-      setPrefCurrency(settingsForm.currency || '₹ INR');
-      setPrefGst(settingsForm.tax_rate != null ? `${settingsForm.tax_rate}% GST` : '5% GST');
+      setPrefCurrency(resolvePrefCurrencyFromSettings(settingsForm));
+      setPrefGst(formatTaxRateLabel(settingsForm.tax_rate));
       setPrefPriceDisplay(settingsForm.price_display || 'Full & Half');
       setPrefLanguage(settingsForm.language || 'English');
       setPrefShowSoldOut(settingsForm.show_sold_out ?? false);
@@ -3668,7 +3894,7 @@ export default function SetupView({
       setPrefShowDishImages(settingsForm.show_dish_images ?? true);
       setPrefAllowSearch(settingsForm.allow_search ?? true);
       setPrefMenuLayout(settingsForm.menu_layout || 'grid');
-      setPrefDishesPerRow(settingsForm.dishes_per_row || 'auto');
+      setPrefDishesPerRow(settingsForm.dishes_per_row ?? 'auto');
       setPrefDefaultCategory(settingsForm.default_category || 'All Dishes');
       setPrefShowCategoryName(settingsForm.show_category_name ?? true);
       setPrefShowDescription(settingsForm.show_description ?? true);
@@ -4662,7 +4888,7 @@ export default function SetupView({
             textAlign: 'center'
           }}>
             <ShieldCheck size={16} color="#059669" />
-            <span>All changes saved automatically. Your menu preferences are up to date.</span>
+            <span>Your saved menu preferences are synced with your store. Adjust any setting above and save changes.</span>
           </div>
         )}
 
@@ -4767,8 +4993,8 @@ export default function SetupView({
     );
 
     const hasDeviceChanges =
-      deviceOrderAlarm !== (settingsForm.order_alarm_enabled !== false) ||
-      deviceKdsScreen !== Boolean(settingsForm.kds_screen_enabled !== false && settingsForm.kds_screen_enabled !== 0) ||
+      deviceOrderAlarm !== resolveOrderAlarmEnabled(settingsForm) ||
+      deviceKdsScreen !== resolveKdsScreenEnabled(settingsForm) ||
       devicePrinterMode !== (settingsForm.printer_mode || 'single') ||
       deviceMainPrinter !== (settingsForm.main_printer || 'Default System Thermal Printer') ||
       devicePaperWidth !== (settingsForm.printer_paper_width || '80mm') ||
@@ -4782,8 +5008,8 @@ export default function SetupView({
       deviceUpiPayeeName !== (settingsForm.upi_payee_name || '');
 
     const handleDiscardDeviceSettings = () => {
-      setDeviceOrderAlarm(settingsForm.order_alarm_enabled !== false);
-      setDeviceKdsScreen(Boolean(settingsForm.kds_screen_enabled !== false && settingsForm.kds_screen_enabled !== 0));
+      setDeviceOrderAlarm(resolveOrderAlarmEnabled(settingsForm));
+      setDeviceKdsScreen(resolveKdsScreenEnabled(settingsForm));
       setDevicePrinterMode(settingsForm.printer_mode || 'single');
       setDeviceMainPrinter(settingsForm.main_printer || 'Default System Thermal Printer');
       setDevicePaperWidth(settingsForm.printer_paper_width || '80mm');
@@ -11700,7 +11926,7 @@ export default function SetupView({
           </div>
           <input
             type="checkbox"
-            checked={settingsForm.order_alarm_enabled !== false}
+            checked={resolveOrderAlarmEnabled(settingsForm)}
             onChange={(e) => setSettingsForm({ ...settingsForm, order_alarm_enabled: e.target.checked })}
             style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
           />

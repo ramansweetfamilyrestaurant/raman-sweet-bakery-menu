@@ -1721,7 +1721,79 @@ const handleUpdateSettings = async (req, res) => {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
 
-    const { name, tagline, logo, phone, address, openingHours, google_review_url, google_reviews_enabled, filters_visibility, currency_symbol, fssai_lic_no, resto_type, business_type, food_type, service_model, business_category, whatsapp_number, whatsapp_enabled, theme_color, latitude, longitude, max_distance_meters, gst_enabled, gstin_number, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats, table_prefix, order_retention_days, custom_domain, location_initialized, owner_name, owner_email, city, state, pincode, table_verification_mode, staff_verification_timeout_seconds, counter_ordering_enabled, inactive_spaces, upi_id, upi_payee_name, print_upi_qr, ai_review_tone, ai_review_language, ai_brand_instructions, ai_auto_replies, ai_require_approval } = req.body;
+    const { name, tagline, logo, phone, address, openingHours, google_review_url, google_maps_url, google_reviews_enabled, filters_visibility, currency_symbol, fssai_lic_no, resto_type, business_type, food_type, service_model, business_category, whatsapp_number, whatsapp_enabled, theme_color, latitude, longitude, max_distance_meters, gst_enabled, gstin_number, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats, table_prefix, order_retention_days, custom_domain, location_initialized, owner_name, owner_email, city, state, pincode, table_verification_mode, staff_verification_timeout_seconds, counter_ordering_enabled, inactive_spaces, upi_id, upi_payee_name, print_upi_qr, ai_review_tone, ai_review_language, ai_brand_instructions, ai_auto_replies, ai_require_approval, order_alarm_enabled, kds_screen_enabled, menu_preferences } = req.body;
+
+    const CURRENCY_CODE_TO_SYMBOL = {
+      '₹ INR': '₹',
+      'INR': '₹',
+      '$ USD': '$',
+      'USD': '$',
+      '€ EUR': '€',
+      'EUR': '€',
+      '£ GBP': '£',
+      'GBP': '£',
+      'AED': 'د.إ',
+      'د.إ AED': 'د.إ'
+    };
+    const resolvedCurrencySymbol = currency_symbol !== undefined
+      ? currency_symbol
+      : (req.body.currency !== undefined && req.body.currency !== null
+        ? (CURRENCY_CODE_TO_SYMBOL[String(req.body.currency).trim()] || String(req.body.currency).trim().slice(0, 10))
+        : undefined);
+
+    const MENU_PREF_KEYS = [
+      'currency', 'tax_rate', 'price_display', 'language',
+      'show_sold_out', 'show_out_of_stock', 'show_dish_images', 'allow_search',
+      'menu_layout', 'dishes_per_row', 'default_category',
+      'show_category_name', 'show_description', 'show_prep_time',
+      'show_veg_label', 'show_bestseller_badge',
+      'allow_digital_ordering', 'order_throttling',
+      'show_dietary_filters', 'show_waiter_call',
+      'seo_rich_snippets', 'social_share_cards',
+      'require_location_verification', 'verify_before_table_ordering',
+      'allow_outside_geofence', 'show_permission_explanation', 'outside_geofence_action'
+    ];
+    const hasMenuPrefMutation = menu_preferences !== undefined || MENU_PREF_KEYS.some(k => req.body[k] !== undefined);
+    let cleanMenuPrefsJson = undefined;
+    if (hasMenuPrefMutation) {
+      let existingPrefs = {};
+      try {
+        const prefRows = await query('SELECT menu_preferences FROM restaurants WHERE id = $1', [targetId]);
+        const rawExisting = prefRows && prefRows.length > 0 ? prefRows[0].menu_preferences : null;
+        if (rawExisting && typeof rawExisting === 'object') {
+          existingPrefs = rawExisting;
+        } else if (typeof rawExisting === 'string' && rawExisting.trim()) {
+          existingPrefs = JSON.parse(rawExisting);
+        }
+      } catch (_) { existingPrefs = {}; }
+
+      let incomingPrefsObj = {};
+      if (menu_preferences && typeof menu_preferences === 'object') {
+        incomingPrefsObj = menu_preferences;
+      } else if (typeof menu_preferences === 'string' && menu_preferences.trim()) {
+        try { incomingPrefsObj = JSON.parse(menu_preferences); } catch (_) { incomingPrefsObj = {}; }
+      }
+
+      const mergedPrefs = { ...existingPrefs, ...incomingPrefsObj };
+      for (const k of MENU_PREF_KEYS) {
+        if (req.body[k] !== undefined) {
+          if (k === 'tax_rate') {
+            const parsedRate = Number(req.body[k]);
+            mergedPrefs[k] = Number.isFinite(parsedRate) && parsedRate >= 0 ? parsedRate : 5;
+          } else {
+            mergedPrefs[k] = req.body[k];
+          }
+        }
+      }
+      cleanMenuPrefsJson = JSON.stringify(mergedPrefs);
+    }
+
+    const cleanOrderAlarmEnabled = order_alarm_enabled !== undefined && order_alarm_enabled !== null
+      ? (order_alarm_enabled === true || order_alarm_enabled === 1 || order_alarm_enabled === '1' || order_alarm_enabled === 'true' ? 1 : 0)
+      : null;
+    const cleanKdsScreenEnabled = kds_screen_enabled !== undefined && kds_screen_enabled !== null
+      ? (kds_screen_enabled === true || kds_screen_enabled === 1 || kds_screen_enabled === '1' || kds_screen_enabled === 'true' ? 1 : 0)
+      : null;
 
     const cleanAiTone = ai_review_tone !== undefined && ai_review_tone !== null ? String(ai_review_tone).trim() : null;
     const cleanAiLanguage = ai_review_language !== undefined && ai_review_language !== null ? String(ai_review_language).trim() : null;
@@ -1807,7 +1879,7 @@ const handleUpdateSettings = async (req, res) => {
       }
       const isComplimentary = isAuthoritativeComplimentaryTenant(restoRows[0]);
       const currentPlanTier = (restoRows[0]?.plan_tier || 'basic').toLowerCase();
-      let isCustomDomainAllowed = isComplimentary;
+      isCustomDomainAllowed = isComplimentary;
       if (!isCustomDomainAllowed) {
         const planRows = await query('SELECT custom_domain_enabled FROM saas_plans WHERE LOWER(key) = $1', [currentPlanTier]);
         isCustomDomainAllowed = planRows && planRows.length > 0
@@ -2255,8 +2327,12 @@ const handleUpdateSettings = async (req, res) => {
             ai_review_language = COALESCE($56, ai_review_language),
             ai_brand_instructions = CASE WHEN $57::boolean THEN $58 ELSE ai_brand_instructions END,
             ai_auto_replies = COALESCE($59, ai_auto_replies),
-            ai_require_approval = COALESCE($60, ai_require_approval)
-        WHERE id = $61
+            ai_require_approval = COALESCE($60, ai_require_approval),
+            google_maps_url = COALESCE($61, google_maps_url),
+            order_alarm_enabled = COALESCE($62, order_alarm_enabled),
+            kds_screen_enabled = COALESCE($63, kds_screen_enabled),
+            menu_preferences = CASE WHEN $64::boolean THEN $65 ELSE menu_preferences END
+        WHERE id = $66
       `, [
         name !== undefined ? name : null,
         tagline !== undefined ? tagline : null,
@@ -2266,7 +2342,7 @@ const handleUpdateSettings = async (req, res) => {
         openingHours !== undefined ? openingHours : null,
         google_review_url !== undefined ? google_review_url : null,
         visJson !== undefined ? visJson : null,
-        currency_symbol !== undefined ? currency_symbol : null,
+        resolvedCurrencySymbol !== undefined ? resolvedCurrencySymbol : null,
         fssai_lic_no !== undefined ? fssai_lic_no : null,
         resto_type !== undefined ? resto_type : null,
         whatsapp_number !== undefined ? whatsapp_number : null,
@@ -2318,10 +2394,15 @@ const handleUpdateSettings = async (req, res) => {
         cleanAiBrandInstructions,
         cleanAiAutoReplies,
         cleanAiRequireApproval,
+        google_maps_url !== undefined ? google_maps_url : null,
+        cleanOrderAlarmEnabled,
+        cleanKdsScreenEnabled,
+        cleanMenuPrefsJson !== undefined,
+        cleanMenuPrefsJson !== undefined ? cleanMenuPrefsJson : null,
         targetId
       ]);
     } catch (sqlErr) {
-      if (sqlErr.message && (sqlErr.message.includes('total_') || sqlErr.message.includes('table_prefix') || sqlErr.message.includes('column') || sqlErr.message.includes('verification') || sqlErr.message.includes('print') || sqlErr.message.includes('business_type') || sqlErr.message.includes('food_type') || sqlErr.message.includes('service_model') || sqlErr.message.includes('owner_email') || sqlErr.message.includes('business_category') || sqlErr.message.includes('upi_') || sqlErr.message.includes('ai_'))) {
+      if (sqlErr.message && (sqlErr.message.includes('total_') || sqlErr.message.includes('table_prefix') || sqlErr.message.includes('column') || sqlErr.message.includes('verification') || sqlErr.message.includes('print') || sqlErr.message.includes('business_type') || sqlErr.message.includes('food_type') || sqlErr.message.includes('service_model') || sqlErr.message.includes('owner_email') || sqlErr.message.includes('business_category') || sqlErr.message.includes('upi_') || sqlErr.message.includes('ai_') || sqlErr.message.includes('menu_preferences') || sqlErr.message.includes('order_alarm_enabled') || sqlErr.message.includes('kds_screen_enabled') || sqlErr.message.includes('google_maps_url'))) {
         if (getDbType() === 'postgres') {
           try {
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS total_cabins INT DEFAULT 0");
@@ -2348,6 +2429,10 @@ const handleUpdateSettings = async (req, res) => {
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS ai_brand_instructions TEXT DEFAULT NULL");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS ai_auto_replies INT DEFAULT 1");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS ai_require_approval INT DEFAULT 1");
+            await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS google_maps_url VARCHAR(1000)");
+            await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS order_alarm_enabled INT DEFAULT 1");
+            await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS kds_screen_enabled INT DEFAULT 1");
+            await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS menu_preferences TEXT DEFAULT NULL");
             await query(`
               UPDATE restaurants 
               SET name = COALESCE($1, name), tagline = COALESCE($2, tagline), logo = CASE WHEN $3::text IS NOT NULL THEN $3 ELSE logo END, phone = COALESCE($4, phone), address = COALESCE($5, address), opening_hours = COALESCE($6, opening_hours), google_review_url = COALESCE($7, google_review_url), filters_visibility = COALESCE($8, filters_visibility), currency_symbol = COALESCE($9, currency_symbol), fssai_lic_no = COALESCE($10, fssai_lic_no), resto_type = COALESCE($11, resto_type), whatsapp_number = COALESCE($12, whatsapp_number), whatsapp_enabled = COALESCE($13, whatsapp_enabled), theme_color = COALESCE($14, theme_color), latitude = COALESCE($15, latitude), longitude = COALESCE($16, longitude), max_distance_meters = COALESCE($17, max_distance_meters), gst_enabled = COALESCE($18, gst_enabled), gstin_number = COALESCE($19, gstin_number), total_tables = COALESCE($20, total_tables), total_cabins = COALESCE($21, total_cabins), total_rooms = COALESCE($22, total_rooms), total_vip = COALESCE($23, total_vip), table_prefix = COALESCE($24, table_prefix), order_retention_days = COALESCE($25, order_retention_days), google_reviews_enabled = COALESCE($26, google_reviews_enabled), custom_domain = CASE WHEN $27::text IS NOT NULL THEN $27 ELSE custom_domain END, location_initialized = COALESCE($28, location_initialized), owner_name = COALESCE($29, owner_name), city = COALESCE($30, city), state = COALESCE($31, state), pincode = COALESCE($32, pincode), table_verification_mode = COALESCE($33, table_verification_mode), staff_verification_timeout_seconds = COALESCE($34, staff_verification_timeout_seconds),
@@ -2363,8 +2448,12 @@ const handleUpdateSettings = async (req, res) => {
                   ai_review_language = COALESCE($52, ai_review_language),
                   ai_brand_instructions = CASE WHEN $53::boolean THEN $54 ELSE ai_brand_instructions END,
                   ai_auto_replies = COALESCE($55, ai_auto_replies),
-                  ai_require_approval = COALESCE($56, ai_require_approval)
-              WHERE id = $57
+                  ai_require_approval = COALESCE($56, ai_require_approval),
+                  google_maps_url = COALESCE($57, google_maps_url),
+                  order_alarm_enabled = COALESCE($58, order_alarm_enabled),
+                  kds_screen_enabled = COALESCE($59, kds_screen_enabled),
+                  menu_preferences = CASE WHEN $60::boolean THEN $61 ELSE menu_preferences END
+              WHERE id = $62
             `, [
               name !== undefined ? name : null,
               tagline !== undefined ? tagline : null,
@@ -2374,7 +2463,7 @@ const handleUpdateSettings = async (req, res) => {
               openingHours !== undefined ? openingHours : null,
               google_review_url !== undefined ? google_review_url : null,
               visJson !== undefined ? visJson : null,
-              currency_symbol !== undefined ? currency_symbol : null,
+              resolvedCurrencySymbol !== undefined ? resolvedCurrencySymbol : null,
               fssai_lic_no !== undefined ? fssai_lic_no : null,
               resto_type !== undefined ? resto_type : null,
               whatsapp_number !== undefined ? whatsapp_number : null,
@@ -2422,6 +2511,11 @@ const handleUpdateSettings = async (req, res) => {
               cleanAiBrandInstructions,
               cleanAiAutoReplies,
               cleanAiRequireApproval,
+              google_maps_url !== undefined ? google_maps_url : null,
+              cleanOrderAlarmEnabled,
+              cleanKdsScreenEnabled,
+              cleanMenuPrefsJson !== undefined,
+              cleanMenuPrefsJson !== undefined ? cleanMenuPrefsJson : null,
               targetId
             ]);
           } catch (innerErr) {
@@ -2444,7 +2538,7 @@ const handleUpdateSettings = async (req, res) => {
 
     const ALLOWED_SETTING_FIELDS = [
       'name', 'tagline', 'logo', 'phone', 'address', 'openingHours',
-      'google_review_url', 'google_reviews_enabled', 'filters_visibility',
+      'google_review_url', 'google_maps_url', 'google_reviews_enabled', 'filters_visibility',
       'currency_symbol', 'fssai_lic_no', 'resto_type', 'business_type',
       'food_type', 'service_model', 'business_category', 'whatsapp_number',
       'whatsapp_enabled', 'theme_color', 'latitude', 'longitude',
@@ -2454,8 +2548,10 @@ const handleUpdateSettings = async (req, res) => {
       'owner_name', 'owner_email', 'city', 'state', 'pincode',
       'table_verification_mode', 'staff_verification_timeout_seconds',
       'printer_mode', 'auto_print_kot', 'auto_print_bill', 'printer_paper_width',
-      'kds_pin', 'counter_ordering_enabled', 'upi_id', 'upi_payee_name', 'print_upi_qr',
-      'ai_review_tone', 'ai_review_language', 'ai_brand_instructions', 'ai_auto_replies', 'ai_require_approval'
+      'kds_pin', 'kds_screen_enabled', 'order_alarm_enabled', 'counter_ordering_enabled',
+      'upi_id', 'upi_payee_name', 'print_upi_qr',
+      'ai_review_tone', 'ai_review_language', 'ai_brand_instructions', 'ai_auto_replies', 'ai_require_approval',
+      'menu_preferences', ...MENU_PREF_KEYS
     ];
     const updatedKeys = Object.keys(req.body).filter(k => ALLOWED_SETTING_FIELDS.includes(k) && req.body[k] !== undefined);
 

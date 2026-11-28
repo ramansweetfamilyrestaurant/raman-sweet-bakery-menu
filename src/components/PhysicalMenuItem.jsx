@@ -1,13 +1,20 @@
 import React, { useState } from 'react';
-import { formatPriceNumber } from '../utils/currencyHelper';
+import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
+import { isFlagEnabled } from '../utils/customerHelpers';
 
-export default function PhysicalMenuItem({ dish, onClick }) {
-  const isAvailable = dish.available !== false;
+export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹' }) {
+  const symbol = getCurrencySymbol(currencySymbol);
+  const isAvailable = isFlagEnabled(dish.available, true);
   const hasHalfPrice = dish.price_half !== null && dish.price_half !== undefined && Number(dish.price_half) > 0;
   const [selectedPortion, setSelectedPortion] = useState(hasHalfPrice ? 'half' : 'full');
 
-  const currentPrice = (selectedPortion === 'half' && hasHalfPrice) ? dish.price_half : dish.price;
-  const ingredientsList = dish.ingredients ? dish.ingredients.split(',').map(i => i.trim()) : [];
+  const isVeg = dish.type !== 'nonveg' && dish.type !== 'egg';
+  const isEgg = dish.type === 'egg';
+  const dotColor = isVeg ? 'var(--veg-green, #16A34A)' : (isEgg ? '#D97706' : '#DC2626');
+  const dietTitle = isVeg ? 'Vegetarian' : (isEgg ? 'Contains Egg' : 'Non-Vegetarian');
+  const halfLabel = dish.portion_half_label || 'Half';
+  const fullLabel = dish.portion_full_label || 'Full';
+  const ingredientsList = dish.ingredients ? dish.ingredients.split(',').map(i => i.trim()).filter(Boolean) : [];
 
   return (
     <div 
@@ -32,23 +39,23 @@ export default function PhysicalMenuItem({ dish, onClick }) {
       }}>
         {/* Name & Veg Symbol */}
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', flexGrow: 1, minWidth: 0 }}>
-          {/* FSSAI Veg Symbol */}
+          {/* FSSAI Dietary Symbol */}
           <span style={{
             width: '14px',
             height: '14px',
-            border: '1.5px solid var(--veg-green)',
+            border: `1.5px solid ${dotColor}`,
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
             borderRadius: '2px',
             flexShrink: 0,
             background: 'var(--theme-card-bg, #FFFFFF)'
-          }} title="100% Pure Vegetarian">
+          }} title={dietTitle}>
             <span style={{
               width: '6px',
               height: '6px',
               borderRadius: '50%',
-              backgroundColor: 'var(--veg-green)'
+              backgroundColor: dotColor
             }} />
           </span>
 
@@ -110,7 +117,7 @@ export default function PhysicalMenuItem({ dish, onClick }) {
                 color: selectedPortion === 'half' ? 'var(--theme-btn-text, #FFFFFF)' : 'var(--primary-emerald)'
               }}
             >
-              Half {formatPriceNumber(dish.price_half)}
+              Half {halfLabel !== 'Half' ? `(${halfLabel}) ` : ''}{symbol}{formatPriceNumber(dish.price_half)}
             </button>
 
             <button
@@ -127,7 +134,7 @@ export default function PhysicalMenuItem({ dish, onClick }) {
                 color: selectedPortion === 'full' ? 'var(--theme-btn-text, #FFFFFF)' : 'var(--primary-emerald)'
               }}
             >
-              Full {formatPriceNumber(dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price) ? dish.offer_price : dish.price)}
+              {fullLabel} {symbol}{formatPriceNumber(dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price) ? dish.offer_price : dish.price)}
             </button>
           </div>
         ) : (
@@ -140,7 +147,7 @@ export default function PhysicalMenuItem({ dish, onClick }) {
                 color: 'var(--theme-price-color, var(--primary-emerald, #064E3B))',
                 cursor: 'pointer'
               }}>
-                {formatPriceNumber(dish.offer_price)}
+                {symbol}{formatPriceNumber(dish.offer_price)}
               </span>
               <span style={{
                 fontSize: '0.85rem',
@@ -148,7 +155,7 @@ export default function PhysicalMenuItem({ dish, onClick }) {
                 textDecoration: 'line-through',
                 fontWeight: 600
               }}>
-                {formatPriceNumber(dish.price)}
+                {symbol}{formatPriceNumber(dish.price)}
               </span>
             </div>
           ) : (
@@ -163,7 +170,7 @@ export default function PhysicalMenuItem({ dish, onClick }) {
                 cursor: 'pointer'
               }}
             >
-              {formatPriceNumber(dish.price)}
+              {symbol}{formatPriceNumber(dish.price)}
             </span>
           )
         )}

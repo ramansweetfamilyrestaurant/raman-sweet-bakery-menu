@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Plus, Minus, Trash2, Search, Upload, ShoppingBag, ArrowUpDown, Sparkles, AlertCircle, Utensils, Check } from 'lucide-react';
-import { uploadImage } from '../../api/client';
+import { uploadImage, deleteImageApi } from '../../api/client';
 import { getBusinessTerminology, getComboTerminology } from '../../utils/businessTaxonomy';
 import { getCurrencySymbol } from '../../utils/currencyHelper';
 import { isFlagEnabled } from '../../utils/customerHelpers';
@@ -24,6 +24,18 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [tempUploadedImages, setTempUploadedImages] = useState([]);
+
+  const handleCancelClose = () => {
+    if (tempUploadedImages.length > 0) {
+      tempUploadedImages.forEach(img => {
+        if (img && img !== combo?.image) {
+          deleteImageApi(img, token).catch(() => {});
+        }
+      });
+    }
+    onClose();
+  };
 
   useEffect(() => {
     if (isEdit && combo) {
@@ -93,8 +105,13 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
     setUploading(true);
     setError('');
     try {
+      const prevTemp = image;
       const url = await uploadImage(file, token, 'combos');
       setImage(url);
+      setTempUploadedImages(prev => [...prev, url]);
+      if (prevTemp && prevTemp !== combo?.image) {
+        deleteImageApi(prevTemp, token).catch(() => {});
+      }
     } catch (err) {
       setError('Image upload failed: ' + err.message);
     } finally {
@@ -145,6 +162,7 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
         badge,
         sort_order: Number(sortOrder) || 0
       });
+      setTempUploadedImages([]);
     } catch (err) {
       setError(err.message || 'Save failed');
     } finally {
@@ -172,7 +190,7 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
       zIndex: 3500,
       padding: '12px',
       boxSizing: 'border-box'
-    }} onClick={onClose}>
+    }} onClick={handleCancelClose}>
       <div 
         onClick={(e) => e.stopPropagation()}
         className="combo-modal-container"
@@ -265,7 +283,7 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
             </h3>
           </div>
           <button 
-            onClick={onClose}
+            onClick={handleCancelClose}
             type="button"
             style={{ 
               background: 'rgba(255, 255, 255, 0.12)', 
@@ -731,7 +749,7 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
         }}>
           <button 
             type="button"
-            onClick={onClose} 
+            onClick={handleCancelClose} 
             style={{
               padding: '8px 14px',
               height: '42px',
