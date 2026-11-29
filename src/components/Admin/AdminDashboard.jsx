@@ -2828,10 +2828,10 @@ export default function AdminDashboard({
         loadAnalyticsSeq === analyticsRequestSeqRef.current;
 
       if (currentSlug) {
-        if (safeCats.length > 0) localStorage.setItem(`admin_cache_${currentSlug}_categories`, JSON.stringify(safeCats));
-        if (safeDishes.length > 0) localStorage.setItem(`admin_cache_${currentSlug}_dishes`, JSON.stringify(safeDishes));
+        if (Array.isArray(catData)) localStorage.setItem(`admin_cache_${currentSlug}_categories`, JSON.stringify(catData));
+        if (Array.isArray(dishData)) localStorage.setItem(`admin_cache_${currentSlug}_dishes`, JSON.stringify(dishData));
         if (infoData) localStorage.setItem(`admin_cache_${currentSlug}_info`, JSON.stringify(infoData));
-        if (safeCombos.length > 0) localStorage.setItem(`admin_cache_${currentSlug}_combos`, JSON.stringify(safeCombos));
+        if (Array.isArray(comboData)) localStorage.setItem(`admin_cache_${currentSlug}_combos`, JSON.stringify(comboData));
         if (shouldApplyLoadAnalytics && analyticsResp) {
           localStorage.setItem(`admin_cache_${currentSlug}_analytics`, JSON.stringify(analyticsResp));
         }
@@ -3217,10 +3217,10 @@ export default function AdminDashboard({
     };
   }, []);
 
-  const handleToggleDish = async (id, nextAvailable) => {
+  const handleToggleDish = async (id, nextAvailable, { silent = false } = {}) => {
     try {
       const dish = dishes.find(d => String(d.id) === String(id));
-      const currentAvail = dish ? (dish.available !== false && dish.available !== 0 && dish.is_available !== false) : true;
+      const currentAvail = dish ? (dish.available !== false && dish.available !== 0 && dish.available !== '0' && dish.available !== 'false' && dish.is_available !== false) : true;
       const isNext = typeof nextAvailable === 'boolean' ? nextAvailable : !currentAvail;
 
       // Optimistic state update
@@ -3229,8 +3229,12 @@ export default function AdminDashboard({
       await toggleDishAvailability(id, isNext, token);
     } catch (err) {
       console.error('Failed to update dish availability:', err);
-      alert('Failed to update dish availability: ' + (err.message || ''));
-      loadData(true);
+      if (!silent) {
+        alert('Failed to update dish availability: ' + (err.message || ''));
+        loadData(true);
+      } else {
+        throw err;
+      }
     }
   };
 
@@ -3263,19 +3267,26 @@ export default function AdminDashboard({
     }
   };
 
-  const handleDeleteDish = async (id) => {
+  const handleDeleteDish = async (id, { silent = false } = {}) => {
     try {
       await deleteDish(id, token);
       setDishes(prev => prev.filter(d => String(d.id) !== String(id)));
     } catch (err) {
-      alert('Failed to delete dish');
+      if (!silent) {
+        alert('Failed to delete dish: ' + (err.message || ''));
+      } else {
+        throw err;
+      }
     }
   };
 
   const handleDeleteCategory = async (id) => {
     try {
       await deleteCategory(id, token);
-      loadData();
+      if (String(selectedCatFilter) === String(id)) {
+        setSelectedCatFilter('all');
+      }
+      await loadData(true);
     } catch (err) {
       alert('Failed to delete category: ' + (err.message || ''));
     }
@@ -5202,11 +5213,7 @@ export default function AdminDashboard({
           defaultCategoryId={selectedCatFilter !== 'all' ? selectedCatFilter : ''}
           categories={categories}
           token={token}
-          modifiersEnabled={
-            subscriptionStatus?.matrix_permissions?.modifiers_enabled !== undefined
-              ? Boolean(subscriptionStatus.matrix_permissions.modifiers_enabled)
-              : (restaurantInfo?.modifiers_enabled !== undefined ? Boolean(restaurantInfo.modifiers_enabled) : true)
-          }
+          modifiersEnabled={tenantCaps.modifiers_enabled !== false}
           currencySymbol={mergedRestaurantInfo?.currency_symbol || '₹'}
           restaurantInfo={mergedRestaurantInfo}
           onSave={handleSaveDish}
@@ -5240,8 +5247,10 @@ export default function AdminDashboard({
             if (search && data?.name && !data.name.toLowerCase().includes(search.toLowerCase().trim())) {
               setSearch('');
             }
-            const updated = await fetchAdminCombos(token).catch(() => []);
-            setCombos(Array.isArray(updated) ? updated : []);
+            const updated = await fetchAdminCombos(token).catch(() => null);
+            if (Array.isArray(updated)) {
+              setCombos(updated);
+            }
             setComboModalData(null);
             showToast(`✅ ${data?.name || 'Combo'} ${isNew ? 'added' : 'updated'}`, 2600);
           }}

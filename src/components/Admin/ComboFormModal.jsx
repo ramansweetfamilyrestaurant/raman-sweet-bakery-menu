@@ -5,6 +5,7 @@ import { getBusinessTerminology, getComboTerminology } from '../../utils/busines
 import { getCurrencySymbol } from '../../utils/currencyHelper';
 import { isFlagEnabled } from '../../utils/customerHelpers';
 import { findMatchingDishForComboItem } from '../../utils/comboHelper';
+import { resolveImageUrl } from '../../utils/imageHelper';
 
 export default function ComboFormModal({ combo, dishes, token, onSave, onClose, restaurantInfo = {} }) {
   const isEdit = !!combo;
@@ -100,15 +101,21 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
   const savings = (price !== '' && price !== null) ? originalTotal - Number(price) : 0;
 
   const handleImageUpload = async (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
+    if (e.target) e.target.value = '';
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Image size must be under 5MB.');
+      return;
+    }
     setUploading(true);
     setError('');
     try {
       const prevTemp = image;
       const url = await uploadImage(file, token, 'combos');
-      setImage(url);
-      setTempUploadedImages(prev => [...prev, url]);
+      const resolvedUrl = resolveImageUrl(url) || url;
+      setImage(resolvedUrl);
+      setTempUploadedImages(prev => [...prev, resolvedUrl]);
       if (prevTemp && prevTemp !== combo?.image) {
         deleteImageApi(prevTemp, token).catch(() => {});
       }
@@ -127,9 +134,10 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
       setError('Combo / Bundle name is required');
       return;
     }
-    if (price === '' || price === null || Number(price) < 0) {
+    const numComboPrice = Number(price);
+    if (price === '' || price === null || isNaN(numComboPrice) || !Number.isFinite(numComboPrice) || numComboPrice < 0) {
       setActiveTab('info');
-      setError('Enter a valid combo price');
+      setError('Enter a valid non-negative combo price');
       return;
     }
     if (selectedItems.length < 2) {
@@ -144,7 +152,9 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
         const liveDish = findMatchingDishForComboItem(si, dishMap);
         if (!liveDish) return si;
         const isHalf = String(si.portion || '').toLowerCase() === 'half';
-        const liveOrigPrice = (isHalf && liveDish.price_half) ? Number(liveDish.price_half) : Number(liveDish.price || si.original_price || 0);
+        const liveOrigPrice = (isHalf && liveDish.price_half !== null && liveDish.price_half !== undefined && liveDish.price_half !== '')
+          ? Number(liveDish.price_half)
+          : (liveDish.price !== null && liveDish.price !== undefined && liveDish.price !== '' ? Number(liveDish.price) : (Number(si.original_price) || 0));
         return {
           ...si,
           dish_id: liveDish.id ?? si.dish_id,
@@ -153,15 +163,23 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
         };
       });
 
+      const numericSort = Number.isFinite(Number(sortOrder)) ? Math.max(0, Math.trunc(Number(sortOrder))) : 0;
       await onSave({
         name: name.trim(),
         description: description.trim(),
-        price: Number(price),
+        price: numComboPrice,
         image,
         items: syncedSelectedItems,
         badge,
-        sort_order: Number(sortOrder) || 0
+        sort_order: numericSort
       });
+      if (tempUploadedImages.length > 0) {
+        tempUploadedImages.forEach(tmp => {
+          if (tmp && tmp !== image && tmp !== combo?.image) {
+            deleteImageApi(tmp, token).catch(() => {});
+          }
+        });
+      }
       setTempUploadedImages([]);
     } catch (err) {
       setError(err.message || 'Save failed');
@@ -520,7 +538,15 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
                   border: '1px dashed #CBD5E1'
                 }}>
                   {image ? (
-                    <img src={image} alt="combo" style={{ width: '48px', height: '48px', borderRadius: '7px', objectFit: 'cover', border: '1px solid #E2E8F0' }} />
+                    <img
+                      src={resolveImageUrl(image) || image}
+                      alt="combo"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = '/images/default-combo.webp?v=3';
+                      }}
+                      style={{ width: '48px', height: '48px', borderRadius: '7px', objectFit: 'cover', border: '1px solid #E2E8F0' }}
+                    />
                   ) : (
                     <img src="/images/default-combo.webp?v=3" alt="default combo" style={{ width: '48px', height: '48px', borderRadius: '7px', objectFit: 'cover', border: '1px solid #E2E8F0' }} />
                   )}

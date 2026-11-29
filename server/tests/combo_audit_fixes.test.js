@@ -85,8 +85,9 @@ async function run() {
     const restoRes = await query(
       `INSERT INTO restaurants (
         name, slug, plan_tier, active, mandate_status, plan_expires_at, subscription_type,
-        direct_ordering_enabled, total_tables, table_verification_mode, qr_secret, currency_symbol
-      ) VALUES ($1, $2, 'enterprise', 1, 'active', $3, 'COMPLIMENTARY', 1, 10, 'QR_ONLY', $4, '₹') RETURNING id`,
+        direct_ordering_enabled, total_tables, table_verification_mode, qr_secret, currency_symbol,
+        food_type, resto_type
+      ) VALUES ($1, $2, 'enterprise', 1, 'active', $3, 'COMPLIMENTARY', 1, 10, 'QR_ONLY', $4, '₹', 'veg_nonveg', 'veg_nonveg') RETURNING id`,
       ['Combo Audit Kitchen', slug, futureIso, qrSecret]
     );
     const restoId = restoRes[0]?.id || restoRes.lastInsertRowid;

@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { query, runAutoDataSummarization, logAudit, saveR2ImageToDb, saveImageToDb, purgeLocalR2DiskCache, withTransaction, getDbType } from '../db.js';
 import { authenticateToken, clearSubStatusCache } from '../middleware/auth.js';
-import { clearRestoResolveCache } from './api.js';
+import { clearRestoResolveCache, clearMenuBundleCache } from './api.js';
 import { isR2Active, uploadImageToR2, deleteImageFromR2 } from '../services/r2ImageService.js';
 import { createCashfreeSubscriptionSession, getCashfreeConfigAsync } from '../services/cashfree.js';
 import { JWT_SECRET } from '../config/jwt.js';
@@ -1852,6 +1852,7 @@ router.put('/plans/batch', authenticateToken, requireSuperAdmin, async (req, res
 
     clearSubStatusCache();
     clearRestoResolveCache();
+    clearMenuBundleCache();
     invalidatePlansCache();
     logAudit(null, 'superadmin', 'Batch Update SaaS Plans', `Batch saved matrix permissions for ${plans.length} plans`).catch(() => {});
     res.json({ success: true, message: `All ${plans.length} SaaS plans updated successfully!` });
@@ -2012,6 +2013,7 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
 
     clearSubStatusCache();
     clearRestoResolveCache();
+    clearMenuBundleCache();
     invalidatePlansCache();
     logAudit(null, 'superadmin', 'Update SaaS Plan Matrix', `Updated 24-point plan matrix for '${key}'`).catch(() => {});
     res.json({ success: true, message: `SaaS Plan '${name || key}' matrix updated successfully!` });

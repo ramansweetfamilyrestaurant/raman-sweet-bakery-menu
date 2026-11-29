@@ -38,7 +38,7 @@ import {
 import { formatOrderLabel, resolveBusinessOrderNumber } from './utils/orderNumberHelper';
 import { clearBrowserCachesSafe, tryReserveChunkReload } from './utils/chunkRecovery';
 import { resolveComboMeta } from './utils/comboHelper';
-import { getComboTerminology } from './utils/businessTaxonomy';
+import { getComboTerminology, isAuthoritativePureVeg } from './utils/businessTaxonomy';
 
 // Robust Lazy Loading with automatic retry on new production deploys
 const lazyWithRetry = (componentImport) =>
@@ -163,13 +163,7 @@ export default function App() {
   const [info, setInfo] = useState(null);
 
   // Master dietary profile resolution for Pure Veg compliance
-  const resolvedFoodType = String(info?.food_type || info?.resto_type || '').trim().toLowerCase();
-  const isPureVegResto = info?.is_pure_veg === true ||
-    info?.is_pure_veg === 1 ||
-    info?.is_pure_veg === '1' ||
-    info?.is_pure_veg === 'true' ||
-    ['pure_veg', 'veg', 'vegetarian', 'vegan', 'only_veg'].includes(resolvedFoodType) ||
-    ['bakery_confectionery', 'sweet_shop'].includes(String(info?.business_type || '').toLowerCase());
+  const isPureVegResto = isAuthoritativePureVeg(info);
   const initialSpaceInfo = getSpaceInfoFromUrl();
   const initialTableNum = initialSpaceInfo.num;
   const [currentTableNum, setCurrentTableNum] = useState(initialSpaceInfo.num);
@@ -2329,7 +2323,7 @@ export default function App() {
             table_num: tableNumParam
           }),
           fetchCategories({ slug, adminView: isAdminMode, token: publicToken }),
-          fetchDishes({ query: searchQuery, slug, adminView: isAdminMode, token: publicToken }),
+          fetchDishes({ slug, adminView: isAdminMode, token: publicToken }),
           fetchCombos(slug).catch((err) => { console.warn('[MENU] fetchCombos notice:', err); return []; })
         ]);
         if (!infoData) infoData = resInfo;
@@ -2892,6 +2886,7 @@ export default function App() {
         });
       } else if (activeQuickFilter === 'egg') {
         list = list.filter(c => {
+          if (isPureVegResto) return false;
           const meta = parsedCombosMetaMap.get(c.id);
           return meta?.dietType === 'egg';
         });
@@ -2944,24 +2939,27 @@ export default function App() {
             const basePrice = Number(d.regular_price ?? d.price ?? d.portion_full_price ?? 0);
             const hasValidOfferPrice = d.offer_price !== undefined && d.offer_price !== null && d.offer_price !== '' && Number(d.offer_price) >= 0 && Number(d.offer_price) < basePrice;
             const hasOffer = Boolean(d.offer_badge || (d.offer && d.offer.offer_badge) || hasValidOfferPrice);
-            return Boolean(d.special || d.is_special || badge.includes('special') || hasOffer);
+            return Boolean(d.special || d.is_special || badge.includes('special') || badge.includes('chef') || hasOffer);
           }
           if (activeQuickFilter === 'under100') {
             const hasOffer = d.offer_price !== undefined && d.offer_price !== null && d.offer_price !== '';
-            const effectivePrice = hasOffer
+            const fullPrice = hasOffer
               ? Number(d.offer_price)
               : (Number(d.price) > 0 ? Number(d.price) : Number(d.portion_full_price) || 0);
-            return (hasOffer ? effectivePrice >= 0 : effectivePrice > 0) && effectivePrice <= 100;
+            const halfPrice = (d.price_half !== undefined && d.price_half !== null && d.price_half !== '') ? Number(d.price_half) : null;
+            const matchesFull = (hasOffer ? fullPrice >= 0 : fullPrice > 0) && fullPrice <= 100;
+            const matchesHalf = halfPrice !== null && Number.isFinite(halfPrice) && halfPrice > 0 && halfPrice <= 100;
+            return matchesFull || matchesHalf;
           }
           return true;
         });
       }
     }
 
-    // Category dictionary for lookup
-    const catMap = {};
+    // Category dictionary for lookup (Map preserves insertion order for numeric keys)
+    const catMap = new Map();
     (categories || []).forEach(c => {
-      if (c && c.id) catMap[c.id] = c;
+      if (c && c.id) catMap.set(String(c.id), c);
     });
 
     // 2. Tokenized Multi-Field Search Matching
@@ -2970,42 +2968,46 @@ export default function App() {
       const tokens = q.split(/\s+/).filter(Boolean);
       list = list.filter(d => {
         if (!d) return false;
-        const cat = catMap[d.category_id];
+        const cat = catMap.get(String(d.category_id));
         const catName = String(cat?.name || '').toLowerCase();
         const catNameHi = String(cat?.name_hi || '').toLowerCase();
         const name = String(d.name || '').toLowerCase();
         const nameHi = String(d.name_hi || '').toLowerCase();
         const desc = String(d.description || '').toLowerCase();
+        const descHi = String(d.description_hi || '').toLowerCase();
+        const ingredients = String(d.ingredients || '').toLowerCase();
+        const taste = String(d.taste_profile || '').toLowerCase();
         const badge = String(d.badge || '').toLowerCase();
 
         // Combined searchable text for this dish
-        const haystack = `${name} ${nameHi} ${desc} ${badge} ${catName} ${catNameHi}`;
+        const haystack = `${name} ${nameHi} ${desc} ${descHi} ${ingredients} ${taste} ${badge} ${catName} ${catNameHi}`;
 
         // Every typed word/token must match somewhere in the dish or its category
         return tokens.every(token => haystack.includes(token));
       });
     }
 
-    // 3. Group by category
-    const map = {};
+    // 3. Group by category (using Map so integer category IDs never re-sort in V8 object key order)
+    const map = new Map();
     (categories || []).forEach(c => {
       if (c && c.id) {
-        map[c.id] = { category: c, items: [] };
+        map.set(String(c.id), { category: c, items: [] });
       }
     });
 
     list.forEach(d => {
-      if (d && map[d.category_id]) {
-        map[d.category_id].items.push(d);
+      const catKey = d && d.category_id !== undefined && d.category_id !== null ? String(d.category_id) : '';
+      if (d && catKey && map.has(catKey)) {
+        map.get(catKey).items.push(d);
       } else if (d) {
-        if (!map['uncategorized']) {
-          map['uncategorized'] = { category: { id: 'uncategorized', name: 'Special Treats' }, items: [] };
+        if (!map.has('uncategorized')) {
+          map.set('uncategorized', { category: { id: 'uncategorized', name: 'Special Treats' }, items: [] });
         }
-        map['uncategorized'].items.push(d);
+        map.get('uncategorized').items.push(d);
       }
     });
 
-    let results = Object.values(map).filter(group => group.items.length > 0);
+    let results = Array.from(map.values()).filter(group => group.items.length > 0);
 
     // 4. Apply selectedCategory filter only when NOT in active search/filter
     if (selectedCategory !== 'all' && !q && !activeQuickFilter) {
@@ -3030,7 +3032,13 @@ export default function App() {
         .map(d => d && d.category_id !== null && d.category_id !== undefined ? String(d.category_id) : null)
         .filter(Boolean)
     );
-    return categories.filter(c => c && c.id && dishCatIds.has(String(c.id)));
+    const activeCatIdSet = new Set(categories.filter(c => c && c.id).map(c => String(c.id)));
+    const result = categories.filter(c => c && c.id && dishCatIds.has(String(c.id)));
+    const hasOrphaned = (dishes || []).some(d => d && (!d.category_id || !activeCatIdSet.has(String(d.category_id))));
+    if (hasOrphaned) {
+      result.push({ id: 'uncategorized', name: 'Special Treats', name_hi: 'विशेष व्यंजन' });
+    }
+    return result;
   }, [categories, dishes]);
 
   const handleSearchChange = (val) => {
@@ -5309,7 +5317,11 @@ export default function App() {
                     const hasDiscount = (originalTotal > effectivePrice) || (regularPrice > effectivePrice);
                     const comparePrice = originalTotal > effectivePrice ? originalTotal : regularPrice;
 
-                    const isVeg = isPureVegResto || (comboMeta?.dietType === 'veg');
+                    const comboDietType = isPureVegResto ? 'veg' : (comboMeta?.dietType || 'veg');
+                    const isVeg = comboDietType === 'veg';
+                    const isEgg = comboDietType === 'egg';
+                    const comboDotColor = isVeg ? '#16A34A' : (isEgg ? '#D97706' : '#DC2626');
+                    const comboDotTitle = isVeg ? 'Veg' : (isEgg ? 'Contains Egg' : 'Non-Veg');
 
                     {/* Combo Card Container */ }
                     return (
@@ -5355,14 +5367,14 @@ export default function App() {
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                               <span
-                                title={isVeg ? 'Veg' : 'Non-Veg'}
+                                title={comboDotTitle}
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                   width: '11px',
                                   height: '11px',
-                                  border: isVeg ? '1.5px solid #16A34A' : '1.5px solid #DC2626',
+                                  border: `1.5px solid ${comboDotColor}`,
                                   borderRadius: '2.5px',
                                   padding: '1px',
                                   flexShrink: 0
@@ -5372,7 +5384,7 @@ export default function App() {
                                   width: '4px',
                                   height: '4px',
                                   borderRadius: '50%',
-                                  background: isVeg ? '#16A34A' : '#DC2626'
+                                  background: comboDotColor
                                 }} />
                               </span>
                               <h4 style={{
@@ -7165,7 +7177,9 @@ export default function App() {
               {populatedCategories.map((cat, catIdx) => {
                 const isSelected = String(selectedCategory) === String(cat.id);
                 const catDisplayName = (lang === 'hi' && cat.name_hi) ? cat.name_hi : cat.name;
-                const itemCount = dishes.filter(d => String(d.category_id) === String(cat.id)).length;
+                const itemCount = cat.id === 'uncategorized'
+                  ? dishes.filter(d => !d?.category_id || !categories.some(c => String(c.id) === String(d.category_id))).length
+                  : dishes.filter(d => String(d.category_id) === String(cat.id)).length;
 
                 return (
                   <button
@@ -7226,7 +7240,7 @@ export default function App() {
           lang={lang}
           currencySymbol={getCurrencySymbol(info?.currency_symbol)}
           initialPortion={selectedDishInitialPortion}
-          modifiersEnabled={info?.modifiers_enabled !== false}
+          modifiersEnabled={isFlagEnabled(info?.modifiers_enabled, true)}
           addonOnly={selectedDishModalMode === 'addon'}
           onAddToCart={isDirectOrderingActive ? handleAddToCart : undefined}
           onClose={() => {
@@ -7280,8 +7294,9 @@ export default function App() {
           dish={ownerDishModalData === 'new' ? null : ownerDishModalData}
           categories={categories}
           token={adminToken}
-          modifiersEnabled={info?.modifiers_enabled !== false}
+          modifiersEnabled={isFlagEnabled(info?.modifiers_enabled, true)}
           currencySymbol={getCurrencySymbol(info?.currency_symbol)}
+          restaurantInfo={info}
           onSave={handleSaveInlineDish}
           onClose={() => setOwnerDishModalData(null)}
         />

@@ -287,7 +287,7 @@ export async function uploadImage(file, tokenOrEntityType, entityTypeOrToken = '
   }
 
   const formData = new FormData();
-  const filename = file.name || 'image.jpg';
+  const filename = (processedFile && processedFile.name) ? processedFile.name : (file?.name || 'image.jpg');
   formData.append('entityType', entityType);
   formData.append('image', processedFile, filename);
 
@@ -421,7 +421,12 @@ export async function updateDishPrice(id, price, price_half, token) {
   // Support both (id, price, token) legacy call and (id, price, price_half, token)
   let actualPriceHalf = price_half;
   let actualToken = token;
-  if (typeof price_half === 'string' && !token) {
+  if (
+    typeof price_half === 'string' &&
+    !token &&
+    price_half.trim() !== '' &&
+    isNaN(Number(price_half))
+  ) {
     actualToken = price_half;
     actualPriceHalf = null;
   }
@@ -430,7 +435,7 @@ export async function updateDishPrice(id, price, price_half, token) {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${actualToken}`,
+      ...(actualToken ? { Authorization: `Bearer ${actualToken}` } : {}),
     },
     body: JSON.stringify({ price, price_half: actualPriceHalf }),
   });
@@ -923,13 +928,14 @@ export async function exportAdminAnalyticsXLSX(token, period = 'all', year = nul
 export async function fetchCombos(slug = '') {
   const params = new URLSearchParams();
   if (slug) params.append('slug', slug);
-  const res = await fetch(`${API_BASE}/combos?${params.toString()}`);
+  const res = await fetch(`${API_BASE}/combos?${params.toString()}`, { cache: 'no-store' });
   return handleResponse(res, 'Failed to fetch combos');
 }
 
 export async function fetchAdminCombos(token) {
   const res = await fetch(`${API_BASE}/admin/combos`, {
-    headers: { Authorization: `Bearer ${token}` }
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    cache: 'no-store'
   });
   return handleResponse(res, 'Failed to fetch combos');
 }

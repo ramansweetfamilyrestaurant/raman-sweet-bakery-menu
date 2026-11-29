@@ -14,7 +14,7 @@ const CategoryJumpRail = React.memo(function CategoryJumpRail({ categories, lang
     }
   }, [selectedCategory]);
 
-  if (!categories || categories.length === 0) return null;
+  if ((!categories || categories.length === 0) && !hasCombos) return null;
 
   const handleSelect = (catId) => {
     triggerHaptic('light');

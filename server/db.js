@@ -3102,12 +3102,15 @@ export async function saveR2ImageToDb(filename, mimeType, imageKey, imageUrl, re
 
 export async function getImageRecordFromDb(identifier) {
   if (!identifier) return null;
+  const cleanId = String(identifier).trim();
+  if (!cleanId) return null;
+  const suffixClause = cleanId.length >= 5 ? ` OR image_key LIKE '%' || $1 OR image_url LIKE '%' || $1` : '';
   try {
     const rows = await query(
       `SELECT filename, mime_type, data, storage_provider, image_key, image_url, restaurant_id 
        FROM stored_images 
-       WHERE filename = $1 OR image_key = $1 OR image_url = $1 OR image_key LIKE '%' || $1 OR image_url LIKE '%' || $1`,
-      [identifier]
+       WHERE filename = $1 OR image_key = $1 OR image_url = $1${suffixClause}`,
+      [cleanId]
     );
     if (rows && rows.length > 0) {
       return rows[0];
@@ -3120,12 +3123,15 @@ export async function getImageRecordFromDb(identifier) {
 
 export async function deleteImageRecordFromDb(identifier) {
   if (!identifier) return;
+  const cleanId = String(identifier).trim();
+  if (!cleanId) return;
+  const suffixClause = cleanId.length >= 5 ? ` OR image_key LIKE '%' || $1 OR image_url LIKE '%' || $1` : '';
   try {
-    purgeLocalR2DiskCache(identifier);
+    purgeLocalR2DiskCache(cleanId);
     await query(
       `DELETE FROM stored_images 
-       WHERE filename = $1 OR image_key = $1 OR image_url = $1 OR image_key LIKE '%' || $1 OR image_url LIKE '%' || $1`,
-      [identifier]
+       WHERE filename = $1 OR image_key = $1 OR image_url = $1${suffixClause}`,
+      [cleanId]
     );
   } catch (err) {
     console.error('Failed to delete image record from DB:', err.message);

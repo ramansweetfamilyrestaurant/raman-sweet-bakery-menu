@@ -30,8 +30,8 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
     return lbl.replace(/\s*portion$/i, '').trim() || (lang === 'hi' ? 'फुल' : 'Full');
   };
 
-  const fullPriceNum = Math.round(Number(dish.price));
-  const halfPriceNum = hasHalfPrice ? Math.round(Number(dish.price_half)) : null;
+  const fullPriceNum = Number(dish.price || 0);
+  const halfPriceNum = hasHalfPrice ? Number(dish.price_half) : null;
   const hasValidFullOffer = dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price);
   const activePortion = hasHalfPrice ? portionMode : 'full';
   const effectiveCartItems = dishCartItems ?? cartItems;

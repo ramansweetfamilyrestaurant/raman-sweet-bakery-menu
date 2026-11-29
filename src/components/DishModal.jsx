@@ -37,12 +37,13 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
   const displayDesc = (lang === 'hi' && dish.description_hi) ? dish.description_hi : dish.description;
   const availableModifiers = modifiersEnabled === false ? [] : getValidDishModifiers(dish?.modifiers);
 
-  const toggleModifier = (mod) => {
+  const toggleModifier = (mod, idx) => {
     triggerHaptic('light');
-    if (selectedModifiers.some(m => m.name === mod.name)) {
-      setSelectedModifiers(selectedModifiers.filter(m => m.name !== mod.name));
+    const modKey = `${mod.name}__${idx}`;
+    if (selectedModifiers.some((m, mIdx) => (m._modKey ? m._modKey === modKey : m.name === mod.name))) {
+      setSelectedModifiers(selectedModifiers.filter((m, mIdx) => (m._modKey ? m._modKey !== modKey : m.name !== mod.name)));
     } else {
-      setSelectedModifiers([...selectedModifiers, mod]);
+      setSelectedModifiers([...selectedModifiers, { ...mod, _modKey: modKey }]);
     }
   };
 
@@ -75,7 +76,7 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
     ? formatHalfLabel(dish.portion_half_label)
     : (hasHalfPrice ? formatFullLabel(dish.portion_full_label) : (dish.portion || ''));
 
-  const ingredientsList = dish.ingredients ? dish.ingredients.split(',').map(i => i.trim()) : [];
+  const ingredientsList = dish.ingredients ? dish.ingredients.split(',').map(i => i.trim()).filter(Boolean) : [];
   const imageSrc = getDishImageUrl(dish.image);
 
   return (
@@ -354,7 +355,7 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
                   {displayName}
                 </h2>
 
-                {(dish.offer?.ends_at || dish.offer_ends_at) && (
+                {(dish.offer?.ends_at || dish.offer_ends_at) && !isNaN(new Date(dish.offer?.ends_at || dish.offer_ends_at).getTime()) && (
                   <span style={{ fontSize: '0.65rem', color: 'var(--theme-price-color, var(--primary-emerald, #059669))', fontWeight: 700, marginTop: '2px', display: 'block' }}>
                     ⏳ {lang === 'hi' ? 'ऑफर समाप्ति:' : 'Offer valid till:'} {new Date(dish.offer?.ends_at || dish.offer_ends_at).toLocaleDateString()}
                   </span>
@@ -514,10 +515,11 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
                 {availableModifiers.map((mod, idx) => {
-                  const isSelected = selectedModifiers.some(m => m.name === mod.name);
+                  const modKey = `${mod.name}__${idx}`;
+                  const isSelected = selectedModifiers.some(m => (m._modKey ? m._modKey === modKey : m.name === mod.name));
                   return (
                     <label
-                      key={idx}
+                      key={modKey}
                       onClick={(e) => e.stopPropagation()}
                       style={{
                         display: 'flex',
@@ -535,7 +537,7 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
                         <input
                           type="checkbox"
                           checked={isSelected}
-                          onChange={() => toggleModifier(mod)}
+                          onChange={() => toggleModifier(mod, idx)}
                           style={{ width: '16px', height: '16px', accentColor: 'var(--primary-emerald)', cursor: 'pointer' }}
                         />
                         <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-dark)' }}>
@@ -695,7 +697,8 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
               type="button"
               className="tq-tap"
               onClick={(e) => {
-                onAddToCart(dish, selectedPortion, selectedModifiers, quantity, e.currentTarget);
+                const cleanModifiers = selectedModifiers.map(({ _modKey, ...rest }) => rest);
+                onAddToCart(dish, selectedPortion, cleanModifiers, quantity, e.currentTarget);
                 if (onClose) onClose();
               }}
               style={{

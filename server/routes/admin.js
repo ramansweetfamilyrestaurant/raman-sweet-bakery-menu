@@ -50,7 +50,8 @@ import {
   parseComboItems,
   isFlagEnabled,
   formatComboIncludesText,
-  inspectComboComponentAvailability
+  inspectComboComponentAvailability,
+  resolveComboDietType
 } from '../utils/comboHelper.js';
 import {
   generateHmacQrToken,
@@ -94,6 +95,52 @@ async function getSharp() {
     }
   }
   return sharpModule;
+}
+
+function parsePositiveInt(val) {
+  if (val === undefined || val === null || val === '' || typeof val === 'boolean') return null;
+  const num = Number(val);
+  return Number.isInteger(num) && num > 0 ? num : null;
+}
+
+function normalizeDishType(rawType, fallback = 'veg') {
+  if (rawType === undefined || rawType === null || String(rawType).trim() === '') return fallback;
+  const s = String(rawType).trim().toLowerCase();
+  if (s === 'veg' || s === 'vegetarian' || s === 'pure_veg') return 'veg';
+  if (s === 'nonveg' || s === 'non-veg' || s === 'non_veg' || s === 'non vegetarian') return 'nonveg';
+  if (s === 'egg' || s === 'eggetarian') return 'egg';
+  return null;
+}
+
+function parseAndValidateModifiers(rawModifiers, fallback = '[]') {
+  if (rawModifiers === undefined) return { valid: true, serialized: fallback };
+  if (rawModifiers === null || rawModifiers === '') return { valid: true, serialized: '[]' };
+  if (Array.isArray(rawModifiers)) {
+    return { valid: true, serialized: JSON.stringify(rawModifiers) };
+  }
+  if (typeof rawModifiers === 'string') {
+    const trimmed = rawModifiers.trim();
+    if (!trimmed) return { valid: true, serialized: '[]' };
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (!Array.isArray(parsed)) return { valid: false, error: 'Modifiers must be a JSON array' };
+      return { valid: true, serialized: JSON.stringify(parsed) };
+    } catch {
+      return { valid: false, error: 'Modifiers must be a valid JSON array' };
+    }
+  }
+  return { valid: false, error: 'Modifiers must be an array' };
+}
+
+function resolveEffectivePlanLimit({ isComplimentary, overrideVal, planVal, tierFallback = 9999 }) {
+  if (isComplimentary) return 9999;
+  if (overrideVal !== undefined && overrideVal !== null && overrideVal !== '' && !Number.isNaN(Number(overrideVal))) {
+    return Math.max(0, Number(overrideVal));
+  }
+  if (planVal !== undefined && planVal !== null && planVal !== '' && !Number.isNaN(Number(planVal))) {
+    return Math.max(0, Number(planVal));
+  }
+  return tierFallback;
 }
 
 const router = express.Router();
@@ -182,6 +229,9 @@ async function processExternalImageUrl(imageUrl, restaurantId, entityType = 'dis
       const arrayBuf = await fetchRes.arrayBuffer();
       const inputBuffer = Buffer.from(arrayBuf);
       if (!inputBuffer || inputBuffer.length === 0) return imageUrl;
+
+      const sharp = await getSharp();
+      if (!sharp) return imageUrl;
 
       const imagePipeline = sharp(inputBuffer);
       const meta = await imagePipeline.metadata();
@@ -665,7 +715,10 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
     return res.status(400).json({ success: false, error: 'No image buffer received' });
   }
 
-  const safeFilename = req.file.filename || req.file.originalname || `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+  const rawBase = path.parse(req.file.filename || req.file.originalname || 'image').name
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 48) || 'image';
+  const safeFilename = `${Date.now()}-${Math.round(Math.random() * 1e6)}-${rawBase}`;
   console.log('[R2 UPLOAD TRACE] filename:', safeFilename);
 
   // Validate File Size (max 10MB)
@@ -727,9 +780,15 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
 
   // RESILIENT FALLBACK: Store image buffer in Neon PostgreSQL database stored_images table
   try {
+    const mimeLower = String(req.file.mimetype || '').toLowerCase();
+    const ext = mimeLower.includes('png') ? 'png'
+      : mimeLower.includes('webp') ? 'webp'
+      : mimeLower.includes('gif') ? 'gif'
+      : mimeLower.includes('avif') ? 'avif'
+      : 'jpg';
     const objectKey = (isSuperAdminUpload)
-      ? 'superadmin/branding/logo.webp'
-      : (restaurantId ? `restaurants/${restaurantId}/${entityType}/${safeFilename}.webp` : `uploads/${safeFilename}`);
+      ? `superadmin/branding/${safeFilename}.${ext}`
+      : (restaurantId ? `restaurants/${restaurantId}/${entityType}/${safeFilename}.${ext}` : `uploads/${safeFilename}.${ext}`);
 
     const proxyUrl = `/api/r2-proxy/${objectKey}`;
 
@@ -762,10 +821,29 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
 // Delete Image Endpoint (For cleaning up temporary/deleted images)
 router.post('/upload/delete', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
-    const { imageUrl } = req.body;
-    if (imageUrl) {
-      await cleanupImage(imageUrl);
+    const { imageUrl } = req.body || {};
+    if (!imageUrl || typeof imageUrl !== 'string') {
+      return res.json({ success: true });
     }
+    const isSuperAdmin = req.user?.role === 'superadmin';
+    if (!isSuperAdmin) {
+      const tenantId = req.user?.restaurant_id;
+      if (!tenantId) {
+        return res.status(403).json({ error: 'Not authorized to delete this image' });
+      }
+      const cleanUrl = imageUrl.trim();
+      const ownsR2Prefix = cleanUrl.includes(`restaurants/${tenantId}/`);
+      const ownsLocalOrDb = await (async () => {
+        const match = cleanUrl.match(/\/api\/images\/([^\s/?#'"]+)/);
+        const filename = match ? match[1] : cleanUrl.replace(/^\/+/, '');
+        const rec = await getImageRecordFromDb(filename);
+        return Boolean(rec && Number(rec.restaurant_id) === Number(tenantId));
+      })();
+      if (!ownsR2Prefix && !ownsLocalOrDb) {
+        return res.status(403).json({ error: 'Cannot delete images belonging to another restaurant' });
+      }
+    }
+    await cleanupImage(imageUrl);
     return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ error: 'Failed to delete image' });
@@ -775,12 +853,19 @@ router.post('/upload/delete', authenticateToken, requireActiveSubscription, asyn
 // Purge Orphaned R2 Bucket Objects Endpoint
 router.post('/r2/purge-orphans', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
-    const dishes = await query("SELECT image FROM dishes WHERE image IS NOT NULL AND image != ''");
-    const cats = await query("SELECT image FROM categories WHERE image IS NOT NULL AND image != ''");
-    const restos = await query("SELECT logo FROM restaurants WHERE logo IS NOT NULL AND logo != ''");
-    const stored = await query("SELECT image_key FROM stored_images WHERE image_key IS NOT NULL AND image_key != ''");
+    if (req.user?.role !== 'superadmin') {
+      return res.status(403).json({ error: 'Forbidden: Super Admin access required' });
+    }
+    const dishes = await query("SELECT image FROM dishes WHERE image IS NOT NULL AND image != ''").catch(() => []);
+    const cats = await query("SELECT image FROM categories WHERE image IS NOT NULL AND image != ''").catch(() => []);
+    const restos = await query("SELECT logo FROM restaurants WHERE logo IS NOT NULL AND logo != ''").catch(() => []);
+    const combos = await query("SELECT image FROM combos WHERE image IS NOT NULL AND image != ''").catch(() => []);
+    const announcements = await query("SELECT image_url FROM announcements WHERE image_url IS NOT NULL AND image_url != ''").catch(() => []);
+    const stored = await query("SELECT image_key FROM stored_images WHERE image_key IS NOT NULL AND image_key != ''").catch(() => []);
 
-    const allUrls = [...dishes, ...cats, ...restos].map(r => r.image || r.logo).filter(Boolean);
+    const allUrls = [...dishes, ...cats, ...restos, ...combos, ...announcements]
+      .map(r => r.image || r.logo || r.image_url)
+      .filter(Boolean);
     const activeR2Keys = [];
 
     allUrls.forEach(url => {
@@ -802,6 +887,13 @@ router.post('/r2/purge-orphans', authenticateToken, requireActiveSubscription, a
 // Safe Legacy Base64 -> Cloudflare R2 Migration Endpoint
 router.post('/r2/migrate-images', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
+    if (req.user?.role !== 'superadmin') {
+      return res.status(403).json({ error: 'Forbidden: Super Admin access required' });
+    }
+    const sharp = await getSharp();
+    if (!sharp) {
+      return res.status(503).json({ error: 'Image processor unavailable' });
+    }
     const isDryRun = req.query.dryRun === 'true' || req.body?.dryRun === true;
     const limit = req.query.limit ? parseInt(req.query.limit, 10) : (req.body?.limit ? parseInt(req.body.limit, 10) : null);
     const batchSize = req.query.batch ? parseInt(req.query.batch, 10) : 25;
@@ -932,6 +1024,13 @@ router.post('/r2/migrate-images', authenticateToken, requireActiveSubscription, 
 // Auto-Mirror External & Local Images -> Cloudflare R2 for All Restaurants
 router.post('/r2/mirror-external', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
+    if (req.user?.role !== 'superadmin') {
+      return res.status(403).json({ error: 'Forbidden: Super Admin access required' });
+    }
+    const sharp = await getSharp();
+    if (!sharp) {
+      return res.status(503).json({ error: 'Image processor unavailable' });
+    }
     let mirroredCount = 0;
     let failCount = 0;
 
@@ -1053,13 +1152,19 @@ router.post('/categories', authenticateToken, requireActiveSubscription, async (
     }
 
     // Authoritative SaaS Plan Quota Check (Categories)
-    const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query('SELECT * FROM restaurants WHERE id = $1', [targetId]);
     const currentResto = restoRows[0] || {};
     const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
     const planTier = (currentResto.plan_tier || 'pro').toLowerCase();
+    const isUnlimitedPlan = planTier === 'enterprise' || planTier === 'vip_ultra' || planTier === 'vip_ultra_plan' || planTier === 'vip';
     const planRows = await query('SELECT max_categories FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
     const rawMaxCategories = planRows[0]?.max_categories;
-    const maxCategories = isComplimentary ? 9999 : ((rawMaxCategories !== undefined && rawMaxCategories !== null && Number(rawMaxCategories) > 0) ? Number(rawMaxCategories) : 9999);
+    const maxCategories = resolveEffectivePlanLimit({
+      isComplimentary,
+      overrideVal: currentResto.max_categories,
+      planVal: rawMaxCategories,
+      tierFallback: isUnlimitedPlan ? 9999 : (planTier === 'basic' ? 10 : 50)
+    });
 
     const countRows = await query('SELECT COUNT(*)::int as count FROM categories WHERE restaurant_id = $1', [targetId]);
     const currentCount = parseInt(countRows[0]?.count || 0, 10);
@@ -1076,7 +1181,7 @@ router.post('/categories', authenticateToken, requireActiveSubscription, async (
     }
 
     const processedImage = await processExternalImageUrl(image, targetId, 'categories');
-    const order = Number.isFinite(Number(sort_order)) ? Number(sort_order) : 0;
+    const order = Number.isFinite(Number(sort_order)) ? Math.max(0, Math.trunc(Number(sort_order))) : 0;
     const result = await query(
       'INSERT INTO categories (restaurant_id, name, name_hi, image, sort_order) VALUES ($1, $2, $3, $4, $5) RETURNING id',
       [targetId, trimmedName, typeof name_hi === 'string' ? name_hi.trim() : '', processedImage || null, order]
@@ -1095,7 +1200,7 @@ router.post('/categories', authenticateToken, requireActiveSubscription, async (
       targetId,
       req.user?.role || 'tenant_admin',
       'TENANT_CATEGORY_CREATED',
-      `Created category '${name}' (ID: ${newId})`
+      `Created category '${trimmedName}' (ID: ${newId})`
     );
 
     res.json({ success: true, id: newId });
@@ -1111,7 +1216,10 @@ router.put('/categories/:id', authenticateToken, requireActiveSubscription, asyn
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid category id' });
+    }
     const { name, name_hi, image, sort_order } = req.body;
 
     // Fetch old category to verify tenant isolation and preserve omitted fields
@@ -1127,8 +1235,8 @@ router.put('/categories/:id', authenticateToken, requireActiveSubscription, asyn
     }
     const resolvedNameHi = name_hi !== undefined ? (typeof name_hi === 'string' ? name_hi.trim() : '') : (oldCategory.name_hi || '');
     const resolvedSortOrder = (sort_order !== undefined && sort_order !== null && sort_order !== '' && Number.isFinite(Number(sort_order)))
-      ? Number(sort_order)
-      : (Number(oldCategory.sort_order) || 0);
+      ? Math.max(0, Math.trunc(Number(sort_order)))
+      : Math.max(0, Number(oldCategory.sort_order) || 0);
 
     const processedImage = image !== undefined
       ? await processExternalImageUrl(image, targetId, 'categories')
@@ -1175,7 +1283,10 @@ router.delete('/categories/:id', authenticateToken, requireActiveSubscription, a
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid category id' });
+    }
 
     // Fetch category + child dishes before deletion so cascade-deleted dish images are also cleaned up
     const catRows = await query('SELECT id, name, image FROM categories WHERE id = $1 AND restaurant_id = $2', [id, targetId]);
@@ -1225,9 +1336,15 @@ router.patch('/categories/:id/toggle', authenticateToken, requireActiveSubscript
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { id } = req.params;
-    const { active } = req.body;
-    const activeBool = active === true || active === 1 || active === 'true';
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid category id' });
+    }
+    const { active } = req.body || {};
+    if (active === undefined || active === null) {
+      return res.status(400).json({ error: 'active flag is required' });
+    }
+    const activeBool = isFlagEnabled(active, false);
 
     // Verify category belongs strictly to this tenant
     const catRows = await query('SELECT id, name FROM categories WHERE id = $1 AND restaurant_id = $2', [id, targetId]);
@@ -1340,9 +1457,10 @@ router.post('/dishes', authenticateToken, requireActiveSubscription, async (req,
     const trimmedName = typeof name === 'string' ? name.trim() : '';
     const numPrice = Number(price);
     const hasValidPrice = price !== undefined && price !== null && price !== '' && typeof price !== 'boolean' && Number.isFinite(numPrice) && numPrice >= 0;
+    const validCategoryId = parsePositiveInt(category_id);
 
-    if (!trimmedName || !hasValidPrice || !category_id) {
-      return res.status(400).json({ error: 'Category, name, and valid non-negative price are required' });
+    if (!trimmedName || !hasValidPrice || !validCategoryId) {
+      return res.status(400).json({ error: 'Valid category id, name, and non-negative price are required' });
     }
 
     const hasHalfInput = price_half !== undefined && price_half !== null && price_half !== '';
@@ -1354,23 +1472,37 @@ router.post('/dishes', authenticateToken, requireActiveSubscription, async (req,
       return res.status(400).json({ error: 'Half price cannot be greater than full price' });
     }
 
+    const cleanType = normalizeDishType(type, 'veg');
+    if (!cleanType) {
+      return res.status(400).json({ error: 'Invalid dietary type. Allowed values: veg, nonveg, egg.' });
+    }
+    const modCheck = parseAndValidateModifiers(req.body.modifiers, '[]');
+    if (!modCheck.valid) {
+      return res.status(400).json({ error: modCheck.error });
+    }
+
     // Authoritative SaaS Plan Quota Check (Dishes) & Business Dietary Policy
     const restoRows = await query(
-      'SELECT plan_tier, subscription_type, mandate_status, resto_type, business_type, food_type, service_model FROM restaurants WHERE id = $1',
+      'SELECT * FROM restaurants WHERE id = $1',
       [targetId]
     );
     const currentResto = restoRows[0] || {};
     const businessProfile = resolveBusinessProfile(currentResto);
-    const cleanType = String(type || 'veg').trim().toLowerCase() || 'veg';
     if (businessProfile.is_pure_veg && cleanType !== 'veg') {
       return res.status(400).json({ error: 'Pure Veg businesses can only list vegetarian items.' });
     }
 
     const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
     const planTier = (currentResto.plan_tier || 'pro').toLowerCase();
+    const isUnlimitedPlan = planTier === 'enterprise' || planTier === 'vip_ultra' || planTier === 'vip_ultra_plan' || planTier === 'vip';
     const planRows = await query('SELECT max_dishes FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
     const rawMaxDishes = planRows[0]?.max_dishes;
-    const maxDishes = isComplimentary ? 9999 : ((rawMaxDishes !== undefined && rawMaxDishes !== null && Number(rawMaxDishes) > 0) ? Number(rawMaxDishes) : 9999);
+    const maxDishes = resolveEffectivePlanLimit({
+      isComplimentary,
+      overrideVal: currentResto.max_dishes,
+      planVal: rawMaxDishes,
+      tierFallback: isUnlimitedPlan ? 9999 : (planTier === 'basic' ? 50 : 500)
+    });
 
     const countRows = await query('SELECT COUNT(*)::int as count FROM dishes WHERE restaurant_id = $1', [targetId]);
     const currentCount = parseInt(countRows[0]?.count || 0, 10);
@@ -1387,14 +1519,14 @@ router.post('/dishes', authenticateToken, requireActiveSubscription, async (req,
     }
 
     // Verify category belongs strictly to this tenant restaurant
-    const catCheck = await query('SELECT id, name FROM categories WHERE id = $1 AND restaurant_id = $2', [category_id, targetId]);
+    const catCheck = await query('SELECT id, name FROM categories WHERE id = $1 AND restaurant_id = $2', [validCategoryId, targetId]);
     if (!catCheck || catCheck.length === 0) {
       return res.status(400).json({ error: 'Invalid category. The specified category does not belong to your restaurant.' });
     }
-    const categoryName = catCheck[0]?.name || `Category #${category_id}`;
+    const categoryName = catCheck[0]?.name || `Category #${validCategoryId}`;
 
     const processedImage = await processExternalImageUrl(image, targetId, 'dishes');
-    const modifiersVal = Array.isArray(req.body.modifiers) ? JSON.stringify(req.body.modifiers) : (typeof req.body.modifiers === 'string' ? req.body.modifiers : '[]');
+    const modifiersVal = modCheck.serialized;
 
     const availBool = available !== false && available !== 0 && available !== 'false' && available !== '0';
     const result = await query(
@@ -1403,7 +1535,7 @@ router.post('/dishes', authenticateToken, requireActiveSubscription, async (req,
         portion, portion_half_label, portion_full_label, badge, ingredients, taste_profile, type, available, modifiers
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
       [
-        targetId, category_id, trimmedName, typeof name_hi === 'string' ? name_hi.trim() : '', description || '', description_hi || '', processedImage || '', numPrice, numPriceHalf,
+        targetId, validCategoryId, trimmedName, typeof name_hi === 'string' ? name_hi.trim() : '', description || '', description_hi || '', processedImage || '', numPrice, numPriceHalf,
         portion || '', portion_half_label || '', portion_full_label || '', badge || '', ingredients || '', taste_profile || '', cleanType, availBool, modifiersVal
       ]
     );
@@ -1421,7 +1553,7 @@ router.post('/dishes', authenticateToken, requireActiveSubscription, async (req,
       targetId,
       req.user?.role || 'tenant_admin',
       'TENANT_DISH_CREATED',
-      `Created dish '${name}' (ID: ${newDishId}, Price: ₹${price}${price_half ? `, Half: ₹${price_half}` : ''}, Category: '${categoryName}')`
+      `Created dish '${trimmedName}' (ID: ${newDishId}, Price: ₹${numPrice}${numPriceHalf !== null ? `, Half: ₹${numPriceHalf}` : ''}, Category: '${categoryName}')`
     );
 
     res.json({ success: true, id: newDishId });
@@ -1437,7 +1569,10 @@ router.put('/dishes/:id', authenticateToken, requireActiveSubscription, async (r
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid dish id' });
+    }
     const {
       category_id, name, name_hi, description, description_hi, image, price, price_half,
       portion, portion_half_label, portion_full_label, badge, ingredients, taste_profile, type, available, modifiers
@@ -1480,15 +1615,28 @@ router.put('/dishes/:id', authenticateToken, requireActiveSubscription, async (r
       [targetId]
     ).catch(() => []);
     const businessProfile = resolveBusinessProfile(restoMetaRows[0] || {});
-    const resolvedType = type !== undefined ? (String(type || 'veg').trim().toLowerCase() || 'veg') : (oldDish.type || 'veg');
+    const resolvedType = type !== undefined ? normalizeDishType(type, '') : normalizeDishType(oldDish.type, 'veg');
+    if (!resolvedType) {
+      return res.status(400).json({ error: 'Invalid dietary type. Allowed values: veg, nonveg, egg.' });
+    }
     if (businessProfile.is_pure_veg && resolvedType !== 'veg') {
       return res.status(400).json({ error: 'Pure Veg businesses can only list vegetarian items.' });
     }
 
+    const modCheck = parseAndValidateModifiers(modifiers, oldDish.modifiers || '[]');
+    if (!modCheck.valid) {
+      return res.status(400).json({ error: modCheck.error });
+    }
+
     // Verify category belongs strictly to this tenant restaurant
-    const resolvedCategoryId = (category_id !== undefined && category_id !== null && category_id !== '')
-      ? category_id
-      : oldDish.category_id;
+    let resolvedCategoryId = oldDish.category_id;
+    if (category_id !== undefined && category_id !== null && category_id !== '') {
+      const validCatId = parsePositiveInt(category_id);
+      if (!validCatId) {
+        return res.status(400).json({ error: 'Invalid category id' });
+      }
+      resolvedCategoryId = validCatId;
+    }
     if (resolvedCategoryId) {
       const catCheck = await query('SELECT id FROM categories WHERE id = $1 AND restaurant_id = $2', [resolvedCategoryId, targetId]);
       if (!catCheck || catCheck.length === 0) {
@@ -1499,9 +1647,7 @@ router.put('/dishes/:id', authenticateToken, requireActiveSubscription, async (r
     const processedImage = image !== undefined
       ? await processExternalImageUrl(image, targetId, 'dishes')
       : oldDish.image;
-    const modifiersVal = modifiers !== undefined
-      ? (Array.isArray(modifiers) ? JSON.stringify(modifiers) : (typeof modifiers === 'string' ? modifiers : '[]'))
-      : (oldDish.modifiers || '[]');
+    const modifiersVal = modCheck.serialized;
 
     // Clean up replaced or removed dish image
     try {
@@ -1580,9 +1726,15 @@ router.patch('/dishes/:id/toggle', authenticateToken, requireActiveSubscription,
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { id } = req.params;
-    const { available } = req.body;
-    const availBool = (available === true || available === 1 || available === 'true' || available === '1');
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid dish id' });
+    }
+    const { available } = req.body || {};
+    if (available === undefined || available === null) {
+      return res.status(400).json({ error: 'available flag is required' });
+    }
+    const availBool = isFlagEnabled(available, false);
 
     // Verify dish belongs strictly to this tenant
     const dishRows = await query('SELECT id, name FROM dishes WHERE id = $1 AND restaurant_id = $2', [id, targetId]);
@@ -1621,7 +1773,10 @@ router.patch('/dishes/:id/price', authenticateToken, requireActiveSubscription, 
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid dish id' });
+    }
     const { price, price_half } = req.body;
     const numPrice = Number(price);
     if (price === undefined || price === null || price === '' || typeof price === 'boolean' || !Number.isFinite(numPrice) || numPrice < 0) {
@@ -1677,7 +1832,10 @@ router.delete('/dishes/:id', authenticateToken, requireActiveSubscription, async
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid dish id' });
+    }
 
     // Fetch dish to verify tenant isolation before deleting
     const dishRows = await query('SELECT id, name, image FROM dishes WHERE id = $1 AND restaurant_id = $2', [id, targetId]);
@@ -6834,6 +6992,32 @@ router.get('/combos', authenticateToken, async (req, res) => {
   }
 });
 
+async function validateComboItemsAndPolicy({ targetId, cleanName, description, parsedItems, currentResto }) {
+  const tenantDishes = await query('SELECT id, name, type FROM dishes WHERE restaurant_id = $1', [targetId]).catch(() => []);
+  const tenantDishMap = new Map((tenantDishes || []).map(d => [String(d.id), d]));
+
+  for (const item of parsedItems) {
+    if (!item || typeof item !== 'object') {
+      return { error: 'Each combo item must be an object' };
+    }
+    if (item.dish_id !== undefined && item.dish_id !== null && String(item.dish_id).trim() !== '') {
+      const cleanDishId = String(item.dish_id).trim();
+      if (!tenantDishMap.has(cleanDishId)) {
+        return { error: 'All combo component dishes must belong to your restaurant.' };
+      }
+    }
+  }
+
+  const businessProfile = resolveBusinessProfile(currentResto || {});
+  if (businessProfile.is_pure_veg) {
+    const resolvedDiet = resolveComboDietType({ name: cleanName, description, items: parsedItems }, tenantDishMap);
+    if (resolvedDiet !== 'veg') {
+      return { error: 'Pure Veg businesses can only create vegetarian combos.' };
+    }
+  }
+  return { error: null, tenantDishMap };
+}
+
 // POST create new combo
 router.post('/combos', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
@@ -6845,27 +7029,26 @@ router.post('/combos', authenticateToken, requireActiveSubscription, async (req,
     const cleanName = String(name || '').trim();
     const numericPrice = (price === undefined || price === null || price === '' || typeof price === 'boolean') ? NaN : Number(price);
     const parsedItems = parseComboItems(items);
-    if (!cleanName || isNaN(numericPrice) || numericPrice < 0 || !items || parsedItems.length === 0) {
+    if (!cleanName || !Number.isFinite(numericPrice) || numericPrice < 0 || !items || parsedItems.length === 0) {
       return res.status(400).json({ error: 'Name, valid non-negative price, and items are required' });
     }
 
-    const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query(
+      'SELECT * FROM restaurants WHERE id = $1',
+      [targetId]
+    );
     const currentResto = restoRows[0] || {};
     const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
     const planTier = (currentResto.plan_tier || 'pro').toLowerCase();
+    const isUnlimitedPlan = planTier === 'enterprise' || planTier === 'vip_ultra' || planTier === 'vip_ultra_plan' || planTier === 'vip';
 
-    let maxCombos = 9999;
-    if (!isComplimentary) {
-      const planRows = await query('SELECT max_combos FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
-      let rawCombos = planRows[0]?.max_combos;
-      if (rawCombos !== undefined && rawCombos !== null) {
-        maxCombos = Number(rawCombos);
-      } else {
-        if (planTier === 'basic') maxCombos = 3;
-        else if (planTier === 'enterprise') maxCombos = 9999;
-        else maxCombos = 10;
-      }
-    }
+    const planRows = await query('SELECT max_combos FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
+    const maxCombos = resolveEffectivePlanLimit({
+      isComplimentary,
+      overrideVal: currentResto.max_combos,
+      planVal: planRows[0]?.max_combos,
+      tierFallback: isUnlimitedPlan ? 9999 : (planTier === 'basic' ? 3 : 10)
+    });
 
     const countRows = await query('SELECT COUNT(*) as count FROM combos WHERE restaurant_id = $1', [targetId]);
     const currentCount = parseInt(countRows[0]?.count || 0, 10);
@@ -6883,9 +7066,14 @@ router.post('/combos', authenticateToken, requireActiveSubscription, async (req,
       });
     }
 
-    const itemsStr = typeof items === 'string' ? items : JSON.stringify(parsedItems);
+    const itemValidation = await validateComboItemsAndPolicy({ targetId, cleanName, description, parsedItems, currentResto });
+    if (itemValidation.error) {
+      return res.status(400).json({ error: itemValidation.error });
+    }
+
+    const itemsStr = JSON.stringify(parsedItems);
     const processedImage = await processExternalImageUrl(image, targetId, 'combos');
-    const numericSortOrder = Number.isFinite(Number(sort_order)) ? Number(sort_order) : 0;
+    const numericSortOrder = Number.isFinite(Number(sort_order)) ? Math.max(0, Math.trunc(Number(sort_order))) : 0;
     const result = await query(
       'INSERT INTO combos (restaurant_id, name, description, price, image, items, badge, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id',
       [targetId, cleanName, description || '', numericPrice, processedImage || null, itemsStr, badge || '', numericSortOrder]
@@ -6921,29 +7109,59 @@ router.put('/combos/:id', authenticateToken, requireActiveSubscription, async (r
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
+    const comboId = parsePositiveInt(req.params.id);
+    if (!comboId) {
+      return res.status(400).json({ error: 'Invalid combo id' });
+    }
     const { name, description, price, image, items, badge, sort_order, available } = req.body;
 
     // Fetch old combo to verify tenant isolation and track old prices/images/availability
-    const oldComboRows = await query('SELECT id, name, description, price, image, items, badge, sort_order, available FROM combos WHERE id = $1 AND restaurant_id = $2', [req.params.id, targetId]);
+    const oldComboRows = await query('SELECT id, name, description, price, image, items, badge, sort_order, available FROM combos WHERE id = $1 AND restaurant_id = $2', [comboId, targetId]);
     if (!oldComboRows || oldComboRows.length === 0) {
       return res.status(404).json({ error: 'Combo not found' });
     }
     const oldCombo = oldComboRows[0];
 
     const cleanName = name !== undefined ? String(name).trim() : oldCombo.name;
-    const numericPrice = (price !== undefined && price !== null && price !== '') ? Number(price) : Number(oldCombo.price);
-    if (!cleanName || isNaN(numericPrice) || numericPrice < 0) {
+    const hasPriceInput = price !== undefined && price !== null && price !== '';
+    if (price !== undefined && typeof price === 'boolean') {
       return res.status(400).json({ error: 'Valid combo name and non-negative price are required' });
     }
-    const itemsStr = items !== undefined
-      ? (typeof items === 'string' ? items : JSON.stringify(items))
-      : (typeof oldCombo.items === 'string' ? oldCombo.items : JSON.stringify(oldCombo.items || []));
+    const numericPrice = hasPriceInput ? Number(price) : Number(oldCombo.price);
+    if (!cleanName || !Number.isFinite(numericPrice) || numericPrice < 0) {
+      return res.status(400).json({ error: 'Valid combo name and non-negative price are required' });
+    }
+
+    let parsedItems = parseComboItems(oldCombo.items);
+    if (items !== undefined) {
+      parsedItems = parseComboItems(items);
+      if (parsedItems.length === 0) {
+        return res.status(400).json({ error: 'Combo must include at least one item' });
+      }
+    }
+
+    const restoRows = await query(
+      'SELECT resto_type, business_type, food_type, service_model FROM restaurants WHERE id = $1',
+      [targetId]
+    ).catch(() => []);
+    const itemValidation = await validateComboItemsAndPolicy({
+      targetId,
+      cleanName,
+      description: description !== undefined ? description : oldCombo.description,
+      parsedItems,
+      currentResto: restoRows[0] || {}
+    });
+    if (itemValidation.error) {
+      return res.status(400).json({ error: itemValidation.error });
+    }
+
+    const itemsStr = JSON.stringify(parsedItems);
     const preservedAvailable = available !== undefined && available !== null
       ? isFlagEnabled(available, true)
       : isFlagEnabled(oldCombo.available, true);
-    const nextSortOrder = (sort_order !== undefined && sort_order !== null && !isNaN(Number(sort_order)))
-      ? Number(sort_order)
-      : (Number(oldCombo.sort_order) || 0);
+    const nextSortOrder = (sort_order !== undefined && sort_order !== null && sort_order !== '' && Number.isFinite(Number(sort_order)))
+      ? Math.max(0, Math.trunc(Number(sort_order)))
+      : Math.max(0, Number(oldCombo.sort_order) || 0);
 
     const processedImage = image !== undefined
       ? await processExternalImageUrl(image, targetId, 'combos')
@@ -6961,7 +7179,7 @@ router.put('/combos/:id', authenticateToken, requireActiveSubscription, async (r
 
     await query(
       'UPDATE combos SET name = $1, description = $2, price = $3, image = $4, items = $5, badge = $6, sort_order = $7, available = $8 WHERE id = $9 AND restaurant_id = $10',
-      [cleanName, description !== undefined ? (description || '') : (oldCombo.description || ''), numericPrice, processedImage, itemsStr, badge !== undefined ? (badge || '') : (oldCombo.badge || ''), nextSortOrder, preservedAvailable, req.params.id, targetId]
+      [cleanName, description !== undefined ? (description || '') : (oldCombo.description || ''), numericPrice, processedImage, itemsStr, badge !== undefined ? (badge || '') : (oldCombo.badge || ''), nextSortOrder, preservedAvailable, comboId, targetId]
     );
 
     // Invalidate cache
@@ -6972,10 +7190,10 @@ router.put('/combos/:id', authenticateToken, requireActiveSubscription, async (r
       }
     } catch (_) { }
 
-    const priceChanged = price !== undefined && price !== null && price !== '' && numericPrice !== Number(oldCombo.price);
+    const priceChanged = hasPriceInput && numericPrice !== Number(oldCombo.price);
     const comboDetail = priceChanged
-      ? `Updated combo '${cleanName}' (ID: ${req.params.id}) - Price: ₹${oldCombo.price} -> ₹${numericPrice}`
-      : `Updated combo '${cleanName}' (ID: ${req.params.id})`;
+      ? `Updated combo '${cleanName}' (ID: ${comboId}) - Price: ₹${oldCombo.price} -> ₹${numericPrice}`
+      : `Updated combo '${cleanName}' (ID: ${comboId})`;
     await logAudit(targetId, req.user?.role || 'tenant_admin', 'TENANT_COMBO_UPDATED', comboDetail);
 
     res.json({ message: 'Combo updated successfully' });
@@ -6992,17 +7210,24 @@ router.patch('/combos/:id/toggle', authenticateToken, requireActiveSubscription,
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { available } = req.body;
-    const availBool = (available === true || available === 1 || available === 'true' || available === '1');
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid combo id' });
+    }
+    const { available } = req.body || {};
+    if (available === undefined || available === null) {
+      return res.status(400).json({ error: 'available flag is required' });
+    }
+    const availBool = isFlagEnabled(available, false);
 
     // Verify combo belongs strictly to this tenant and fetch its name
-    const comboRows = await query('SELECT id, name FROM combos WHERE id = $1 AND restaurant_id = $2', [req.params.id, targetId]);
+    const comboRows = await query('SELECT id, name FROM combos WHERE id = $1 AND restaurant_id = $2', [id, targetId]);
     if (!comboRows || comboRows.length === 0) {
       return res.status(404).json({ error: 'Combo not found' });
     }
     const comboName = comboRows[0].name;
 
-    await query('UPDATE combos SET available = $1 WHERE id = $2 AND restaurant_id = $3', [availBool, req.params.id, targetId]);
+    await query('UPDATE combos SET available = $1 WHERE id = $2 AND restaurant_id = $3', [availBool, id, targetId]);
 
     // Invalidate cache
     try {
@@ -7016,7 +7241,7 @@ router.patch('/combos/:id/toggle', authenticateToken, requireActiveSubscription,
       targetId,
       req.user?.role || 'tenant_admin',
       'TENANT_COMBO_TOGGLED',
-      `Combo '${comboName}' (ID: ${req.params.id}) availability set to ${availBool ? 'available' : 'unavailable'}`
+      `Combo '${comboName}' (ID: ${id}) availability set to ${availBool ? 'available' : 'unavailable'}`
     );
 
     res.json({ success: true, message: 'Combo availability updated', available: availBool });
@@ -7033,9 +7258,13 @@ router.delete('/combos/:id', authenticateToken, requireActiveSubscription, async
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid combo id' });
+    }
 
     // Fetch combo to verify tenant isolation before deleting
-    const comboRows = await query('SELECT id, name, image FROM combos WHERE id = $1 AND restaurant_id = $2', [req.params.id, targetId]);
+    const comboRows = await query('SELECT id, name, image FROM combos WHERE id = $1 AND restaurant_id = $2', [id, targetId]);
     if (!comboRows || comboRows.length === 0) {
       return res.status(404).json({ error: 'Combo not found' });
     }
@@ -7044,7 +7273,7 @@ router.delete('/combos/:id', authenticateToken, requireActiveSubscription, async
       await cleanupImage(deletedCombo.image);
     }
 
-    await query('DELETE FROM combos WHERE id = $1 AND restaurant_id = $2', [req.params.id, targetId]);
+    await query('DELETE FROM combos WHERE id = $1 AND restaurant_id = $2', [id, targetId]);
 
     // Invalidate cache
     try {
@@ -7058,7 +7287,7 @@ router.delete('/combos/:id', authenticateToken, requireActiveSubscription, async
       targetId,
       req.user?.role || 'tenant_admin',
       'TENANT_COMBO_DELETED',
-      `Deleted combo '${deletedCombo.name}' (ID: ${req.params.id})`
+      `Deleted combo '${deletedCombo.name}' (ID: ${id})`
     );
 
     res.json({ message: 'Combo deleted successfully' });

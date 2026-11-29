@@ -316,7 +316,7 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
               color = '#B91C1C';
               border = '1px solid #EF4444';
               icon = '⭐';
-            } else if (lower.includes('special')) {
+            } else if (lower.includes('special') || lower.includes('chef')) {
               if (filtersVisibility?.special === false) return null;
               bg = 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)';
               color = '#4338CA';
@@ -479,7 +479,9 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
             fontWeight: 700,
             color: 'var(--primary-emerald)'
           }}>
-            {hasHalfPrice ? `${lang === 'hi' ? 'हाफ' : 'Half'} ${symbol}${formatPriceNumber(dish.price_half)} | ${lang === 'hi' ? 'फुल' : 'Full'} ${symbol}${formatPriceNumber(dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price) ? dish.offer_price : dish.price)}` : (dish.portion && !dish.portion.toLowerCase().includes('portion') ? dish.portion : '')}
+            {hasHalfPrice
+              ? `${(dish.portion_half_label && dish.portion_half_label !== 'Half' && dish.portion_half_label !== 'Half Portion') ? dish.portion_half_label.replace(/\s*portion$/i, '').trim() : (lang === 'hi' ? 'हाफ' : 'Half')} ${symbol}${formatPriceNumber(dish.price_half)} | ${(dish.portion_full_label && dish.portion_full_label !== 'Full' && dish.portion_full_label !== 'Full Portion') ? dish.portion_full_label.replace(/\s*portion$/i, '').trim() : (lang === 'hi' ? 'फुल' : 'Full')} ${symbol}${formatPriceNumber(dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price) ? dish.offer_price : dish.price)}`
+              : (dish.portion && !dish.portion.toLowerCase().includes('portion') ? dish.portion : '')}
           </span>
 
           <span style={{
@@ -491,11 +493,11 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
             {onAddToCart && isAvailable && (
               hasHalfPrice ? (
                 <>
-                  {renderCartAction('half', '+ Half', true)}
-                  {renderCartAction('full', '+ Full', false)}
+                  {renderCartAction('half', lang === 'hi' ? '+ हाफ' : '+ Half', true)}
+                  {renderCartAction('full', lang === 'hi' ? '+ फुल' : '+ Full', false)}
                 </>
               ) : (
-                renderCartAction('full', '+ Add', false)
+                renderCartAction('full', lang === 'hi' ? '+ जोड़ें' : '+ Add', false)
               )
             )}
 
@@ -507,7 +509,7 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
               fontWeight: 700,
               color: 'var(--primary-emerald)'
             }}>
-              View <ChevronRight size={14} />
+              {lang === 'hi' ? 'देखें' : 'View'} <ChevronRight size={14} />
             </span>
           </span>
         </div>

@@ -1480,7 +1480,11 @@ router.get('/dishes', async (req, res) => {
     }
 
     if (category_id && category_id !== 'all') {
-      params.push(Number(category_id));
+      const numericCatId = Number(category_id);
+      if (!Number.isInteger(numericCatId) || numericCatId <= 0) {
+        return res.json([]);
+      }
+      params.push(numericCatId);
       sql += ` AND d.category_id = $${params.length}`;
     }
 
@@ -1517,7 +1521,7 @@ router.get('/dishes', async (req, res) => {
       }
     }
 
-    sql += ` ORDER BY d.id DESC`;
+    sql += access.isAdminView ? ` ORDER BY d.id DESC` : ` ORDER BY d.id ASC`;
 
     const dishes = await query(sql, params);
     if (targetId) {
@@ -1535,13 +1539,34 @@ router.get('/dishes', async (req, res) => {
 
 // GET public combos for customer menu (no auth needed)
 router.get('/combos', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   try {
     const slug = req.query.slug;
     const resto = await resolveRestaurant(req, slug);
     if (!resto) return res.json([]);
+
+    const isSuspended = resto.active === 0 || resto.active === false || resto.active === '0' || resto.active === 'false';
+    if (isSuspended) {
+      return res.status(403).json({ error: 'Restaurant Suspended', suspended: true });
+    }
+
     let combos = await query('SELECT * FROM combos WHERE restaurant_id = $1 AND (available = true OR available IS NOT FALSE) ORDER BY sort_order ASC, id DESC', [resto.id]);
+    let allDishes = await query(
+      'SELECT id, name, price, price_half, type, available FROM dishes WHERE restaurant_id = $1',
+      [resto.id]
+    ).catch(() => []);
+
+    if (resto.slug === 'touchqr-demo' && (!combos || combos.length === 0)) {
+      const catCountRows = await query('SELECT COUNT(*) as count FROM categories WHERE restaurant_id = $1', [resto.id]).catch(() => [{ count: 0 }]);
+      if (Number(catCountRows?.[0]?.count || 0) === 0 && Array.isArray(BUILTIN_DEMO_MENU?.combos)) {
+        combos = [...BUILTIN_DEMO_MENU.combos];
+        allDishes = [...(BUILTIN_DEMO_MENU.dishes || [])];
+      }
+    }
+
     if (Array.isArray(combos) && combos.length > 0) {
-      const allDishes = await query('SELECT id, name, price, price_half, type, available FROM dishes WHERE restaurant_id = $1', [resto.id]).catch(() => []);
       combos = enrichCombosWithLiveDishes(combos, allDishes);
     }
     const sym = resto.currency_symbol || '₹';

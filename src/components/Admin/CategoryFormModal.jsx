@@ -107,8 +107,9 @@ export default function CategoryFormModal({ category, token, onSave, onClose, re
   };
 
   const handleFileUpload = async (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
+    if (e.target) e.target.value = '';
 
     setUploading(true);
     setError('');
@@ -137,15 +138,24 @@ export default function CategoryFormModal({ category, token, onSave, onClose, re
     setSaving(true);
     setError('');
     try {
+      const numericSortOrder = Number.isFinite(Number(sortOrder)) ? Math.max(0, Math.trunc(Number(sortOrder))) : 0;
       await onSave({
         name: name.trim(),
         name_hi: nameHi.trim(),
         image,
-        sort_order: Number(sortOrder)
+        sort_order: numericSortOrder
       });
+      if (tempUploadedImages.length > 0) {
+        tempUploadedImages.forEach(tmp => {
+          if (tmp && tmp !== image && tmp !== category?.image) {
+            deleteImageApi(tmp, token).catch(() => {});
+          }
+        });
+      }
       setTempUploadedImages([]);
     } catch (err) {
       setError(err.message || 'Failed to save category');
+    } finally {
       setSaving(false);
     }
   };

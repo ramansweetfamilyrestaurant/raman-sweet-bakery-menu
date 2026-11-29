@@ -26,6 +26,9 @@ import adminRoutes from '../routes/admin.js';
 import apiRoutes from '../routes/api.js';
 import { isAuthoritativePureVeg, resolveBusinessProfile as resolveFrontendBusinessProfile } from '../../src/utils/businessTaxonomy.js';
 import { resolveBusinessProfile as resolveBackendBusinessProfile } from '../config/businessTaxonomy.js';
+import { resolveComboDietType as resolveBackendComboDiet } from '../utils/comboHelper.js';
+import { resolveComboDietType as resolveFrontendComboDiet } from '../../src/utils/comboHelper.js';
+import { isPosItemNonVeg } from '../../src/utils/dietHelper.js';
 
 let passed = 0;
 let failed = 0;
@@ -414,6 +417,132 @@ async function runTests() {
         body: JSON.stringify({ name: 'Chicken Tikka', category_id: pvCat.id, price: 240, type: 'nonveg' })
       });
       assert.strictEqual(pvBlockedPost.status, 400);
+    });
+
+    await testAsync('9. Security & parity: R2 tenant scoping, combo validation, public combo suspended guard, toggle validation & egg word-boundary diet checks', async () => {
+      // 9a. Cross-tenant /upload/delete & non-superadmin /r2/purge-orphans rejected 403
+      const delOtherR2 = await fetch(`${baseUrl}/api/admin/upload/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ imageUrl: '/api/r2-proxy/restaurants/999999/dishes/victim.webp' })
+      });
+      assert.strictEqual(delOtherR2.status, 403);
+
+      const tenantPurge = await fetch(`${baseUrl}/api/admin/r2/purge-orphans`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+      });
+      assert.strictEqual(tenantPurge.status, 403);
+
+      // 9b. GET /api/dishes with non-numeric category_id returns 200 [] instead of 500
+      const uncatDishes = await fetch(`${baseUrl}/api/dishes?slug=${resto.slug}&category_id=uncategorized`);
+      assert.strictEqual(uncatDishes.status, 200);
+      assert.deepStrictEqual(await uncatDishes.json(), []);
+
+      // 9c. Missing toggle body returns 400 & invalid ID returns 400
+      const missingToggleCat = await fetch(`${baseUrl}/api/admin/categories/1/toggle`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({})
+      });
+      assert.strictEqual(missingToggleCat.status, 400);
+
+      const badDishIdToggle = await fetch(`${baseUrl}/api/admin/dishes/abc/toggle`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ available: false })
+      });
+      assert.strictEqual(badDishIdToggle.status, 400);
+
+      // 9d. GET /api/combos enforces suspended restaurant 403 & no-cache headers
+      const suspSlug = 'suspended-combo-bistro';
+      const futureExpiry = new Date(Date.now() + 86400000).toISOString();
+      await query(
+        `INSERT INTO restaurants (name, slug, plan_tier, subscription_type, mandate_status, plan_expires_at, active)
+         VALUES ($1, $2, 'pro', 'PAID', 'active', $3, 0)`,
+        ['Suspended Bistro', suspSlug, futureExpiry]
+      );
+      const suspCombosRes = await fetch(`${baseUrl}/api/combos?slug=${suspSlug}`);
+      assert.strictEqual(suspCombosRes.status, 403);
+      assert.match(String(suspCombosRes.headers.get('cache-control') || ''), /no-store/i);
+
+      // 9e. Combos validate dish ownership, Pure Veg policy, empty items on PUT, and boolean price
+      const [pvResto] = await query("SELECT id FROM restaurants WHERE slug = 'pure-veg-audit-kitchen'");
+      const pvToken = jwt.sign({ id: 102, username: 'pvowner', role: 'restaurant_admin', restaurant_id: pvResto.id }, JWT_SECRET, { expiresIn: '1h' });
+      const mainDishRows = await query('SELECT id FROM dishes WHERE restaurant_id = $1 LIMIT 1', [resto.id]);
+      const mainDishId = mainDishRows[0]?.id;
+      assert.ok(mainDishId);
+
+      // Cross-tenant dish_id in combo rejected 400
+      const crossComboRes = await fetch(`${baseUrl}/api/admin/combos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pvToken}` },
+        body: JSON.stringify({
+          name: 'Stolen Dish Combo',
+          price: 199,
+          items: [{ dish_id: mainDishId, dish_name: 'Other Resto Dish', qty: 1 }]
+        })
+      });
+      assert.strictEqual(crossComboRes.status, 400);
+
+      // Pure Veg tenant cannot create non-veg combo
+      const pvCatRows = await query('SELECT id FROM categories WHERE restaurant_id = $1 LIMIT 1', [pvResto.id]);
+      const pvDish = await fetch(`${baseUrl}/api/admin/dishes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pvToken}` },
+        body: JSON.stringify({ name: 'Paneer Wrap', category_id: pvCatRows[0].id, price: 150, type: 'veg' })
+      }).then(r => r.json());
+      const pvBadCombo = await fetch(`${baseUrl}/api/admin/combos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pvToken}` },
+        body: JSON.stringify({
+          name: 'Chicken Lovers Combo',
+          price: 250,
+          items: [{ dish_id: pvDish.id, dish_name: 'Paneer Wrap', qty: 1 }]
+        })
+      });
+      assert.strictEqual(pvBadCombo.status, 400);
+
+      // Valid combo created then PUT with empty items or boolean price rejected 400
+      const okCombo = await fetch(`${baseUrl}/api/admin/combos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pvToken}` },
+        body: JSON.stringify({
+          name: 'Veggie Delight Combo',
+          description: 'Eggless treat pack',
+          price: 120,
+          items: [{ dish_id: pvDish.id, dish_name: 'Paneer Wrap', qty: 1 }]
+        })
+      }).then(r => r.json());
+      assert.ok(okCombo.id);
+
+      const emptyPut = await fetch(`${baseUrl}/api/admin/combos/${okCombo.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pvToken}` },
+        body: JSON.stringify({ items: [] })
+      });
+      assert.strictEqual(emptyPut.status, 400);
+
+      const boolPricePut = await fetch(`${baseUrl}/api/admin/combos/${okCombo.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pvToken}` },
+        body: JSON.stringify({ price: true })
+      });
+      assert.strictEqual(boolPricePut.status, 400);
+
+      // 9f. Diet classification word boundaries: 'veggie' / 'eggless' are veg; 'egg curry' is egg
+      const vegItemCombo = {
+        name: 'Veggie Supreme Pack',
+        description: 'Eggless mayonnaise & veggie patty',
+        items: [{ dish_id: pvDish.id, dish_name: 'Veggie Wrap', type: 'veg' }]
+      };
+      assert.strictEqual(resolveBackendComboDiet(vegItemCombo), 'veg');
+      assert.strictEqual(resolveFrontendComboDiet(vegItemCombo), 'veg');
+      assert.strictEqual(isPosItemNonVeg({ name: 'Eggless Truffle Cake', description: 'Veggie friendly' }), false);
+
+      const eggCombo = { name: 'Sunday Breakfast', description: ' Masala Egg Bhurji & Toast', items: [{ dish_name: 'Masala Egg' }] };
+      assert.strictEqual(resolveBackendComboDiet(eggCombo), 'egg');
+      assert.strictEqual(resolveFrontendComboDiet(eggCombo), 'egg');
     });
   } finally {
     server.close();

@@ -1,17 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Upload, Sparkles, AlertCircle, Trash2, Tag, Globe, Sliders, Flame, Layers, Utensils, Check } from 'lucide-react';
 import { uploadImage, deleteImageApi } from '../../api/client';
-import { getDishImageUrl } from '../../utils/imageHelper';
+import { resolveImageUrl, getDishImageUrl } from '../../utils/imageHelper';
 import { getBusinessTerminology, isAuthoritativePureVeg, resolveBusinessProfile } from '../../utils/businessTaxonomy';
-
-const resolveImageUrl = (url) => {
-  if (!url || url === '/uploads/logo.jpg') return '';
-  if (typeof url === 'string' && url.includes('.r2.dev/restaurants/')) {
-    const idx = url.indexOf('restaurants/');
-    return `/api/r2-proxy/${url.substring(idx)}`;
-  }
-  return url;
-};
+import { isFlagEnabled } from '../../utils/customerHelpers';
 
 export default function DishFormModal({ dish, defaultCategoryId = '', categories, token, modifiersEnabled = true, currencySymbol = '₹', restaurantInfo = {}, onSave, onClose }) {
   const terminology = getBusinessTerminology(restaurantInfo || {});
@@ -19,14 +11,21 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
   const businessProfile = resolveBusinessProfile(restaurantInfo || {});
   const isPureVegResto = isAuthoritativePureVeg(restaurantInfo);
 
+  const safeCategoriesList = Array.isArray(categories) ? categories : [];
+  const validDefaultCatId = (defaultCategoryId && safeCategoriesList.some(c => String(c.id) === String(defaultCategoryId)))
+    ? defaultCategoryId
+    : '';
+  const initialCatId = dish?.category_id || validDefaultCatId || safeCategoriesList[0]?.id || '';
+
   const [activeTab, setActiveTab] = useState('basic'); // 'basic' | 'pricing' | 'details'
-  const [categoryId, setCategoryId] = useState(dish?.category_id || defaultCategoryId || categories?.[0]?.id || '');
+  const [categoryId, setCategoryId] = useState(initialCatId);
 
   useEffect(() => {
-    if (!categoryId && Array.isArray(categories) && categories.length > 0) {
-      setCategoryId(dish?.category_id || defaultCategoryId || categories[0].id);
+    const hasCurrent = safeCategoriesList.some(c => String(c.id) === String(categoryId));
+    if ((!categoryId || !hasCurrent) && safeCategoriesList.length > 0) {
+      setCategoryId(dish?.category_id || validDefaultCatId || safeCategoriesList[0].id);
     }
-  }, [categories, dish, defaultCategoryId, categoryId]);
+  }, [safeCategoriesList, dish, validDefaultCatId, categoryId]);
 
   const [name, setName] = useState(dish?.name || '');
   const [nameHi, setNameHi] = useState(dish?.name_hi || '');
@@ -60,7 +59,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [available, setAvailable] = useState(
     dish
-      ? (dish.available !== false && dish.available !== 0 && dish.is_available !== false)
+      ? (isFlagEnabled(dish.available, true) && dish.is_available !== false)
       : true
   );
   
@@ -92,8 +91,9 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
   };
 
   const handleFileUpload = async (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
+    if (e.target) e.target.value = '';
 
     if (file.size > 5 * 1024 * 1024) {
       setError('File size must be under 5MB.');
@@ -200,10 +200,12 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
     setSaving(true);
     setError('');
     try {
-      const cleanModifiers = (modifiersEnabled !== false) ? modifiers.filter(m => m.name && m.name.trim() !== '').map(m => ({
-        name: m.name.trim(),
-        price: Number(m.price) || 0
-      })) : [];
+      const cleanModifiers = (modifiersEnabled !== false)
+        ? modifiers.filter(m => m.name && m.name.trim() !== '').map(m => ({
+            name: m.name.trim(),
+            price: Number(m.price) || 0
+          }))
+        : (dish ? parseInitialModifiers() : []);
 
       await onSave({
         category_id: Number(categoryId),
@@ -224,9 +226,17 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
         type: isPureVegResto ? 'veg' : type,
         available
       });
+      if (tempUploadedImages.length > 0) {
+        tempUploadedImages.forEach(tmp => {
+          if (tmp && tmp !== image && tmp !== dish?.image) {
+            deleteImageApi(tmp, token).catch(() => {});
+          }
+        });
+      }
       setTempUploadedImages([]);
     } catch (err) {
       setError(err.message || 'Failed to save dish');
+    } finally {
       setSaving(false);
     }
   };

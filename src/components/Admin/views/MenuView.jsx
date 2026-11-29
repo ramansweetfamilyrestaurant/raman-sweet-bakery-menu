@@ -42,7 +42,7 @@ import { resolveImageUrl, getDishImageUrl, getCategoryImageUrl, getComboImageUrl
 import { formatQuota } from '../../../utils/planCapabilities';
 import { getCurrencySymbol, formatPriceNumber } from '../../../utils/currencyHelper';
 import { createDish } from '../../../api/client';
-import { getBusinessTerminology, getComboTerminology } from '../../../utils/businessTaxonomy';
+import { getBusinessTerminology, getComboTerminology, isAuthoritativePureVeg } from '../../../utils/businessTaxonomy';
 import { resolveComboMeta } from '../../../utils/comboHelper';
 import { isFlagEnabled } from '../../../utils/customerHelpers';
 
@@ -130,13 +130,7 @@ export default function MenuView({
   const curr = getCurrencySymbol(restaurantInfo?.currency_symbol !== undefined ? restaurantInfo.currency_symbol : currencySymbol);
 
   // Master dietary profile resolution for Pure Veg compliance
-  const resolvedFoodType = String(restaurantInfo?.food_type || restaurantInfo?.resto_type || '').trim().toLowerCase();
-  const isPureVegRestaurant = restaurantInfo?.is_pure_veg === true ||
-    restaurantInfo?.is_pure_veg === 1 ||
-    restaurantInfo?.is_pure_veg === '1' ||
-    restaurantInfo?.is_pure_veg === 'true' ||
-    ['pure_veg', 'veg', 'vegetarian', 'vegan', 'only_veg'].includes(resolvedFoodType) ||
-    ['bakery_confectionery', 'sweet_shop'].includes(String(restaurantInfo?.business_type || '').toLowerCase());
+  const isPureVegRestaurant = isAuthoritativePureVeg(restaurantInfo);
 
   // Reset dietary filter if switching to a pure veg configuration
   useEffect(() => {
@@ -309,13 +303,14 @@ export default function MenuView({
     const failedIds = [];
     for (const id of selectedDishIds) {
       try {
-        await onToggleAvailability(id, isAvailable);
+        await onToggleAvailability(id, isAvailable, { silent: true });
       } catch {
         failedIds.push(id);
       }
     }
     if (failedIds.length > 0) {
       alert(`${failedIds.length} item(s) could not be updated.`);
+      onRefreshData && onRefreshData(true);
     }
     setSelectedDishIds(failedIds);
   };
@@ -326,13 +321,14 @@ export default function MenuView({
     const failedIds = [];
     for (const id of selectedDishIds) {
       try {
-        await onDeleteDish(id);
+        await onDeleteDish(id, { silent: true });
       } catch {
         failedIds.push(id);
       }
     }
     if (failedIds.length > 0) {
       alert(`${failedIds.length} item(s) could not be deleted.`);
+      onRefreshData && onRefreshData(true);
     }
     setSelectedDishIds(failedIds);
   };
@@ -1568,25 +1564,26 @@ export default function MenuView({
                 </p>
 
                 <button
-                  onClick={onOpenAddDish}
+                  onClick={activeTabAtLimit ? onUpgrade : onOpenAddDish}
+                  disabled={activeTabAtLimit}
                   style={{
                     padding: '9px 16px',
-                    background: '#181512',
+                    background: activeTabAtLimit ? '#94A3B8' : '#181512',
                     color: '#FFFFFF',
                     border: 'none',
                     borderRadius: '11px',
                     fontSize: '0.80rem',
                     fontWeight: 800,
-                    cursor: 'pointer',
+                    cursor: activeTabAtLimit ? 'not-allowed' : 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
-                    boxShadow: '0 3px 10px rgba(24, 21, 18, 0.25)',
+                    boxShadow: activeTabAtLimit ? 'none' : '0 3px 10px rgba(24, 21, 18, 0.25)',
                     transition: 'transform 0.14s ease'
                   }}
                 >
-                  <span>+ Add Item</span>
-                  <ArrowRight size={13} />
+                  <span>{activeTabAtLimit ? 'Plan Limit Reached' : '+ Add Item'}</span>
+                  {!activeTabAtLimit && <ArrowRight size={13} />}
                 </button>
               </div>
 
@@ -1976,10 +1973,20 @@ export default function MenuView({
                     </button>
                   )}
                   <button
-                    onClick={onOpenAddDish}
-                    style={{ padding: '9px 18px', borderRadius: '10px', background: '#0A2315', color: '#FFFFFF', border: 'none', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer' }}
+                    onClick={activeTabAtLimit ? onUpgrade : onOpenAddDish}
+                    disabled={activeTabAtLimit}
+                    style={{
+                      padding: '9px 18px',
+                      borderRadius: '10px',
+                      background: activeTabAtLimit ? '#94A3B8' : '#0A2315',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: activeTabAtLimit ? 'not-allowed' : 'pointer'
+                    }}
                   >
-                    + Add {terminology.dishSingular || 'Item'}
+                    {activeTabAtLimit ? 'Plan Limit Reached' : `+ Add ${terminology.dishSingular || 'Item'}`}
                   </button>
                 </div>
               </div>
@@ -2949,7 +2956,7 @@ export default function MenuView({
                 (d.category && d.category.toLowerCase() === (cat.name || '').toLowerCase())
               ).length;
               const emoji = getCategoryEmoji(cat.name);
-              const isActive = cat.active !== false && cat.is_active !== false && cat.active !== 0 && cat.active !== 'false';
+              const isActive = isFlagEnabled(cat.active, true) && isFlagEnabled(cat.is_active, true);
 
               return (
                 <div
@@ -3208,7 +3215,17 @@ export default function MenuView({
               </p>
               <button
                 onClick={onOpenAddCombo}
-                style={{ padding: '10px 20px', borderRadius: '10px', background: '#0A2315', color: '#FFFFFF', border: 'none', fontSize: '0.80rem', fontWeight: 800, cursor: 'pointer' }}
+                disabled={comboQuota.isAtLimit}
+                style={{
+                  padding: '10px 20px',
+                  borderRadius: '10px',
+                  background: comboQuota.isAtLimit ? '#94A3B8' : '#0A2315',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  fontSize: '0.80rem',
+                  fontWeight: 800,
+                  cursor: comboQuota.isAtLimit ? 'not-allowed' : 'pointer'
+                }}
               >
                 + Create First Combo
               </button>
@@ -4149,8 +4166,9 @@ export default function MenuView({
           currencySymbol={curr}
           isPureVeg={isPureVegRestaurant}
           terminology={terminology}
+          onRefresh={() => onRefreshData && onRefreshData(true)}
           onSuccess={() => {
-            if (onRefreshData) onRefreshData();
+            if (onRefreshData) onRefreshData(true);
             setShowBulkUploadModal(false);
           }}
           onClose={() => setShowBulkUploadModal(false)}
@@ -4260,6 +4278,7 @@ function BulkDishUploadModal({
   currencySymbol = '₹',
   isPureVeg = false,
   terminology = {},
+  onRefresh,
   onSuccess,
   onClose
 }) {
@@ -4298,9 +4317,10 @@ function BulkDishUploadModal({
     URL.revokeObjectURL(url);
   };
 
-  // Robust RFC 4180 CSV Line Parser
-  const parseCSVLine = (text) => {
-    const result = [];
+  // Robust RFC 4180 CSV Table Parser (supports newlines & commas inside quotes)
+  const parseCSVRows = (text) => {
+    const rows = [];
+    let currentRow = [];
     let cur = '';
     let inQuote = false;
     for (let i = 0; i < text.length; i++) {
@@ -4313,14 +4333,27 @@ function BulkDishUploadModal({
           inQuote = !inQuote;
         }
       } else if (c === ',' && !inQuote) {
-        result.push(cur.trim());
+        currentRow.push(cur.trim());
         cur = '';
+      } else if ((c === '\n' || c === '\r') && !inQuote) {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        currentRow.push(cur.trim());
+        cur = '';
+        if (currentRow.some(cell => cell.length > 0)) {
+          rows.push(currentRow);
+        }
+        currentRow = [];
       } else {
         cur += c;
       }
     }
-    result.push(cur.trim());
-    return result;
+    if (cur.length > 0 || currentRow.length > 0) {
+      currentRow.push(cur.trim());
+      if (currentRow.some(cell => cell.length > 0)) {
+        rows.push(currentRow);
+      }
+    }
+    return rows;
   };
 
   // Parse uploaded file
@@ -4342,15 +4375,15 @@ function BulkDishUploadModal({
     reader.onload = (event) => {
       try {
         const rawText = event.target?.result || '';
-        const lines = rawText.split(/\r?\n/).filter(line => line.trim().length > 0);
-        if (lines.length <= 1) {
+        const csvTable = parseCSVRows(rawText);
+        if (csvTable.length <= 1) {
           setParsingError('CSV file is empty or missing data rows.');
           setParsedRows([]);
           return;
         }
 
         // Header mapping
-        const headerCols = parseCSVLine(lines[0]).map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+        const headerCols = csvTable[0].map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
         const nameIdx = headerCols.findIndex(h => h.includes('name') || h.includes('dish') || h.includes('item'));
         const catIdx = headerCols.findIndex(h => h.includes('cat'));
         const priceIdx = headerCols.findIndex(h => h.includes('price') && !h.includes('half'));
@@ -4364,8 +4397,8 @@ function BulkDishUploadModal({
         const rows = [];
         let fallbackCatCount = 0;
         let pureVegAdjustedCount = 0;
-        for (let i = 1; i < lines.length; i++) {
-          const cols = parseCSVLine(lines[i]);
+        for (let i = 1; i < csvTable.length; i++) {
+          const cols = csvTable[i];
           if (cols.length === 0 || !cols.some(c => c.length > 0)) continue;
 
           const rawName = nameIdx !== -1 ? cols[nameIdx] : cols[0];
@@ -4443,7 +4476,7 @@ function BulkDishUploadModal({
 
   // Run Bulk Import
   const handleStartImport = async () => {
-    if (parsedRows.length === 0 || !token) return;
+    if (parsedRows.length === 0 || parsingError || !token) return;
     setImporting(true);
     setProgress({ current: 0, total: parsedRows.length });
     let successCount = 0;
@@ -4475,10 +4508,12 @@ function BulkDishUploadModal({
 
     setImporting(false);
     setImportResults({ successCount, errorCount, errors: errMessages });
-    if (successCount > 0) {
+    if (successCount > 0 && errorCount === 0) {
       setTimeout(() => {
         onSuccess && onSuccess();
       }, 1200);
+    } else if (successCount > 0) {
+      onRefresh && onRefresh();
     }
   };
 
@@ -4798,20 +4833,20 @@ function BulkDishUploadModal({
             <button
               type="button"
               onClick={handleStartImport}
-              disabled={importing || parsedRows.length === 0}
+              disabled={importing || Boolean(parsingError) || parsedRows.length === 0}
               style={{
                 padding: '9px 18px',
                 borderRadius: '10px',
                 border: 'none',
-                background: (importing || parsedRows.length === 0) ? '#94A3B8' : '#0A2315',
+                background: (importing || Boolean(parsingError) || parsedRows.length === 0) ? '#94A3B8' : '#0A2315',
                 color: '#FFFFFF',
                 fontSize: '0.80rem',
                 fontWeight: 800,
-                cursor: (importing || parsedRows.length === 0) ? 'not-allowed' : 'pointer',
+                cursor: (importing || Boolean(parsingError) || parsedRows.length === 0) ? 'not-allowed' : 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
-                boxShadow: (importing || parsedRows.length === 0) ? 'none' : '0 3px 10px rgba(10,35,21,0.2)'
+                boxShadow: (importing || Boolean(parsingError) || parsedRows.length === 0) ? 'none' : '0 3px 10px rgba(10,35,21,0.2)'
               }}
             >
               <Upload size={13} />

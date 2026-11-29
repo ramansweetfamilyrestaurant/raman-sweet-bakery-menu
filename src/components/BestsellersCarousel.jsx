@@ -100,9 +100,12 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
               }}>
                 <img
                   src={imageSrc}
-                  alt={dish.name}
+                  alt={(lang === 'hi' && dish.name_hi) ? dish.name_hi : dish.name}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  onError={(e) => { e.currentTarget.src = '/images/default-dish.webp'; }}
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = '/images/default-dish.webp';
+                  }}
                 />
 
                 <div style={{
@@ -159,7 +162,7 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
                   overflow: 'hidden',
                   textOverflow: 'ellipsis'
                 }}>
-                  {dish.name}
+                  {(lang === 'hi' && dish.name_hi) ? dish.name_hi : dish.name}
                 </h3>
 
                 <div style={{

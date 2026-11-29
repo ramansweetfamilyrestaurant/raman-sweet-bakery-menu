@@ -66,7 +66,11 @@ export default function ComboModal({
     || ['pure_veg', 'veg', 'vegetarian', 'vegan', 'only_veg'].includes(cleanFood)
     || ['pure_veg', 'veg', 'vegetarian'].includes(cleanResto);
 
-  const isVeg = isPureVegResto || comboMeta.dietType === 'veg';
+  const comboDietType = isPureVegResto ? 'veg' : (comboMeta.dietType || 'veg');
+  const isVeg = comboDietType === 'veg';
+  const isEgg = comboDietType === 'egg';
+  const comboDotColor = isVeg ? '#16A34A' : (isEgg ? '#D97706' : '#DC2626');
+  const comboDotTitle = isVeg ? 'Pure Veg' : (isEgg ? 'Contains Egg' : 'Non-Veg');
   const isComboOrderable = comboMeta.isOrderable;
   const comboTerms = getComboTerminology({ business_type: businessType, resto_type: restoType });
 
@@ -233,16 +237,16 @@ export default function ComboModal({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '10px' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                {/* Veg / Non-Veg Indicator Icon */}
+                {/* Veg / Non-Veg / Egg Indicator Icon */}
                 <span
-                  title={isVeg ? 'Pure Veg' : 'Non-Veg'}
+                  title={comboDotTitle}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     width: '16px',
                     height: '16px',
-                    border: isVeg ? '1.5px solid #16A34A' : '1.5px solid #DC2626',
+                    border: `1.5px solid ${comboDotColor}`,
                     borderRadius: '4px',
                     padding: '2px',
                     flexShrink: 0
@@ -252,7 +256,7 @@ export default function ComboModal({
                     width: '7px',
                     height: '7px',
                     borderRadius: '50%',
-                    background: isVeg ? '#16A34A' : '#DC2626'
+                    background: comboDotColor
                   }} />
                 </span>
 
@@ -325,11 +329,16 @@ export default function ComboModal({
                 const matchedDish = findMatchingDishForComboItem(item, dishMap);
                 const itemImg = matchedDish?.image ? getDishImageUrl(matchedDish.image) : null;
                 const itemText = `${item.dish_name || ''} ${matchedDish?.name || ''} ${matchedDish?.category || ''}`.toLowerCase();
-                const matchedType = String(matchedDish?.type || matchedDish?.food_type || '').toLowerCase();
-                const itemIsNonVeg = matchedType === 'nonveg' || matchedType === 'non_veg' || matchedType === 'egg' ||
+                const matchedType = String(matchedDish?.type || matchedDish?.food_type || item.type || '').toLowerCase();
+                const hasNonVegWord = /\b(chicken|mutton|fish|prawn|meat|pork|beef|bacon|seafood|keema|lamb)\b/i.test(itemText);
+                const hasEggWord = !/\beggless\b/i.test(itemText) && (/(?:^|[^a-z])eggs?(?:$|[^a-z])/i.test(itemText) || itemText.includes('अंडा'));
+                const itemIsNonVeg = matchedType === 'nonveg' || matchedType === 'non_veg' ||
                   matchedDish?.is_non_veg || matchedDish?.is_veg === 0 || matchedDish?.is_veg === false ||
-                  itemText.includes('chicken') || itemText.includes('mutton') || itemText.includes('fish') || itemText.includes('egg');
-                const isItemVeg = isPureVegResto || !itemIsNonVeg;
+                  (matchedType !== 'veg' && hasNonVegWord);
+                const itemIsEgg = !isPureVegResto && !itemIsNonVeg && (matchedType === 'egg' || (matchedType !== 'veg' && hasEggWord));
+                const isItemVeg = isPureVegResto || (!itemIsNonVeg && !itemIsEgg);
+                const itemDotColor = isItemVeg ? '#16A34A' : (itemIsEgg ? '#D97706' : '#DC2626');
+                const itemDotTitle = isItemVeg ? 'Veg' : (itemIsEgg ? 'Contains Egg' : 'Non-Veg');
                 const normalizedUnavailableSet = new Set(
                   (Array.isArray(comboMeta.unavailableNames) ? comboMeta.unavailableNames : [])
                     .map(n => String(n || '').trim().toLowerCase())
@@ -374,7 +383,7 @@ export default function ComboModal({
                             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                             onError={(e) => {
                               e.currentTarget.onerror = null;
-                              e.currentTarget.style.display = 'none';
+                              e.currentTarget.src = '/images/default-dish.webp';
                             }}
                           />
                         ) : (
@@ -386,14 +395,14 @@ export default function ComboModal({
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                           <span 
-                            title={isItemVeg ? 'Veg' : 'Non-Veg'}
+                            title={itemDotTitle}
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
                               justifyContent: 'center',
                               width: '12px',
                               height: '12px',
-                              border: isItemVeg ? '1.5px solid #16A34A' : '1.5px solid #DC2626',
+                              border: `1.5px solid ${itemDotColor}`,
                               borderRadius: '3px',
                               padding: '1px',
                               flexShrink: 0
@@ -403,7 +412,7 @@ export default function ComboModal({
                               width: '4px',
                               height: '4px',
                               borderRadius: '50%',
-                              background: isItemVeg ? '#16A34A' : '#DC2626'
+                              background: itemDotColor
                             }} />
                           </span>
 
@@ -452,7 +461,7 @@ export default function ComboModal({
 
                     {Number(item.original_price) > 0 && (
                       <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted, #64748B)', flexShrink: 0 }}>
-                        {symbol}{Number(item.original_price) * (Number(item.qty) || 1)}
+                        {symbol}{formatPriceNumber(Number(item.original_price) * (Number(item.qty) || 1))}
                       </span>
                     )}
                   </div>

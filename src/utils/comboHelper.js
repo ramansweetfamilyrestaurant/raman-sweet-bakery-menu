@@ -78,35 +78,47 @@ export function resolveComboDietType(combo, dishMap = null) {
   const items = parseComboItems(combo?.items);
   const dishNameMap = buildDishNameMap(dishMap);
   let hasEgg = false;
+  let totalStructuredItems = 0;
+  let explicitVegCount = 0;
 
   for (const item of items) {
     if (!item || typeof item !== 'object') continue;
     const dish = findMatchingDishForComboItem(item, dishMap, dishNameMap);
+    totalStructuredItems++;
 
     const typeStr = String(dish?.type || item.type || '').trim().toLowerCase();
     const foodTypeStr = String(dish?.food_type || item.food_type || '').trim().toLowerCase();
 
     if (
-      typeStr === 'nonveg' || typeStr === 'non_veg' ||
-      foodTypeStr === 'nonveg' || foodTypeStr === 'non_veg' ||
+      typeStr === 'nonveg' || typeStr === 'non_veg' || typeStr === 'non-veg' ||
+      foodTypeStr === 'nonveg' || foodTypeStr === 'non_veg' || foodTypeStr === 'non-veg' ||
       dish?.is_veg === false || dish?.is_veg === 0 || dish?.is_veg === '0' || dish?.is_non_veg === true
     ) {
       return 'nonveg';
     }
     if (typeStr === 'egg' || foodTypeStr === 'egg') {
       hasEgg = true;
+    } else if (
+      typeStr === 'veg' || foodTypeStr === 'veg' ||
+      dish?.is_veg === true || dish?.is_veg === 1 || dish?.is_veg === '1'
+    ) {
+      explicitVegCount++;
     }
   }
+
+  if (hasEgg) return 'egg';
 
   const itemsText = items
     .map(i => typeof i === 'string' ? i : `${i?.dish_name || i?.name || ''}`)
     .join(' ');
   const textToCheck = `${combo?.name || ''} ${combo?.description || ''} ${itemsText}`.toLowerCase();
 
-  if (NONVEG_KEYWORDS.some(kw => textToCheck.includes(kw))) {
+  if (NONVEG_KEYWORDS.some(kw => new RegExp(`(?:^|[^a-z])${kw.replace(/[-]/g, '[-\\s]?')}(?:$|[^a-z])`, 'i').test(textToCheck))) {
     return 'nonveg';
   }
-  if (hasEgg || textToCheck.includes('egg') || textToCheck.includes('अंडा')) {
+  const hasWordEgg = /(?:^|[^a-z])eggs?(?:$|[^a-z])/i.test(textToCheck) || textToCheck.includes('अंडा');
+  const allExplicitlyVeg = totalStructuredItems > 0 && explicitVegCount === totalStructuredItems;
+  if (!allExplicitlyVeg && hasWordEgg && !/\beggless\b/i.test(textToCheck)) {
     return 'egg';
   }
   return 'veg';
@@ -141,9 +153,11 @@ export function resolveComboMeta(combo, dishMap = null) {
     if (!dish) return item;
 
     const isHalf = String(item.portion || '').trim().toLowerCase() === 'half';
-    const liveUnitPrice = (isHalf && dish.price_half !== null && dish.price_half !== undefined && Number(dish.price_half) > 0)
+    const hasHalf = isHalf && dish.price_half !== null && dish.price_half !== undefined && dish.price_half !== '' && Number.isFinite(Number(dish.price_half));
+    const hasLivePrice = dish.price !== null && dish.price !== undefined && dish.price !== '' && Number.isFinite(Number(dish.price));
+    const liveUnitPrice = hasHalf
       ? Number(dish.price_half)
-      : (Number(dish.price) || Number(item.original_price) || 0);
+      : (hasLivePrice ? Number(dish.price) : (Number(item.original_price) || 0));
 
     return {
       ...item,

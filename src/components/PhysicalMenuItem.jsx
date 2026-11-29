@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { isFlagEnabled } from '../utils/customerHelpers';
+import { getDishImageUrl } from '../utils/imageHelper';
 
-export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹' }) {
+export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹', lang = 'en' }) {
   const symbol = getCurrencySymbol(currencySymbol);
   const isAvailable = isFlagEnabled(dish.available, true);
   const hasHalfPrice = dish.price_half !== null && dish.price_half !== undefined && Number(dish.price_half) > 0;
@@ -12,8 +13,11 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
   const isEgg = dish.type === 'egg';
   const dotColor = isVeg ? 'var(--veg-green, #16A34A)' : (isEgg ? '#D97706' : '#DC2626');
   const dietTitle = isVeg ? 'Vegetarian' : (isEgg ? 'Contains Egg' : 'Non-Vegetarian');
-  const halfLabel = dish.portion_half_label || 'Half';
-  const fullLabel = dish.portion_full_label || 'Full';
+  const halfLabel = dish.portion_half_label || (lang === 'hi' ? 'हाफ' : 'Half');
+  const fullLabel = dish.portion_full_label || (lang === 'hi' ? 'फुल' : 'Full');
+  const displayName = (lang === 'hi' && dish.name_hi) ? dish.name_hi : dish.name;
+  const displayDesc = (lang === 'hi' && dish.description_hi) ? dish.description_hi : dish.description;
+  const dishImageUrl = dish.image ? getDishImageUrl(dish.image) : '';
   const ingredientsList = dish.ingredients ? dish.ingredients.split(',').map(i => i.trim()).filter(Boolean) : [];
 
   return (
@@ -72,7 +76,7 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
               cursor: 'pointer'
             }}
           >
-            {dish.name}
+            {displayName}
           </h3>
 
           {/* Badge Tag */}
@@ -211,7 +215,7 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
                 marginBottom: '4px'
               }}
             >
-              {dish.description}
+              {displayDesc}
             </p>
           )}
 
@@ -250,7 +254,7 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
         </div>
 
         {/* Thumbnail Photo */}
-        {dish.image && (
+        {dishImageUrl && (
           <div 
             onClick={() => onClick(dish)}
             style={{
@@ -265,10 +269,13 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
             }}
           >
             <img
-              src={dish.image}
-              alt={dish.name}
+              src={dishImageUrl}
+              alt={displayName}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              onError={(e) => { e.currentTarget.src = '/images/default-dish.webp'; }}
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = '/images/default-dish.webp';
+              }}
             />
           </div>
         )}

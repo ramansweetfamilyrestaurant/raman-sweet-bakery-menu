@@ -56,19 +56,8 @@ export function isPosItemNonVeg(item) {
     : (typeof item.items === 'string' ? item.items : '');
   const textToCheck = `${item.name || ''} ${item.description || ''} ${itemsText}`.toLowerCase();
   if (
-    textToCheck.includes('chicken') ||
-    textToCheck.includes('mutton') ||
-    textToCheck.includes('fish') ||
-    textToCheck.includes('egg') ||
-    textToCheck.includes('prawn') ||
-    textToCheck.includes('meat') ||
-    textToCheck.includes('pork') ||
-    textToCheck.includes('beef') ||
-    textToCheck.includes('bacon') ||
-    textToCheck.includes('seafood') ||
-    textToCheck.includes('keema') ||
-    textToCheck.includes('lamb') ||
-    textToCheck.includes('अंडा')
+    /\b(chicken|mutton|fish|prawn|meat|pork|beef|bacon|seafood|keema|lamb)\b/i.test(textToCheck) ||
+    (!/\beggless\b/i.test(textToCheck) && (/(?:^|[^a-z])eggs?(?:$|[^a-z])/i.test(textToCheck) || textToCheck.includes('अंडा')))
   ) {
     return true;
   }
