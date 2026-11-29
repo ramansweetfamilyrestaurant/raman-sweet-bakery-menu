@@ -48,18 +48,30 @@ export default function GrantFreeAccessModal({ resto, plansList, isOpen, onClose
 
   useEffect(() => {
     if (resto && isOpen) {
-      const defaultTier = resto.plan_tier && availablePlans.some(p => (p.key || p.id) === resto.plan_tier)
-        ? resto.plan_tier
-        : (availablePlans[0]?.key || availablePlans[0]?.id || 'pro');
+      const targetTier = (resto.plan_tier || '').toLowerCase();
+      const matchedExact = availablePlans.find(p => (p.key || p.id || '').toLowerCase() === targetTier);
+      const matchedSuffix = !matchedExact && targetTier
+        ? availablePlans.find(p => (p.key || p.id || '').toLowerCase().endsWith(`_${targetTier}`))
+        : null;
+      const defaultTier = (matchedExact || matchedSuffix)?.key
+        || (matchedExact || matchedSuffix)?.id
+        || availablePlans[1]?.key
+        || availablePlans[0]?.key
+        || availablePlans[0]?.id
+        || 'pro';
 
-      setForm(prev => ({
-        ...prev,
+      setStep('form');
+      setResult(null);
+      setSubmitting(false);
+      setForm({
         plan_key: defaultTier,
+        duration_days: '30',
+        valid_until: '',
         extend_mode: isAlreadyVip && !isCurrentlyExpired ? 'extend' : 'reset',
-        notes: isAlreadyVip ? 'VIP duration extension' : 'Complimentary partner business'
-      }));
+        notes: isAlreadyVip && !isCurrentlyExpired ? 'VIP duration extension' : 'Complimentary partner business'
+      });
     }
-  }, [resto, isOpen, availablePlans]);
+  }, [resto, isOpen, availablePlans, isAlreadyVip, isCurrentlyExpired]);
 
   if (!isOpen || !resto) return null;
 
@@ -115,8 +127,8 @@ export default function GrantFreeAccessModal({ resto, plansList, isOpen, onClose
         {/* Current VIP Status Banner if Already VIP */}
         {isAlreadyVip && (
           <div style={{
-            background: '#FAF5FF',
-            border: '1.5px solid #E9D5FF',
+            background: isCurrentlyExpired ? '#FFFBEB' : '#FAF5FF',
+            border: isCurrentlyExpired ? '1.5px solid #FCD34D' : '1.5px solid #E9D5FF',
             borderRadius: '12px',
             padding: '10px 14px',
             marginBottom: '16px',
@@ -128,22 +140,22 @@ export default function GrantFreeAccessModal({ resto, plansList, isOpen, onClose
             fontSize: '0.82rem'
           }}>
             <div style={{ minWidth: 0, flex: '1 1 180px' }}>
-              <div style={{ fontWeight: 800, color: '#6B21A8' }}>
-                👑 Currently Active VIP Tenant
+              <div style={{ fontWeight: 800, color: isCurrentlyExpired ? '#92400E' : '#6B21A8' }}>
+                {isCurrentlyExpired ? '⏰ Expired Complimentary VIP Tenant' : '👑 Currently Active VIP Tenant'}
               </div>
-              <div style={{ color: '#7E22CE', fontSize: '0.74rem', marginTop: '2px' }}>
+              <div style={{ color: isCurrentlyExpired ? '#B45309' : '#7E22CE', fontSize: '0.74rem', marginTop: '2px' }}>
                 Plan Tier: <strong>{(resto.plan_tier || 'pro').toUpperCase()}</strong> • Status: {isCurrentLifetime ? '♾️ Lifetime' : (currentExpiryDate ? (isCurrentlyExpired ? `Expired on ${currentExpiryDate.toLocaleDateString('en-IN')}` : `Valid until ${currentExpiryDate.toLocaleDateString('en-IN')}`) : 'Active')}
               </div>
             </div>
             <span style={{
-              background: '#7E22CE',
+              background: isCurrentlyExpired ? '#D97706' : '#7E22CE',
               color: '#FFFFFF',
               fontSize: '0.68rem',
               fontWeight: 800,
               padding: '4px 10px',
               borderRadius: '999px'
             }}>
-              VIP Active
+              {isCurrentlyExpired ? 'VIP Expired' : 'VIP Active'}
             </span>
           </div>
         )}
@@ -249,7 +261,18 @@ export default function GrantFreeAccessModal({ resto, plansList, isOpen, onClose
 
             <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', flexWrap: 'wrap', marginTop: '8px' }}>
               <button onClick={onClose} className="sa-btn sa-btn-secondary">Cancel</button>
-              <button onClick={() => setStep('confirm')} className="sa-btn sa-btn-primary">Next: Review Terms ➔</button>
+              <button
+                onClick={() => {
+                  if (form.duration_days === 'custom' && !form.valid_until) {
+                    alert('Please select an expiry date before reviewing terms.');
+                    return;
+                  }
+                  setStep('confirm');
+                }}
+                className="sa-btn sa-btn-primary"
+              >
+                Next: Review Terms ➔
+              </button>
             </div>
           </div>
         )}

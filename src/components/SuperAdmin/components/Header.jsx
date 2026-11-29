@@ -11,6 +11,7 @@ import {
   ChevronRight, 
   X 
 } from 'lucide-react';
+import { resolveImageUrl } from '../../../utils/imageHelper';
 
 export default function Header({ 
   username, 
@@ -19,6 +20,7 @@ export default function Header({
   onOpenBroadcast,
   onLogout,
   logoUrl,
+  dbStats = null,
   alerts = { tickets: 0, failed: 0, expiring: 0, pending: 0, total: 0 },
   onNavigate = () => {}
 }) {
@@ -29,7 +31,11 @@ export default function Header({
   let cachedLogo = '';
   try { cachedLogo = localStorage.getItem('touchqr_platform_logo_url') || ''; } catch {}
   const effectiveLogo = logoUrl || cachedLogo || '/api/r2-proxy/superadmin/branding/logo.webp';
-  const resolvedLogoUrl = effectiveLogo ? (effectiveLogo.startsWith('http') || effectiveLogo.startsWith('/') ? effectiveLogo : `/${effectiveLogo}`) : '';
+  const resolvedLogoUrl = resolveImageUrl(effectiveLogo);
+
+  useEffect(() => {
+    setLogoErr(false);
+  }, [resolvedLogoUrl]);
 
   const shortTitles = {
     overview: 'Overview',
@@ -106,11 +112,23 @@ export default function Header({
 
       {/* RIGHT: System Status, Broadcast, Live Notification Center & Profile */}
       <div className="sa-header-right">
-        {/* All Systems Operational Badge (Desktop/Tablet Only) */}
-        <div className="sa-ssl-badge sa-desktop-only-ssl" title="Neon DB, Cashfree & APIs Operational">
-          <span className="sa-live-dot active" />
-          <span className="sa-ssl-text" style={{ color: '#15803D' }}>All Systems Operational</span>
-        </div>
+        {/* System Operational Status Badge (Desktop/Tablet Only) */}
+        {(() => {
+          const isDegraded = dbStats && ((dbStats.database?.status && dbStats.database.status !== 'CONNECTED') || dbStats.success === false);
+          const isChecking = !dbStats;
+          const dotClass = isDegraded ? 'danger' : (isChecking ? 'muted' : 'active');
+          const label = isDegraded ? 'System Degraded' : (isChecking ? 'Checking Systems...' : 'All Systems Operational');
+          const textColor = isDegraded ? '#DC2626' : (isChecking ? '#64748B' : '#15803D');
+          const title = isDegraded
+            ? `Database: ${dbStats?.database?.status || 'Unknown'}`
+            : (isChecking ? 'Checking Neon DB, Cashfree & APIs...' : 'Neon DB, Cashfree & APIs Operational');
+          return (
+            <div className="sa-ssl-badge sa-desktop-only-ssl" title={title}>
+              <span className={`sa-live-dot ${dotClass}`} />
+              <span className="sa-ssl-text" style={{ color: textColor }}>{label}</span>
+            </div>
+          );
+        })()}
 
         {/* Broadcast Button (Desktop/Tablet Only) */}
         {onOpenBroadcast && (

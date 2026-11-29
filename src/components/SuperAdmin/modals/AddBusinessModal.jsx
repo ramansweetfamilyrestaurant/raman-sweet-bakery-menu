@@ -104,7 +104,7 @@ export default function AddBusinessModal({
 
   // Effective Super Admin Token with resilient fallbacks
   const getEffectiveToken = () => {
-    return token || (typeof window !== 'undefined' ? (localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token')) : null);
+    return token || (typeof window !== 'undefined' ? (localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token')) : null);
   };
 
   // Reset form completely
@@ -161,18 +161,29 @@ export default function AddBusinessModal({
     onClose();
   };
 
-  // Auto-generate slug & username on typing business name
+  // Auto-generate slug & username on typing business name (unless user manually overrode them)
   const handleNameChange = (e) => {
     const val = e.target.value;
-    const autoSlug = val.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
-    const autoUser = val.toLowerCase().replace(/[^a-z0-9]/g, '') + '_admin';
+    const normalizeSlug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    const normalizeUser = (s) => {
+      const base = String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      return base ? `${base}_admin` : '';
+    };
+    const autoSlug = normalizeSlug(val);
+    const autoUser = normalizeUser(val);
 
-    setFormData(prev => ({
-      ...prev,
-      name: val,
-      slug: prev.slug === '' || prev.slug === autoSlug.slice(0, -1) ? autoSlug : prev.slug,
-      owner_username: prev.owner_username === '' ? autoUser : prev.owner_username
-    }));
+    setFormData(prev => {
+      const prevAutoSlug = normalizeSlug(prev.name);
+      const prevAutoUser = normalizeUser(prev.name);
+      const shouldUpdateSlug = prev.slug === '' || prev.slug === prevAutoSlug;
+      const shouldUpdateUser = prev.owner_username === '' || prev.owner_username === prevAutoUser;
+      return {
+        ...prev,
+        name: val,
+        slug: shouldUpdateSlug ? autoSlug : prev.slug,
+        owner_username: shouldUpdateUser ? autoUser : prev.owner_username
+      };
+    });
   };
 
   // Resolve service model and matching plan when business type changes
@@ -296,7 +307,7 @@ export default function AddBusinessModal({
           theme_color: formData.theme_color || 'gold',
           business_type: formData.business_type,
           service_model: formData.service_model,
-          owner_email: formData.email || formData.owner_email || '',
+          owner_email: (formData.owner_email || formData.email || '').trim(),
           gstin_number: formData.is_gst_applicable ? formData.gstin : '',
           onboarding_mode: (formData.onboarding_mode === 'cashfree_trial' ? 'trial' : 'active'),
           trial_days: formData.trial_days || defaultTrialDays || 16,
@@ -364,7 +375,7 @@ export default function AddBusinessModal({
         business_type: formData.business_type,
         service_model: formData.service_model,
         business_category: formData.service_model,
-        owner_email: formData.email || formData.owner_email || '',
+        owner_email: (formData.owner_email || formData.email || '').trim(),
         gstin_number: formData.is_gst_applicable ? formData.gstin : '',
         onboarding_mode: formData.onboarding_mode,
         trial_days: formData.trial_days || defaultTrialDays || 16,
@@ -472,7 +483,6 @@ Need assistance? Reply directly to this message.`;
         justifyContent: 'center',
         padding: '12px'
       }}
-      onClick={handleModalClose}
     >
       <style>{`
         .add-biz-grid-2 {
@@ -1531,8 +1541,8 @@ Need assistance? Reply directly to this message.`;
                   </label>
                   <input
                     type="email"
-                    placeholder="owner@business.com"
-                    value={formData.owner_email || formData.email}
+                    placeholder={formData.email || 'owner@business.com'}
+                    value={formData.owner_email}
                     onChange={e => setFormData({ ...formData, owner_email: e.target.value })}
                     style={{ width: '100%', minHeight: '44px', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 600, outline: 'none', boxSizing: 'border-box' }}
                   />

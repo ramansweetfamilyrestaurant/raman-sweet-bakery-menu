@@ -1244,6 +1244,14 @@
   display: none;
 }
 
+.sa-mobile-card-list {
+  display: none;
+}
+
+.sa-collapsed-badge-dot {
+  display: none;
+}
+
 /* 1. 📱 ULTRA-COMPACT SLEEK MOBILE DENSITY (360px - 767px) */
 
 @media (max-width: 767px) {
@@ -1581,10 +1589,14 @@
     overflow: hidden;
   }
 
-  .sa-sidebar span,
+  .sa-sidebar span:not(.sa-collapsed-badge-dot),
   .sa-sidebar .sa-sidebar-header > button,
   .sa-sidebar .sa-brand div {
     display: none !important;
+  }
+
+  .sa-sidebar .sa-collapsed-badge-dot {
+    display: block !important;
   }
 
   .sa-sidebar .sa-brand {
@@ -1656,10 +1668,14 @@
     width: 72px;
   }
 
-  .sa-sidebar.collapsed span,
+  .sa-sidebar.collapsed span:not(.sa-collapsed-badge-dot),
   .sa-sidebar.collapsed .sa-brand div,
   .sa-sidebar.collapsed .sa-sidebar-footer span {
     display: none !important;
+  }
+
+  .sa-sidebar.collapsed .sa-collapsed-badge-dot {
+    display: block !important;
   }
 
   .sa-sidebar.collapsed .sa-nav-item {

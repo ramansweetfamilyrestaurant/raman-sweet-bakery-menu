@@ -16,6 +16,7 @@ import {
 } from '../../../utils/auditLogHelpers';
 
 export default function AuditLogsView({
+  token = '',
   auditLogs = [],
   loading = false,
   error = null,
@@ -38,6 +39,7 @@ export default function AuditLogsView({
   const [expandedId, setExpandedId] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [viewMode, setViewMode] = useState('live'); // 'live' | 'archives'
+  const skipNextSearchDebounceRef = useRef(false);
 
   // Metrics counts: uses platform-wide serverStats if provided, or computes on current stream
   const stats = useMemo(() => {
@@ -47,40 +49,7 @@ export default function AuditLogsView({
     return computeAuditStats(auditLogs);
   }, [serverStats, auditLogs]);
 
-  // Unified pagination state
-  const effectivePagination = useMemo(() => {
-    if (pagination && typeof pagination === 'object') {
-      const tot = pagination.total !== undefined ? pagination.total : (auditLogs ? auditLogs.length : 0);
-      const lim = pagination.limit || pageSize;
-      const curPage = pagination.page || page;
-      const totPages = pagination.totalPages || Math.max(1, Math.ceil(tot / lim));
-      return {
-        page: curPage,
-        limit: lim,
-        total: tot,
-        totalPages: totPages,
-        hasNextPage: pagination.hasNextPage !== undefined ? Boolean(pagination.hasNextPage) : curPage < totPages,
-        hasPrevPage: pagination.hasPrevPage !== undefined ? Boolean(pagination.hasPrevPage) : curPage > 1,
-        currentPageCount: pagination.currentPageCount !== undefined ? pagination.currentPageCount : (auditLogs ? auditLogs.length : 0)
-      };
-    }
-    const total = auditLogs ? auditLogs.length : 0;
-    const totalPages = Math.max(1, Math.ceil(total / pageSize));
-    return {
-      page,
-      limit: pageSize,
-      total,
-      totalPages,
-      hasNextPage: page < totalPages,
-      hasPrevPage: page > 1,
-      currentPageCount: total
-    };
-  }, [pagination, page, pageSize, auditLogs]);
-
-  // Filtered Logs
-  // When server-side onFetchLogs is available, server delivers pre-filtered records.
-  // When running locally without onFetchLogs (fallback), performs full in-memory filter.
-  const filteredLogs = useMemo(() => {
+  const localFilteredLogs = useMemo(() => {
     if (onFetchLogs) {
       return auditLogs || [];
     }
@@ -102,15 +71,17 @@ export default function AuditLogsView({
       })
       .filter(log => {
         if (!startDate) return true;
-        const logTime = new Date(log.created_at || Date.now()).getTime();
-        const start = new Date(startDate).getTime();
-        return logTime >= start;
+        if (!log.created_at) return false;
+        const logTime = new Date(log.created_at).getTime();
+        const start = new Date(`${startDate}T00:00:00+05:30`).getTime();
+        return !isNaN(logTime) && logTime >= start;
       })
       .filter(log => {
         if (!endDate) return true;
-        const logTime = new Date(log.created_at || Date.now()).getTime();
-        const end = new Date(`${endDate}T23:59:59.999Z`).getTime();
-        return logTime <= end;
+        if (!log.created_at) return false;
+        const logTime = new Date(log.created_at).getTime();
+        const end = new Date(`${endDate}T23:59:59.999+05:30`).getTime();
+        return !isNaN(logTime) && logTime <= end;
       })
       .filter(log => {
         if (!searchQuery.trim()) return true;
@@ -127,11 +98,53 @@ export default function AuditLogsView({
       });
   }, [auditLogs, onFetchLogs, activeFilter, actorFilter, restaurantFilter, startDate, endDate, searchQuery, restaurants]);
 
-  // Debounced search query trigger (waits 300ms before server dispatch, skips initial mount)
+  const filteredLogs = useMemo(() => {
+    if (onFetchLogs) {
+      return localFilteredLogs;
+    }
+    const startIdxLocal = (page - 1) * pageSize;
+    return localFilteredLogs.slice(startIdxLocal, startIdxLocal + pageSize);
+  }, [localFilteredLogs, onFetchLogs, page, pageSize]);
+
+  // Unified pagination state
+  const effectivePagination = useMemo(() => {
+    if (pagination && typeof pagination === 'object') {
+      const tot = pagination.total !== undefined ? pagination.total : (auditLogs ? auditLogs.length : 0);
+      const lim = pagination.limit || pageSize;
+      const curPage = pagination.page || page;
+      const totPages = pagination.totalPages || Math.max(1, Math.ceil(tot / lim));
+      return {
+        page: curPage,
+        limit: lim,
+        total: tot,
+        totalPages: totPages,
+        hasNextPage: pagination.hasNextPage !== undefined ? Boolean(pagination.hasNextPage) : curPage < totPages,
+        hasPrevPage: pagination.hasPrevPage !== undefined ? Boolean(pagination.hasPrevPage) : curPage > 1,
+        currentPageCount: pagination.currentPageCount !== undefined ? pagination.currentPageCount : (auditLogs ? auditLogs.length : 0)
+      };
+    }
+    const total = localFilteredLogs.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    return {
+      page,
+      limit: pageSize,
+      total,
+      totalPages,
+      hasNextPage: page < totalPages,
+      hasPrevPage: page > 1,
+      currentPageCount: filteredLogs.length
+    };
+  }, [pagination, page, pageSize, auditLogs, localFilteredLogs, filteredLogs]);
+
+  // Debounced search query trigger (waits 300ms before server dispatch, skips initial mount & reset)
   const isSearchMountedRef = useRef(false);
   useEffect(() => {
     if (!isSearchMountedRef.current) {
       isSearchMountedRef.current = true;
+      return;
+    }
+    if (skipNextSearchDebounceRef.current) {
+      skipNextSearchDebounceRef.current = false;
       return;
     }
     const timer = setTimeout(() => {
@@ -146,7 +159,7 @@ export default function AuditLogsView({
           start_date: startDate || null,
           end_date: endDate || null,
           search: searchQuery
-        });
+        }, true);
       }
     }, 300);
     return () => clearTimeout(timer);
@@ -166,7 +179,7 @@ export default function AuditLogsView({
         start_date: startDate || null,
         end_date: endDate || null,
         search: searchQuery
-      });
+      }, true);
     }
   };
 
@@ -184,7 +197,7 @@ export default function AuditLogsView({
         start_date: startDate || null,
         end_date: endDate || null,
         search: searchQuery
-      });
+      }, true);
     }
   };
 
@@ -202,13 +215,18 @@ export default function AuditLogsView({
         start_date: startDate || null,
         end_date: endDate || null,
         search: searchQuery
-      });
+      }, true);
     }
   };
 
   const handleDateChange = (start, end) => {
-    setStartDate(start);
-    setEndDate(end);
+    let nextStart = start;
+    let nextEnd = end;
+    if (nextStart && nextEnd && nextStart > nextEnd) {
+      nextEnd = nextStart;
+    }
+    setStartDate(nextStart);
+    setEndDate(nextEnd);
     setPage(1);
     if (onFetchLogs) {
       onFetchLogs({
@@ -217,10 +235,10 @@ export default function AuditLogsView({
         category: activeFilter,
         actor: actorFilter,
         restaurant_id: restaurantFilter,
-        start_date: start || null,
-        end_date: end || null,
+        start_date: nextStart || null,
+        end_date: nextEnd || null,
         search: searchQuery
-      });
+      }, true);
     }
   };
 
@@ -238,7 +256,7 @@ export default function AuditLogsView({
         start_date: startDate || null,
         end_date: endDate || null,
         search: searchQuery
-      });
+      }, true);
     }
   };
 
@@ -255,7 +273,7 @@ export default function AuditLogsView({
         start_date: startDate || null,
         end_date: endDate || null,
         search: searchQuery
-      });
+      }, true);
     }
   };
 
@@ -275,6 +293,9 @@ export default function AuditLogsView({
   };
 
   const handleClearFilters = () => {
+    if (searchQuery !== '') {
+      skipNextSearchDebounceRef.current = true;
+    }
     setActiveFilter('all');
     setActorFilter('all');
     setRestaurantFilter('all');
@@ -292,7 +313,7 @@ export default function AuditLogsView({
         start_date: null,
         end_date: null,
         search: ''
-      });
+      }, true);
     }
   };
 
@@ -310,29 +331,36 @@ export default function AuditLogsView({
   // Export audit logs as CSV
   const handleExportCSV = () => {
     if (filteredLogs.length === 0) return;
+    const escapeCell = (val) => {
+      const raw = String(val ?? '');
+      const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const headers = ['ID', 'Timestamp', 'Actor Role', 'Category', 'Action', 'Restaurant ID', 'Restaurant Name', 'Details'];
     const rows = filteredLogs.map(log => {
       const tenantInfo = resolveTenantDisplay(log, restaurants);
       return [
         log.id,
-        `"${new Date(log.created_at || Date.now()).toISOString()}"`,
-        `"${log.actor_role || 'system'}"`,
-        `"${getCategory(log).label}"`,
-        `"${(log.action || '').replace(/"/g, '""')}"`,
+        log.created_at ? new Date(log.created_at).toISOString() : '',
+        log.actor_role || 'system',
+        getCategory(log).label,
+        log.action || '',
         log.restaurant_id || 'System',
-        `"${(tenantInfo.name || '').replace(/"/g, '""')}"`,
-        `"${(log.details || '').replace(/"/g, '""')}"`
+        tenantInfo.name || '',
+        log.details || ''
       ];
     });
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvString = [headers.map(escapeCell).join(','), ...rows.map(r => r.map(escapeCell).join(','))].join('\n');
+    const blob = new Blob(['\uFEFF' + csvString], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `touchqr_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.href = url;
+    link.download = `touchqr_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleCopyJson = (log) => {
@@ -423,7 +451,7 @@ export default function AuditLogsView({
   if (viewMode === 'archives') {
     return (
       <div className="sa-audit-container">
-        <AuditArchivesView onBackToLive={() => setViewMode('live')} />
+        <AuditArchivesView token={token} onBackToLive={() => setViewMode('live')} />
       </div>
     );
   }
@@ -679,6 +707,7 @@ export default function AuditLogsView({
             <input
               type="date"
               value={startDate}
+              max={endDate || undefined}
               onChange={(e) => handleDateChange(e.target.value, endDate)}
               placeholder="From Date"
               title="Start Date"
@@ -687,6 +716,7 @@ export default function AuditLogsView({
             <input
               type="date"
               value={endDate}
+              min={startDate || undefined}
               onChange={(e) => handleDateChange(startDate, e.target.value)}
               placeholder="To Date"
               title="End Date"

@@ -20,6 +20,7 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
       .then(data => {
         if (data && typeof data.platform_logo_url === 'string') {
           setPlatformLogo(data.platform_logo_url);
+          setLogoErr(false);
           try {
             if (data.platform_logo_url.trim()) {
               localStorage.setItem('touchqr_platform_logo_url', data.platform_logo_url);
@@ -34,11 +35,16 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const trimmedUsername = username.trim();
+    if (!trimmedUsername) {
+      setError('Please enter your username.');
+      return;
+    }
     setError('');
     setLoading(true);
 
     try {
-      const data = await superAdminLogin(username.trim(), password);
+      const data = await superAdminLogin(trimmedUsername, password);
       onLoginSuccess(data.token, data.username);
     } catch (err) {
       setError(err.message || 'Invalid Super Admin credentials');

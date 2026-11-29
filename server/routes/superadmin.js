@@ -478,9 +478,22 @@ router.get('/restaurants/:id/360', authenticateToken, requireSuperAdmin, async (
         scan_count: resto.scan_count || 0,
         total_tables: Number(resto.total_tables || 0),
         total_rooms: Number(resto.total_rooms || 0),
+        total_screens: Number(resto.total_screens || 0),
+        total_seats: Number(resto.total_seats || 0),
         total_cabins: Number(resto.total_cabins || 0),
         total_vip: Number(resto.total_vip || 0),
+        owner_username: adminUser?.username || resto.owner_username || '',
+        owner_email: resto.owner_email || '',
+        whatsapp_number: resto.whatsapp_number || '',
+        order_retention_days: resto.order_retention_days || 90,
+        whatsapp_enabled: resto.whatsapp_enabled !== 0 && resto.whatsapp_enabled !== false && resto.whatsapp_enabled !== '0',
+        direct_ordering_enabled: Boolean(resto.direct_ordering_enabled && resto.direct_ordering_enabled !== '0'),
+        google_reviews_enabled: resto.google_reviews_enabled !== 0 && resto.google_reviews_enabled !== false && resto.google_reviews_enabled !== '0',
+        counter_ordering_enabled: resto.counter_ordering_enabled !== 0 && resto.counter_ordering_enabled !== false && resto.counter_ordering_enabled !== '0',
         plan_tier: resto.plan_tier || 'pro',
+        plan_price: resto.plan_price !== undefined && resto.plan_price !== null ? Number(resto.plan_price) : entitlements.plan_price,
+        plan_expires_at: resto.plan_expires_at || null,
+        trial_ends_at: resto.trial_ends_at || null,
         is_vip: canonicalState.isComplimentary,
         is_complimentary: canonicalState.isComplimentary
       },
@@ -575,9 +588,9 @@ router.get('/restaurants/:id/360', authenticateToken, requireSuperAdmin, async (
           percentage: (entitlements.quotas.rooms && entitlements.quotas.rooms < 9999) ? Math.min(100, Math.round((Number(resto.total_rooms || 0) / entitlements.quotas.rooms) * 100)) : 0
         },
         seats: {
-          current: Number(resto.total_seats || resto.total_tables || 0),
+          current: Number(resto.total_seats || 0),
           limit: entitlements.quotas.seats,
-          percentage: (entitlements.quotas.seats && entitlements.quotas.seats < 9999) ? Math.min(100, Math.round((Number(resto.total_seats || resto.total_tables || 0) / entitlements.quotas.seats) * 100)) : 0
+          percentage: (entitlements.quotas.seats && entitlements.quotas.seats < 9999) ? Math.min(100, Math.round((Number(resto.total_seats || 0) / entitlements.quotas.seats) * 100)) : 0
         },
         screens: {
           current: Number(resto.total_screens || 0),
@@ -1133,13 +1146,13 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
       plan_tier !== undefined && plan_tier !== null && plan_tier !== '' ? plan_tier : (currentResto.plan_tier || 'pro'),
       plan_price !== undefined && plan_price !== null && plan_price !== '' ? parseFloat(plan_price) : (currentResto.plan_price !== undefined && currentResto.plan_price !== null ? parseFloat(currentResto.plan_price) : (currentResto.subscription_type === 'ADMIN_GRANTED' ? 0 : 999)),
       plan_expires_at !== undefined ? (plan_expires_at || null) : (currentResto.plan_expires_at || null),
-      whatsapp_number || phone || '',
-      whatsapp_enabled !== false && whatsapp_enabled !== 0 && whatsapp_enabled !== 'false' ? 1 : 0,
-      direct_ordering_enabled !== false && direct_ordering_enabled !== 0 && direct_ordering_enabled !== 'false' ? 1 : 0,
-      google_reviews_enabled !== false && google_reviews_enabled !== 0 && google_reviews_enabled !== 'false' ? 1 : 0,
-      theme_color || 'gold',
-      order_retention_days ? parseInt(order_retention_days, 10) : 90,
-      cleanDomain !== null ? cleanDomain : (custom_domain !== undefined ? '' : null),
+      whatsapp_number !== undefined ? (whatsapp_number || phone || '') : (currentResto.whatsapp_number || phone || ''),
+      whatsapp_enabled !== undefined ? (whatsapp_enabled !== false && whatsapp_enabled !== 0 && whatsapp_enabled !== 'false' ? 1 : 0) : (currentResto.whatsapp_enabled !== undefined && currentResto.whatsapp_enabled !== null ? (currentResto.whatsapp_enabled ? 1 : 0) : 1),
+      direct_ordering_enabled !== undefined ? (direct_ordering_enabled !== false && direct_ordering_enabled !== 0 && direct_ordering_enabled !== 'false' ? 1 : 0) : (currentResto.direct_ordering_enabled ? 1 : 0),
+      google_reviews_enabled !== undefined ? (google_reviews_enabled !== false && google_reviews_enabled !== 0 && google_reviews_enabled !== 'false' ? 1 : 0) : (currentResto.google_reviews_enabled !== undefined && currentResto.google_reviews_enabled !== null ? (currentResto.google_reviews_enabled ? 1 : 0) : 1),
+      theme_color || currentResto.theme_color || 'gold',
+      order_retention_days ? parseInt(order_retention_days, 10) : (currentResto.order_retention_days || 90),
+      cleanDomain !== null ? cleanDomain : (custom_domain !== undefined ? '' : currentResto.custom_domain || null),
       owner_name !== undefined ? owner_name : null,
       cleanOwnerEmail !== undefined,
       cleanOwnerEmail !== undefined ? cleanOwnerEmail : null,
@@ -1154,21 +1167,25 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
       id
     ]);
 
-    // Keep active subscriptions table record in sync with edited plan / price, but do not overwrite
-    // preserved paid subscription if tenant has an active admin-granted VIP pass or if updating to VIP
+    // Keep active subscriptions table record in sync with edited plan / price / expiry dates,
+    // without overwriting preserved paid subscription if tenant has an active admin-granted VIP pass or if updating to VIP
     const effectiveTier = (plan_tier !== undefined ? plan_tier : currentResto.plan_tier || 'pro').toLowerCase();
     const isVipTier = effectiveTier.includes('vip') || currentResto.subscription_type === 'ADMIN_GRANTED';
-    if (!isVipTier && (plan_tier !== undefined || plan_price !== undefined)) {
+    if (!isVipTier && (plan_tier !== undefined || plan_price !== undefined || plan_expires_at !== undefined || trial_ends_at !== undefined || trial_days !== undefined)) {
       const effectivePrice = plan_price !== undefined ? parseFloat(plan_price) : parseFloat(currentResto.plan_price || 0);
       const targetPlanRows = await query('SELECT id FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [effectiveTier]);
       const targetPlanId = targetPlanRows.length > 0 ? targetPlanRows[0].id : null;
+      const syncPeriodEnd = plan_expires_at !== undefined ? (plan_expires_at || null) : null;
+      const syncTrialEnd = (trial_ends_at !== undefined || trial_days !== undefined) ? effectiveTrialEndsAt : null;
       await query(`
         UPDATE subscriptions 
         SET amount = $1, 
             plan_id = COALESCE($2, plan_id),
+            current_period_end = COALESCE($3, current_period_end),
+            trial_end = COALESCE($4, trial_end),
             updated_at = CURRENT_TIMESTAMP
-        WHERE restaurant_id = $3 AND status IN ('active', 'trialing')
-      `, [effectivePrice, targetPlanId, id]).catch(() => {});
+        WHERE restaurant_id = $5 AND status IN ('active', 'trialing')
+      `, [effectivePrice, targetPlanId, syncPeriodEnd, syncTrialEnd, id]).catch(() => {});
     }
 
     // Invalidate subscription status cache for immediate consistency
@@ -1248,8 +1265,15 @@ router.post('/restaurants/:id/grant-free-access', authenticateToken, requireSupe
     if (isLifetimeGrant) {
       expiryDate = null; // Explicit lifetime grant: Access Until: Lifetime, with no finite expiry
     } else if (valid_until) {
-      expiryDate = new Date(valid_until).toISOString();
-    } else if (duration_days) {
+      const rawValidUntil = String(valid_until).trim();
+      const parsedValidUntil = /^\d{4}-\d{2}-\d{2}$/.test(rawValidUntil)
+        ? new Date(`${rawValidUntil}T23:59:59.999Z`)
+        : new Date(rawValidUntil);
+      if (isNaN(parsedValidUntil.getTime())) {
+        return res.status(400).json({ error: 'Invalid custom expiry date provided.' });
+      }
+      expiryDate = parsedValidUntil.toISOString();
+    } else if (duration_days && String(duration_days).toLowerCase() !== 'custom') {
       const dDays = Math.max(1, parseInt(duration_days, 10) || 30);
       const currentExpTime = (currentResto?.plan_expires_at && !isNaN(new Date(currentResto.plan_expires_at).getTime()))
         ? new Date(currentResto.plan_expires_at).getTime()
@@ -1662,8 +1686,10 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
     `, [
       cleanKey,
       name.trim(),
-      price ? parseFloat(price) : 999,
-      original_price ? parseFloat(original_price) : (price ? parseFloat(price) * 2 - 1 : 1999),
+      (price !== undefined && price !== null && price !== '' && !Number.isNaN(Number(price))) ? parseFloat(price) : 999,
+      (original_price !== undefined && original_price !== null && original_price !== '' && !Number.isNaN(Number(original_price)))
+        ? parseFloat(original_price)
+        : ((price !== undefined && price !== null && price !== '' && !Number.isNaN(Number(price))) ? (parseFloat(price) > 0 ? parseFloat(price) * 2 - 1 : 0) : 1999),
       badge || '👑 CUSTOM',
       description || '',
       wVal,
@@ -2354,6 +2380,8 @@ router.post('/optimize-db', authenticateToken, requireSuperAdmin, async (req, re
   try {
     const daysOld = req.body.daysOld || 90;
     const result = await runAutoDataSummarization(daysOld, null);
+    operationsStatsCache = null;
+    operationsStatsCacheTime = 0;
     res.json(result);
   } catch (err) {
     console.error('Superadmin DB optimization error:', err);
@@ -2767,9 +2795,17 @@ router.get('/support/tickets', authenticateToken, requireSuperAdmin, async (req,
       whereConditions.push(`st.restaurant_id = $${params.length}`);
     }
 
-    if (businessTypeFilter) {
-      params.push(businessTypeFilter);
-      whereConditions.push(`r.business_type = $${params.length}`);
+    if (businessTypeFilter && businessTypeFilter !== 'all') {
+      if (businessTypeFilter === 'hotel' || businessTypeFilter === 'hotel_resort') {
+        whereConditions.push(`(LOWER(COALESCE(r.business_type, '')) IN ('hotel', 'hotel_resort') OR LOWER(COALESCE(r.service_model, '')) = 'hotel')`);
+      } else if (businessTypeFilter === 'cinema' || businessTypeFilter === 'cinema_theatre') {
+        whereConditions.push(`(LOWER(COALESCE(r.business_type, '')) IN ('cinema', 'cinema_theatre') OR LOWER(COALESCE(r.service_model, '')) IN ('cinema', 'seat_service'))`);
+      } else if (businessTypeFilter === 'restaurant') {
+        whereConditions.push(`(LOWER(COALESCE(r.business_type, 'restaurant')) NOT IN ('hotel', 'hotel_resort', 'cinema', 'cinema_theatre') AND LOWER(COALESCE(r.service_model, 'dine_in')) NOT IN ('hotel', 'cinema', 'seat_service'))`);
+      } else {
+        params.push(businessTypeFilter);
+        whereConditions.push(`LOWER(COALESCE(r.business_type, '')) = $${params.length}`);
+      }
     }
 
     if (search) {

@@ -10,6 +10,7 @@ import '../styles/SuperAdmin.css';
 
 export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys = () => { } }) {
   const [telemetry, setTelemetry] = useState(null);
+  const [telemetryError, setTelemetryError] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [optimizing, setOptimizing] = useState(false);
@@ -22,11 +23,11 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
 
   const resolveToken = () => {
     return token ||
+      localStorage.getItem('saas_super_token') ||
       localStorage.getItem('touchqr_superadmin_token') ||
       localStorage.getItem('token') ||
-      localStorage.getItem('saas_super_token') ||
-      sessionStorage.getItem('touchqr_superadmin_token') ||
-      sessionStorage.getItem('saas_super_token');
+      sessionStorage.getItem('saas_super_token') ||
+      sessionStorage.getItem('touchqr_superadmin_token');
   };
 
   useEffect(() => {
@@ -36,10 +37,12 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
   const fetchTelemetry = async (isManual = false) => {
     if (isManual) setRefreshing(true);
     else setLoading(true);
+    setTelemetryError('');
 
     try {
       const authToken = resolveToken();
-      const res = await fetch('/api/superadmin/operations/stats', {
+      const url = isManual ? '/api/superadmin/operations/stats?force=1' : '/api/superadmin/operations/stats';
+      const res = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${authToken}`
         }
@@ -47,9 +50,14 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
       if (res.ok) {
         const data = await res.json();
         setTelemetry(data);
+        setTelemetryError('');
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setTelemetryError(errData.error || errData.message || `Telemetry request failed (Status ${res.status})`);
       }
     } catch (err) {
       console.error('Failed to load operations telemetry:', err);
+      setTelemetryError(err.message || 'Unable to connect to telemetry service');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -91,9 +99,12 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
       // Only send operational policy keys to prevent Cashfree production password guard triggers
       const payload = {
         global_order_retention_days: paymentKeys?.global_order_retention_days || '90',
-        default_trial_days: paymentKeys?.default_trial_days || '16',
-        support_whatsapp: paymentKeys?.support_whatsapp || ''
+        default_trial_days: paymentKeys?.default_trial_days || '16'
       };
+      const waTrimmed = String(paymentKeys?.support_whatsapp || '').trim();
+      if (waTrimmed) {
+        payload.support_whatsapp = waTrimmed;
+      }
       const res = await fetch('/api/superadmin/settings', {
         method: 'POST',
         headers: {
@@ -187,9 +198,13 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
       `- Subscription Maintenance Cron: ${services.subscription_cron.interval || 'Every 60 Minutes'}`
     ].join('\n');
 
-    navigator.clipboard.writeText(report);
-    setCopiedReport(true);
-    setTimeout(() => setCopiedReport(false), 3000);
+    try {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(report).catch(() => {});
+      }
+      setCopiedReport(true);
+      setTimeout(() => setCopiedReport(false), 3000);
+    } catch {}
   };
 
   const getTableIcon = (tableName) => {
@@ -269,9 +284,10 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
                 </h2>
                 <span style={{
                   padding: '3px 8px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 900,
-                  background: '#10B981', color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px'
+                  background: (telemetryError || db.status === 'ERROR' || db.status === 'DISCONNECTED') ? '#EF4444' : '#10B981',
+                  color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px'
                 }}>
-                  ● LIVE HEALTHY
+                  {(telemetryError || db.status === 'ERROR' || db.status === 'DISCONNECTED') ? '⚠️ TELEMETRY DEGRADED' : '● LIVE HEALTHY'}
                 </span>
               </div>
               <p style={{ margin: '4px 0 0 0', fontSize: '0.78rem', color: '#A7F3D0', fontWeight: 600 }}>
@@ -420,7 +436,7 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
       >
         {[
           { id: 'overview', label: 'Telemetry & Services', icon: Gauge },
-          { id: 'tables', label: `Database Tables (${db.tables.length || 13})`, icon: Database },
+          { id: 'tables', label: `Database Tables (${db.tables.length})`, icon: Database },
           { id: 'maintenance', label: 'Vacuum & Archival', icon: Zap },
           { id: 'policies', label: 'Operational Policies', icon: Settings }
         ].map(tab => {
@@ -449,6 +465,17 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
         })}
       </div>
 
+      {telemetryError && (
+        <div style={{
+          padding: '12px 16px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800,
+          background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FCA5A5',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap'
+        }}>
+          <span>⚠️ Live telemetry fetch failed: {telemetryError}</span>
+          <button type="button" onClick={() => fetchTelemetry(true)} className="sa-btn sa-btn-secondary sa-btn-sm">Retry</button>
+        </div>
+      )}
+
       {optimizeMsg && (
         <div style={{
           padding: '12px 16px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800,
@@ -476,7 +503,9 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
                   <Database size={18} />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#15803D' }}>🟢 Connected</div>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: (telemetryError || db.status === 'ERROR' || db.status === 'DISCONNECTED') ? '#DC2626' : '#15803D' }}>
+                    {(telemetryError || db.status === 'ERROR' || db.status === 'DISCONNECTED') ? '🔴 Unavailable' : '🟢 Connected'}
+                  </div>
                   <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--sa-text-main)' }}>{db.provider}</div>
                   <div style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)' }}>{db.total_size} • {db.ping_ms}ms</div>
                 </div>
@@ -770,6 +799,11 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
               >
                 {keysSaving ? 'Saving Policy...' : '💾 Apply Retention Threshold'}
               </button>
+              {keysMsg && (
+                <div style={{ marginTop: '8px', fontSize: '0.78rem', fontWeight: 800, color: keysMsg.startsWith('⚠️') ? '#DC2626' : '#15803D', textAlign: 'center' }}>
+                  {keysMsg}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -833,7 +867,7 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
           >
             {keysSaving ? 'Saving Operational Settings...' : '💾 Save Global Policies & Settings'}
           </button>
-          {keysMsg && <span style={{ fontSize: '0.80rem', fontWeight: 800, color: '#15803D', textAlign: 'center' }}>{keysMsg}</span>}
+          {keysMsg && <span style={{ fontSize: '0.80rem', fontWeight: 800, color: keysMsg.startsWith('⚠️') ? '#DC2626' : '#15803D', textAlign: 'center' }}>{keysMsg}</span>}
         </div>
       )}
     </div>

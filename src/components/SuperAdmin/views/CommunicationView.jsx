@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Megaphone, Send, Trash2, Sparkles, AlertTriangle, ShieldAlert, Info, Users, Crown, Gift } from 'lucide-react';
 
-export default function CommunicationView({ announcementsList, onSendAnnouncement, onDeleteAnnouncement, onClearAll }) {
+export default function CommunicationView({ announcementsList = [], onSendAnnouncement, onDeleteAnnouncement, onClearAll }) {
   const [message, setMessage] = useState('');
   const [type, setType] = useState('info');
   const [targetAudience, setTargetAudience] = useState('all');

@@ -36,7 +36,7 @@ const getEventTaxonomy = (action = '') => {
   return { label: 'SYSTEM', bg: '#F3E8FF', color: '#7E22CE' };
 };
 
-export default function SuperAdminDashboard({ token, username, onLogout, onReturnToMenu, onImpersonate }) {
+export default function SuperAdminDashboard({ token, username, onLogout, onReturnToMenu, onImpersonate, onCredentialsUpdated }) {
   const [restaurants, setRestaurants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -206,6 +206,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
           r2_status: data.r2_status || prev.r2_status || 'active',
           support_whatsapp: data.support_whatsapp || prev.support_whatsapp || '919876543210',
           default_trial_days: data.default_trial_days || prev.default_trial_days || '16',
+          global_order_retention_days: data.global_order_retention_days || prev.global_order_retention_days || '90',
           platform_logo_url: logoUrlFromBackend !== undefined ? logoUrlFromBackend : prev.platform_logo_url
         }));
       }
@@ -335,15 +336,20 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
   const loadTicketCount = async () => {
     try {
-      const effectiveToken = token || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token') || localStorage.getItem('saas_super_token');
-      const res = await fetch('/api/superadmin/support/tickets', {
+      const effectiveToken = token || localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token');
+      const res = await fetch('/api/superadmin/support/tickets?limit=1', {
         headers: { Authorization: `Bearer ${effectiveToken}` }
       });
       if (res.ok) {
         const data = await res.json();
-        const list = Array.isArray(data) ? data : (data.tickets || []);
-        const count = list.filter(t => t.status === 'open' || t.status === 'in_progress' || t.status === 'pending').length;
-        setOpenTicketsCount(count);
+        if (data?.metrics) {
+          const totalOpen = Number(data.metrics.open_count || 0) + Number(data.metrics.in_progress_count || 0) + Number(data.metrics.waiting_on_tenant_count || 0);
+          setOpenTicketsCount(totalOpen);
+        } else {
+          const list = Array.isArray(data) ? data : (data.tickets || []);
+          const count = list.filter(t => t.status === 'open' || t.status === 'in_progress' || t.status === 'waiting_on_tenant').length;
+          setOpenTicketsCount(count);
+        }
       }
     } catch (e) {
       // silent fallback
@@ -352,7 +358,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
   const loadOperationsTelemetry = async () => {
     try {
-      const effectiveToken = token || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token') || localStorage.getItem('saas_super_token');
+      const effectiveToken = token || localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token');
       const res = await fetch('/api/superadmin/operations/stats', {
         headers: { Authorization: `Bearer ${effectiveToken}` }
       });
@@ -630,6 +636,10 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       if (res && res.token) {
         localStorage.setItem('saas_super_token', res.token);
         if (res.username) localStorage.setItem('saas_super_user', res.username);
+        if (onCredentialsUpdated) onCredentialsUpdated(res.token, res.username);
+      } else if (res?.username && onCredentialsUpdated) {
+        localStorage.setItem('saas_super_user', res.username);
+        onCredentialsUpdated(null, res.username);
       }
 
       setSecuritySuccess('✨ Master credentials updated successfully!');
@@ -698,13 +708,13 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
         );
 
     if (isVip) return 'vip';
-    const isAutoRenewOff = (r.auto_renew === 0 || r.auto_renew === false || r.cancel_requested_at !== null || r.subscription_status === 'auto_renew_off');
-    if (isAutoRenewOff) return 'autorenew_off';
+    const isFailed = (r.subscription_status === 'payment_failed' || r.subscription_status === 'past_due' || r.subscription_status === 'failed');
+    if (isFailed) return 'failed';
     const daysLeft = getDaysRemaining(r.access_until || r.plan_expires_at);
     const isExpired = (!isVip && daysLeft !== null && daysLeft <= 0) || r.subscription_status === 'expired';
     if (isExpired) return 'expired';
-    const isFailed = (r.subscription_status === 'payment_failed' || r.subscription_status === 'past_due' || r.subscription_status === 'failed');
-    if (isFailed) return 'failed';
+    const isAutoRenewOff = (r.auto_renew === 0 || r.auto_renew === false || r.cancel_requested_at !== null || r.subscription_status === 'auto_renew_off');
+    if (isAutoRenewOff) return 'autorenew_off';
 
     // Awaiting First Recurring Payment (Paid plan mandate authorized on Cashfree, pre-first debit)
     const isAwaitingCharge = (
@@ -714,6 +724,11 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     );
     if (isAwaitingCharge) return 'awaiting_charge';
 
+    const rawSubStatus = String(r.subscription_status || '').toLowerCase();
+    if (rawSubStatus === 'pending' || rawSubStatus === 'initialized' || rawSubStatus === 'bank_approval_pending') {
+      return 'pending';
+    }
+
     const isTrial = (r.subscription_status === 'trialing' || r.subscription_status === 'trial' || r.subscription_type === 'TRIAL' || (r.trial_ends_at && new Date(r.trial_ends_at) > new Date()));
     if (isTrial) return 'trial';
     return 'active';
@@ -722,8 +737,11 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   const matchesStatusFilter = (r, filter) => {
     if (!filter || filter === 'all') return true;
     if (filter === 'expiring') {
-      const d = getDaysRemaining(r.plan_expires_at);
-      return d !== null && d > 0 && d <= 7 && r.subscription_type !== 'ADMIN_GRANTED';
+      const d = getDaysRemaining(r.access_until || r.plan_expires_at);
+      return d !== null && d > 0 && d <= 7 && !isVipTenant(r) && !isLifetimeVipTenant(r) && r.active !== false;
+    }
+    if (filter === 'scheduled') {
+      return Boolean(r.scheduled_plan_key) && !isVipTenant(r);
     }
     return getTenantStatus(r) === filter;
   };
@@ -923,8 +941,27 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   const paidMrr = restaurants.reduce((acc, r) => acc + calculateTenantMrr(r), 0);
   const paidTenants = restaurants.filter(r => calculateTenantMrr(r) > 0);
   const potentialMrr = restaurants
-    .filter(r => r.active !== false && r.active !== 0 && r.active !== '0' && r.active !== 'false' && !r.is_vip && !r.is_complimentary && r.subscription_type !== 'ADMIN_GRANTED' && r.mandate_status !== 'admin_granted' && Number(r.plan_price) !== 0)
+    .filter(r => r.active !== false && r.active !== 0 && r.active !== '0' && r.active !== 'false' && !isVipTenant(r) && !(r.plan_price !== null && r.plan_price !== undefined && r.plan_price !== '' && Number(r.plan_price) === 0))
     .reduce((acc, r) => acc + (Number(r.recurring_amount) || Number(r.effective_plan_price) || Number(r.plan_price) || 0), 0);
+
+  const escapeCsvCell = (value) => {
+    const raw = String(value ?? '');
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
+  const triggerCsvDownload = (filename, headers, rows) => {
+    const csvLines = [headers.map(escapeCsvCell).join(','), ...rows.map(row => row.map(escapeCsvCell).join(','))].join('\n');
+    const blob = new Blob(['\uFEFF' + csvLines], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   // Render Directory Controls & Clean Tenant Cards Grid / Table
   const handleExportTenantsCsv = () => {
@@ -932,31 +969,24 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     const headers = ['ID', 'Name', 'Slug', 'Business Type', 'Service Model', 'Plan Tier', 'Price', 'Status', 'Expiry', 'Tables', 'Rooms', 'Screens', 'Seats', 'Phone', 'Owner Username', 'Owner Email', 'Scans'];
     const rows = filteredAndSortedRestaurants.map(r => [
       r.id,
-      `"${(r.name || '').replace(/"/g, '""')}"`,
-      r.slug,
+      r.name || '',
+      r.slug || '',
       r.business_type || 'restaurant',
       r.service_model || 'dine_in',
       r.plan_tier || 'pro',
-      r.plan_price || 0,
+      r.effective_plan_price !== undefined ? r.effective_plan_price : (r.plan_price ?? 0),
       getTenantStatus(r),
       r.access_until || r.plan_expires_at || 'Lifetime',
       r.total_tables || 0,
       r.total_rooms || 0,
       r.total_screens || 0,
       r.total_seats || 0,
-      `"${r.phone || r.whatsapp_number || ''}"`,
+      r.phone || r.whatsapp_number || '',
       r.owner_username || 'admin',
       r.owner_email || '',
       r.scan_count || 0
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `touchqr_tenants_directory_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    triggerCsvDownload(`touchqr_tenants_directory_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
   };
 
   const handleExportBillingCsv = () => {
@@ -982,37 +1012,29 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       const isVip = isVipTenant(r);
       const isLifetime = isLifetimeVipTenant(r);
       const daysLeft = getDaysRemaining(r.access_until || r.plan_expires_at);
-      const isExpired = (!isVip && daysLeft !== null && daysLeft <= 0) || r.subscription_status === 'expired';
       const planInfo = formatTenantPlanDisplay(r);
       const accessStr = isLifetime ? 'Lifetime' : (r.access_until || r.plan_expires_at || (daysLeft !== null ? `${daysLeft} days` : 'Active'));
       const autoRenewStr = isVip ? 'OFF (VIP)' : (r.auto_renew === 0 || r.auto_renew === false ? 'OFF' : 'ON');
 
       return [
         r.id,
-        `"${(r.name || '').replace(/"/g, '""')}"`,
+        r.name || '',
         r.slug || '',
         r.service_model || r.business_type || 'restaurant',
         r.owner_username || '',
         r.phone || '',
         r.owner_email || '',
-        `"${planInfo.primaryLabel}"`,
-        r.effective_plan_price !== undefined ? r.effective_plan_price : (r.plan_price || 999),
+        planInfo.primaryLabel,
+        r.effective_plan_price !== undefined ? r.effective_plan_price : (r.plan_price ?? 999),
         r.subscription_status || (r.active !== false ? 'active' : 'suspended'),
         autoRenewStr,
-        `"${accessStr}"`,
+        accessStr,
         r.scheduled_plan_key || 'None',
-        r.cancel_requested_at ? `"${r.cancel_requested_at}"` : 'No'
+        r.cancel_requested_at || 'No'
       ];
     });
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `touchqr_billing_ledger_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    triggerCsvDownload(`touchqr_billing_ledger_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
   };
 
   const handleBillingWhatsAppOutreach = (resto) => {
@@ -1396,7 +1418,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                       })()}
                     </td>
                     <td>
-                      <StatusBadge status={r.subscription_status} type={r.subscription_type} />
+                      <StatusBadge status={getTenantStatus(r)} type={r.subscription_type} active={r.active} />
                     </td>
                     <td style={{ fontSize: '0.76rem', fontWeight: 700 }} title={r.access_until || r.plan_expires_at ? `Access until: ${new Date(r.access_until || r.plan_expires_at).toLocaleDateString('en-IN')}` : undefined}>
                       {isLifetime
@@ -1529,7 +1551,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                       </div>
                     </div>
                     <div style={{ flexShrink: 0 }}>
-                      <StatusBadge status={r.subscription_status} type={r.subscription_type} />
+                      <StatusBadge status={getTenantStatus(r)} type={r.subscription_type} active={r.active} />
                     </div>
                   </div>
 
@@ -1714,20 +1736,15 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
           onOpenBroadcast={() => handleOpenBroadcastModal()}
           onLogout={onLogout}
           logoUrl={paymentKeys.platform_logo_url}
+          dbStats={dbStats}
           alerts={{
             tickets: openTicketsCount,
             failed: restaurants.filter(r => matchesStatusFilter(r, 'failed')).length,
-            expiring: restaurants.filter(r => {
-              const d = getDaysRemaining(r.plan_expires_at);
-              return d !== null && d > 0 && d <= 7 && r.subscription_type !== 'ADMIN_GRANTED';
-            }).length,
+            expiring: restaurants.filter(r => matchesStatusFilter(r, 'expiring')).length,
             pending: 0,
             total: (openTicketsCount || 0) +
               restaurants.filter(r => matchesStatusFilter(r, 'failed')).length +
-              restaurants.filter(r => {
-                const d = getDaysRemaining(r.plan_expires_at);
-                return d !== null && d > 0 && d <= 7 && r.subscription_type !== 'ADMIN_GRANTED';
-              }).length
+              restaurants.filter(r => matchesStatusFilter(r, 'expiring')).length
           }}
           onNavigate={(view, statusFilterVal) => {
             setActiveView(view);
@@ -1926,10 +1943,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                     {(() => {
                       const failedCount = restaurants.filter(r => matchesStatusFilter(r, 'failed')).length;
                       const autoRenewOffCount = restaurants.filter(r => matchesStatusFilter(r, 'autorenew_off')).length;
-                      const expiringCount = restaurants.filter(r => {
-                        const d = getDaysRemaining(r.plan_expires_at);
-                        return d !== null && d > 0 && d <= 7 && r.subscription_type !== 'ADMIN_GRANTED';
-                      }).length;
+                      const expiringCount = restaurants.filter(r => matchesStatusFilter(r, 'expiring')).length;
                       const suspendedAccountsCount = restaurants.filter(r => matchesStatusFilter(r, 'suspended')).length;
 
                       return (
@@ -2496,7 +2510,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 <div style={{ outline: statusFilter === 'vip' ? '2.5px solid #7E22CE' : 'none', borderRadius: 'var(--sa-radius-lg)', cursor: 'pointer', transition: 'outline 0.15s ease' }}>
                   <KpiCard
                     label="Complimentary VIP"
-                    value={restaurants.filter(r => r.is_vip || r.is_complimentary || ((r.subscription_type === 'ADMIN_GRANTED' || r.mandate_status === 'admin_granted') && r.subscription_status !== 'expired')).length}
+                    value={restaurants.filter(r => matchesStatusFilter(r, 'vip')).length}
                     icon={Sparkles}
                     color="#7E22CE"
                     onClick={() => setStatusFilter(prev => prev === 'vip' ? 'all' : 'vip')}
@@ -2579,7 +2593,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                       </div>
                       <button
                         type="button"
-                        onClick={() => setStatusFilter('expired')}
+                        onClick={() => setStatusFilter('expiring')}
                         className="sa-btn sa-btn-secondary sa-btn-sm"
                         style={{ flexShrink: 0 }}
                       >
@@ -2589,17 +2603,17 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   )}
 
                   {/* Row 4: Scheduled Plan Changes */}
-                  {restaurants.filter(r => r.scheduled_plan_key !== null).length > 0 && (
+                  {restaurants.filter(r => Boolean(r.scheduled_plan_key)).length > 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', padding: '10px 14px', background: '#EFF6FF', borderRadius: '12px', border: '1px solid #BFDBFE' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 200px' }}>
                         <span style={{ background: '#2563EB', color: '#FFF', padding: '2px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 900, flexShrink: 0 }}>PLAN SWITCH</span>
                         <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#1E40AF' }}>
-                          {restaurants.filter(r => r.scheduled_plan_key !== null).length} Scheduled Plan Changes at Next Billing Boundary
+                          {restaurants.filter(r => Boolean(r.scheduled_plan_key)).length} Scheduled Plan Changes at Next Billing Boundary
                         </span>
                       </div>
                       <button
                         type="button"
-                        onClick={() => setActiveView('plans')}
+                        onClick={() => setStatusFilter('scheduled')}
                         className="sa-btn sa-btn-secondary sa-btn-sm"
                         style={{ flexShrink: 0 }}
                       >
@@ -2610,7 +2624,9 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
                   {/* All Clear State */}
                   {restaurants.filter(r => r.subscription_status === 'payment_failed' || r.subscription_status === 'past_due').length === 0 &&
-                   restaurants.filter(r => (r.auto_renew === 0 || r.auto_renew === false || r.cancel_requested_at !== null) && r.active !== false).length === 0 && (
+                   restaurants.filter(r => (r.auto_renew === 0 || r.auto_renew === false || r.cancel_requested_at !== null) && r.active !== false && !r.is_vip && !r.is_complimentary).length === 0 &&
+                   restaurants.filter(r => matchesStatusFilter(r, 'expiring')).length === 0 &&
+                   restaurants.filter(r => Boolean(r.scheduled_plan_key)).length === 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '14px', background: '#F0FDF4', borderRadius: '12px', border: '1px solid #86EFAC' }}>
                       <CheckCircle size={20} color="#16A34A" />
                       <div>
@@ -2774,7 +2790,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                               )}
                             </td>
                             <td>
-                              <StatusBadge status={r.subscription_status} type={r.subscription_type} />
+                              <StatusBadge status={getTenantStatus(r)} type={r.subscription_type} active={r.active} />
                             </td>
                             <td>
                               {isVip ? (
@@ -2884,6 +2900,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
           {/* ========================================================================= */}
           {activeView === 'activity' && (
             <AuditLogsView 
+              token={token}
               auditLogs={auditLogs} 
               loading={auditLoading} 
               error={auditError}
@@ -3271,14 +3288,20 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                                 setUploadingLogo(true);
                                 try {
                                   const uploadedData = await uploadImage(file, token, 'superadmin');
-                                  let newUrl = typeof uploadedData === 'string' ? uploadedData : (uploadedData?.r2ProxyUrl || uploadedData?.url || uploadedData?.path);
+                                  const newUrl = typeof uploadedData === 'string' ? uploadedData : (uploadedData?.r2ProxyUrl || uploadedData?.url || uploadedData?.path);
+                                  if (!newUrl) throw new Error('Image upload did not return a valid URL');
                                   const updated = { ...paymentKeys, platform_logo_url: newUrl };
-                                  setPaymentKeys(updated);
-                                  await fetch('/api/superadmin/settings', {
+                                  const saveRes = await fetch('/api/superadmin/settings', {
                                     method: 'POST',
                                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                                     body: JSON.stringify(updated)
                                   });
+                                  const saveData = await saveRes.json().catch(() => ({}));
+                                  if (!saveRes.ok) throw new Error(saveData.message || saveData.error || 'Failed to persist logo setting');
+                                  setPaymentKeys(updated);
+                                  setLogoErr(false);
+                                  setLogoPreview(null);
+                                  try { localStorage.setItem('touchqr_platform_logo_url', newUrl); } catch {}
                                   setKeysMsg('✅ Platform Logo updated successfully!');
                                 } catch (err) {
                                   alert('Logo upload failed: ' + err.message);
@@ -3348,8 +3371,13 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                               body: JSON.stringify(paymentKeys)
                             });
-                            const data = await res.json();
-                            if (res.ok) setKeysMsg(data.message || '✅ Support channels saved successfully!');
+                            const data = await res.json().catch(() => ({}));
+                            if (res.ok) {
+                              setKeysMsg(data.message || '✅ Support channels saved successfully!');
+                              if (paymentKeys.support_whatsapp) setMasterWhatsapp(paymentKeys.support_whatsapp);
+                            } else {
+                              setKeysMsg(`⚠️ ${data.message || data.error || 'Failed to save support channels'}`);
+                            }
                           } catch {
                             setKeysMsg('⚠️ Failed to save support channels');
                           } finally {
@@ -3451,6 +3479,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                     loadSuperAnnouncements();
                   } catch (err) {
                     alert(err.message || 'Failed to broadcast announcement');
+                    throw err;
                   }
                 }}
                 onDeleteAnnouncement={handleDeleteAnnouncement}
@@ -4202,7 +4231,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   </div>
                   <input
                     type="checkbox"
-                    checked={editModalData.counter_ordering_enabled !== 0 && editModalData.counter_ordering_enabled !== false && editModalData.counter_ordering_enabled !== '0'}
+                    checked={editModalData.counter_ordering_enabled === 1 || editModalData.counter_ordering_enabled === true || editModalData.counter_ordering_enabled === '1' || editModalData.counter_ordering_enabled === 'true'}
                     onChange={(e) => setEditModalData({ ...editModalData, counter_ordering_enabled: e.target.checked ? 1 : 0 })}
                     style={{ width: '18px', height: '18px', accentColor: 'var(--primary-emerald)', cursor: 'pointer', flexShrink: 0 }}
                   />
@@ -4407,10 +4436,14 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
               ...prev,
               is_vip: true,
               is_complimentary: true,
-              plan_name: 'Enterprise VIP Access',
-              effective_plan_tier: 'enterprise',
+              subscription_type: 'ADMIN_GRANTED',
+              mandate_status: 'admin_granted',
+              plan_name: res?.plan_name || prev.plan_name || 'Enterprise VIP Access',
+              effective_plan_tier: res?.plan_key || prev.effective_plan_tier || 'enterprise',
+              plan_tier: res?.plan_key || prev.plan_tier,
               plan_price: 0,
-              effective_plan_price: 0
+              effective_plan_price: 0,
+              access_until: res?.access_until || prev.access_until
             } : null);
           }
           return res;
@@ -4661,6 +4694,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
               ...prev,
               is_vip: false,
               is_complimentary: false,
+              subscription_type: 'PAID',
+              mandate_status: res?.post_revoke_state === 'PAID_ACTIVE' ? 'active' : 'cancelled',
               plan_name: `${(prev.plan_tier || 'pro').toUpperCase()} Plan`,
               effective_plan_price: prev.plan_price || 999
             } : null);

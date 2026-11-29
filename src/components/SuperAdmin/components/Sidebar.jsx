@@ -39,7 +39,7 @@ export default function Sidebar({ activeView, setActiveView, collapsed, setColla
                 referrerPolicy="no-referrer"
                 onError={() => setLogoErr(true)}
                 style={{
-                  maxHeight: '36px', maxWidth: '120px', width: 'auto', height: 'auto', borderRadius: '8px',
+                  maxHeight: '36px', maxWidth: collapsed ? '36px' : '120px', width: 'auto', height: 'auto', borderRadius: '8px',
                   objectFit: 'contain', background: '#FFF', flexShrink: 0, padding: '2px'
                 }}
               />
@@ -90,12 +90,15 @@ export default function Sidebar({ activeView, setActiveView, collapsed, setColla
               >
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                   <Icon size={18} className="sa-nav-icon" />
-                  {collapsed && badgeNum > 0 && (
-                    <span style={{
-                      position: 'absolute', top: '-3px', right: '-3px',
-                      width: '7px', height: '7px', borderRadius: '50%',
-                      background: '#EF4444', border: '1.5px solid #0A2315'
-                    }} />
+                  {badgeNum > 0 && (
+                    <span
+                      className="sa-collapsed-badge-dot"
+                      style={{
+                        position: 'absolute', top: '-3px', right: '-3px',
+                        width: '7px', height: '7px', borderRadius: '50%',
+                        background: '#EF4444', border: '1.5px solid #0A2315'
+                      }}
+                    />
                   )}
                 </div>
                 {!collapsed && <span>{item.label}</span>}

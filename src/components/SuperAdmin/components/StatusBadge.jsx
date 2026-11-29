@@ -13,6 +13,10 @@ export default function StatusBadge({ status, type, active }) {
     badgeClass = 'sa-badge-muted';
     dotType = 'muted';
     label = 'SUSPENDED';
+  } else if (s === 'expired' || status === false) {
+    badgeClass = 'sa-badge-danger';
+    dotType = 'danger';
+    label = 'EXPIRED';
   } else if (t === 'ADMIN_GRANTED' || s === 'admin_granted' || s === 'vip' || t === 'COMPLIMENTARY' || s === 'complimentary') {
     badgeClass = 'sa-badge-purple';
     dotType = 'vip';
@@ -29,14 +33,14 @@ export default function StatusBadge({ status, type, active }) {
     badgeClass = 'sa-badge-warning';
     dotType = 'warning';
     label = 'PAST DUE';
-  } else if (s === 'auto_renew_off' || s === 'cancelled') {
+  } else if (s === 'auto_renew_off' || s === 'autorenew_off' || s === 'cancelled') {
     badgeClass = 'sa-badge-warning';
     dotType = 'warning';
     label = 'RENEW OFF';
-  } else if (s === 'expired' || status === false) {
-    badgeClass = 'sa-badge-danger';
-    dotType = 'danger';
-    label = 'EXPIRED';
+  } else if (['pending', 'initialized', 'bank_approval_pending', 'awaiting_charge'].includes(s)) {
+    badgeClass = 'sa-badge-info';
+    dotType = 'warning';
+    label = s === 'awaiting_charge' ? 'AWAITING CHARGE' : 'PENDING';
   }
 
   return (

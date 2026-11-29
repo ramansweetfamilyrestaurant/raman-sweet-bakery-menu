@@ -91,7 +91,7 @@ export async function fetchSuperAdminRestaurants(token) {
 }
 
 export async function createTenantRestaurant(restaurantData, token) {
-  const authToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token')) : null);
+  const authToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token')) : null);
   const res = await fetch(`${API_BASE}/superadmin/restaurants`, {
     method: 'POST',
     headers: {
@@ -104,7 +104,7 @@ export async function createTenantRestaurant(restaurantData, token) {
 }
 
 export async function createSuperAdminBusinessCheckout(businessData, token) {
-  const authToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token')) : null);
+  const authToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token')) : null);
   const res = await fetch(`${API_BASE}/superadmin/checkout-business`, {
     method: 'POST',
     headers: {

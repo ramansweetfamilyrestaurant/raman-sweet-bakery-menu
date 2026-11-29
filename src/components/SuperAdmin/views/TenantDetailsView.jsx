@@ -46,7 +46,7 @@ export default function TenantDetailsView({
     if (isOpen && resto?.id) {
       setLoading(true);
       setFetchErr('');
-      const authToken = token || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token') || localStorage.getItem('saas_super_token') || sessionStorage.getItem('touchqr_superadmin_token') || sessionStorage.getItem('saas_super_token');
+      const authToken = token || localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token') || sessionStorage.getItem('saas_super_token') || sessionStorage.getItem('touchqr_superadmin_token');
       fetch(`/api/superadmin/restaurants/${resto.id}/360`, {
         cache: 'no-store',
         headers: {
@@ -93,6 +93,13 @@ export default function TenantDetailsView({
 
   if (!resto) return null;
 
+  const formatSafeDate = (val, fallback = 'N/A') => {
+    if (!val) return fallback;
+    if (String(val).toLowerCase() === 'lifetime') return '♾️ Lifetime';
+    const parsed = new Date(val);
+    return isNaN(parsed.getTime()) ? fallback : parsed.toLocaleDateString('en-IN');
+  };
+
   const tenant = t360Data?.tenant || resto;
   const canonicalBizType = BUSINESS_TYPE_ALIASES[tenant.business_type] || tenant.business_type;
   const bizMeta = BUSINESS_TYPE_METADATA[canonicalBizType] || { icon: '🏢', label: canonicalBizType || 'Restaurant', description: 'TouchQR Digital Menu Venue' };
@@ -102,7 +109,7 @@ export default function TenantDetailsView({
     owner_email: resto.owner_email,
     username: resto.owner_username || 'admin'
   };
-  const isVipFallback = Boolean(resto.is_vip || resto.is_complimentary || resto.subscription_type === 'ADMIN_GRANTED' || resto.mandate_status === 'admin_granted' || Number(resto.plan_price) === 0);
+  const isVipFallback = Boolean(resto.is_vip || resto.is_complimentary || resto.subscription_type === 'ADMIN_GRANTED' || resto.mandate_status === 'admin_granted');
   const isSuspendedFallback = (resto.active === false || resto.active === 0 || resto.active === '0' || resto.active === 'false');
   const sub = t360Data?.subscription || {
     plan_tier: isVipFallback ? 'enterprise' : (resto.effective_plan_tier || resto.plan_tier || 'pro'),
@@ -220,6 +227,11 @@ export default function TenantDetailsView({
       subtitle={`Shop 360° Profile • ID #${tenant.id} • /${tenant.slug}`}
       width="720px"
     >
+      {fetchErr && (
+        <div style={{ background: '#FEF3C7', border: '1px solid #FCD34D', color: '#92400E', padding: '10px 14px', borderRadius: '12px', fontSize: '0.78rem', fontWeight: 700, marginBottom: '12px' }}>
+          ⚠️ Showing cached shop summary ({fetchErr}).
+        </div>
+      )}
       {/* 🌟 1. SIGNATURE LUXURY 360 BRAND HERO HEADER */}
       <div style={{
         background: 'linear-gradient(135deg, #0A2315 0%, #153B25 100%)',
@@ -332,7 +344,7 @@ export default function TenantDetailsView({
           <div style={{ background: 'rgba(255,255,255,0.07)', padding: '10px 12px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
             <div style={{ fontSize: '0.65rem', color: '#94A3B8', fontWeight: 800, textTransform: 'uppercase' }}>ACCESS UNTIL / EXPIRY</div>
             <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#60A5FA', marginTop: '2px' }}>
-              {isLifetime ? '♾️ Lifetime VIP' : (sub.access_until && sub.access_until !== 'Lifetime') ? new Date(sub.access_until).toLocaleDateString('en-IN') : sub.access_until === 'Lifetime' ? '♾️ Lifetime' : 'Active'}
+              {isLifetime ? '♾️ Lifetime VIP' : formatSafeDate(sub.access_until, 'Active')}
             </div>
           </div>
 
@@ -585,7 +597,7 @@ export default function TenantDetailsView({
                         #{t.ticket_ref} · {t.subject}
                       </div>
                       <span style={{ fontSize: '0.66rem', color: '#64748B' }}>
-                        Category: {t.category} · {t.created_at ? new Date(t.created_at).toLocaleDateString('en-IN') : ''}
+                        Category: {t.category || 'general'} · {formatSafeDate(t.created_at, '')}
                       </span>
                     </div>
                     <span style={{
@@ -597,7 +609,7 @@ export default function TenantDetailsView({
                       background: t.status === 'resolved' ? '#ECFDF5' : (t.status === 'closed' ? '#F1F5F9' : '#FEF3C7'),
                       color: t.status === 'resolved' ? '#059669' : (t.status === 'closed' ? '#64748B' : '#D97706')
                     }}>
-                      {t.status.toUpperCase()}
+                      {(t.status || 'OPEN').toUpperCase()}
                     </span>
                   </div>
                 ))}
@@ -626,7 +638,15 @@ export default function TenantDetailsView({
 
               <button
                 type="button"
-                onClick={() => { onClose(); onEdit(tenant); }}
+                onClick={() => {
+                  onClose();
+                  onEdit({
+                    ...resto,
+                    ...tenant,
+                    owner_username: tenant.owner_username || owner.username || resto.owner_username || '',
+                    owner_email: tenant.owner_email !== undefined ? tenant.owner_email : (owner.owner_email || resto.owner_email || '')
+                  });
+                }}
                 className="sa-btn sa-btn-secondary"
                 style={{ padding: '10px 14px', fontSize: '0.80rem', fontWeight: 800 }}
               >
@@ -685,7 +705,7 @@ export default function TenantDetailsView({
               <span style={{ color: 'var(--sa-text-muted)', fontWeight: 700 }}>Trial Validity:</span>
               <span style={{ fontWeight: 800 }}>
                 {sub.trial_start && sub.trial_end ? (
-                  `${new Date(sub.trial_start).toLocaleDateString('en-IN')} → ${new Date(sub.trial_end).toLocaleDateString('en-IN')}`
+                  `${formatSafeDate(sub.trial_start)} → ${formatSafeDate(sub.trial_end)}`
                 ) : 'Standard 16 Days Free Trial'}
               </span>
             </div>
@@ -693,7 +713,7 @@ export default function TenantDetailsView({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: '10px 0' }}>
               <span style={{ color: 'var(--sa-text-muted)', fontWeight: 700 }}>Access Expiry Date:</span>
               <strong style={{ color: '#2563EB', fontSize: '0.94rem' }}>
-                {isLifetime ? '♾️ Lifetime VIP Access' : (sub.access_until && sub.access_until !== 'Lifetime') ? new Date(sub.access_until).toLocaleDateString('en-IN') : sub.access_until === 'Lifetime' ? '♾️ Lifetime' : 'Active'}
+                {isLifetime ? '♾️ Lifetime VIP Access' : formatSafeDate(sub.access_until, 'Active')}
               </strong>
             </div>
           </div>
@@ -706,7 +726,7 @@ export default function TenantDetailsView({
 
           {sub.cancel_requested_at && (
             <div style={{ background: '#FEF3C7', border: '1px solid #FCD34D', color: '#92400E', padding: '12px 14px', borderRadius: '12px', fontSize: '0.82rem' }}>
-              <strong>⚠️ Auto-Renew Turned Off:</strong> Cancellation requested on {new Date(sub.cancel_requested_at).toLocaleDateString('en-IN')}. Full access continues until {sub.access_until ? new Date(sub.access_until).toLocaleDateString('en-IN') : 'period end'}.
+              <strong>⚠️ Auto-Renew Turned Off:</strong> Cancellation requested on {formatSafeDate(sub.cancel_requested_at)}. Full access continues until {formatSafeDate(sub.access_until, 'period end')}.
             </div>
           )}
 
@@ -788,7 +808,7 @@ export default function TenantDetailsView({
                   {filteredTransactions.map(tx => (
                     <tr key={tx.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
                       <td style={{ padding: '10px 14px', color: 'var(--sa-text-muted)', whiteSpace: 'nowrap' }}>
-                        {tx.paid_at ? new Date(tx.paid_at).toLocaleDateString('en-IN') : 'N/A'}
+                        {formatSafeDate(tx.paid_at)}
                       </td>
                       <td style={{ padding: '10px 14px', fontWeight: 900, color: 'var(--sa-text-main)' }}>
                         ₹{tx.amount} {tx.currency || 'INR'}
@@ -1057,7 +1077,15 @@ export default function TenantDetailsView({
 
             <button
               type="button"
-              onClick={() => { onClose(); onEdit(tenant); }}
+              onClick={() => {
+                onClose();
+                onEdit({
+                  ...resto,
+                  ...tenant,
+                  owner_username: tenant.owner_username || owner.username || resto.owner_username || '',
+                  owner_email: tenant.owner_email !== undefined ? tenant.owner_email : (owner.owner_email || resto.owner_email || '')
+                });
+              }}
               className="sa-btn sa-btn-secondary"
               style={{ width: '100%', justifyContent: 'flex-start', padding: '12px 16px', borderRadius: '12px' }}
             >

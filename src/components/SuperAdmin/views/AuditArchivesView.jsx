@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 
 export default function AuditArchivesView({ 
+  token: propToken = '',
   onBackToLive, 
   apiBaseUrl = '/api/superadmin/audit-logs/archives' 
 }) {
@@ -23,12 +24,13 @@ export default function AuditArchivesView({
   const [restoreMessage, setRestoreMessage] = useState(null);
 
   const getAuthToken = () => {
-    return localStorage.getItem('touchqr_superadmin_token') || 
-           localStorage.getItem('token') || 
-           localStorage.getItem('sa_token') || 
-           localStorage.getItem('saas_super_token') || 
-           sessionStorage.getItem('touchqr_superadmin_token') || 
-           sessionStorage.getItem('token') || '';
+    return propToken ||
+           localStorage.getItem('saas_super_token') ||
+           localStorage.getItem('touchqr_superadmin_token') ||
+           localStorage.getItem('sa_token') ||
+           localStorage.getItem('token') ||
+           sessionStorage.getItem('saas_super_token') ||
+           sessionStorage.getItem('touchqr_superadmin_token') || '';
   };
 
   const fetchArchives = async (targetPage = 1) => {
@@ -93,6 +95,7 @@ export default function AuditArchivesView({
       const data = await res.json();
       setSearchResults(data.matches || []);
     } catch (err) {
+      setSearchResults(null);
       alert(`Search error: ${err.message}`);
     } finally {
       setSearchLoading(false);
@@ -119,7 +122,7 @@ export default function AuditArchivesView({
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.message || 'Restore failed');
+        throw new Error(errJson.message || errJson.error || 'Restore failed');
       }
       const data = await res.json();
       setRestoreMessage(data.message || `Restored ${data.restored_count} records into staging table.`);
@@ -240,8 +243,8 @@ export default function AuditArchivesView({
                     </div>
                   </td>
                   <td style={{ padding: '12px 16px' }}>
-                    <div>{new Date(a.start_date).toLocaleDateString()}</div>
-                    <div style={{ fontSize: '0.7rem', color: '#64748B' }}>to {new Date(a.end_date).toLocaleDateString()}</div>
+                    <div>{new Date(a.start_date).toLocaleDateString('en-IN', { timeZone: 'UTC' })}</div>
+                    <div style={{ fontSize: '0.7rem', color: '#64748B' }}>to {new Date(a.end_date).toLocaleDateString('en-IN', { timeZone: 'UTC' })}</div>
                   </td>
                   <td style={{ padding: '12px 16px' }}>
                     <div style={{ fontWeight: 800 }}>{Number(a.total_records).toLocaleString()} total</div>
@@ -292,6 +295,32 @@ export default function AuditArchivesView({
           </tbody>
         </table>
       </div>
+
+      {pagination.totalPages > 1 && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', padding: '10px 4px', fontSize: '0.78rem', color: '#475569', fontWeight: 700 }}>
+          <span>Page {pagination.page || page} of {pagination.totalPages} ({pagination.total} archives)</span>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => fetchArchives(Math.max(1, (pagination.page || page) - 1))}
+              disabled={loading || (pagination.page || page) <= 1}
+              className="sa-btn sa-btn-secondary sa-btn-sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            >
+              <ChevronLeft size={14} /> Prev
+            </button>
+            <button
+              type="button"
+              onClick={() => fetchArchives(Math.min(pagination.totalPages, (pagination.page || page) + 1))}
+              disabled={loading || (pagination.page || page) >= pagination.totalPages}
+              className="sa-btn sa-btn-secondary sa-btn-sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            >
+              Next <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Search / Inspect Modal */}
       {searchModalOpen && selectedArchive && (

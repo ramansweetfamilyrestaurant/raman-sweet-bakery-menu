@@ -18,7 +18,7 @@ import SearchBar from '../components/SearchBar';
 
 export default function SupportTicketsView({ token, setSelectedTenant360, onImpersonate, restaurants = [] }) {
   // Token resilience: fallback to localStorage if token prop is temporarily delayed
-  const authToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token') || localStorage.getItem('saas_super_token') || sessionStorage.getItem('touchqr_superadmin_token')) : null);
+  const authToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token') || sessionStorage.getItem('saas_super_token') || sessionStorage.getItem('touchqr_superadmin_token')) : null);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -78,23 +78,28 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
       return;
     }
 
+    const escapeCell = (val) => {
+      const raw = String(val ?? '');
+      const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const headers = ['Ticket Ref', 'Business Name', 'Slug', 'Vertical', 'Category', 'Subject', 'Priority', 'Status', 'Assigned Operator', 'Created At', 'Updated At'];
     const rows = tickets.map(t => [
       t.ticket_ref,
-      `"${(t.restaurant_name || '').replace(/"/g, '""')}"`,
-      t.restaurant_slug,
+      t.restaurant_name || '',
+      t.restaurant_slug || '',
       t.business_type || 'restaurant',
-      t.category,
-      `"${(t.subject || '').replace(/"/g, '""')}"`,
-      t.priority,
-      t.status,
+      t.category || '',
+      t.subject || '',
+      t.priority || '',
+      t.status || '',
       t.assigned_operator_username || 'Unassigned',
       t.created_at ? new Date(t.created_at).toISOString() : '',
       t.updated_at ? new Date(t.updated_at).toISOString() : ''
     ]);
 
-    const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const csvContent = [headers.map(escapeCell).join(','), ...rows.map(r => r.map(escapeCell).join(','))].join('\n');
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -102,6 +107,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const cannedResponses = [
@@ -184,7 +190,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
       clearInterval(interval);
       window.removeEventListener('focus', onFocus);
     };
-  }, [authToken, page, selectedTicketId, statusFilter, priorityFilter, categoryFilter, businessTypeFilter]);
+  }, [authToken, page, selectedTicketId, statusFilter, priorityFilter, categoryFilter, businessTypeFilter, searchQuery]);
 
   // Load active ticket detail
   const loadTicketDetail = async (id, silent = false) => {
@@ -220,6 +226,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
   // Update status / priority / assignment
   const handleUpdateTicketMeta = async (fields) => {
     if (!selectedTicketId || !authToken) return;
+    const prevTicket = activeTicketData?.ticket;
     setUpdatingTicket(true);
     setDetailError('');
     setActionSuccess('');
@@ -237,6 +244,12 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
         loadTickets(page, true);
       }
     } catch (err) {
+      if (prevTicket) {
+        setEditStatus(prevTicket.status || 'open');
+        setEditPriority(prevTicket.priority || 'medium');
+        const prevAssigned = prevTicket.assigned_to || prevTicket.assigned_to_admin_id;
+        setEditAssignedId(prevAssigned ? String(prevAssigned) : '');
+      }
       setDetailError(err.message || 'Failed to update ticket');
     } finally {
       setUpdatingTicket(false);
@@ -1097,8 +1110,8 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                 >
                   <option value="open">Open</option>
                   <option value="in_progress">In Progress</option>
-                  <option value="waiting_on_tenant">Waiting on Tenant</option>
-                  <option value="resolved">Resolved</option>
+                  <option value="waiting_on_tenant" disabled={activeTicketData.ticket.status === 'closed'}>Waiting on Tenant</option>
+                  <option value="resolved" disabled={activeTicketData.ticket.status === 'closed'}>Resolved</option>
                   <option value="closed">Closed</option>
                 </select>
               </div>
@@ -1184,7 +1197,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                 Quick Triage Actions:
               </span>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                {activeTicketData.ticket.status !== 'resolved' && (
+                {activeTicketData.ticket.status !== 'resolved' && activeTicketData.ticket.status !== 'closed' && (
                   <button
                     type="button"
                     disabled={updatingTicket}
@@ -1421,7 +1434,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                     </span>
                     <button
                       type="submit"
-                      disabled={replying || !replyText.trim()}
+                      disabled={replying || replyText.trim().length < 2 || replyText.trim().length > 5000}
                       className="sa-btn sa-btn-accent sa-btn-sm"
                       style={{ padding: '8px 16px', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '6px' }}
                     >

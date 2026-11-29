@@ -3333,6 +3333,16 @@ export default function App() {
         <SuperAdminDashboard
           token={superToken}
           username={superUsername}
+          onCredentialsUpdated={(newToken, newUsername) => {
+            if (newToken) {
+              localStorage.setItem('saas_super_token', newToken);
+              setSuperToken(newToken);
+            }
+            if (newUsername) {
+              localStorage.setItem('saas_super_user', newUsername);
+              setSuperUsername(newUsername);
+            }
+          }}
           onLogout={handleSuperAdminLogout}
           onImpersonate={(tenantToken, tenantUsername, tenantSlug, tenantName, tenantId) => {
             const targetSlug = tenantSlug || (info && info.slug) || '';

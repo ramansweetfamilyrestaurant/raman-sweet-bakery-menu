@@ -130,8 +130,8 @@ export function calculateTenantMrr(tenant) {
     tenant.is_complimentary ||
     tenant.subscription_type === 'ADMIN_GRANTED' ||
     tenant.mandate_status === 'admin_granted' ||
-    Number(tenant.plan_price) === 0 ||
-    Number(tenant.effective_plan_price) === 0
+    (tenant.plan_price !== null && tenant.plan_price !== undefined && tenant.plan_price !== '' && Number(tenant.plan_price) === 0 && (tenant.effective_plan_price === undefined || tenant.effective_plan_price === null || tenant.effective_plan_price === '' || Number(tenant.effective_plan_price) === 0)) ||
+    (tenant.effective_plan_price !== null && tenant.effective_plan_price !== undefined && tenant.effective_plan_price !== '' && Number(tenant.effective_plan_price) === 0)
   );
   if (isVip) return 0;
 
@@ -210,7 +210,7 @@ export function matchesTenantStatusFilter(r, filter) {
   if (filter === 'failed') return isFailed;
 
   if (filter === 'cancelled') {
-    return !isVip && (r.cancel_requested_at !== null || r.subscription_status === 'cancelled' || r.auto_renew === 0);
+    return !isVip && (Boolean(r.cancel_requested_at) || r.subscription_status === 'cancelled' || r.auto_renew === 0 || r.auto_renew === false);
   }
 
   if (filter === 'scheduled') {
@@ -218,7 +218,10 @@ export function matchesTenantStatusFilter(r, filter) {
   }
 
   if (filter === 'active') {
-    return !isExpired && !isFailed;
+    const s = String(r.subscription_status || '').toLowerCase();
+    const isCancelRequested = Boolean(r.cancel_requested_at) || s === 'cancelled' || s === 'auto_renew_off' || r.auto_renew === 0 || r.auto_renew === false;
+    const isNonActiveLifecycle = ['pending', 'initialized', 'bank_approval_pending', 'awaiting_charge', 'authorized', 'pending_payment'].includes(s);
+    return !isVip && !isTrial && !isExpired && !isFailed && !isCancelRequested && !isNonActiveLifecycle;
   }
 
   return true;

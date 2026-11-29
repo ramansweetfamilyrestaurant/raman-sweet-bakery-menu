@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Layers, Save, CheckCircle2, Sparkles, AlertCircle, RefreshCw, 
   Plus, X, Edit3, Trash2, Users, Palette, Check,
@@ -9,6 +9,47 @@ import { SectionHeader } from '../components';
 const toBoolInt = (val, fallback = 1) => {
   if (val === undefined || val === null) return fallback;
   return (val === 1 || val === true || val === '1' || val === 'true') ? 1 : 0;
+};
+
+const toIntOrDefault = (val, fallback) => {
+  if (val === undefined || val === null || val === '') return fallback;
+  const parsed = parseInt(val, 10);
+  return isNaN(parsed) ? fallback : parsed;
+};
+
+const buildPlanPayload = (plan, overrideField = null, overrideVal = null) => {
+  const updated = overrideField ? { ...plan, [overrideField]: overrideVal } : { ...plan };
+  if (overrideField === 'whatsapp_ordering_enabled' || overrideField === 'whatsapp_enabled') {
+    updated.whatsapp_ordering_enabled = overrideVal;
+    updated.whatsapp_enabled = overrideVal;
+  }
+  const directOrderingVal = toBoolInt(updated.direct_ordering_enabled);
+  const planInd = updated.industry || (updated.key.startsWith('hotel') ? 'hotel' : updated.key.startsWith('cinema') ? 'cinema' : 'restaurant');
+  return {
+    ...updated,
+    industry: planInd,
+    max_tables: toIntOrDefault(updated.max_tables, 9999),
+    tables_enabled: toBoolInt(updated.tables_enabled, 1),
+    cabins_enabled: toBoolInt(updated.cabins_enabled, 0),
+    max_cabins: toIntOrDefault(updated.max_cabins, 0),
+    vip_enabled: toBoolInt(updated.vip_enabled, 0),
+    max_vip: toIntOrDefault(updated.max_vip, 0),
+    rooms_enabled: toBoolInt(updated.rooms_enabled, 1),
+    max_rooms: toIntOrDefault(updated.max_rooms, 9999),
+    screens_enabled: toBoolInt(updated.screens_enabled, 1),
+    max_screens: toIntOrDefault(updated.max_screens, 9999),
+    seats_enabled: toBoolInt(updated.seats_enabled, 1),
+    max_seats: toIntOrDefault(updated.max_seats, 9999),
+    direct_ordering_enabled: directOrderingVal,
+    counter_ordering_enabled: overrideField === 'counter_ordering_enabled' ? (overrideVal ? 1 : 0) : toBoolInt(updated.counter_ordering_enabled, 0),
+    presence_verification_enabled: updated.presence_verification_enabled !== undefined ? toBoolInt(updated.presence_verification_enabled, directOrderingVal) : directOrderingVal,
+    amenities_booking_enabled: toBoolInt(updated.amenities_booking_enabled),
+    seat_runner_dispatch_enabled: toBoolInt(updated.seat_runner_dispatch_enabled),
+    interval_rush_mode_enabled: toBoolInt(updated.interval_rush_mode_enabled),
+    allowed_verification_modes: updated.allowed_verification_modes || 'QR_ONLY,GPS_ONLY,GPS_WITH_STAFF_FALLBACK,STAFF_ONLY',
+    theme_color: updated.theme_color || 'gold',
+    allowed_themes: updated.allowed_themes || 'ALL'
+  };
 };
 
 // Clean plan header label generator: prevents duplicated words like "BASIC BASIC STARTER PLAN"
@@ -89,6 +130,8 @@ const INITIAL_CREATE_FORM = {
 export default function SaaSPlansView({ token, restaurants = [], initialPlans = [] }) {
   const authToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token')) : null);
   const [plans, setPlans] = useState(Array.isArray(initialPlans) && initialPlans.length > 0 ? initialPlans : []);
+  const plansRef = useRef(plans);
+  plansRef.current = plans;
   const [loading, setLoading] = useState(!Array.isArray(initialPlans) || initialPlans.length === 0);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
@@ -140,43 +183,28 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
     }
   }, [authToken]);
 
+  const updatePlanLocalState = (planKey, field, val) => {
+    const syncWhatsapp = field === 'whatsapp_ordering_enabled' || field === 'whatsapp_enabled';
+    const nextPlans = plansRef.current.map(p => {
+      if (p.key !== planKey) return p;
+      return syncWhatsapp
+        ? { ...p, whatsapp_ordering_enabled: val, whatsapp_enabled: val }
+        : { ...p, [field]: val };
+    });
+    plansRef.current = nextPlans;
+    setPlans(nextPlans);
+  };
+
   const handlePlanValueChange = async (planKey, field, val) => {
     setHasUnsavedChanges(true);
-    setPlans(prev => prev.map(p => p.key === planKey ? { ...p, [field]: val } : p));
+    updatePlanLocalState(planKey, field, val);
 
-    // Instant auto-save to backend so the toggle takes immediate effect
+    // Instant auto-save using latest ref state so rapid toggles never overwrite earlier edits
     try {
-      const currentPlan = plans.find(p => p.key === planKey);
+      const currentPlan = plansRef.current.find(p => p.key === planKey);
       const effectiveToken = authToken || (typeof window !== 'undefined' ? (localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token')) : null);
       if (currentPlan && effectiveToken) {
-        const updated = { ...currentPlan, [field]: val };
-        const directOrderingVal = toBoolInt(updated.direct_ordering_enabled);
-        const planInd = updated.industry || (updated.key.startsWith('hotel') ? 'hotel' : updated.key.startsWith('cinema') ? 'cinema' : 'restaurant');
-        const payload = {
-          ...updated,
-          industry: planInd,
-          max_tables: updated.max_tables !== undefined ? parseInt(updated.max_tables, 10) : 9999,
-          tables_enabled: toBoolInt(updated.tables_enabled, 1),
-          cabins_enabled: toBoolInt(updated.cabins_enabled, 0),
-          max_cabins: updated.max_cabins !== undefined ? parseInt(updated.max_cabins, 10) : 0,
-          vip_enabled: toBoolInt(updated.vip_enabled, 0),
-          max_vip: updated.max_vip !== undefined ? parseInt(updated.max_vip, 10) : 0,
-          rooms_enabled: toBoolInt(updated.rooms_enabled, 1),
-          max_rooms: updated.max_rooms !== undefined ? parseInt(updated.max_rooms, 10) : 9999,
-          screens_enabled: toBoolInt(updated.screens_enabled, 1),
-          max_screens: updated.max_screens !== undefined ? parseInt(updated.max_screens, 10) : 9999,
-          seats_enabled: toBoolInt(updated.seats_enabled, 1),
-          max_seats: updated.max_seats !== undefined ? parseInt(updated.max_seats, 10) : 9999,
-          direct_ordering_enabled: directOrderingVal,
-          counter_ordering_enabled: field === 'counter_ordering_enabled' ? (val ? 1 : 0) : toBoolInt(updated.counter_ordering_enabled, 0),
-          presence_verification_enabled: directOrderingVal,
-          amenities_booking_enabled: toBoolInt(updated.amenities_booking_enabled),
-          seat_runner_dispatch_enabled: toBoolInt(updated.seat_runner_dispatch_enabled),
-          interval_rush_mode_enabled: toBoolInt(updated.interval_rush_mode_enabled),
-          allowed_verification_modes: 'GPS_WITH_STAFF_FALLBACK',
-          theme_color: updated.theme_color || 'gold',
-          allowed_themes: updated.allowed_themes || 'ALL'
-        };
+        const payload = buildPlanPayload(currentPlan, field, val);
 
         const res = await fetch(`/api/superadmin/plans/${planKey}`, {
           method: 'PUT',
@@ -190,11 +218,11 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         if (res.ok) {
           setHasUnsavedChanges(false);
           const fieldLabel = field === 'counter_ordering_enabled' ? 'Counter POS' : field.replace(/_/g, ' ');
-          setMsg(`⚡ Saved: '${updated.name}' ${fieldLabel} ${val ? 'Enabled' : 'Disabled'}!`);
+          setMsg(`⚡ Saved: '${payload.name}' ${fieldLabel} ${val ? 'Enabled' : 'Disabled'}!`);
           setTimeout(() => setMsg(''), 3000);
         } else {
           const errData = await res.json().catch(() => ({}));
-          setErrorMsg(errData.error || `Failed to update '${updated.name}'`);
+          setErrorMsg(errData.error || `Failed to update '${payload.name}'`);
         }
       }
     } catch (e) {
@@ -208,35 +236,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
     setMsg('');
     setErrorMsg('');
     try {
-      const preparedPlans = plans.map(p => {
-        const directOrderingVal = toBoolInt(p.direct_ordering_enabled);
-        const planInd = p.industry || (p.key.startsWith('hotel') ? 'hotel' : p.key.startsWith('cinema') ? 'cinema' : 'restaurant');
-        return {
-          ...p,
-          industry: planInd,
-          max_tables: p.max_tables !== undefined ? parseInt(p.max_tables, 10) : 9999,
-          tables_enabled: toBoolInt(p.tables_enabled, 1),
-          cabins_enabled: toBoolInt(p.cabins_enabled, 0),
-          max_cabins: p.max_cabins !== undefined ? parseInt(p.max_cabins, 10) : 0,
-          vip_enabled: toBoolInt(p.vip_enabled, 0),
-          max_vip: p.max_vip !== undefined ? parseInt(p.max_vip, 10) : 0,
-          rooms_enabled: toBoolInt(p.rooms_enabled, 1),
-          max_rooms: p.max_rooms !== undefined ? parseInt(p.max_rooms, 10) : 9999,
-          screens_enabled: toBoolInt(p.screens_enabled, 1),
-          max_screens: p.max_screens !== undefined ? parseInt(p.max_screens, 10) : 9999,
-          seats_enabled: toBoolInt(p.seats_enabled, 1),
-          max_seats: p.max_seats !== undefined ? parseInt(p.max_seats, 10) : 9999,
-          direct_ordering_enabled: directOrderingVal,
-          counter_ordering_enabled: toBoolInt(p.counter_ordering_enabled, 0),
-          presence_verification_enabled: directOrderingVal,
-          amenities_booking_enabled: toBoolInt(p.amenities_booking_enabled),
-          seat_runner_dispatch_enabled: toBoolInt(p.seat_runner_dispatch_enabled),
-          interval_rush_mode_enabled: toBoolInt(p.interval_rush_mode_enabled),
-          allowed_verification_modes: 'GPS_WITH_STAFF_FALLBACK',
-          theme_color: p.theme_color || 'gold',
-          allowed_themes: p.allowed_themes || 'ALL'
-        };
-      });
+      const preparedPlans = plansRef.current.map(p => buildPlanPayload(p));
 
       // 1. Try high-speed batch endpoint first
       let savedViaBatch = false;
@@ -315,27 +315,27 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         name: createForm.name.trim(),
         key: createForm.key.trim().toLowerCase(),
         price: numericPrice,
-        original_price: createForm.original_price ? parseFloat(createForm.original_price) : (numericPrice * 2 - 1),
+        original_price: (createForm.original_price !== '' && createForm.original_price !== undefined) ? parseFloat(createForm.original_price) : (numericPrice > 0 ? numericPrice * 2 - 1 : 0),
         industry: createForm.industry || 'restaurant',
-        max_tables: parseInt(createForm.max_tables, 10) || 50,
+        max_tables: toIntOrDefault(createForm.max_tables, 50),
         tables_enabled: toBoolInt(createForm.tables_enabled, 1),
         cabins_enabled: toBoolInt(createForm.cabins_enabled, 0),
-        max_cabins: parseInt(createForm.max_cabins, 10) || 0,
+        max_cabins: toIntOrDefault(createForm.max_cabins, 0),
         vip_enabled: toBoolInt(createForm.vip_enabled, 0),
-        max_vip: parseInt(createForm.max_vip, 10) || 0,
+        max_vip: toIntOrDefault(createForm.max_vip, 0),
         rooms_enabled: toBoolInt(createForm.rooms_enabled, 1),
-        max_rooms: parseInt(createForm.max_rooms, 10) || 60,
+        max_rooms: toIntOrDefault(createForm.max_rooms, 60),
         screens_enabled: toBoolInt(createForm.screens_enabled, 1),
-        max_screens: parseInt(createForm.max_screens, 10) || 3,
+        max_screens: toIntOrDefault(createForm.max_screens, 3),
         seats_enabled: toBoolInt(createForm.seats_enabled, 1),
-        max_seats: parseInt(createForm.max_seats, 10) || 800,
+        max_seats: toIntOrDefault(createForm.max_seats, 800),
         direct_ordering_enabled: directOrderingVal,
         counter_ordering_enabled: toBoolInt(createForm.counter_ordering_enabled, 1),
-        presence_verification_enabled: directOrderingVal,
+        presence_verification_enabled: createForm.presence_verification_enabled !== undefined ? toBoolInt(createForm.presence_verification_enabled, directOrderingVal) : directOrderingVal,
         amenities_booking_enabled: toBoolInt(createForm.amenities_booking_enabled),
         seat_runner_dispatch_enabled: toBoolInt(createForm.seat_runner_dispatch_enabled),
         interval_rush_mode_enabled: toBoolInt(createForm.interval_rush_mode_enabled),
-        allowed_verification_modes: 'GPS_WITH_STAFF_FALLBACK',
+        allowed_verification_modes: createForm.allowed_verification_modes || 'QR_ONLY,GPS_ONLY,GPS_WITH_STAFF_FALLBACK,STAFF_ONLY',
         theme_color: createForm.theme_color || 'gold',
         allowed_themes: createForm.allowed_themes || 'gold'
       };
@@ -368,33 +368,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
 
     setSaving(true);
     try {
-      const directOrderingVal = toBoolInt(editingPlan.direct_ordering_enabled);
-      const planInd = editingPlan.industry || (editingPlan.key.startsWith('hotel') ? 'hotel' : editingPlan.key.startsWith('cinema') ? 'cinema' : 'restaurant');
-      const payload = {
-        ...editingPlan,
-        industry: planInd,
-        max_tables: editingPlan.max_tables !== undefined ? parseInt(editingPlan.max_tables, 10) : 9999,
-        tables_enabled: toBoolInt(editingPlan.tables_enabled, 1),
-        cabins_enabled: toBoolInt(editingPlan.cabins_enabled, 0),
-        max_cabins: editingPlan.max_cabins !== undefined ? parseInt(editingPlan.max_cabins, 10) : 0,
-        vip_enabled: toBoolInt(editingPlan.vip_enabled, 0),
-        max_vip: editingPlan.max_vip !== undefined ? parseInt(editingPlan.max_vip, 10) : 0,
-        rooms_enabled: toBoolInt(editingPlan.rooms_enabled, 1),
-        max_rooms: editingPlan.max_rooms !== undefined ? parseInt(editingPlan.max_rooms, 10) : 9999,
-        screens_enabled: toBoolInt(editingPlan.screens_enabled, 1),
-        max_screens: editingPlan.max_screens !== undefined ? parseInt(editingPlan.max_screens, 10) : 9999,
-        seats_enabled: toBoolInt(editingPlan.seats_enabled, 1),
-        max_seats: editingPlan.max_seats !== undefined ? parseInt(editingPlan.max_seats, 10) : 9999,
-        direct_ordering_enabled: directOrderingVal,
-        counter_ordering_enabled: toBoolInt(editingPlan.counter_ordering_enabled, 0),
-        presence_verification_enabled: directOrderingVal,
-        amenities_booking_enabled: toBoolInt(editingPlan.amenities_booking_enabled),
-        seat_runner_dispatch_enabled: toBoolInt(editingPlan.seat_runner_dispatch_enabled),
-        interval_rush_mode_enabled: toBoolInt(editingPlan.interval_rush_mode_enabled),
-        allowed_verification_modes: 'GPS_WITH_STAFF_FALLBACK',
-        theme_color: editingPlan.theme_color || 'gold',
-        allowed_themes: editingPlan.allowed_themes || 'ALL'
-      };
+      const payload = buildPlanPayload(editingPlan);
 
       const res = await fetch(`/api/superadmin/plans/${editingPlan.key}`, {
         method: 'PUT',
@@ -1394,8 +1368,16 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                           <input
                             type="number"
+                            min="0"
                             value={val !== undefined && val !== null ? val : ''}
-                            onChange={(e) => handlePlanValueChange(p.key, f.key, parseFloat(e.target.value) || 0)}
+                            onChange={(e) => {
+                              setHasUnsavedChanges(true);
+                              updatePlanLocalState(p.key, f.key, e.target.value === '' ? '' : parseFloat(e.target.value));
+                            }}
+                            onBlur={(e) => {
+                              const parsed = e.target.value === '' ? 0 : (parseFloat(e.target.value) || 0);
+                              handlePlanValueChange(p.key, f.key, parsed);
+                            }}
                             placeholder={f.placeholder}
                             className="sa-input"
                             style={{
