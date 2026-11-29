@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { query, withTransaction } from '../db.js';
-import { authenticateToken } from '../middleware/auth.js';
+import { authenticateToken, clearSubStatusCache } from '../middleware/auth.js';
 import { createCashfreeSubscriptionSession, fetchCashfreeSubscriptionStatus, getCashfreeConfig, getCashfreeConfigAsync, verifyCashfreeWebhookSignature, verifyCashfreeWebhookSignatureAsync } from '../services/cashfree.js';
 import { createOneTimeAuthCode } from '../services/authCodeService.js';
 import { JWT_SECRET } from '../config/jwt.js';
@@ -11,6 +11,15 @@ import { registrationRateLimiter } from '../middleware/rateLimiters.js';
 import { resolveBusinessCategoryFromType } from '../config/businessTaxonomy.js';
 
 const router = express.Router();
+
+const SUBSCRIPTION_PRIORITY_ORDER = `
+  CASE
+    WHEN status IN ('active', 'trialing', 'awaiting_charge') THEN 0
+    WHEN status IN ('paused', 'payment_failed') THEN 1
+    WHEN status = 'pending' THEN 2
+    ELSE 3
+  END ASC, id DESC
+`;
 
 export function normalizeGatewayPaymentId(id) {
   if (id === null || id === undefined) return null;
@@ -529,7 +538,10 @@ const handleCreateSubscription = async (req, res) => {
 
     // Fetch active trial end from database for subscription_first_charge_time alignment
     const subTrailRows = await query(`
-      SELECT trial_end FROM subscriptions WHERE restaurant_id = $1 ORDER BY id DESC LIMIT 1
+      SELECT trial_end FROM subscriptions
+      WHERE restaurant_id = $1
+      ORDER BY ${SUBSCRIPTION_PRIORITY_ORDER}
+      LIMIT 1
     `, [targetRestoId]);
     const trialEndISO = subTrailRows[0]?.trial_end || new Date(Date.now() + 16 * 86400 * 1000).toISOString();
 
@@ -567,7 +579,7 @@ const handleCreateSubscription = async (req, res) => {
     const nowISO = new Date().toISOString();
     const existingSubRows = await query(`
       SELECT id FROM subscriptions 
-      WHERE restaurant_id = $1 AND gateway = 'cashfree' AND status IN ('pending', 'trialing')
+      WHERE restaurant_id = $1 AND gateway = 'cashfree' AND status = 'pending'
       ORDER BY id DESC LIMIT 1
     `, [targetRestoId]);
 
@@ -592,9 +604,11 @@ const handleCreateSubscription = async (req, res) => {
       ]);
     }
 
-    // Update `restaurants` table mandate references
+    // Only mark restaurant mandate as 'pending' if there isn't already an active mandate on file
     await query(`
-      UPDATE restaurants SET mandate_id = $1, mandate_status = 'pending' WHERE id = $2
+      UPDATE restaurants
+      SET mandate_id = $1, mandate_status = 'pending'
+      WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'active')
     `, [cfResult.subscription_id, targetRestoId]);
 
     await logPaymentAudit(targetRestoId, 'CASHFREE_SANDBOX_SUB_CREATED', {
@@ -735,6 +749,8 @@ const handleVerifySubscription = async (req, res) => {
       console.warn(`[VERIFY-SUB] Unhandled or unknown subscription status '${subStatus}' for restaurant ${restoId}. Entitlement not granted.`);
     }
 
+    clearSubStatusCache(restoId);
+
     const normalizedMandateStatus = isMandateActive
       ? 'active'
       : (isApprovalPending
@@ -868,6 +884,7 @@ const handleSubscriptionReturn = async (req, res) => {
         mandate_status: mandateStatus,
         via: req.method === 'POST' ? 'FORM_POST' : 'GET'
       });
+      clearSubStatusCache(restoId);
       console.log(`[Cashfree Return] ✅ Mandate status set to '${mandateStatus}' for restaurant`, restoId, 'slug:', restoSlug);
 
       if (restoSlug) {
@@ -882,6 +899,7 @@ const handleSubscriptionReturn = async (req, res) => {
       "UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'active')",
       [restoId]
     );
+    clearSubStatusCache(restoId);
     return res.redirect(303, `${baseRedirectUrl}?verified=false&status=${encodeURIComponent(subStatus)}`);
   } catch (err) {
     console.error('[Cashfree Return] Error during return processing:', err.message);
@@ -1214,6 +1232,7 @@ const handleCashfreeWebhook = async (req, res) => {
 
       if (restoId) {
         await logPaymentAudit(restoId, `WEBHOOK_${eventType}`, { subscription_id: subscriptionId, payment_id: paymentId, event_id: eventId });
+        clearSubStatusCache(restoId);
       }
 
       return { status: 'PROCESSED', event_type: eventType, event_id: eventId };
@@ -1250,7 +1269,8 @@ router.get('/history', authenticateToken, async (req, res) => {
     const activeSubRows = await query(`
       SELECT * FROM subscriptions 
       WHERE restaurant_id = $1 
-      ORDER BY id DESC LIMIT 1
+      ORDER BY ${SUBSCRIPTION_PRIORITY_ORDER}
+      LIMIT 1
     `, [targetRestoId]);
 
     res.json({
@@ -1280,7 +1300,11 @@ router.post('/cancel-mandate', authenticateToken, async (req, res) => {
        FROM subscriptions s
        JOIN restaurants r ON r.id = s.restaurant_id
        WHERE s.restaurant_id = $1 AND s.status IN ('trialing', 'pending', 'active')
-       ORDER BY s.id DESC LIMIT 1`,
+       ORDER BY CASE
+         WHEN s.status IN ('active', 'trialing') THEN 0
+         WHEN s.status = 'pending' THEN 1
+         ELSE 2
+       END ASC, s.id DESC LIMIT 1`,
       [targetRestoId]
     );
     const sub = subRows[0];
@@ -1351,6 +1375,7 @@ router.post('/cancel-mandate', authenticateToken, async (req, res) => {
       access_until: accessUntil,
       reason: reason
     });
+    clearSubStatusCache(targetRestoId);
 
     res.json({
       success: true,
@@ -1414,7 +1439,11 @@ router.post('/change-plan', authenticateToken, async (req, res) => {
        FROM subscriptions s
        JOIN restaurants r ON r.id = s.restaurant_id
        WHERE s.restaurant_id = $1 AND s.status IN ('trialing', 'active', 'pending')
-       ORDER BY s.id DESC LIMIT 1`,
+       ORDER BY CASE
+         WHEN s.status IN ('active', 'trialing') THEN 0
+         WHEN s.status = 'pending' THEN 1
+         ELSE 2
+       END ASC, s.id DESC LIMIT 1`,
       [targetRestoId]
     );
     const sub = subRows[0];
@@ -1457,6 +1486,7 @@ router.post('/change-plan', authenticateToken, async (req, res) => {
           reauthorization_required: true,
           trial_end: sub.trial_ends_at || sub.plan_expires_at
         });
+        clearSubStatusCache(targetRestoId);
 
         return res.json({
           success: true,
@@ -1489,6 +1519,7 @@ router.post('/change-plan', authenticateToken, async (req, res) => {
         reauthorization_required: isHigherPrice,
         trial_end: sub.trial_ends_at || sub.plan_expires_at
       });
+      clearSubStatusCache(targetRestoId);
 
       return res.json({
         success: true,
@@ -1522,6 +1553,7 @@ router.post('/change-plan', authenticateToken, async (req, res) => {
       effective_at: effectiveAt,
       reauthorization_required: isHigherPrice
     });
+    clearSubStatusCache(targetRestoId);
 
     res.json({
       success: true,

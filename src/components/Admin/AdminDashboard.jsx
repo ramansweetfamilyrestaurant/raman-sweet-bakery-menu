@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { fetchCategories, fetchDishes, toggleDishAvailability, toggleCategoryActive, reorderCategories, deleteDish, deleteCategory, fetchRestaurantInfo, updateDishPrice, fetchAnnouncements, fetchAdminOrders, updateOrderStatus, uploadImage, fetchServiceRequests, resolveServiceRequest, approvePresenceRequest, rejectPresenceRequest, fetchAdminAnalytics, exportAdminAnalyticsCSV, exportAdminAnalyticsXLSX, fetchAdminCombos, createCombo, updateCombo, deleteCombo, toggleComboAvailability, optimizeDatabase, updateTenantSettings, generateQrTokensApi } from '../../api/client';
-import { getPlanDetails } from '../../config/plans';
+import { getPlanDetails, getPlansForIndustry } from '../../config/plans';
 import { normalizeSpaceType, normalizeSpaceNumber } from '../../utils/qrSecurity';
 import { getSpaceConfig } from '../../utils/businessTaxonomy';
 import { resolveTenantCapabilities } from '../../utils/planCapabilities';
@@ -152,6 +152,7 @@ export default function AdminDashboard({
 
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [paymentModalPlan, setPaymentModalPlan] = useState(null);
+  const [billingRefreshSeq, setBillingRefreshSeq] = useState(0);
   const [activeTab, setActiveTab] = useState(getInitialAdminTabFromUrl); // 'home', 'orders', 'dishes', 'analytics', 'settings'
   const [initialSetupDrawer, setInitialSetupDrawer] = useState(null);
   const [activeSubPage, setActiveSubPage] = useState(() => (
@@ -4199,27 +4200,58 @@ export default function AdminDashboard({
               borderRadius: '16px', padding: '16px', marginBottom: '24px', textAlign: 'left'
             }}>
               <div style={{ color: '#DFBA67', fontWeight: 800, fontSize: '0.85rem', marginBottom: '10px' }}>
-                💳 Select Renewal Plan & Contact Super Admin:
+                💳 Select Renewal Plan &amp; Pay Online:
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.82rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '6px' }}>
-                  <span>⚡ <strong>Basic Plan:</strong> Digital Menu & QR</span>
-                  <strong style={{ color: '#DFBA67' }}>₹499/mo</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '6px' }}>
-                  <span>👑 <strong>Pro Plan:</strong> WhatsApp + Reviews</span>
-                  <strong style={{ color: '#DFBA67' }}>₹999/mo</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>🚀 <strong>Enterprise Plan:</strong> KOT / Dispatch + Live Orders</span>
-                  <strong style={{ color: '#DFBA67' }}>₹1,999/mo</strong>
-                </div>
+                {(() => {
+                  const expiredIndustryPlans = getPlansForIndustry(restaurantInfo?.business_category || restaurantInfo?.business_type || 'restaurant');
+                  const activeSelectedPlan = (paymentModalPlan || restaurantInfo?.plan_tier || expiredIndustryPlans[1]?.key || 'pro').toLowerCase();
+                  return expiredIndustryPlans.map((plan, idx) => {
+                    const isPicked = plan.key.toLowerCase() === activeSelectedPlan;
+                    return (
+                      <button
+                        key={plan.key}
+                        type="button"
+                        onClick={() => setPaymentModalPlan(plan.key)}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '8px',
+                          width: '100%',
+                          textAlign: 'left',
+                          background: isPicked ? 'rgba(223,186,103,0.16)' : 'transparent',
+                          border: isPicked ? '1px solid rgba(223,186,103,0.55)' : '1px solid transparent',
+                          borderBottom: !isPicked && idx < expiredIndustryPlans.length - 1 ? '1px solid rgba(255,255,255,0.08)' : (isPicked ? '1px solid rgba(223,186,103,0.55)' : '1px solid transparent'),
+                          borderRadius: '10px',
+                          padding: '8px 10px',
+                          color: '#FFFFFF',
+                          cursor: 'pointer',
+                          fontSize: '0.82rem'
+                        }}
+                      >
+                        <span>
+                          <strong>{plan.name}</strong>{plan.description ? ` — ${plan.description}` : ''}
+                        </span>
+                        <strong style={{ color: '#DFBA67', flexShrink: 0 }}>₹{formatPriceNumber(plan.price)}/mo</strong>
+                      </button>
+                    );
+                  });
+                })()}
               </div>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <button
-                onClick={() => setShowPaymentModal(true)}
+                onClick={() => {
+                  const expiredIndustryPlans = getPlansForIndustry(restaurantInfo?.business_category || restaurantInfo?.business_type || 'restaurant');
+                  const currentKey = (restaurantInfo?.plan_tier || '').toLowerCase();
+                  const fallbackKey = expiredIndustryPlans.some(p => p.key.toLowerCase() === currentKey)
+                    ? currentKey
+                    : (expiredIndustryPlans[1]?.key || expiredIndustryPlans[0]?.key || 'pro');
+                  setPaymentModalPlan(paymentModalPlan || fallbackKey);
+                  setShowPaymentModal(true);
+                }}
                 style={{
                   width: '100%', padding: '14px', borderRadius: '14px', border: 'none',
                   background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)', color: '#FFFFFF',
@@ -5028,6 +5060,8 @@ export default function AdminDashboard({
                     setPaymentModalPlan(planKey || 'pro');
                     setShowPaymentModal(true);
                   }}
+                  supportPhone={masterSupportPhone}
+                  refreshKey={billingRefreshSeq}
                   onNavigate={(tab) => setActiveTab(tab)}
                   onRefreshInfo={() => loadData(true)}
                 />
@@ -6095,27 +6129,35 @@ export default function AdminDashboard({
       )}
 
       {/* 💳 Payment Checkout Modal */}
-      {showPaymentModal && (
-        <PaymentModal
-          restoInfo={restaurantInfo}
-          planTier={paymentModalPlan || restaurantInfo?.plan_tier || 'pro'}
-          planPrice={paymentModalPlan === 'enterprise' ? 1999 : paymentModalPlan === 'basic' ? 499 : (paymentModalPlan === 'pro' ? 999 : (restaurantInfo?.plan_price || 999))}
-          onClose={() => {
-            setShowPaymentModal(false);
-            setPaymentModalPlan(null);
-          }}
-          onSuccess={() => {
-            setToastMessage('🎉 Cashfree Subscription Authorized! Mandate registered for automatic billing.');
-            setTimeout(() => setToastMessage(''), 4000);
-            const activeSlug = propSlug || localStorage.getItem('touchqr_admin_slug') || (restaurantInfo && restaurantInfo.slug) || '';
-            fetchRestaurantInfo({ token, slug: activeSlug }).then(data => {
-              if (data) setRestaurantInfo(data);
-            });
-            setShowPaymentModal(false);
-            setPaymentModalPlan(null);
-          }}
-        />
-      )}
+      {showPaymentModal && (() => {
+        const modalPlanTier = paymentModalPlan || restaurantInfo?.plan_tier || 'pro';
+        const modalPlanDetails = getPlanDetails(modalPlanTier);
+        const modalPlanPrice = modalPlanDetails?.price ?? restaurantInfo?.plan_price ?? 999;
+        return (
+          <PaymentModal
+            restoInfo={restaurantInfo}
+            token={token}
+            planTier={modalPlanTier}
+            planPrice={modalPlanPrice}
+            currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
+            onClose={() => {
+              setShowPaymentModal(false);
+              setPaymentModalPlan(null);
+            }}
+            onSuccess={() => {
+              setToastMessage('🎉 Cashfree Subscription Authorized! Mandate registered for automatic billing.');
+              setTimeout(() => setToastMessage(''), 4000);
+              const activeSlug = propSlug || localStorage.getItem('touchqr_admin_slug') || (restaurantInfo && restaurantInfo.slug) || '';
+              fetchRestaurantInfo({ token, slug: activeSlug }).then(data => {
+                if (data) setRestaurantInfo(data);
+              });
+              setBillingRefreshSeq(seq => seq + 1);
+              setShowPaymentModal(false);
+              setPaymentModalPlan(null);
+            }}
+          />
+        );
+      })()}
 
       {/* 🌙 Day-End Closing & Cashier Shift Modal */}
       {showDayClosingModal && (

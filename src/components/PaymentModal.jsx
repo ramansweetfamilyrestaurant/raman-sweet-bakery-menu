@@ -1,11 +1,20 @@
 import React, { useState } from 'react';
 import { X, CreditCard, Sparkles, CheckCircle2, ShieldCheck, ArrowRight, AlertTriangle, ExternalLink } from 'lucide-react';
-import { createCashfreeSubscription } from '../api/client';
+import { createCashfreeSubscription, verifyCashfreeSubscription } from '../api/client';
+import { getPlanDetails } from '../config/plans';
+import { getCurrencySymbol } from '../utils/currencyHelper';
 
-export default function PaymentModal({ restoInfo, planTier = 'pro', planPrice = 999, onClose, onSuccess }) {
+export default function PaymentModal({ restoInfo, token: propToken, planTier = 'pro', planPrice, currencySymbol = '₹', onClose, onSuccess }) {
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  const sym = getCurrencySymbol(currencySymbol || restoInfo?.currency_symbol || '₹');
+  const planDetails = getPlanDetails(planTier);
+  const resolvedPlanName = planDetails?.name || String(planTier || 'pro').toUpperCase();
+  const resolvedPlanPrice = (planPrice !== undefined && planPrice !== null && !Number.isNaN(Number(planPrice)))
+    ? Number(planPrice)
+    : (planDetails?.price ?? Number(restoInfo?.plan_price) ?? 999);
 
   const handleSetupSubscription = async () => {
     setLoading(true);
@@ -13,21 +22,21 @@ export default function PaymentModal({ restoInfo, planTier = 'pro', planPrice = 
     setErrorMsg('');
 
     try {
-      const token = localStorage.getItem('touchqr_admin_token') || localStorage.getItem('adminToken');
-      if (!token) {
+      const authToken = propToken || localStorage.getItem('touchqr_admin_token') || localStorage.getItem('adminToken');
+      if (!authToken) {
         throw new Error('Admin session token missing. Please log in again.');
       }
 
-      const data = await createCashfreeSubscription(planTier, token);
+      const data = await createCashfreeSubscription(planTier, authToken, window.location.href);
 
       if (!data.configured) {
-        setErrorMsg('⚠️ Cashfree Sandbox gateway is not configured on the server. Please configure gateway credentials in Super Admin Settings.');
+        setErrorMsg('⚠️ Cashfree payment gateway is not configured on the server. Please configure gateway credentials in Super Admin Settings.');
         setLoading(false);
         return;
       }
 
       if (!data.success) {
-        setErrorMsg(data.message || 'Failed to initiate Cashfree Sandbox subscription.');
+        setErrorMsg(data.message || 'Failed to initiate Cashfree subscription.');
         setLoading(false);
         return;
       }
@@ -47,20 +56,47 @@ export default function PaymentModal({ restoInfo, planTier = 'pro', planPrice = 
         if (window.Cashfree) {
           const envMode = data.environment || (data.is_sandbox ? 'sandbox' : 'production');
           const cashfree = window.Cashfree({ mode: envMode });
-          // Launch Cashfree SDK subscription checkout
+          const checkoutPayload = {
+            subsSessionId: data.subscription_session_id,
+            subscriptionSessionId: data.subscription_session_id,
+            redirectTarget: '_modal'
+          };
+
+          let checkoutResult = null;
           if (typeof cashfree.subscriptionsCheckout === 'function') {
-            cashfree.subscriptionsCheckout({
-              subsSessionId: data.subscription_session_id,
-              subscriptionSessionId: data.subscription_session_id,
-              redirectTarget: '_modal'
-            });
+            checkoutResult = await cashfree.subscriptionsCheckout(checkoutPayload);
           } else if (typeof cashfree.checkout === 'function') {
-            cashfree.checkout({
-              subsSessionId: data.subscription_session_id,
-              subscriptionSessionId: data.subscription_session_id,
-              redirectTarget: '_modal'
-            });
+            checkoutResult = await cashfree.checkout(checkoutPayload);
           }
+
+          if (checkoutResult?.error) {
+            setErrorMsg(checkoutResult.error.message || 'Cashfree subscription authorization was cancelled or failed.');
+            setLoading(false);
+            return;
+          }
+
+          if (data.subscription_id) {
+            const verifyRes = await verifyCashfreeSubscription(data.subscription_id, authToken);
+            if (verifyRes?.authorized) {
+              setStatusMsg(
+                verifyRes.mandate_status === 'bank_approval_pending'
+                  ? '🟡 Bank approval is pending for your AutoPay mandate.'
+                  : '✅ Subscription authorized successfully!'
+              );
+              if (onSuccess) onSuccess(verifyRes);
+              setLoading(false);
+              return;
+            }
+            if (verifyRes?.mandate_status === 'failed') {
+              setErrorMsg('⚠️ Mandate authorization failed or was cancelled. Please try again.');
+              setLoading(false);
+              return;
+            }
+            setStatusMsg('⏳ Checkout closed — authorization is still pending confirmation.');
+            setLoading(false);
+            return;
+          }
+
           setStatusMsg(`🚀 Cashfree ${data.is_sandbox ? 'Sandbox ' : ''}Mandate Checkout launched! Please complete subscription authorization.`);
           setLoading(false);
           return;
@@ -127,7 +163,7 @@ export default function PaymentModal({ restoInfo, planTier = 'pro', planPrice = 
             Subscription & Billing
           </h3>
           <span style={{ fontSize: '0.78rem', color: '#E2E8F0', overflowWrap: 'break-word' }}>
-            {restoInfo?.name || 'Your Business'} — {planTier.toUpperCase()} Plan
+            {restoInfo?.name || 'Your Business'} — {resolvedPlanName}
           </span>
         </div>
 
@@ -173,7 +209,7 @@ export default function PaymentModal({ restoInfo, planTier = 'pro', planPrice = 
                 Selected Plan Rate:
               </span>
               <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0F172A' }}>
-                ₹{planPrice} / month
+                {sym}{resolvedPlanPrice} / month
               </span>
             </div>
 

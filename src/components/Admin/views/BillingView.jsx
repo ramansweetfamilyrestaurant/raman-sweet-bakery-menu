@@ -56,12 +56,15 @@ export default function BillingView({
   token,
   capabilities,
   currencySymbol = '₹',
+  supportPhone = '919876543210',
+  refreshKey = 0,
   onUpgrade,
   onOpenBillingModal,
   onNavigate,
   onRefreshInfo
 }) {
   const sym = getCurrencySymbol(settingsForm?.currency_symbol !== undefined ? settingsForm.currency_symbol : (restaurantInfo?.currency_symbol || currencySymbol));
+  const sanitizedSupportPhone = String(supportPhone || '919876543210').replace(/[^0-9]/g, '') || '919876543210';
   const resolvedCaps = capabilities || resolveTenantCapabilities(restaurantInfo, settingsForm);
   const terminology = useMemo(() => getBusinessTerminology(restaurantInfo || settingsForm || {}), [restaurantInfo, settingsForm]);
 
@@ -132,6 +135,12 @@ export default function BillingView({
     loadBillingData();
   }, [loadBillingData]);
 
+  useEffect(() => {
+    if (refreshKey > 0) {
+      loadBillingData(true);
+    }
+  }, [refreshKey, loadBillingData]);
+
   // Current Active Plan Details from Server
   const currentPlanTier = (
     subData?.plan_tier || 
@@ -159,7 +168,8 @@ export default function BillingView({
     : Number(
         subData?.plan_price ??
         restaurantInfo?.plan_price ??
-        (currentPlanTier === 'enterprise' ? 1999 : currentPlanTier === 'basic' ? 499 : 999)
+        getPlanDetails(currentPlanTier)?.price ??
+        999
       );
 
   // Parse lifecycle dates
@@ -186,8 +196,19 @@ export default function BillingView({
 
   // Subscription Status Calculation (Factual Mapping)
   const rawStatus = (subData?.status || restaurantInfo?.subscription_status || 'active').toLowerCase();
-  const isMandateActive = subData?.mandate_status === 'active' || Boolean(restaurantInfo?.mandate_id);
-  const autoRenewEnabled = subData?.auto_renew !== 0 && !subData?.cancel_requested_at;
+  const resolvedMandateStatus = (subData?.mandate_status || restaurantInfo?.mandate_status || '').toLowerCase();
+  const isMandateActive = resolvedMandateStatus
+    ? resolvedMandateStatus === 'active'
+    : Boolean(restaurantInfo?.mandate_id);
+  const autoRenewEnabled = Boolean(
+    isMandateActive &&
+    subData &&
+    subData.auto_renew !== 0 &&
+    !subData.cancel_requested_at
+  );
+  const scheduledPlanKey = (subData?.scheduled_plan_key || '').toLowerCase();
+  const scheduledPlanEffectiveDate = parseSafeDate(subData?.plan_change_effective_at);
+  const scheduledPlanInfo = scheduledPlanKey ? getPlanDetails(scheduledPlanKey) : null;
 
   const isExplicitLifetime = Boolean(
     subData?.is_lifetime || 
@@ -341,7 +362,17 @@ export default function BillingView({
 
   // Plan Upgrade / Change handler
   const handleInitiatePlanChange = async (targetPlan) => {
-    if (!targetPlan || targetPlan.key === currentPlanTier) return;
+    if (!targetPlan) return;
+    const targetKey = (targetPlan.key || '').toLowerCase();
+    if (targetKey === currentPlanTier) return;
+    if (isComplimentary) {
+      setActionSuccessMsg('🛡️ Complimentary VIP access is managed by TouchQR Super Admin. Contact support to modify your tier.');
+      return;
+    }
+    if (scheduledPlanKey && targetKey === scheduledPlanKey) {
+      setActionSuccessMsg(`ℹ️ ${targetPlan.name} is already scheduled for your next billing cycle.`);
+      return;
+    }
     setChangingPlanKey(targetPlan.key);
 
     const openCheckoutModal = (planKey) => {
@@ -398,13 +429,21 @@ export default function BillingView({
   // Dedicated clean tax invoice printing handler
   const handlePrintInvoice = (invoice) => {
     if (!invoice) return;
-    const invDate = parseSafeDate(invoice.paid_at || invoice.created_at)?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) || 'Recent';
-    const bizName = restaurantInfo?.name || 'Business Partner';
-    const bizPhone = restaurantInfo?.phone || '';
-    const bizGst = restaurantInfo?.gstin_number || '';
-    const bizAddress = restaurantInfo?.address || '';
-    const planName = currentPlanTier.toUpperCase();
-    const formattedAmount = formatPriceNumber(invoice.amount);
+    const escapeHtml = (value) => String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+    const safeInvId = escapeHtml(invoice.id);
+    const invDate = escapeHtml(parseSafeDate(invoice.paid_at || invoice.created_at)?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) || 'Recent');
+    const bizName = escapeHtml(restaurantInfo?.name || 'Business Partner');
+    const bizPhone = escapeHtml(restaurantInfo?.phone || '');
+    const bizGst = escapeHtml(restaurantInfo?.gstin_number || '');
+    const bizAddress = escapeHtml(restaurantInfo?.address || '');
+    const planName = escapeHtml(currentPlanTier.toUpperCase());
+    const formattedAmount = escapeHtml(formatPriceNumber(invoice.amount));
+    const safeSym = escapeHtml(sym);
 
     const printWindow = window.open('', '_blank', 'width=700,height=800');
     if (!printWindow) {
@@ -415,7 +454,7 @@ export default function BillingView({
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Tax Invoice #INV-${invoice.id} - TouchQR</title>
+  <title>Tax Invoice #INV-${safeInvId} - TouchQR</title>
   <style>
     @page { size: A4 portrait; margin: 20mm 15mm; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0F172A; margin: 0; padding: 24px; font-size: 13px; line-height: 1.5; }
@@ -448,7 +487,7 @@ export default function BillingView({
     <div class="invoice-title">
       <span class="badge">Paid</span>
       <h2>TAX INVOICE</h2>
-      <div class="inv-num">#INV-${invoice.id}</div>
+      <div class="inv-num">#INV-${safeInvId}</div>
     </div>
   </div>
 
@@ -481,13 +520,13 @@ export default function BillingView({
           <div style="font-weight: 700; color: #0F172A;">TouchQR ${planName} Subscription</div>
           <div style="font-size: 11px; color: #64748B; margin-top: 2px;">Monthly Cloud SaaS access for QR menus, POS billing, KDS and reports</div>
         </td>
-        <td style="text-align: right; font-weight: 700;">₹${formattedAmount}</td>
+        <td style="text-align: right; font-weight: 700;">${safeSym}${formattedAmount}</td>
       </tr>
     </tbody>
     <tfoot>
       <tr>
         <td>Total Amount Paid:</td>
-        <td style="text-align: right;">₹${formattedAmount}</td>
+        <td style="text-align: right;">${safeSym}${formattedAmount}</td>
       </tr>
     </tfoot>
   </table>
@@ -701,7 +740,7 @@ export default function BillingView({
           {/* Need Help CTA */}
           <button
             type="button"
-            onClick={() => onNavigate ? onNavigate('support') : window.open('https://wa.me/919876543210', '_blank')}
+            onClick={() => onNavigate ? onNavigate('support') : window.open(`https://wa.me/${sanitizedSupportPhone}`, '_blank')}
             style={{
               height: '36px',
               padding: '0 14px',
@@ -912,7 +951,7 @@ export default function BillingView({
               {/* Price Display */}
               <div className="billing-hero-price-box" style={{ textAlign: 'right', background: '#F8FAFC', padding: '12px 18px', borderRadius: '14px', border: '1px solid #E2E8F0' }}>
                 <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#064E3B', lineHeight: 1 }}>
-                  {isComplimentary ? '₹0' : `₹${formatPriceNumber(currentPlanPrice)}`}
+                  {isComplimentary ? `${sym}0` : `${sym}${formatPriceNumber(currentPlanPrice)}`}
                   {!isComplimentary && <span style={{ fontSize: '0.80rem', fontWeight: 600, color: '#64748B' }}> / month</span>}
                 </div>
                 <span style={{ fontSize: '0.70rem', color: isComplimentary ? '#7E22CE' : '#64748B', display: 'block', marginTop: '4px', fontWeight: isComplimentary ? 800 : 600 }}>
@@ -956,12 +995,45 @@ export default function BillingView({
                 <span style={{ fontSize: '0.66rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   Auto-Renewal Mandate
                 </span>
-                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: autoRenewEnabled ? '#059669' : '#DC2626', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: isComplimentary ? '#64748B' : (autoRenewEnabled ? '#059669' : (isMandateActive ? '#DC2626' : '#D97706')), marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <RefreshCw size={14} />
-                  <span>{isComplimentary ? 'N/A (Sponsored)' : (autoRenewEnabled ? 'Active (AutoPay)' : 'Paused (Manual)')}</span>
+                  <span>
+                    {isComplimentary
+                      ? 'N/A (Sponsored)'
+                      : (loading && !subData)
+                        ? 'Checking...'
+                        : !isMandateActive
+                          ? 'Not Activated'
+                          : autoRenewEnabled
+                            ? 'Active (AutoPay)'
+                            : 'Paused (Manual)'}
+                  </span>
                 </div>
               </div>
             </div>
+
+            {scheduledPlanKey && scheduledPlanKey !== currentPlanTier && (
+              <div style={{
+                background: '#EFF6FF',
+                border: '1px solid #BFDBFE',
+                color: '#1E40AF',
+                borderRadius: '10px',
+                padding: '10px 14px',
+                marginBottom: '16px',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}>
+                <Clock size={15} style={{ flexShrink: 0 }} />
+                <span>
+                  Scheduled Plan Change: Switching to{' '}
+                  <strong>{masterPlans.find(p => p.key.toLowerCase() === scheduledPlanKey)?.name || scheduledPlanInfo?.name || scheduledPlanKey.toUpperCase()}</strong> on{' '}
+                  <strong>{scheduledPlanEffectiveDate ? scheduledPlanEffectiveDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : formattedRenewalDate}</strong>.
+                </span>
+              </div>
+            )}
 
             {/* Actions Bar */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
@@ -1012,7 +1084,7 @@ export default function BillingView({
 
               <button
                 type="button"
-                onClick={() => onNavigate ? onNavigate('support') : window.open('https://wa.me/919876543210', '_blank')}
+                onClick={() => onNavigate ? onNavigate('support') : window.open(`https://wa.me/${sanitizedSupportPhone}`, '_blank')}
                 style={{
                   padding: '8px 14px',
                   borderRadius: '8px',
@@ -1197,9 +1269,11 @@ export default function BillingView({
                     <span>{f.name}</span>
                   </span>
                 ))}
-                <span style={{ fontSize: '0.72rem', color: '#64748B', alignSelf: 'center', paddingLeft: '4px' }}>
-                  +{planFeaturesList.filter(f => f.enabled).length - 5} more features enabled
-                </span>
+                {Math.max(0, planFeaturesList.filter(f => f.enabled).length - 5) > 0 && (
+                  <span style={{ fontSize: '0.72rem', color: '#64748B', alignSelf: 'center', paddingLeft: '4px' }}>
+                    +{Math.max(0, planFeaturesList.filter(f => f.enabled).length - 5)} more features enabled
+                  </span>
+                )}
               </div>
             )}
 
@@ -1319,7 +1393,7 @@ export default function BillingView({
                         <div>
                           <strong style={{ fontSize: '0.82rem', color: '#0F172A' }}>Tax Invoice #INV-{pay.id}</strong>
                           <div style={{ fontSize: '0.70rem', color: '#64748B' }}>
-                            {payDate ? payDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'} • ₹{formatPriceNumber(pay.amount)}
+                            {payDate ? payDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'} • {sym}{formatPriceNumber(pay.amount)}
                           </div>
                         </div>
                       </div>
@@ -1387,8 +1461,12 @@ export default function BillingView({
             gap: '16px'
           }}>
             {masterPlans.map(plan => {
-              const isCurrent = plan.key === currentPlanTier;
-              const currentTierPrice = masterPlans.find(p => p.key === currentPlanTier)?.price || Number(restaurantInfo?.plan_price) || Number(subData?.amount) || getPlanDetails(currentPlanTier)?.price || 0;
+              const planKeyNorm = (plan.key || '').toLowerCase();
+              const isCurrent = planKeyNorm === currentPlanTier;
+              const isScheduledTarget = Boolean(scheduledPlanKey && planKeyNorm === scheduledPlanKey);
+              const isEnterpriseTier = planKeyNorm.includes('enterprise');
+              const isBasicTier = planKeyNorm.includes('basic');
+              const currentTierPrice = masterPlans.find(p => (p.key || '').toLowerCase() === currentPlanTier)?.price || Number(restaurantInfo?.plan_price) || Number(subData?.amount) || getPlanDetails(currentPlanTier)?.price || 0;
               const isUpgrade = !isCurrent && Number(plan.price) > Number(currentTierPrice);
 
               return (
@@ -1398,7 +1476,7 @@ export default function BillingView({
                   style={{
                     background: '#FFFFFF',
                     borderRadius: '16px',
-                    border: isCurrent ? '2px solid #064E3B' : '1px solid #EAE5DF',
+                    border: isCurrent ? '2px solid #064E3B' : (isScheduledTarget ? '2px solid #2563EB' : '1px solid #EAE5DF'),
                     padding: '20px',
                     boxShadow: isCurrent ? '0 4px 14px rgba(6, 78, 59, 0.1)' : '0 1px 3px rgba(0,0,0,0.02)',
                     display: 'flex',
@@ -1414,9 +1492,9 @@ export default function BillingView({
                       <span style={{
                         fontSize: '0.68rem',
                         fontWeight: 900,
-                        color: plan.key === 'enterprise' ? '#7E22CE' : (plan.key === 'basic' ? '#0284C7' : '#B45309'),
-                        background: plan.key === 'enterprise' ? '#FAF5FF' : (plan.key === 'basic' ? '#F0F9FF' : '#FEF3C7'),
-                        border: `1px solid ${plan.key === 'enterprise' ? '#E9D5FF' : (plan.key === 'basic' ? '#BAE6FD' : '#FDE68A')}`,
+                        color: isEnterpriseTier ? '#7E22CE' : (isBasicTier ? '#0284C7' : '#B45309'),
+                        background: isEnterpriseTier ? '#FAF5FF' : (isBasicTier ? '#F0F9FF' : '#FEF3C7'),
+                        border: `1px solid ${isEnterpriseTier ? '#E9D5FF' : (isBasicTier ? '#BAE6FD' : '#FDE68A')}`,
                         padding: '2px 8px',
                         borderRadius: '6px'
                       }}>
@@ -1425,6 +1503,11 @@ export default function BillingView({
                       {isCurrent && (
                         <span style={{ fontSize: '0.66rem', fontWeight: 900, color: '#059669', background: '#ECFDF5', padding: '2px 6px', borderRadius: '4px' }}>
                           Current Plan
+                        </span>
+                      )}
+                      {!isCurrent && isScheduledTarget && (
+                        <span style={{ fontSize: '0.66rem', fontWeight: 900, color: '#1D4ED8', background: '#EFF6FF', padding: '2px 6px', borderRadius: '4px' }}>
+                          Scheduled
                         </span>
                       )}
                     </div>
@@ -1439,7 +1522,7 @@ export default function BillingView({
                     {/* Price */}
                     <div style={{ marginBottom: '16px', paddingBottom: '14px', borderBottom: '1px solid #F1F5F9' }}>
                       <span style={{ fontSize: '1.65rem', fontWeight: 900, color: '#064E3B' }}>
-                        ₹{formatPriceNumber(plan.price)}
+                        {sym}{formatPriceNumber(plan.price)}
                       </span>
                       <span style={{ fontSize: '0.78rem', color: '#64748B', fontWeight: 600 }}> / month</span>
                     </div>
@@ -1556,6 +1639,52 @@ export default function BillingView({
                         <CheckCircle2 size={16} />
                         <span>Current Active Plan</span>
                       </button>
+                    ) : isScheduledTarget ? (
+                      <button
+                        type="button"
+                        disabled
+                        style={{
+                          width: '100%',
+                          minHeight: '44px',
+                          borderRadius: '10px',
+                          border: '1.5px solid #2563EB',
+                          background: '#EFF6FF',
+                          color: '#1D4ED8',
+                          fontSize: '0.78rem',
+                          fontWeight: 900,
+                          cursor: 'default',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px'
+                        }}
+                      >
+                        <Clock size={16} />
+                        <span>Scheduled for Next Cycle</span>
+                      </button>
+                    ) : isComplimentary ? (
+                      <button
+                        type="button"
+                        disabled
+                        style={{
+                          width: '100%',
+                          minHeight: '44px',
+                          borderRadius: '10px',
+                          border: '1px solid #CBD5E1',
+                          background: '#F8FAFC',
+                          color: '#64748B',
+                          fontSize: '0.76rem',
+                          fontWeight: 800,
+                          cursor: 'not-allowed',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px'
+                        }}
+                      >
+                        <Crown size={15} />
+                        <span>Managed by Super Admin</span>
+                      </button>
                     ) : (
                       <button
                         type="button"
@@ -1656,7 +1785,7 @@ export default function BillingView({
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                       <span style={{ fontSize: '0.90rem', fontWeight: 900, color: '#064E3B' }}>
-                        ₹{formatPriceNumber(pay.amount)}
+                        {sym}{formatPriceNumber(pay.amount)}
                       </span>
                       <button
                         type="button"
@@ -1848,7 +1977,7 @@ export default function BillingView({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', fontSize: '0.74rem', color: '#334155' }}>
                 <span style={{ minWidth: 0 }}>TouchQR {currentPlanTier.toUpperCase()} SaaS Monthly Subscription</span>
-                <strong style={{ color: '#064E3B', flexShrink: 0 }}>₹{formatPriceNumber(selectedInvoice.amount)}</strong>
+                <strong style={{ color: '#064E3B', flexShrink: 0 }}>{sym}{formatPriceNumber(selectedInvoice.amount)}</strong>
               </div>
             </div>
 

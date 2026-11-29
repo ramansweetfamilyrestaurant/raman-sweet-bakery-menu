@@ -42,7 +42,17 @@ export async function checkSubscriptionStatus(restaurantId) {
       return res;
     }
 
-    const subRows = await query('SELECT * FROM subscriptions WHERE restaurant_id = $1 ORDER BY id DESC LIMIT 1', [restaurantId]);
+    const subRows = await query(
+      `SELECT * FROM subscriptions
+       WHERE restaurant_id = $1
+       ORDER BY CASE
+         WHEN status IN ('active', 'trialing', 'awaiting_charge') THEN 0
+         WHEN status IN ('paused', 'payment_failed') THEN 1
+         WHEN status = 'pending' THEN 2
+         ELSE 3
+       END ASC, id DESC LIMIT 1`,
+      [restaurantId]
+    );
     const sub = subRows[0] || null;
 
     const canonical = resolveCanonicalSubscriptionState({ resto, sub, now: new Date() });
