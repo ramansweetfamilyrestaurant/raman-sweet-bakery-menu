@@ -63,12 +63,19 @@ export default function PosBillingView({
   const [successOrder, setSuccessOrder] = useState(null); // { order, token_display, change_to_return }
   const [addonModalData, setAddonModalData] = useState(null); // { dish, variant, availableModifiers, selectedModifiers }
   const [upiQrDataUrl, setUpiQrDataUrl] = useState(null);
+  const [upiQrError, setUpiQrError] = useState(false);
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [isTokensQueueCollapsed, setIsTokensQueueCollapsed] = useState(false);
 
   const searchInputRef = useRef(null);
   const billSessionIdRef = useRef(null);
   const lastUpiUriRef = useRef(null);
+  const submitLockRef = useRef(false);
+  const attemptIdempKeyRef = useRef(null);
+
+  useEffect(() => {
+    attemptIdempKeyRef.current = null;
+  }, [cart, orderType, tableNumber, paymentMethod, customerName, customerPhone]);
 
   // Active Counter Tokens Queue (orders currently being prepared or ready for customer pickup)
   const activeTokensQueue = useMemo(() => {
@@ -399,12 +406,14 @@ export default function PosBillingView({
       billSessionIdRef.current = null;
       lastUpiUriRef.current = null;
       setUpiQrDataUrl(null);
+      setUpiQrError(false);
       return;
     }
 
     if (paymentMethod !== 'upi' || !posUpiId) {
       lastUpiUriRef.current = null;
       setUpiQrDataUrl(null);
+      setUpiQrError(false);
       return;
     }
 
@@ -423,12 +432,14 @@ export default function PosBillingView({
     if (!uri) {
       lastUpiUriRef.current = null;
       setUpiQrDataUrl(null);
+      setUpiQrError(true);
       return;
     }
 
     if (lastUpiUriRef.current === uri) return;
 
     let cancelled = false;
+    setUpiQrError(false);
     QRCode.toDataURL(uri, {
       width: 180,
       margin: 1,
@@ -436,9 +447,16 @@ export default function PosBillingView({
     }).then((url) => {
       if (!cancelled) {
         lastUpiUriRef.current = uri;
+        setUpiQrError(false);
         setUpiQrDataUrl(url);
       }
-    }).catch(() => { });
+    }).catch(() => {
+      if (!cancelled) {
+        lastUpiUriRef.current = null;
+        setUpiQrDataUrl(null);
+        setUpiQrError(true);
+      }
+    });
 
     return () => {
       cancelled = true;
@@ -447,10 +465,14 @@ export default function PosBillingView({
 
   // Handle Order Submit (Receive Payment & Print)
   const handleSubmitOrder = async () => {
-    if (cart.length === 0 || isSubmitting) return;
+    if (cart.length === 0 || isSubmitting || submitLockRef.current) return;
 
+    submitLockRef.current = true;
     setIsSubmitting(true);
     try {
+      if (!attemptIdempKeyRef.current) {
+        attemptIdempKeyRef.current = `pos_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      }
       const itemsPayload = cart.map(it => ({
         dish_id: it.dish.id,
         name: it.dish.isCombo ? `[Combo] ${it.dish.name}` : it.dish.name,
@@ -468,20 +490,26 @@ export default function PosBillingView({
         table_number: orderType === 'takeaway' ? 'Counter' : tableNumber,
         customer_name: customerName,
         customer_phone: customerPhone,
-        payment_method: paymentMethod
+        payment_method: paymentMethod,
+        idempotency_key: attemptIdempKeyRef.current
       };
 
       const result = await createAdminPosOrder(token, payload);
       if (result && result.order) {
         const orderData = result.order;
+        const authoritativeTotal = Number(orderData.grand_total_amount ?? orderData.total_amount ?? grandTotal);
+        const effectiveBillTotal = Number.isFinite(authoritativeTotal) && authoritativeTotal >= 0 ? authoritativeTotal : grandTotal;
         const tenderVal = Number(cashTendered);
-        const changeToReturn = (paymentMethod === 'cash' && tenderVal > grandTotal) ? (tenderVal - grandTotal) : 0;
+        const changeToReturn = (paymentMethod === 'cash' && Number.isFinite(tenderVal) && tenderVal > effectiveBillTotal)
+          ? Math.round((tenderVal - effectiveBillTotal) * 100) / 100
+          : 0;
 
         setSuccessOrder({
           order: orderData,
           token_display: result.token_display || orderData.token_display,
           change_to_return: changeToReturn
         });
+        attemptIdempKeyRef.current = null;
 
         // Notify parent state
         if (onOrderCreated) {
@@ -525,6 +553,7 @@ export default function PosBillingView({
     } catch (err) {
       alert(`Error creating order: ${err.message || 'Please check network and try again'}`);
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -989,6 +1018,12 @@ export default function PosBillingView({
                       {isReady ? (
                         <button
                           onClick={() => {
+                            const isSettled = Boolean(order.is_settled === 1 || order.is_settled === '1' || order.is_settled === true);
+                            if (!isSettled) {
+                              alert('Payment is not settled yet for this token. Please settle the bill in Live Orders before completing handover.');
+                              if (onNavigateToOrders) onNavigateToOrders();
+                              return;
+                            }
                             if (onUpdateStatus) onUpdateStatus(order.id, 'completed');
                           }}
                           style={{
@@ -1419,7 +1454,8 @@ export default function PosBillingView({
                             ) : (
                               <button
                                 onClick={() => handleDishAddClick(dish, 'half')}
-                                style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #E2E8F0', background: '#F8FAFC', color: '#0F172A', fontSize: '0.70rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
+                                disabled={isSoldOut}
+                                style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #E2E8F0', background: isSoldOut ? '#E2E8F0' : '#F8FAFC', color: isSoldOut ? '#64748B' : '#0F172A', fontSize: '0.70rem', fontWeight: 700, cursor: isSoldOut ? 'not-allowed' : 'pointer', opacity: isSoldOut ? 0.65 : 1, flexShrink: 0 }}
                               >
                                 + {formatHalfLabel(dish.portion_half_label)}{hasModifiers && halfCartCount > 0 ? ` (${halfCartCount})` : ''}
                               </button>
@@ -1453,7 +1489,8 @@ export default function PosBillingView({
                             ) : (
                               <button
                                 onClick={() => handleDishAddClick(dish, 'full')}
-                                style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #059669', background: '#ECFDF5', color: '#065F46', fontSize: '0.70rem', fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}
+                                disabled={isSoldOut}
+                                style={{ padding: '3px 8px', borderRadius: '6px', border: isSoldOut ? '1px solid #CBD5E1' : '1px solid #059669', background: isSoldOut ? '#E2E8F0' : '#ECFDF5', color: isSoldOut ? '#64748B' : '#065F46', fontSize: '0.70rem', fontWeight: 800, cursor: isSoldOut ? 'not-allowed' : 'pointer', opacity: isSoldOut ? 0.65 : 1, flexShrink: 0 }}
                               >
                                 + Full{hasModifiers && fullCartCount > 0 ? ` (${fullCartCount})` : ''}
                               </button>
@@ -2105,15 +2142,17 @@ export default function PosBillingView({
             ) : (
               <div style={{
                 flexShrink: 0,
-                background: '#FEF3C7',
+                background: upiQrError ? '#FEF2F2' : '#FEF3C7',
                 borderRadius: '12px',
-                border: '1px solid #FDE68A',
+                border: upiQrError ? '1px solid #FECACA' : '1px solid #FDE68A',
                 padding: '10px 12px',
                 fontSize: '0.74rem',
-                color: '#92400E',
+                color: upiQrError ? '#991B1B' : '#92400E',
                 textAlign: 'center'
               }}>
-                UPI ID not configured in Settings. Customer can pay via external soundbox / scanner or Cash.
+                {upiQrError
+                  ? 'Unable to render UPI QR image. Check your UPI ID format in Settings or use Cash/Card/Soundbox.'
+                  : 'UPI ID not configured in Settings. Customer can pay via external soundbox / scanner or Cash.'}
               </div>
             )
           )}

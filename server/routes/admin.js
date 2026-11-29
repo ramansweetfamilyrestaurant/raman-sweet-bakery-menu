@@ -2397,15 +2397,7 @@ const handleUpdateSettings = async (req, res) => {
     if (printer_mode === 'dual') {
       const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
       const currentResto = restoRows[0] || {};
-      const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
-      const currentPlanTier = (currentResto.plan_tier || 'basic').toLowerCase();
-      let isDualAllowed = isComplimentary || currentPlanTier.includes('enterprise') || currentPlanTier.includes('vip');
-      if (!isDualAllowed) {
-        const planRows = await query('SELECT dual_printer_enabled FROM saas_plans WHERE LOWER(key) = $1', [currentPlanTier]);
-        isDualAllowed = planRows && planRows.length > 0
-          ? (planRows[0].dual_printer_enabled === 1 || planRows[0].dual_printer_enabled === true || planRows[0].dual_printer_enabled === '1')
-          : false;
-      }
+      const { isDualAllowed } = await resolvePlanPrinterPermissions(query, currentResto);
       if (!isDualAllowed) {
         return res.status(403).json({
           error: 'feature_locked',
@@ -3123,6 +3115,28 @@ router.delete('/cinema/seats/:id', authenticateToken, requireActiveSubscription,
 // 🖨️ STEP 3.21: THERMAL PRINTER SYSTEM & ROUTING API ENDPOINTS
 // ======================================================================
 
+async function resolvePlanPrinterPermissions(queryFn, resto = {}) {
+  const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
+  const planTier = String(resto.plan_tier || 'basic').toLowerCase().trim();
+  const altTier = planTier === 'vip_ultra' ? 'vip_ultra_plan' : (planTier === 'vip_ultra_plan' ? 'vip_ultra' : planTier);
+  const planRows = await queryFn(
+    'SELECT dual_printer_enabled, bluetooth_kot_enabled FROM saas_plans WHERE LOWER(key) IN ($1, $2) LIMIT 1',
+    [planTier, altTier]
+  );
+  const planRow = planRows && planRows[0] ? planRows[0] : null;
+  const fallbackTierAllowed = planTier.includes('enterprise') || planTier.includes('vip');
+  const isDualAllowed = isComplimentary
+    ? true
+    : (planRow && planRow.dual_printer_enabled !== undefined && planRow.dual_printer_enabled !== null
+      ? isFlagEnabled(planRow.dual_printer_enabled, false)
+      : fallbackTierAllowed);
+  const isBluetoothAllowed = isComplimentary
+    ? true
+    : (planRow && planRow.bluetooth_kot_enabled !== undefined && planRow.bluetooth_kot_enabled !== null
+      ? isFlagEnabled(planRow.bluetooth_kot_enabled, false)
+      : fallbackTierAllowed);
+  return { isComplimentary, planTier, isDualAllowed: Boolean(isDualAllowed), isBluetoothAllowed: Boolean(isBluetoothAllowed) };
+}
 // GET /api/admin/printers - Retrieve printer configuration and plan permissions
 router.get('/printers', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
@@ -3141,15 +3155,7 @@ router.get('/printers', authenticateToken, requireActiveSubscription, async (req
     }
 
     const resto = restoRows[0];
-    const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
-    const planTier = (resto.plan_tier || 'basic').toLowerCase();
-    let isDualAllowed = isComplimentary || planTier.includes('enterprise') || planTier.includes('vip');
-    if (!isDualAllowed) {
-      const planRows = await query('SELECT dual_printer_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
-      isDualAllowed = planRows && planRows.length > 0
-        ? (planRows[0].dual_printer_enabled === 1 || planRows[0].dual_printer_enabled === true || planRows[0].dual_printer_enabled === '1')
-        : false;
-    }
+    const { planTier, isDualAllowed, isBluetoothAllowed } = await resolvePlanPrinterPermissions(query, resto);
 
     let printers = printerRows || [];
     if (printers.length === 0) {
@@ -3172,7 +3178,8 @@ router.get('/printers', authenticateToken, requireActiveSubscription, async (req
       success: true,
       restaurant_id: targetId,
       plan_tier: planTier,
-      dual_printer_allowed: Boolean(isDualAllowed),
+      dual_printer_allowed: isDualAllowed,
+      bluetooth_kot_allowed: isBluetoothAllowed,
       printer_mode: isDualAllowed ? (resto.printer_mode || 'single') : 'single',
       auto_print_kot: Number(resto.auto_print_kot) || 0,
       auto_print_bill: Number(resto.auto_print_bill) || 0,
@@ -3200,15 +3207,7 @@ const handleSavePrinters = async (req, res) => {
       return res.status(404).json({ error: 'Restaurant not found' });
     }
 
-    const isComplimentary = isAuthoritativeComplimentaryTenant(restoRows[0]);
-    const planTier = (restoRows[0].plan_tier || 'basic').toLowerCase();
-    let isDualAllowed = isComplimentary || planTier.includes('enterprise') || planTier.includes('vip');
-    if (!isDualAllowed) {
-      const planRows = await query('SELECT dual_printer_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
-      isDualAllowed = planRows && planRows.length > 0
-        ? (planRows[0].dual_printer_enabled === 1 || planRows[0].dual_printer_enabled === true || planRows[0].dual_printer_enabled === '1')
-        : false;
-    }
+    const { isDualAllowed, isBluetoothAllowed } = await resolvePlanPrinterPermissions(query, restoRows[0]);
 
     // Strict SaaS plan enforcement: Block dual mode if not allowed
     if (printer_mode === 'dual' && !isDualAllowed) {
@@ -3216,6 +3215,20 @@ const handleSavePrinters = async (req, res) => {
         error: 'feature_locked',
         feature: 'dual_printer_enabled',
         message: 'Dual separate printer routing is not included in your current SaaS plan. Please upgrade to VIP Ultra Plan to enable separate Kitchen and Billing printers.'
+      });
+    }
+
+    // Strict SaaS plan enforcement: Block Bluetooth / RawBT thermal printers if not allowed on plan
+    const requestedBluetooth = Array.isArray(printers) && printers.some(p => {
+      const pActive = p?.active === undefined ? true : isFlagEnabled(p.active, true);
+      const pConn = String(p?.connection_type || '').toLowerCase().trim();
+      return pActive && ['bluetooth', 'rawbt'].includes(pConn);
+    });
+    if (requestedBluetooth && !isBluetoothAllowed) {
+      return res.status(403).json({
+        error: 'feature_locked',
+        feature: 'bluetooth_kot_enabled',
+        message: 'Bluetooth / RawBT direct thermal printing is not included in your current SaaS plan. Please upgrade your plan to unlock wireless thermal printers.'
       });
     }
 
@@ -3231,13 +3244,17 @@ const handleSavePrinters = async (req, res) => {
     `, [effectiveMode, cleanAutoKot, cleanAutoBill, cleanPaperWidth, targetId]);
 
     // Upsert individual printer roles if provided
+    const VALID_PRINTER_ROLES = ['single', 'kitchen', 'billing'];
+    const VALID_CONN_TYPES = ['browser_dialog', 'direct_esc', 'bluetooth', 'rawbt', 'usb'];
     if (Array.isArray(printers)) {
       for (const p of printers) {
         if (!p.role) continue;
-        const pRole = String(p.role).toLowerCase();
-        const pName = p.name ? String(p.name).trim() : (pRole === 'kitchen' ? 'Kitchen KOT Printer' : pRole === 'billing' ? 'Customer Bill Printer' : 'Main Receipt Printer');
-        const pConn = p.connection_type || 'browser_dialog';
-        const pTarget = p.target_address || '';
+        const rawRole = String(p.role).toLowerCase().trim();
+        const pRole = VALID_PRINTER_ROLES.includes(rawRole) ? rawRole : 'single';
+        const pName = p.name ? String(p.name).trim().slice(0, 80) : (pRole === 'kitchen' ? 'Kitchen KOT Printer' : pRole === 'billing' ? 'Customer Bill Printer' : 'Main Receipt Printer');
+        const rawConn = String(p.connection_type || 'browser_dialog').toLowerCase().trim();
+        const pConn = VALID_CONN_TYPES.includes(rawConn) ? rawConn : 'browser_dialog';
+        const pTarget = p.target_address ? String(p.target_address).trim().slice(0, 120) : '';
         const pWidth = p.paper_width === '58mm' ? '58mm' : '80mm';
         const pAutoKot = p.auto_print_kot !== undefined ? (p.auto_print_kot ? 1 : 0) : 0;
         const pAutoBill = p.auto_print_bill !== undefined ? (p.auto_print_bill ? 1 : 0) : 0;
@@ -3268,6 +3285,25 @@ const handleSavePrinters = async (req, res) => {
       }
     }
 
+    try {
+      await query(
+        'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
+        [
+          targetId,
+          req.user?.role || 'restaurant_admin',
+          'PRINTER_CONFIG_UPDATED',
+          JSON.stringify({
+            printer_mode: effectiveMode,
+            auto_print_kot: cleanAutoKot,
+            auto_print_bill: cleanAutoBill,
+            paper_width: cleanPaperWidth,
+            updated_by: req.user?.username || req.user?.id || 'admin',
+            timestamp: new Date().toISOString()
+          })
+        ]
+      );
+    } catch (_) { }
+
     clearRestoResolveCache();
 
     res.json({
@@ -3293,21 +3329,35 @@ router.post('/print/log', authenticateToken, requireActiveSubscription, async (r
     }
 
     const { order_id, session_id, round_number, print_type, printer_role, status, error_message } = req.body;
-    if (!order_id || !print_type) {
-      return res.status(400).json({ error: 'order_id and print_type are required' });
+    const validOrderId = parsePositiveInt(order_id);
+    if (!validOrderId || !print_type) {
+      return res.status(400).json({ error: 'Valid positive integer order_id and print_type are required' });
     }
 
-    const cleanType = String(print_type).toLowerCase(); // 'kot', 'bill', 'test'
-    const cleanRole = printer_role ? String(printer_role).toLowerCase() : 'single';
-    const cleanStatus = status ? String(status).toLowerCase() : 'printed';
-    const cleanRound = Number(round_number) || 1;
+    const cleanType = String(print_type).toLowerCase().trim();
+    if (!['kot', 'bill', 'test'].includes(cleanType)) {
+      return res.status(400).json({ error: "print_type must be 'kot', 'bill', or 'test'" });
+    }
+    const cleanRole = ['single', 'kitchen', 'billing'].includes(String(printer_role || '').toLowerCase().trim())
+      ? String(printer_role).toLowerCase().trim()
+      : 'single';
+    const cleanStatus = status ? String(status).toLowerCase().trim() : 'printed';
+    if (!['printed', 'failed', 'pending'].includes(cleanStatus)) {
+      return res.status(400).json({ error: "status must be 'printed', 'failed', or 'pending'" });
+    }
+    const cleanRound = Math.max(1, parseInt(round_number, 10) || 1);
+
+    const ordCheck = await query('SELECT id FROM orders WHERE id = $1 AND restaurant_id = $2', [validOrderId, targetId]);
+    if (!ordCheck || ordCheck.length === 0) {
+      return res.status(404).json({ error: 'Order not found or does not belong to this restaurant' });
+    }
 
     // Check if this order + type was previously printed successfully
     const prevPrints = await query(`
       SELECT COUNT(*) as count 
       FROM print_jobs 
       WHERE restaurant_id = $1 AND order_id = $2 AND print_type = $3 AND status = 'printed'
-    `, [targetId, order_id, cleanType]);
+    `, [targetId, validOrderId, cleanType]);
 
     const printCount = parseInt(prevPrints[0]?.count || 0, 10);
     const isReprint = printCount > 0 ? 1 : 0;
@@ -3316,7 +3366,7 @@ router.post('/print/log', authenticateToken, requireActiveSubscription, async (r
       INSERT INTO print_jobs (restaurant_id, printer_role, order_id, session_id, round_number, print_type, is_reprint, status, error_message, printed_at)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $8 = 'printed' THEN CURRENT_TIMESTAMP ELSE NULL END)
       RETURNING id, is_reprint
-    `, [targetId, cleanRole, order_id, session_id || null, cleanRound, cleanType, isReprint, cleanStatus, error_message || null]);
+    `, [targetId, cleanRole, validOrderId, session_id ? String(session_id).slice(0, 100) : null, cleanRound, cleanType, isReprint, cleanStatus, error_message ? String(error_message).slice(0, 240) : null]);
 
     res.json({
       success: true,
@@ -3326,8 +3376,7 @@ router.post('/print/log', authenticateToken, requireActiveSubscription, async (r
     });
   } catch (err) {
     console.error('Print job log error:', err);
-    // Print failure must never crash or block order flows
-    res.json({ success: false, error: err.message, is_reprint: 0 });
+    res.status(500).json({ success: false, error: 'Failed to log print job', is_reprint: 0 });
   }
 });
 
@@ -3335,14 +3384,25 @@ router.post('/print/log', authenticateToken, requireActiveSubscription, async (r
 router.get('/print/status/:orderId', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
-    const { orderId } = req.params;
+    if (!targetId) {
+      return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
+    }
+    const validOrderId = parsePositiveInt(req.params.orderId);
+    if (!validOrderId) {
+      return res.status(400).json({ error: 'Invalid numeric orderId parameter' });
+    }
+
+    const ordCheck = await query('SELECT id FROM orders WHERE id = $1 AND restaurant_id = $2', [validOrderId, targetId]);
+    if (!ordCheck || ordCheck.length === 0) {
+      return res.status(404).json({ error: 'Order not found or does not belong to this restaurant' });
+    }
 
     const jobs = await query(`
       SELECT print_type, is_reprint, status, COUNT(*) as count
       FROM print_jobs
       WHERE restaurant_id = $1 AND order_id = $2 AND status = 'printed'
       GROUP BY print_type, is_reprint, status
-    `, [targetId, orderId]);
+    `, [targetId, validOrderId]);
 
     let kotPrintedCount = 0;
     let billPrintedCount = 0;
@@ -3354,7 +3414,7 @@ router.get('/print/status/:orderId', authenticateToken, requireActiveSubscriptio
 
     res.json({
       success: true,
-      order_id: Number(orderId),
+      order_id: validOrderId,
       kot_printed: kotPrintedCount > 0,
       kot_print_count: kotPrintedCount,
       bill_printed: billPrintedCount > 0,
@@ -3370,12 +3430,20 @@ router.get('/print/status/:orderId', authenticateToken, requireActiveSubscriptio
 router.post('/printers/test', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
+    if (!targetId) {
+      return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
+    }
     const { role, paper_width } = req.body;
-    const cleanRole = (role || 'single').toLowerCase();
+    const cleanRole = ['single', 'kitchen', 'billing'].includes(String(role || 'single').toLowerCase().trim())
+      ? String(role || 'single').toLowerCase().trim()
+      : 'single';
     const cleanWidth = paper_width === '58mm' ? '58mm' : '80mm';
 
     const restoRows = await query('SELECT name, address, phone, gstin_number, fssai_lic_no, currency_symbol FROM restaurants WHERE id = $1', [targetId]);
-    const resto = restoRows[0] || {};
+    if (!restoRows || restoRows.length === 0) {
+      return res.status(404).json({ error: 'Restaurant not found' });
+    }
+    const resto = restoRows[0];
 
     const testPayload = {
       test: true,
@@ -3474,6 +3542,33 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'invalid_items', message: 'At least one item is required for POS billing' });
     }
+    if (items.length > 100) {
+      return res.status(400).json({ error: 'invalid_items', message: 'POS order cannot exceed 100 line items.' });
+    }
+
+    const rawIdempKey = String(req.headers['x-idempotency-key'] || req.body?.idempotency_key || '').trim();
+    const storedIdempKey = rawIdempKey ? `pos_${targetId}:${rawIdempKey}`.slice(0, 100) : null;
+    if (storedIdempKey) {
+      const existingIdemp = await query(
+        'SELECT * FROM orders WHERE restaurant_id = $1 AND idempotency_key = $2 ORDER BY id DESC LIMIT 1',
+        [targetId, storedIdempKey]
+      );
+      if (existingIdemp && existingIdemp.length > 0) {
+        const dupOrder = { ...existingIdemp[0], items: parseJsonItems(existingIdemp[0].items) };
+        const cleanTableDisplay = /[a-zA-Z]{2,}/.test(String(dupOrder.table_number || '')) ? dupOrder.table_number : `Table ${dupOrder.table_number}`;
+        return res.json({
+          success: true,
+          deduplicated: true,
+          order: dupOrder,
+          order_number: dupOrder.order_number || dupOrder.id,
+          token_display: dupOrder.token_display || null,
+          token_number: dupOrder.token_number || null,
+          message: dupOrder.token_display
+            ? `🎉 Counter Order No: ${dupOrder.order_number || dupOrder.id} created! Token: ${dupOrder.token_display}`
+            : `🎉 Order No: ${dupOrder.order_number || dupOrder.id} created for ${cleanTableDisplay}!`
+        });
+      }
+    }
 
     // 1. Fetch restaurant info
     const restoRows = await query('SELECT * FROM restaurants WHERE id = $1', [targetId]);
@@ -3485,21 +3580,28 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
 
     // Verify SaaS Plan & Feature Entitlement for Counter Quick POS
     const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
-    const planTierKey = String(resto.plan_tier || 'pro').toLowerCase();
+    const planTierKey = String(resto.plan_tier || 'pro').toLowerCase().trim();
+    const altTierKey = planTierKey === 'vip_ultra' ? 'vip_ultra_plan' : (planTierKey === 'vip_ultra_plan' ? 'vip_ultra' : planTierKey);
 
     let planRow = null;
     try {
-      const pRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [planTierKey]);
+      const pRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) IN (LOWER($1), LOWER($2)) LIMIT 1', [planTierKey, altTierKey]);
       const pr = pRows?.rows || pRows;
       if (pr && pr.length > 0) planRow = pr[0];
     } catch (pErr) { }
 
+    const isExplicitlyDisabledAtResto =
+      resto.counter_ordering_enabled === 0 ||
+      resto.counter_ordering_enabled === false ||
+      resto.counter_ordering_enabled === '0' ||
+      resto.counter_ordering_enabled === 'false';
     const isPlanPosEnabled = planRow
-      ? (planRow.counter_ordering_enabled === 1 || planRow.counter_ordering_enabled === true || planRow.counter_ordering_enabled === '1' || planRow.counter_ordering_enabled === 'true')
+      ? isFlagEnabled(planRow.counter_ordering_enabled, false)
       : (planTierKey !== 'basic');
 
-    // SaaS Plan is supreme: Super Admin controls whether POS ordering is allowed for this plan!
-    const isPosAllowed = Boolean(isPlanPosEnabled);
+    // SaaS Plan & restaurant opt-out control POS access
+    const isPosAllowed = !isExplicitlyDisabledAtResto && Boolean(isComplimentary || isPlanPosEnabled);
+    const isModifiersEnabled = isComplimentary || (planRow ? isFlagEnabled(planRow.modifiers_enabled, true) : true);
 
     if (!isPosAllowed) {
       return res.status(403).json({
@@ -3516,8 +3618,11 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
 
     // 2. Format & sanitize items, verify DB catalog availability + active offers + kitchen includes, and compute subtotal
     const [dbDishes, dbCombos, offerSnapshot] = await Promise.all([
-      query('SELECT id, name, price, price_half, portion_half_label, available, modifiers FROM dishes WHERE restaurant_id = $1', [targetId]).catch(() => []),
-      query('SELECT id, name, price, available, description, items FROM combos WHERE restaurant_id = $1', [targetId]).catch(() => []),
+      query(
+        'SELECT d.id, d.name, d.price, d.price_half, d.portion_half_label, d.available, d.modifiers, c.active AS category_active FROM dishes d LEFT JOIN categories c ON d.category_id = c.id WHERE d.restaurant_id = $1',
+        [targetId]
+      ),
+      query('SELECT id, name, price, available, description, items FROM combos WHERE restaurant_id = $1', [targetId]),
       fetchActiveOffersSnapshot(targetId).catch(() => ({ rawOffers: [], rawOfferItems: [] }))
     ]);
     const posDishMap = new Map((dbDishes || []).map(d => [String(d.id), d]));
@@ -3532,22 +3637,57 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
     let subtotal = 0;
     const formattedItems = [];
     for (let idx = 0; idx < items.length; idx++) {
-      const it = items[idx] || {};
-      const qty = Math.max(1, parseInt(it.quantity || 1, 10));
-      let price = Math.max(0, parseFloat(it.price || 0));
+      const it = items[idx];
+      if (!it || typeof it !== 'object' || Array.isArray(it)) {
+        return res.status(400).json({ error: 'invalid_items', message: `Invalid line item at index ${idx}` });
+      }
+      const rawQty = (it.quantity === undefined || it.quantity === null || it.quantity === '') ? 1 : it.quantity;
+      const qty = Number(rawQty);
+      if (typeof rawQty === 'boolean' || !Number.isInteger(qty) || qty < 1 || qty > 100) {
+        return res.status(400).json({ error: 'invalid_quantity', message: 'Item quantity must be a whole number between 1 and 100.' });
+      }
+
+      let price = 0;
+      if (it.price !== undefined && it.price !== null && it.price !== '') {
+        const parsedPrice = Number(it.price);
+        if (typeof it.price === 'boolean' || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
+          return res.status(400).json({ error: 'invalid_price', message: 'Item price must be a non-negative finite number.' });
+        }
+        price = Math.round(parsedPrice * 100) / 100;
+      }
       let regularPrice = price;
       let discountAmount = 0;
       let appliedOfferId = null;
       let appliedOfferBadge = null;
 
-      let sanitizedModifiers = Array.isArray(it.modifiers)
-        ? it.modifiers
-          .filter(m => m && (typeof m === 'string' || String(m.name || '').trim() !== ''))
-          .map(m => ({
-            name: String(typeof m === 'string' ? m : m.name).trim().substring(0, 80),
-            price: Math.max(0, Number(typeof m === 'object' ? m.price : 0) || 0)
-          }))
-        : [];
+      if (it.modifiers !== undefined && it.modifiers !== null && !Array.isArray(it.modifiers)) {
+        return res.status(400).json({ error: 'invalid_modifiers', message: 'Item modifiers must be an array.' });
+      }
+      let sanitizedModifiers = [];
+      if (Array.isArray(it.modifiers)) {
+        for (const m of it.modifiers) {
+          if (!m) continue;
+          const mName = typeof m === 'string' ? m.trim() : String(m.name || '').trim();
+          if (!mName) continue;
+          let mPrice = 0;
+          if (typeof m === 'object' && m.price !== undefined && m.price !== null && m.price !== '') {
+            const parsedModPrice = Number(m.price);
+            if (typeof m.price === 'boolean' || !Number.isFinite(parsedModPrice) || parsedModPrice < 0) {
+              return res.status(400).json({ error: 'invalid_modifier_price', message: `Invalid price for modifier "${mName}".` });
+            }
+            mPrice = Math.round(parsedModPrice * 100) / 100;
+          }
+          sanitizedModifiers.push({ name: mName.substring(0, 80), price: mPrice });
+        }
+      }
+      if (sanitizedModifiers.length > 0 && !isModifiersEnabled) {
+        return res.status(403).json({
+          error: 'feature_locked',
+          feature: 'modifiers_enabled',
+          message: 'Dish add-ons and modifiers are disabled on your current SaaS plan.'
+        });
+      }
+
       const itemName = String(it.name || 'Custom Item').trim();
       const alreadyHasPortionInName = /\((half|full)\)$/i.test(itemName);
       const rawRefId = String(it.dish_id || it.id || '').trim();
@@ -3556,7 +3696,13 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
 
       if (isComboItem) {
         const cleanComboId = rawRefId.replace(/^combo_/, '').trim();
-        const dbCombo = posComboMap.get(cleanComboId);
+        let dbCombo = posComboMap.get(cleanComboId);
+        if (!dbCombo && /^\d+$/.test(cleanComboId)) {
+          const otherCombo = await query('SELECT id FROM combos WHERE id = $1 LIMIT 1', [Number(cleanComboId)]);
+          if (otherCombo && otherCombo.length > 0) {
+            return res.status(404).json({ error: 'invalid_dish_reference', message: 'Selected combo does not belong to this restaurant.' });
+          }
+        }
         if (dbCombo) {
           if (!isFlagEnabled(dbCombo.available, true)) {
             return res.status(400).json({
@@ -3577,19 +3723,30 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
           } else if (!comboIncludes && dbCombo.description) {
             comboIncludes = String(dbCombo.description).trim();
           }
+          const modifierExtraPrice = sanitizedModifiers.reduce((acc, m) => acc + (Number(m.price) || 0), 0);
           const baseRegularPrice = Number(dbCombo.price) || 0;
           const candidateOffers = comboOffersMap.get(dbCombo.id);
           const offerPricing = candidateOffers ? resolveBestOfferForPrice(candidateOffers, baseRegularPrice, restoCurrencySym) : null;
-          regularPrice = baseRegularPrice;
-          price = offerPricing ? offerPricing.offer_price : baseRegularPrice;
+          regularPrice = Math.round((baseRegularPrice + modifierExtraPrice) * 100) / 100;
+          const effectiveBase = offerPricing ? offerPricing.offer_price : baseRegularPrice;
+          price = Math.round((effectiveBase + modifierExtraPrice) * 100) / 100;
           discountAmount = offerPricing ? offerPricing.discount_amount : 0;
           appliedOfferId = offerPricing ? offerPricing.offer_id : null;
           appliedOfferBadge = offerPricing ? offerPricing.offer_badge : null;
         }
       } else if (rawRefId) {
         const dbDish = posDishMap.get(rawRefId);
+        if (!dbDish && /^\d+$/.test(rawRefId)) {
+          const otherDish = await query('SELECT id FROM dishes WHERE id = $1 LIMIT 1', [Number(rawRefId)]);
+          if (otherDish && otherDish.length > 0) {
+            return res.status(404).json({ error: 'invalid_dish_reference', message: 'Selected dish does not belong to this restaurant.' });
+          }
+        }
         if (dbDish) {
-          if (!isFlagEnabled(dbDish.available, true)) {
+          if (
+            !isFlagEnabled(dbDish.available, true) ||
+            (dbDish.category_active !== null && dbDish.category_active !== undefined && !isFlagEnabled(dbDish.category_active, true))
+          ) {
             return res.status(400).json({
               error: 'dish_unavailable',
               message: `"${dbDish.name}" is currently sold out / unavailable.`
@@ -3617,13 +3774,21 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
             rawDbMods = [];
           }
           let modifierExtraPrice = 0;
-          if (sanitizedModifiers.length > 0 && Array.isArray(rawDbMods)) {
-            sanitizedModifiers = sanitizedModifiers.map(mod => {
+          if (sanitizedModifiers.length > 0 && Array.isArray(rawDbMods) && rawDbMods.length > 0) {
+            const validatedMods = [];
+            for (const mod of sanitizedModifiers) {
               const matchedMod = rawDbMods.find(m => m && m.name && m.name.toLowerCase().trim() === mod.name.toLowerCase().trim());
-              const authoritativeModPrice = (matchedMod && !isNaN(Number(matchedMod.price))) ? Math.max(0, Number(matchedMod.price)) : mod.price;
+              if (!matchedMod) {
+                return res.status(400).json({
+                  error: 'invalid_modifier',
+                  message: `Modifier "${mod.name}" is not available for "${dbDish.name}".`
+                });
+              }
+              const authoritativeModPrice = !isNaN(Number(matchedMod.price)) ? Math.max(0, Number(matchedMod.price)) : 0;
               modifierExtraPrice += authoritativeModPrice;
-              return { name: matchedMod?.name || mod.name, price: authoritativeModPrice };
-            });
+              validatedMods.push({ name: matchedMod.name, price: authoritativeModPrice });
+            }
+            sanitizedModifiers = validatedMods;
           } else {
             modifierExtraPrice = sanitizedModifiers.reduce((acc, m) => acc + (Number(m.price) || 0), 0);
           }
@@ -3657,10 +3822,9 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
       });
     }
 
-    const isPlanGstEnabled = planRow
-      ? (planRow.gst_invoice_enabled === undefined || planRow.gst_invoice_enabled === null || planRow.gst_invoice_enabled === 1 || planRow.gst_invoice_enabled === true || planRow.gst_invoice_enabled === '1' || planRow.gst_invoice_enabled === 'true')
-      : true;
-    const isEffectiveGst = Boolean(isPlanGstEnabled && (resto.gst_enabled === 1 || resto.gst_enabled === true || resto.gst_enabled === '1'));
+    subtotal = Math.round(subtotal * 100) / 100;
+    const isPlanGstEnabled = planRow ? isFlagEnabled(planRow.gst_invoice_enabled, true) : true;
+    const isEffectiveGst = Boolean((isComplimentary || isPlanGstEnabled) && isFlagEnabled(resto.gst_enabled, false));
     const taxBreakdown = calculateOrderTax(subtotal, isEffectiveGst);
 
     const cleanCustomerPhone = String(customer_phone || '').trim().substring(0, 30);
@@ -3673,6 +3837,22 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
 
     // 3 & 4. Atomically allocate per-business order_number + IST daily takeaway token & insert POS order
     const { createdOrder, orderNumber, tokenNumber, tokenDisplay } = await withTransaction(async (txQuery) => {
+      if (storedIdempKey) {
+        const dupInTx = await txQuery(
+          'SELECT * FROM orders WHERE restaurant_id = $1 AND idempotency_key = $2 ORDER BY id DESC LIMIT 1',
+          [targetId, storedIdempKey]
+        );
+        if (dupInTx && dupInTx.length > 0) {
+          const dupRow = { ...dupInTx[0], items: parseJsonItems(dupInTx[0].items) };
+          return {
+            createdOrder: dupRow,
+            orderNumber: dupRow.order_number || dupRow.id,
+            tokenNumber: dupRow.token_number || null,
+            tokenDisplay: dupRow.token_display || null
+          };
+        }
+      }
+
       const { orderNumber: nextOrderNum, tokenNumber: nextTokenNum, tokenDisplay: nextTokenDisp } = await allocateRestaurantOrderNumbers(txQuery, targetId, {
         isTakeaway,
         dbType: getDbType()
@@ -3689,8 +3869,8 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
           restaurant_id, table_number, customer_name, customer_phone, items,
           total_amount, subtotal_amount, cgst_amount, sgst_amount, tax_amount, grand_total_amount, gst_rate,
           status, sent_to_kds, created_at, session_id, round_number, is_settled,
-          payment_method, notes, order_type, token_number, token_display, order_number
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+          payment_method, notes, idempotency_key, order_type, token_number, token_display, order_number
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
         RETURNING *
       `, [
         targetId,
@@ -3713,6 +3893,7 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
         1,
         cleanPaymentMethod,
         cleanNotes,
+        storedIdempKey,
         effectiveOrderType,
         nextTokenNum,
         nextTokenDisp,
@@ -3740,6 +3921,38 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
         tokenDisplay: nextTokenDisp
       };
     });
+
+    if (createdOrder && createdOrder.id) {
+      publishOrderLiveEvent(targetId, {
+        orderId: createdOrder.id,
+        primaryOrderId: createdOrder.id,
+        sessionId: createdOrder.session_id || sessionId,
+        tableNumber: createdOrder.table_number || cleanTable,
+        status: createdOrder.status || 'accepted',
+        kitchen_prepared: Number(createdOrder.kitchen_prepared) === 1 ? 1 : 0,
+        sent_to_kds: Number(createdOrder.sent_to_kds) === 1 ? 1 : 0,
+        is_settled: 1
+      });
+      query(
+        'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
+        [
+          targetId,
+          req.user?.role || 'restaurant_admin',
+          'TENANT_POS_ORDER_CREATED',
+          JSON.stringify({
+            order_id: createdOrder.id,
+            order_number: orderNumber,
+            token_display: tokenDisplay || null,
+            table_number: cleanTable,
+            order_type: effectiveOrderType,
+            payment_method: cleanPaymentMethod,
+            grand_total: taxBreakdown.grand_total,
+            created_by: req.user?.username || req.user?.id || 'admin',
+            timestamp: createdAt
+          })
+        ]
+      ).catch(() => { });
+    }
 
     const cleanTableDisplay = /[a-zA-Z]{2,}/.test(cleanTable) ? cleanTable : `Table ${cleanTable}`;
     res.json({
@@ -3869,8 +4082,10 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
     const { id } = req.params;
     const { status, sent_to_kds, kitchen_prepared, counter_acknowledgement, settle } = req.body;
 
-    const numericId = parseInt(id, 10);
-    const orderId = isNaN(numericId) ? id : numericId;
+    const orderId = parsePositiveInt(id);
+    if (!orderId) {
+      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid positive numeric order ID is required.' });
+    }
 
     // 1. Fetch target order strictly bound to authenticated restaurant
     const existing = await query(`
@@ -3890,6 +4105,13 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
     const explicitStatus = (status !== undefined && status !== null && String(status).trim() !== '')
       ? String(status).trim().toLowerCase()
       : null;
+    const ALLOWED_ORDER_STATUSES = ['pending', 'ordered', 'accepted', 'preparing', 'kitchen', 'ready', 'served', 'completed', 'cancelled', 'rejected'];
+    if (explicitStatus && !ALLOWED_ORDER_STATUSES.includes(explicitStatus)) {
+      return res.status(400).json({
+        error: 'invalid_order_status',
+        message: `Unsupported order status '${explicitStatus}'.`
+      });
+    }
     const normalizedNewStatus = explicitStatus;
     const hasExplicitKds = sent_to_kds !== undefined && sent_to_kds !== null;
     const hasExplicitPrep = kitchen_prepared !== undefined && kitchen_prepared !== null;
@@ -3902,18 +4124,18 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
 
     // 2. Strict Role Authorization (Zero Fallback)
     const callerRole = String(req.user?.role || '').trim();
-    const VALID_STAFF_ROLES = ['restaurant_admin', 'superadmin'];
+    const VALID_STAFF_ROLES = ['restaurant_admin', 'admin', 'superadmin'];
 
     // 3. Terminal Lifecycle Guard (re-checked against locked transaction row below)
     const TERMINAL_STATUSES = Object.freeze(['completed', 'cancelled', 'rejected']);
     const isCurrentTerminal = TERMINAL_STATUSES.includes(currentStatus);
     const isTargetTerminal = normalizedNewStatus ? TERMINAL_STATUSES.includes(normalizedNewStatus) : isCurrentTerminal;
 
-    // Enforce Policy: Prohibit reopening terminal orders
-    if (normalizedNewStatus && isCurrentTerminal && !isTargetTerminal) {
+    // Enforce Policy: Prohibit reopening terminal orders OR switching between different terminal states
+    if (normalizedNewStatus && isCurrentTerminal && normalizedNewStatus !== currentStatus) {
       return res.status(400).json({
         error: 'order_already_terminal',
-        message: `Order No: ${targetOrder.order_number || orderId} is already in terminal state '${currentStatus}' and cannot be reopened.`
+        message: `Order No: ${targetOrder.order_number || orderId} is already in terminal state '${currentStatus}' and cannot transition to '${normalizedNewStatus}'.`
       });
     }
 
@@ -3940,52 +4162,90 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
       }
     }
 
-    // 5. Handle Rejected / Cancelled (Soft-cancel preserving reason + audit trail)
+    // 5. Handle Rejected / Cancelled atomically (Soft-cancel preserving reason + settled check + audit trail + live bus)
     if (normalizedNewStatus === 'rejected' || normalizedNewStatus === 'cancelled') {
       const cleanReason = String(req.body?.rejection_reason || req.body?.reason || '').trim().slice(0, 240);
-      const cancelTerminalAt = targetOrder.terminal_at || new Date().toISOString();
-      try {
-        await query(`
-          UPDATE orders
-          SET status = $1,
-              terminal_at = $2,
-              rejection_reason = CASE WHEN $3 != '' THEN $3 ELSE rejection_reason END,
-              updated_at = CURRENT_TIMESTAMP
-          WHERE id = $4 AND restaurant_id = $5
-        `, [normalizedNewStatus, cancelTerminalAt, cleanReason, orderId, targetId]);
-      } catch (_) {
+      let cancelledRow = null;
+      await withTransaction(async (txQuery) => {
+        const lockRows = await txQuery(
+          'SELECT id, order_number, session_id, parent_order_id, table_number, status, sent_to_kds, kitchen_prepared, is_settled, terminal_at FROM orders WHERE id = $1 AND restaurant_id = $2 FOR UPDATE',
+          [orderId, targetId]
+        );
+        const lockRow = lockRows && lockRows[0];
+        if (!lockRow) {
+          const nf = new Error('Order not found or does not belong to this restaurant');
+          nf.httpStatus = 404;
+          nf.code = 'order_not_found';
+          throw nf;
+        }
+        const txSt = String(lockRow.status || 'pending').toLowerCase();
+        if (TERMINAL_STATUSES.includes(txSt) && txSt !== normalizedNewStatus) {
+          const termErr = new Error(`Order No: ${lockRow.order_number || orderId} is already in terminal state '${txSt}' and cannot transition to '${normalizedNewStatus}'.`);
+          termErr.httpStatus = 400;
+          termErr.code = 'order_already_terminal';
+          throw termErr;
+        }
+        if (lockRow.is_settled === 1 || lockRow.is_settled === '1' || lockRow.is_settled === true) {
+          const settledErr = new Error('Cannot cancel or reject an already settled order.');
+          settledErr.httpStatus = 400;
+          settledErr.code = 'cannot_cancel_settled_order';
+          throw settledErr;
+        }
+        const cancelTerminalAt = lockRow.terminal_at || new Date().toISOString();
         try {
-          await query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS rejection_reason TEXT');
-          await query(`
+          await txQuery(`
             UPDATE orders
-            SET status = $1, terminal_at = $2, rejection_reason = $3, updated_at = CURRENT_TIMESTAMP
+            SET status = $1,
+                terminal_at = $2,
+                rejection_reason = CASE WHEN $3 IS NOT NULL THEN $3 ELSE rejection_reason END,
+                updated_at = CURRENT_TIMESTAMP
             WHERE id = $4 AND restaurant_id = $5
           `, [normalizedNewStatus, cancelTerminalAt, cleanReason || null, orderId, targetId]);
-        } catch (__) {
-          await query(
-            'UPDATE orders SET status = $1, terminal_at = $2 WHERE id = $3 AND restaurant_id = $4',
-            [normalizedNewStatus, cancelTerminalAt, orderId, targetId]
-          );
+        } catch (_) {
+          try {
+            await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS rejection_reason TEXT');
+            await txQuery(`
+              UPDATE orders
+              SET status = $1, terminal_at = $2, rejection_reason = COALESCE($3, rejection_reason), updated_at = CURRENT_TIMESTAMP
+              WHERE id = $4 AND restaurant_id = $5
+            `, [normalizedNewStatus, cancelTerminalAt, cleanReason || null, orderId, targetId]);
+          } catch (__) {
+            await txQuery(
+              'UPDATE orders SET status = $1, terminal_at = $2 WHERE id = $3 AND restaurant_id = $4',
+              [normalizedNewStatus, cancelTerminalAt, orderId, targetId]
+            );
+          }
         }
-      }
-      try {
-        await query(
-          'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
-          [
-            targetId,
-            callerRole || 'restaurant_admin',
-            'ORDER_CANCELLED',
-            JSON.stringify({
-              order_id: orderId,
-              status: normalizedNewStatus,
-              table_number: targetOrder.table_number,
-              reason: cleanReason || null,
-              cancelled_by: req.user?.username || req.user?.id || 'admin',
-              timestamp: new Date().toISOString()
-            })
-          ]
-        );
-      } catch (_) { }
+        try {
+          await txQuery(
+            'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
+            [
+              targetId,
+              callerRole || 'restaurant_admin',
+              'ORDER_CANCELLED',
+              JSON.stringify({
+                order_id: orderId,
+                status: normalizedNewStatus,
+                table_number: lockRow.table_number,
+                reason: cleanReason || null,
+                cancelled_by: req.user?.username || req.user?.id || 'admin',
+                timestamp: new Date().toISOString()
+              })
+            ]
+          );
+        } catch (_) { }
+        cancelledRow = lockRow;
+      });
+      publishOrderLiveEvent(targetId, {
+        orderId,
+        primaryOrderId: cancelledRow?.parent_order_id || orderId,
+        sessionId: cancelledRow?.session_id || targetOrder.session_id || null,
+        tableNumber: cancelledRow?.table_number || targetOrder.table_number || null,
+        status: normalizedNewStatus,
+        kitchen_prepared: Number(cancelledRow?.kitchen_prepared) === 1 ? 1 : 0,
+        sent_to_kds: Number(cancelledRow?.sent_to_kds) === 1 ? 1 : 0,
+        is_settled: 0
+      });
       return res.json({
         success: true,
         id: orderId,
@@ -4096,8 +4356,8 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
       const isTxCounterOrder = String(txRow.table_number || '').trim().toLowerCase() === 'counter';
       const wasTxRoutedToKds = Number(txRow.sent_to_kds) === 1;
 
-      if (normalizedNewStatus && isTxCurrentTerminal && !isTxTargetTerminal) {
-        const reopenErr = new Error(`Order No: ${targetOrder.order_number || orderId} is already in terminal state '${txCurrentStatus}' and cannot be reopened.`);
+      if (normalizedNewStatus && isTxCurrentTerminal && normalizedNewStatus !== txCurrentStatus) {
+        const reopenErr = new Error(`Order No: ${targetOrder.order_number || orderId} is already in terminal state '${txCurrentStatus}' and cannot transition to '${normalizedNewStatus}'.`);
         reopenErr.httpStatus = 400;
         reopenErr.code = 'order_already_terminal';
         throw reopenErr;
@@ -4160,14 +4420,14 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
         const hasStatusChange = Boolean(sqlStatusParam && sqlStatusParam !== currentRecordStatus);
         const hasExplicitFlagChange = sqlKdsParam !== null || sqlPrepParam !== null;
 
-        if (hasStatusChange && isRecordTerminal && !isTxTargetTerminal) {
-          const reopenErr = new Error(`Order No: ${targetOrder.order_number || orderId} is already in terminal state '${currentRecordStatus}' and cannot be reopened.`);
+        if (hasStatusChange && isRecordTerminal && sqlStatusParam !== currentRecordStatus) {
+          const reopenErr = new Error(`Order No: ${targetOrder.order_number || orderId} is already in terminal state '${currentRecordStatus}' and cannot transition to '${sqlStatusParam}'.`);
           reopenErr.httpStatus = 400;
           reopenErr.code = 'order_already_terminal';
           throw reopenErr;
         }
 
-        if ((hasStatusChange && (!isRecordTerminal || isTxTargetTerminal)) || hasExplicitFlagChange) {
+        if ((hasStatusChange && (!isRecordTerminal || sqlStatusParam === currentRecordStatus)) || hasExplicitFlagChange) {
           const nextTerminalAt = hasStatusChange
             ? (!isRecordTerminal && isTxTargetTerminal
               ? (targetRecord.terminal_at || new Date().toISOString())
@@ -4192,7 +4452,7 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
 
       if (isSettlementRequested) {
         const settleTerminalAt = txTerminalAt || new Date().toISOString();
-        let settleWhere = 'WHERE restaurant_id = $7 AND (id = $1 OR parent_order_id = $1) AND (is_settled = 0 OR is_settled IS NULL)';
+        let settleWhere = "WHERE restaurant_id = $7 AND (id = $1 OR parent_order_id = $1) AND (is_settled = 0 OR is_settled IS NULL) AND status NOT IN ('rejected', 'cancelled')";
         const settleParams = [orderId, sqlStatusParam, sqlKdsParam, sqlPrepParam, settleTerminalAt, reqPaymentMethod, targetId];
 
         if (!isTxCounterOrder && txRow.session_id) {
@@ -4203,7 +4463,7 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
             );
             groupLocked = 'session';
           }
-          settleWhere = 'WHERE restaurant_id = $7 AND session_id = $8 AND (is_settled = 0 OR is_settled IS NULL)';
+          settleWhere = "WHERE restaurant_id = $7 AND session_id = $8 AND (is_settled = 0 OR is_settled IS NULL) AND status NOT IN ('rejected', 'cancelled')";
           settleParams.push(txRow.session_id);
         } else if (!isTxCounterOrder && txRow.parent_order_id) {
           if (groupLocked !== 'parent') {
@@ -4213,7 +4473,7 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
             );
             groupLocked = 'parent';
           }
-          settleWhere = 'WHERE restaurant_id = $7 AND (id = $8 OR parent_order_id = $8) AND (is_settled = 0 OR is_settled IS NULL)';
+          settleWhere = "WHERE restaurant_id = $7 AND (id = $8 OR parent_order_id = $8) AND (is_settled = 0 OR is_settled IS NULL) AND status NOT IN ('rejected', 'cancelled')";
           settleParams.push(txRow.parent_order_id);
         } else if (!isTxCounterOrder && groupLocked !== 'parent') {
           lockedGroupRows = await txQuery(
@@ -4226,7 +4486,8 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
         const expectedOrderIds = Array.isArray(settle.expected_order_ids)
           ? new Set(settle.expected_order_ids.map(id => String(id)))
           : null;
-        if (expectedOrderIds) {
+        const hasExpectedTotal = settle.expected_total !== undefined && settle.expected_total !== null && Number.isFinite(Number(settle.expected_total));
+        if (expectedOrderIds || hasExpectedTotal) {
           let snapshotWhere = "WHERE restaurant_id = $1 AND (id = $2 OR parent_order_id = $2) AND (is_settled = 0 OR is_settled IS NULL) AND status NOT IN ('rejected', 'cancelled')";
           let snapshotParams = [targetId, orderId];
           if (!isTxCounterOrder && txRow.session_id) {
@@ -4246,19 +4507,34 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
               snapshotParams
             );
           if (unsettledRows && unsettledRows.length > 0) {
-            const unbilledIds = unsettledRows
-              .map(r => r.id)
-              .filter(id => !expectedOrderIds.has(String(id)));
+            const unbilledIds = expectedOrderIds
+              ? unsettledRows.map(r => r.id).filter(id => !expectedOrderIds.has(String(id)))
+              : [];
             const unsettledIdSet = new Set(unsettledRows.map(r => String(r.id)));
-            const missingExpectedIds = Array.from(expectedOrderIds).filter(id => !unsettledIdSet.has(id));
+            const missingExpectedIds = expectedOrderIds
+              ? Array.from(expectedOrderIds).filter(id => !unsettledIdSet.has(id))
+              : [];
 
             let hasTotalMismatch = false;
             let authoritativeGrandTotal = null;
-            if (settle.expected_total !== undefined && settle.expected_total !== null && Number.isFinite(Number(settle.expected_total))) {
-              // Read GST setting inside the transaction after acquiring the order-group locks
+            if (hasExpectedTotal) {
+              // Read GST setting + SaaS plan gst_invoice_enabled inside the transaction after acquiring the order-group locks
               const restoGstRows = await txQuery('SELECT gst_enabled FROM restaurants WHERE id = $1', [targetId]);
               const gstFlag = restoGstRows && restoGstRows[0] ? restoGstRows[0].gst_enabled : false;
-              const isGst = Boolean(gstFlag === 1 || gstFlag === '1' || gstFlag === true);
+              let isPlanGstAllowed = true;
+              try {
+                const restoPlanRows = await txQuery('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+                const rp = restoPlanRows && restoPlanRows[0] ? restoPlanRows[0] : null;
+                if (rp && !isAuthoritativeComplimentaryTenant(rp)) {
+                  const ptKey = String(rp.plan_tier || 'basic').toLowerCase().trim();
+                  const altPtKey = ptKey === 'vip_ultra' ? 'vip_ultra_plan' : (ptKey === 'vip_ultra_plan' ? 'vip_ultra' : ptKey);
+                  const spRows = await txQuery('SELECT gst_invoice_enabled FROM saas_plans WHERE LOWER(key) IN (LOWER($1), LOWER($2)) LIMIT 1', [ptKey, altPtKey]);
+                  if (spRows && spRows[0] && spRows[0].gst_invoice_enabled !== undefined && spRows[0].gst_invoice_enabled !== null) {
+                    isPlanGstAllowed = isFlagEnabled(spRows[0].gst_invoice_enabled, true);
+                  }
+                }
+              } catch (_) { }
+              const isGst = Boolean(isPlanGstAllowed && isFlagEnabled(gstFlag, false));
               let billSubtotal = 0;
               for (const uRow of unsettledRows) {
                 const parsedItems = parseJsonItems(uRow.items);
@@ -4454,7 +4730,8 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
         error: err.code || 'order_update_rejected',
         code: err.code || 'order_update_rejected',
         message: err.message,
-        ...(err.unbilled_order_ids ? { unbilled_order_ids: err.unbilled_order_ids } : {})
+        ...(err.unbilled_order_ids ? { unbilled_order_ids: err.unbilled_order_ids } : {}),
+        ...(err.authoritative_total !== undefined ? { authoritative_total: err.authoritative_total } : {})
       });
     }
     console.error('Update order status error:', err);
@@ -4469,11 +4746,85 @@ router.delete('/orders/:id', authenticateToken, requireActiveSubscription, async
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { id } = req.params;
+    const orderId = parsePositiveInt(req.params.id);
+    if (!orderId) {
+      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid numeric order ID is required.' });
+    }
 
-    await query('DELETE FROM orders WHERE id = $1 AND restaurant_id = $2', [id, targetId]);
-    res.json({ success: true, id, message: 'Order purged successfully' });
+    let deletedOrderMeta = null;
+    await withTransaction(async (txQuery) => {
+      const existingRows = await txQuery(
+        'SELECT id, order_number, table_number, session_id, parent_order_id, is_settled FROM orders WHERE id = $1 AND restaurant_id = $2 FOR UPDATE',
+        [orderId, targetId]
+      );
+      const row = existingRows && existingRows[0];
+      if (!row) {
+        const nf = new Error('Order not found or does not belong to this restaurant');
+        nf.httpStatus = 404;
+        nf.code = 'order_not_found';
+        throw nf;
+      }
+      if (row.is_settled === 1 || row.is_settled === '1' || row.is_settled === true) {
+        const settledErr = new Error('Cannot permanently delete a settled financial order.');
+        settledErr.httpStatus = 409;
+        settledErr.code = 'cannot_delete_settled_order';
+        throw settledErr;
+      }
+      const childRows = await txQuery(
+        'SELECT id FROM orders WHERE restaurant_id = $1 AND parent_order_id = $2 AND id != $2 LIMIT 1',
+        [targetId, orderId]
+      );
+      if (childRows && childRows.length > 0) {
+        const parentErr = new Error('Cannot delete an order that has follow-up rounds attached.');
+        parentErr.httpStatus = 409;
+        parentErr.code = 'cannot_delete_parent_with_rounds';
+        throw parentErr;
+      }
+      const delRes = await txQuery('DELETE FROM orders WHERE id = $1 AND restaurant_id = $2 RETURNING id', [orderId, targetId]);
+      if (!delRes || delRes.length === 0) {
+        const nf = new Error('Order not found or already deleted');
+        nf.httpStatus = 404;
+        nf.code = 'order_not_found';
+        throw nf;
+      }
+      deletedOrderMeta = row;
+      try {
+        await txQuery(
+          'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
+          [
+            targetId,
+            req.user?.role || 'restaurant_admin',
+            'ORDER_PURGED',
+            JSON.stringify({
+              order_id: orderId,
+              order_number: row.order_number || orderId,
+              table_number: row.table_number || null,
+              deleted_by: req.user?.username || req.user?.id || 'admin',
+              timestamp: new Date().toISOString()
+            })
+          ]
+        );
+      } catch (_) { }
+    });
+
+    if (deletedOrderMeta) {
+      publishOrderLiveEvent(targetId, {
+        orderId,
+        primaryOrderId: deletedOrderMeta.parent_order_id || orderId,
+        sessionId: deletedOrderMeta.session_id || null,
+        tableNumber: deletedOrderMeta.table_number || null,
+        status: 'deleted',
+        kitchen_prepared: 0,
+        sent_to_kds: 0,
+        is_settled: 0
+      });
+    }
+
+    res.json({ success: true, id: orderId, message: 'Order purged successfully' });
   } catch (err) {
+    if (err && err.httpStatus) {
+      return res.status(err.httpStatus).json({ error: err.code || 'order_delete_rejected', message: err.message });
+    }
     console.error('Delete order error:', err);
     res.status(500).json({ error: 'Failed to delete order' });
   }
@@ -4513,7 +4864,11 @@ router.get('/service-requests', authenticateToken, requireActiveSubscription, as
         } catch (e) { }
 
         const vRecord = verifRows && verifRows.length > 0 ? verifRows[0] : null;
-        const isExpired = vRecord ? (new Date(vRecord.expires_at).getTime() <= Date.now()) : false;
+        const expStr = vRecord?.expires_at ? String(vRecord.expires_at).trim() : '';
+        const expMs = expStr
+          ? new Date(/Z$|[+-]\d{2}:?\d{2}$/i.test(expStr) ? expStr : `${expStr.replace(' ', 'T')}Z`).getTime()
+          : NaN;
+        const isExpired = Number.isFinite(expMs) ? (expMs <= Date.now()) : false;
 
         return {
           ...r,
@@ -4747,16 +5102,31 @@ router.patch('/presence-verifications/:token/approve', authenticateToken, requir
     if (!rows || rows.length === 0) return res.status(404).json({ error: 'verification_not_found' });
     const record = rows[0];
 
-    if (new Date(record.expires_at).getTime() <= Date.now()) {
-      await query("UPDATE table_location_verifications SET status = 'expired' WHERE id = $1", [record.id]);
+    if (String(record.status || '').toLowerCase() !== 'pending') {
+      return res.status(409).json({
+        error: 'presence_request_already_decided',
+        current_status: record.status,
+        message: `This presence verification request was already ${record.status}.`
+      });
+    }
+
+    const expStr = record.expires_at ? String(record.expires_at).trim() : '';
+    const expMs = expStr
+      ? new Date(/Z$|[+-]\d{2}:?\d{2}$/i.test(expStr) ? expStr : `${expStr.replace(' ', 'T')}Z`).getTime()
+      : NaN;
+    if (Number.isFinite(expMs) && expMs <= Date.now()) {
+      await query("UPDATE table_location_verifications SET status = 'expired' WHERE id = $1 AND status = 'pending'", [record.id]);
       return res.status(400).json({ error: 'request_expired', message: 'Verification request has expired.' });
     }
 
     const nowIso = new Date().toISOString();
-    await query(
-      "UPDATE table_location_verifications SET status = 'verified', verification_method = 'STAFF', approved_by_admin_id = $1, verified_at = $2 WHERE id = $3 AND restaurant_id = $4",
+    const updatedRows = await query(
+      "UPDATE table_location_verifications SET status = 'verified', verification_method = 'STAFF', approved_by_admin_id = $1, verified_at = $2 WHERE id = $3 AND restaurant_id = $4 AND status = 'pending' RETURNING id",
       [req.user.id || null, nowIso, record.id, targetId]
     );
+    if (!updatedRows || updatedRows.length === 0) {
+      return res.status(409).json({ error: 'presence_request_already_decided', message: 'This presence verification request has already been decided.' });
+    }
     await query("UPDATE service_requests SET status = 'resolved' WHERE note LIKE $1 AND restaurant_id = $2", [`%${token}%`, targetId]);
 
     res.json({ success: true, status: 'verified', message: 'Approved successfully' });
@@ -4778,10 +5148,21 @@ router.patch('/presence-verifications/:token/reject', authenticateToken, require
     if (!rows || rows.length === 0) return res.status(404).json({ error: 'verification_not_found' });
     const record = rows[0];
 
-    await query(
-      "UPDATE table_location_verifications SET status = 'rejected', rejection_reason = $1, approved_by_admin_id = $2 WHERE id = $3 AND restaurant_id = $4",
+    if (String(record.status || '').toLowerCase() !== 'pending') {
+      return res.status(409).json({
+        error: 'presence_request_already_decided',
+        current_status: record.status,
+        message: `This presence verification request was already ${record.status}.`
+      });
+    }
+
+    const updatedRows = await query(
+      "UPDATE table_location_verifications SET status = 'rejected', rejection_reason = $1, approved_by_admin_id = $2 WHERE id = $3 AND restaurant_id = $4 AND status = 'pending' RETURNING id",
       [finalReason, req.user.id || null, record.id, targetId]
     );
+    if (!updatedRows || updatedRows.length === 0) {
+      return res.status(409).json({ error: 'presence_request_already_decided', message: 'This presence verification request has already been decided.' });
+    }
     await query("UPDATE service_requests SET status = 'resolved' WHERE note LIKE $1 AND restaurant_id = $2", [`%${token}%`, targetId]);
 
     res.json({ success: true, status: 'rejected', message: 'Rejected successfully' });

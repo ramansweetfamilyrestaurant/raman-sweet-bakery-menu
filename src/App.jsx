@@ -1696,7 +1696,7 @@ export default function App() {
 
       if (!isCurrentEffect || result?.aborted) return;
       // Only reconnect cleanly if persistent SSE closed naturally (stop if serverless poll-mode or permanent 4xx)
-      if (result?.mode === 'poll' || result?.status === 403 || result?.status === 404 || result?.status === 400) return;
+      if (result?.mode === 'poll' || result?.status === 401 || result?.status === 403 || result?.status === 404 || result?.status === 400) return;
       streamReconnectTimer = setTimeout(() => {
         if (isCurrentEffect) startLiveStream();
       }, 4000);
@@ -1852,12 +1852,18 @@ export default function App() {
     }
 
     if (targetSpaceType === 'counter') {
-      const isCounterEnabled = !info || (
+      const isCounterDisabledExplicit = info && (
+        info.counter_ordering_enabled === false ||
+        info.counter_ordering_enabled === 0 ||
+        info.counter_ordering_enabled === '0' ||
+        info.counter_ordering_enabled === 'false'
+      );
+      const isCounterEnabled = !isCounterDisabledExplicit && (!info || (
         info.counter_ordering_enabled === true ||
         info.counter_ordering_enabled === 1 ||
         info.counter_ordering_enabled === '1' ||
         Boolean(initialSpaceInfo.isValidTokenShape && info.resto_type !== 'cinema' && info.business_type !== 'cinema_theatre')
-      );
+      ));
       if (!isCounterEnabled) {
         alert('Counter ordering is currently not enabled for this business.');
         setPlacingOrder(false);
@@ -4015,6 +4021,12 @@ export default function App() {
           triggerHaptic('light');
           if (activeOrderTrack?.id) {
             localStorage.removeItem(`touchqr_order_completed_time_${activeOrderTrack.id}`);
+            try {
+              sessionStorage.removeItem(`tq_track_${activeOrderTrack.id}`);
+              localStorage.removeItem(`tq_track_${activeOrderTrack.id}`);
+              sessionStorage.removeItem(`tq_obs_${activeOrderTrack.id}`);
+              localStorage.removeItem(`tq_obs_${activeOrderTrack.id}`);
+            } catch { }
           }
           const scopedKey = getOrderStorageKey(activeOrderTrack?.table_number, activeOrderTrack?.space_type || currentSpaceType);
           if (scopedKey) localStorage.removeItem(scopedKey);
@@ -4073,7 +4085,7 @@ export default function App() {
                 {mods && <div style={{ fontSize: compact ? '0.72rem' : '0.74rem', color: '#64748B', fontWeight: 600 }}>{mods}</div>}
               </div>
               <div style={{ fontSize: compact ? '0.82rem' : '0.84rem', fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap' }}>
-                {trackCurrency}{Math.round(linePrice).toLocaleString('en-IN')}
+                {trackCurrency}{formatPriceNumber(linePrice)}
               </div>
             </div>
           );
@@ -4402,7 +4414,7 @@ export default function App() {
                       )}
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.96rem', fontWeight: 900, color: '#0F172A', paddingTop: trackTax > 0 ? '4px' : 0 }}>
                         <span>{lang === 'hi' ? 'कुल राशि' : 'Running Total'}</span>
-                        <span>{trackCurrency}{Math.round(trackGrandTotal).toLocaleString('en-IN')}</span>
+                        <span>{trackCurrency}{formatPriceNumber(trackGrandTotal)}</span>
                       </div>
                     </div>
                   </div>

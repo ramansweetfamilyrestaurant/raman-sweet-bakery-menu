@@ -35,6 +35,7 @@ import { resolveBusinessProfile, getBusinessTerminology } from '../../../utils/b
 import { formatOrderLabel, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
 import { fetchCinemaScreens, fetchCinemaSeats } from '../../../api/client';
 import { triggerBillAction, safeParseModifiers, safeParseItems, calculateBillDetails } from '../../../utils/billingHelper';
+import { formatPriceNumber } from '../../../utils/currencyHelper';
 
 const timeTickerSubscribers = new Set();
 let timeTickerIntervalId = null;
@@ -499,7 +500,8 @@ const OrdersView = React.memo(function OrdersView({
     }
 
     // Billing / Takeaway Counter
-    const isCounterEnabled = Boolean(
+    const isCounterAllowedByPlan = capabilities?.counter_ordering_enabled !== false;
+    const isCounterEnabled = isCounterAllowedByPlan && Boolean(
       settingsForm?.counter_ordering_enabled === 1 ||
       settingsForm?.counter_ordering_enabled === true ||
       settingsForm?.counter_ordering_enabled === '1' ||
@@ -523,7 +525,7 @@ const OrdersView = React.memo(function OrdersView({
     }
 
     return spaces;
-  }, [isCinema, isHotel, effectiveBiz, restaurantInfo?.total_tables, settingsForm?.total_tables, restaurantInfo?.total_cabins, settingsForm?.total_cabins, restaurantInfo?.total_vip, settingsForm?.total_vip, restaurantInfo?.total_rooms, settingsForm?.total_rooms, restaurantInfo?.counter_ordering_enabled, settingsForm?.counter_ordering_enabled]);
+  }, [isCinema, isHotel, effectiveBiz, capabilities?.counter_ordering_enabled, restaurantInfo?.total_tables, settingsForm?.total_tables, restaurantInfo?.total_cabins, settingsForm?.total_cabins, restaurantInfo?.total_vip, settingsForm?.total_vip, restaurantInfo?.total_rooms, settingsForm?.total_rooms, restaurantInfo?.counter_ordering_enabled, settingsForm?.counter_ordering_enabled]);
 
   // Operational State mapping per physical space (only computed when Floor Map is active)
   const spaceGrid = useMemo(() => {
@@ -615,6 +617,7 @@ const OrdersView = React.memo(function OrdersView({
     setProcessingReqState(prev => ({ ...prev, [reqId]: 'approving' }));
     try {
       await onApprovePresenceRequest(reqId, req);
+    } catch (_) {
     } finally {
       pendingPresenceReqIdsRef.current.delete(reqId);
       setProcessingReqState(prev => ({ ...prev, [reqId]: null }));
@@ -646,6 +649,7 @@ const OrdersView = React.memo(function OrdersView({
     try {
       await onRejectPresenceRequest(reqId, finalReason, rejectingModalReq);
       setRejectingModalReq(null);
+    } catch (_) {
     } finally {
       pendingPresenceReqIdsRef.current.delete(reqId);
       setProcessingReqState(prev => ({ ...prev, [reqId]: null }));
@@ -1327,27 +1331,29 @@ const OrdersView = React.memo(function OrdersView({
           </button>
 
           {/* Quick Counter POS Button */}
-          <button
-            onClick={() => setActiveSubTab && setActiveSubTab('pos')}
-            style={{
-              padding: '8px 14px',
-              borderRadius: '10px',
-              border: '1.5px solid #059669',
-              background: '#ECFDF5',
-              color: '#047857',
-              fontSize: '0.78rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              transition: 'all 0.15s ease'
-            }}
-            title="Open Instant Counter POS & Takeaway Billing"
-          >
-            <Receipt size={15} color="#059669" />
-            <span>⚡ Counter POS</span>
-          </button>
+          {(capabilities?.counter_ordering_enabled !== false) && (
+            <button
+              onClick={() => setActiveSubTab && setActiveSubTab('pos')}
+              style={{
+                padding: '8px 14px',
+                borderRadius: '10px',
+                border: '1.5px solid #059669',
+                background: '#ECFDF5',
+                color: '#047857',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                transition: 'all 0.15s ease'
+              }}
+              title="Open Instant Counter POS & Takeaway Billing"
+            >
+              <Receipt size={15} color="#059669" />
+              <span>⚡ Counter POS</span>
+            </button>
+          )}
 
           {/* Day Closing Button */}
           {onOpenDayClosing && (
@@ -1799,7 +1805,7 @@ const OrdersView = React.memo(function OrdersView({
                                 fontWeight: 700,
                                 whiteSpace: 'nowrap'
                               }}>
-                                <span>🔗 Session ({sessionInfo.totalRoundsCount} Rds • {currencySymbol}{Math.round(sessionInfo.grandTotal).toLocaleString('en-IN')})</span>
+                                <span>🔗 Session ({sessionInfo.totalRoundsCount} Rds • {currencySymbol}{formatPriceNumber(sessionInfo.grandTotal)})</span>
                               </div>
                             )}
                           </td>
@@ -1844,7 +1850,7 @@ const OrdersView = React.memo(function OrdersView({
 
                           {/* Total Amount */}
                           <td style={{ padding: '14px 18px', fontWeight: 900, color: '#0F172A', fontSize: '0.90rem' }}>
-                            {currencySymbol}{Math.round(order.total_amount || order.total || 0).toLocaleString('en-IN')}
+                            {currencySymbol}{formatPriceNumber(order.total_amount || order.total || 0)}
                           </td>
 
                           {/* Status */}
@@ -2329,10 +2335,10 @@ const OrdersView = React.memo(function OrdersView({
                       <div className="orders-card-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', paddingTop: '4px' }}>
                         <div className="orders-card-total">
                           <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>
-                            {isMultiRoundSession ? `Round ${roundNum} • Session Total ${currencySymbol}${Math.round(sessionInfo.grandTotal).toLocaleString('en-IN')}` : 'Total Amount'}
+                            {isMultiRoundSession ? `Round ${roundNum} • Session Total ${currencySymbol}${formatPriceNumber(sessionInfo.grandTotal)}` : 'Total Amount'}
                           </span>
                           <strong style={{ fontSize: '1.1rem', color: '#0F172A' }}>
-                            {currencySymbol}{Math.round(order.total_amount || order.total || 0).toLocaleString('en-IN')}
+                            {currencySymbol}{formatPriceNumber(order.total_amount || order.total || 0)}
                           </strong>
                         </div>
 
@@ -2838,7 +2844,7 @@ const OrdersView = React.memo(function OrdersView({
                               {space.queuedOrdersCount > 0 ? ` • +${space.queuedOrdersCount} queued` : ''}
                             </span>
                             <span style={{ color: '#DC2626' }}>
-                              {currencySymbol}{Math.round(space.sessionTotal || space.activeOrder.total_amount || 0)}
+                              {currencySymbol}{formatPriceNumber(space.sessionTotal || space.activeOrder.total_amount || 0)}
                             </span>
                           </div>
                           {space.activeOrders && space.activeOrders.length > 1 && (

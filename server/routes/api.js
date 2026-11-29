@@ -467,35 +467,36 @@ const BUILTIN_DEMO_MENU = {
 
 async function resolveRestaurant(req, slug) {
   // 1. Explicit URL slug parameter passed in public route or query (e.g. /api/menu-bundle?slug=rama or /api/info?slug=rama)
-  if (slug && typeof slug === 'string' && slug.trim() !== '') {
+  if (slug !== undefined && slug !== null && typeof slug === 'string' && slug.trim() !== '') {
     const cleanSlug = slug.trim().toLowerCase();
-    if (!['menu', 'default', 'null', 'undefined', 'home', 'index', 'api', 'kitchen'].includes(cleanSlug)) {
-      const cached = restoResolveCache.get(cleanSlug);
-      if (cached && (Date.now() - cached.timestamp < RESOLVE_CACHE_TTL_MS)) {
-        return await ensureRestoSecret(cached.data);
-      }
-      const restos = await query('SELECT * FROM restaurants WHERE LOWER(slug) = $1', [cleanSlug]);
-      if (restos && restos.length > 0) {
-        const securedResto = await ensureRestoSecret(restos[0]);
+    if (['menu', 'default', 'null', 'undefined', 'home', 'index', 'api', 'kitchen'].includes(cleanSlug)) {
+      return null;
+    }
+    const cached = restoResolveCache.get(cleanSlug);
+    if (cached && (Date.now() - cached.timestamp < RESOLVE_CACHE_TTL_MS)) {
+      return await ensureRestoSecret(cached.data);
+    }
+    const restos = await query('SELECT * FROM restaurants WHERE LOWER(slug) = $1', [cleanSlug]);
+    if (restos && restos.length > 0) {
+      const securedResto = await ensureRestoSecret(restos[0]);
+      restoResolveCache.set(cleanSlug, { data: securedResto, timestamp: Date.now() });
+      return securedResto;
+    }
+    if (cleanSlug.endsWith('-menu')) {
+      const altSlug = cleanSlug.replace(/-menu$/, '');
+      const altRestos = await query('SELECT * FROM restaurants WHERE LOWER(slug) = $1', [altSlug]);
+      if (altRestos && altRestos.length > 0) {
+        const securedResto = await ensureRestoSecret(altRestos[0]);
         restoResolveCache.set(cleanSlug, { data: securedResto, timestamp: Date.now() });
         return securedResto;
       }
-      if (cleanSlug.endsWith('-menu')) {
-        const altSlug = cleanSlug.replace(/-menu$/, '');
-        const altRestos = await query('SELECT * FROM restaurants WHERE LOWER(slug) = $1', [altSlug]);
-        if (altRestos && altRestos.length > 0) {
-          const securedResto = await ensureRestoSecret(altRestos[0]);
-          restoResolveCache.set(cleanSlug, { data: securedResto, timestamp: Date.now() });
-          return securedResto;
-        }
-      }
-      if (cleanSlug === 'touchqr-demo' && process.env.DISALLOW_DEMO_FALLBACK !== 'true') {
-        const demoVenue = { ...BUILTIN_DEMO_VENUE };
-        restoResolveCache.set(cleanSlug, { data: demoVenue, timestamp: Date.now() });
-        return demoVenue;
-      }
-      return null;
     }
+    if (cleanSlug === 'touchqr-demo' && process.env.DISALLOW_DEMO_FALLBACK !== 'true') {
+      const demoVenue = { ...BUILTIN_DEMO_VENUE };
+      restoResolveCache.set(cleanSlug, { data: demoVenue, timestamp: Date.now() });
+      return demoVenue;
+    }
+    return null;
   }
 
   // 2. Authenticated Admin Requests: If no explicit slug was provided, JWT restaurant_id is authoritative!
@@ -1598,7 +1599,7 @@ router.get('/orders/presence-policy', async (req, res) => {
     // 1. Fetch SaaS plan permissions
     let planPermissions = {};
     try {
-      const planRows = await query('SELECT * FROM saas_plans WHERE key = $1', [resto.plan_tier || 'pro']);
+      const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
       if (planRows && planRows.length > 0) {
         planPermissions = planRows[0];
       }
@@ -1608,12 +1609,14 @@ router.get('/orders/presence-policy', async (req, res) => {
 
     // 2. Resolve effective direct ordering
     const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
+    const planKeyLower = String(resto.plan_tier || 'pro').toLowerCase();
+    const isUnlimited = planKeyLower === 'enterprise' || planKeyLower === 'vip_ultra' || planKeyLower === 'vip_ultra_plan' || planKeyLower === 'vip';
     const isPlanDirectOrdering = (planPermissions?.direct_ordering_enabled !== undefined && planPermissions?.direct_ordering_enabled !== null)
-      ? (planPermissions.direct_ordering_enabled === 1 || planPermissions.direct_ordering_enabled === true || planPermissions.direct_ordering_enabled === '1' || planPermissions.direct_ordering_enabled === 'true')
-      : (resto.plan_tier === 'enterprise' || resto.plan_tier === 'vip');
+      ? isFlagEnabled(planPermissions.direct_ordering_enabled, false)
+      : isUnlimited;
     const isDirectOrderingActive = Boolean(
       (isComplimentary || isPlanDirectOrdering) &&
-      (resto.direct_ordering_enabled !== 0 && resto.direct_ordering_enabled !== false && resto.direct_ordering_enabled !== '0' && resto.direct_ordering_enabled !== 'false')
+      isFlagEnabled(resto.direct_ordering_enabled, true)
     );
 
     // 3. Resolve effective structured policy
@@ -1647,7 +1650,7 @@ router.get('/orders/presence-status/:verificationToken', async (req, res) => {
     }
 
     const rows = await query(
-      'SELECT v.*, r.slug, r.qr_secret FROM table_location_verifications v JOIN restaurants r ON v.restaurant_id = r.id WHERE v.verification_token = $1',
+      'SELECT v.*, r.slug, r.qr_secret, r.active AS resto_active, r.direct_ordering_enabled FROM table_location_verifications v JOIN restaurants r ON v.restaurant_id = r.id WHERE v.verification_token = $1',
       [rawToken]
     );
 
@@ -1656,16 +1659,29 @@ router.get('/orders/presence-status/:verificationToken', async (req, res) => {
     }
 
     const record = rows[0];
+    if (record.resto_active === 0 || record.resto_active === false || record.resto_active === '0' || record.resto_active === 'false') {
+      return res.status(403).json({ error: 'restaurant_inactive', message: 'Restaurant is currently inactive' });
+    }
+    if (!isFlagEnabled(record.direct_ordering_enabled, true)) {
+      return res.status(403).json({ error: 'ordering_disabled', message: 'Ordering is disabled for this restaurant' });
+    }
+
     let currentStatus = record.status || 'pending';
 
-    // Check expiration if still pending
+    // Check expiration for pending (against expires_at) OR verified (max 20 min from verified_at/created_at)
     if (currentStatus === 'pending' && record.expires_at) {
-      const expiryMs = new Date(record.expires_at).getTime();
-      if (expiryMs <= Date.now()) {
+      const expiryMs = parseDbTimestampUtcMs(record.expires_at);
+      if (Number.isFinite(expiryMs) && expiryMs <= Date.now()) {
         currentStatus = 'expired';
         try {
           await query('UPDATE table_location_verifications SET status = $1 WHERE id = $2', ['expired', record.id]);
         } catch (e) { /* ignore */ }
+      }
+    } else if (currentStatus === 'verified') {
+      const verifiedRef = record.verified_at || record.created_at;
+      const verifiedMs = parseDbTimestampUtcMs(verifiedRef);
+      if (Number.isFinite(verifiedMs) && (Date.now() - verifiedMs > 20 * 60 * 1000)) {
+        currentStatus = 'expired';
       }
     }
 
@@ -1907,11 +1923,17 @@ router.post('/orders/verify-location', locationVerifyRateLimiter, async (req, re
 
     const custLat = Number(latitude);
     const custLng = Number(longitude);
-    const custAcc = Math.round(Number(accuracy) || 999);
+    const rawAcc = (accuracy === undefined || accuracy === null || accuracy === '' || typeof accuracy === 'boolean') ? 999 : Number(accuracy);
+    const custAcc = Number.isFinite(rawAcc) && rawAcc >= 0 ? Math.round(rawAcc) : 999;
     const restoLat = Number(resto.latitude);
     const restoLng = Number(resto.longitude);
 
-    if (isNaN(custLat) || isNaN(custLng) || custLat === 0 || custLng === 0) {
+    if (
+      latitude === undefined || latitude === null || latitude === '' ||
+      longitude === undefined || longitude === null || longitude === '' ||
+      !Number.isFinite(custLat) || !Number.isFinite(custLng) ||
+      (custLat === 0 && custLng === 0)
+    ) {
       return res.status(400).json({
         success: false,
         verified: false,
@@ -2100,17 +2122,19 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
     // 7. Resolve Effective Verification Policy
     let planPermissions = {};
     try {
-      const planRows = await query('SELECT * FROM saas_plans WHERE key = $1', [resto.plan_tier || 'pro']);
+      const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
       if (planRows && planRows.length > 0) planPermissions = planRows[0];
     } catch (planErr) {}
 
     const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
+    const planKeyLower = String(resto.plan_tier || 'pro').toLowerCase();
+    const isUnlimited = planKeyLower === 'enterprise' || planKeyLower === 'vip_ultra' || planKeyLower === 'vip_ultra_plan' || planKeyLower === 'vip';
     const isPlanDirectOrdering = (planPermissions?.direct_ordering_enabled !== undefined && planPermissions?.direct_ordering_enabled !== null)
-      ? (planPermissions.direct_ordering_enabled === 1 || planPermissions.direct_ordering_enabled === true || planPermissions.direct_ordering_enabled === '1' || planPermissions.direct_ordering_enabled === 'true')
-      : (resto.plan_tier === 'enterprise' || resto.plan_tier === 'vip');
+      ? isFlagEnabled(planPermissions.direct_ordering_enabled, false)
+      : isUnlimited;
     const isDirectOrderingActive = Boolean(
       (isComplimentary || isPlanDirectOrdering) &&
-      (resto.direct_ordering_enabled !== 0 && resto.direct_ordering_enabled !== false && resto.direct_ordering_enabled !== '0' && resto.direct_ordering_enabled !== 'false')
+      isFlagEnabled(resto.direct_ordering_enabled, true)
     );
 
     const effectivePolicy = resolveEffectiveVerificationPolicy({
@@ -2129,22 +2153,26 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
     }
 
     // 9. Prevent Duplicate Pending Requests for Same Table & QR Context
-    const existingPending = await query(
+    const recentPendingRows = await query(
       `SELECT * FROM table_location_verifications 
        WHERE restaurant_id = $1 AND space_type = $2 AND space_number = $3 
          AND qr_context_hash = $4 AND verification_method = 'STAFF' 
-         AND status = 'pending' AND expires_at > CURRENT_TIMESTAMP
+         AND status = 'pending'
        ORDER BY id DESC LIMIT 1`,
       [resto.id, resolvedSpaceType, resolvedSpaceNum, qrContextHash]
     );
+    const existingPending = (recentPendingRows || []).filter(rec => {
+      const expMs = parseDbTimestampUtcMs(rec.expires_at);
+      return Number.isFinite(expMs) && expMs > Date.now();
+    });
 
     if (existingPending && existingPending.length > 0) {
       const pendingRec = existingPending[0];
       // Ensure active service request exists in pending status for admin panel alerts
       try {
         const activeSr = await query(
-          "SELECT id FROM service_requests WHERE restaurant_id = $1 AND request_type = 'presence_verification' AND status = 'pending' AND (note LIKE $2 OR table_number = $3) LIMIT 1",
-          [resto.id, `%${pendingRec.verification_token}%`, String(cleanTable)]
+          "SELECT id FROM service_requests WHERE restaurant_id = $1 AND request_type = 'presence_verification' AND status = 'pending' AND note LIKE $2 LIMIT 1",
+          [resto.id, `%${pendingRec.verification_token}%`]
         );
         if (!activeSr || activeSr.length === 0) {
           await query(
@@ -2169,14 +2197,14 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
     // 10. Generate Authoritative Verification Token & Expiration
     const verificationToken = `pv_staff_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
     const timeoutSeconds = effectivePolicy.staffTimeoutSeconds;
-    const expiresAt = new Date(Date.now() + (timeoutSeconds * 1000));
+    const expiresAtIso = new Date(Date.now() + (timeoutSeconds * 1000)).toISOString();
 
     // 11. Insert Pending Record
     await query(
       `INSERT INTO table_location_verifications
        (verification_token, restaurant_id, table_number, space_type, space_number, verification_method, status, accuracy_meters, distance_meters, qr_context_hash, expires_at)
        VALUES ($1, $2, $3, $4, $5, 'STAFF', 'pending', NULL, NULL, $6, $7)`,
-      [verificationToken, resto.id, String(cleanTable), resolvedSpaceType, resolvedSpaceNum, qrContextHash, expiresAt]
+      [verificationToken, resto.id, String(cleanTable), resolvedSpaceType, resolvedSpaceNum, qrContextHash, expiresAtIso]
     );
 
     // 12. Create Service Request Record for Real-Time Staff Notification
@@ -2202,7 +2230,7 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
       success: true,
       verification_token: verificationToken,
       status: 'pending',
-      expires_at: expiresAt,
+      expires_at: expiresAtIso,
       timeout_seconds: timeoutSeconds,
       message: 'Presence verification request created. Please wait for staff approval.'
     });
@@ -2340,22 +2368,37 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
     let planPermissions = {};
     try {
-      const planRows = await query('SELECT * FROM saas_plans WHERE key = $1', [resto.plan_tier || 'pro']);
+      const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
       if (planRows && planRows.length > 0) planPermissions = planRows[0];
     } catch (planErr) {}
 
     const planTierKey = String(resto.plan_tier || 'pro').toLowerCase();
     const isUnlimited = planTierKey === 'enterprise' || planTierKey === 'vip_ultra' || planTierKey === 'vip_ultra_plan' || planTierKey === 'vip';
+    const isBasicTier = planTierKey === 'basic' || planTierKey.endsWith('_basic') || planTierKey.endsWith('basic');
     const isPlanDirectOrderingEnabled = isComplimentary || (
       (planPermissions?.direct_ordering_enabled !== undefined && planPermissions?.direct_ordering_enabled !== null)
-        ? (planPermissions.direct_ordering_enabled === 1 || planPermissions.direct_ordering_enabled === true || planPermissions.direct_ordering_enabled === '1' || planPermissions.direct_ordering_enabled === 'true')
+        ? isFlagEnabled(planPermissions.direct_ordering_enabled, false)
         : isUnlimited
     );
 
     const isDirectOrderingActive = Boolean(
       isPlanDirectOrderingEnabled &&
-      (resto.direct_ordering_enabled !== 0 && resto.direct_ordering_enabled !== false && resto.direct_ordering_enabled !== '0' && resto.direct_ordering_enabled !== 'false')
+      isFlagEnabled(resto.direct_ordering_enabled, true)
     );
+
+    const effectiveCounterEnabled = (() => {
+      if (resto.counter_ordering_enabled === 0 || resto.counter_ordering_enabled === false || resto.counter_ordering_enabled === '0' || resto.counter_ordering_enabled === 'false') {
+        return false;
+      }
+      if (isComplimentary) return true;
+      if (planPermissions?.counter_ordering_enabled !== undefined && planPermissions?.counter_ordering_enabled !== null) {
+        return isFlagEnabled(planPermissions.counter_ordering_enabled, false);
+      }
+      if (resto.counter_ordering_enabled !== undefined && resto.counter_ordering_enabled !== null) {
+        return isFlagEnabled(resto.counter_ordering_enabled, !isBasicTier);
+      }
+      return !isBasicTier;
+    })();
 
     if (!isDirectOrderingActive) {
       return res.status(403).json({
@@ -2381,7 +2424,11 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     }
 
     // Step 6: Validate Space Capacity & Cinema Seat Registration
-    const capResult = await validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum);
+    const capResult = await validateSpaceCapacity(
+      { ...resto, counter_ordering_enabled: effectiveCounterEnabled ? 1 : 0 },
+      resolvedSpaceType,
+      resolvedSpaceNum
+    );
     if (!capResult.valid) {
       return res.status(400).json({
         error: capResult.error || 'invalid_table_number',
@@ -2483,12 +2530,29 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       }
     }
 
-    // Step 9: Optional distance/location metadata (Non-blocking)
-    let distanceMetersValue = distance_meters !== undefined && distance_meters !== null && !isNaN(Number(distance_meters)) ? Number(distance_meters) : null;
+    // Step 9: Optional distance/location metadata (Non-blocking, finite validation)
+    const rawDistNum = (distance_meters !== undefined && distance_meters !== null && distance_meters !== '' && typeof distance_meters !== 'boolean') ? Number(distance_meters) : NaN;
+    const distanceMetersValue = Number.isFinite(rawDistNum) && rawDistNum >= 0 ? Math.round(rawDistNum) : null;
+    const rawLatNum = (customer_latitude !== undefined && customer_latitude !== null && customer_latitude !== '' && typeof customer_latitude !== 'boolean') ? Number(customer_latitude) : NaN;
+    const safeCustLat = Number.isFinite(rawLatNum) && Math.abs(rawLatNum) <= 90 ? rawLatNum : null;
+    const rawLngNum = (customer_longitude !== undefined && customer_longitude !== null && customer_longitude !== '' && typeof customer_longitude !== 'boolean') ? Number(customer_longitude) : NaN;
+    const safeCustLng = Number.isFinite(rawLngNum) && Math.abs(rawLngNum) <= 180 ? rawLngNum : null;
+    const rawAccNum = (customer_accuracy !== undefined && customer_accuracy !== null && customer_accuracy !== '' && typeof customer_accuracy !== 'boolean') ? Number(customer_accuracy) : NaN;
+    const safeCustAcc = Number.isFinite(rawAccNum) && rawAccNum >= 0 ? Math.round(rawAccNum) : null;
+
+    if (items.length > 100) {
+      return res.status(400).json({
+        error: 'too_many_items',
+        message: 'A single order cannot exceed 100 line items.'
+      });
+    }
 
     // Step 10: Check cart + price + availability on SERVER (Server is the SOLE price authority)
     const [dbDishes, dbCombos, offerSnapshot] = await Promise.all([
-      query('SELECT id, name, price, price_half, portion_half_label, available, modifiers FROM dishes WHERE restaurant_id = $1', [targetId]),
+      query(
+        'SELECT d.id, d.name, d.price, d.price_half, d.portion, d.portion_half_label, d.available, d.modifiers, d.category_id, c.active AS category_active FROM dishes d LEFT JOIN categories c ON d.category_id = c.id WHERE d.restaurant_id = $1',
+        [targetId]
+      ),
       query('SELECT id, name, price, available, description, items FROM combos WHERE restaurant_id = $1', [targetId]),
       fetchActiveOffersSnapshot(targetId)
     ]);
@@ -2553,8 +2617,8 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
         });
       }
 
-      // Invariant: Reject sold out / unavailable items (and combos containing sold-out or deleted dishes)
-      if (!isFlagEnabled(dbItem.available, true)) {
+      // Invariant: Reject sold out / unavailable items or items in inactive categories
+      if (!isFlagEnabled(dbItem.available, true) || (!isCombo && dbItem.category_id && !isFlagEnabled(dbItem.category_active, true))) {
         return res.status(400).json({
           error: 'dish_unavailable',
           message: `"${dbItem.name}" is currently sold out / unavailable.`
@@ -2575,7 +2639,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       // Invariant 1, 3, 4: Server determines price exclusively from database record & active offer
       let baseRegularPrice = 0;
       let isHalfPortion = false;
-      let portionLabel = item.portion || '';
+      let portionLabel = '';
       if (isCombo) {
         baseRegularPrice = Number(dbItem.price) || 0;
       } else {
@@ -2595,9 +2659,13 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
 
         if (isHalfPortion) {
           baseRegularPrice = Number(dbItem.price_half);
-          portionLabel = item.portion || dbItem.portion_half_label || 'Half';
+          portionLabel = dbItem.portion_half_label || 'Half';
         } else {
           baseRegularPrice = Number(dbItem.price) || 0;
+          const cleanPortion = String(item.portion || '').trim().slice(0, 40);
+          portionLabel = (!cleanPortion.toLowerCase().includes('half') && !cleanPortion.includes('हाफ'))
+            ? (cleanPortion || '')
+            : (dbItem.portion || 'Full');
         }
       }
 
@@ -2605,7 +2673,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       const candidateOffers = (isCombo || !isHalfPortion)
         ? (isCombo ? comboOffersMap.get(dbItem.id) : dishOffersMap.get(dbItem.id))
         : null;
-      const offerPricing = candidateOffers ? resolveBestOfferForPrice(candidateOffers, baseRegularPrice) : null;
+      const offerPricing = candidateOffers ? resolveBestOfferForPrice(candidateOffers, baseRegularPrice, resto.currency_symbol || '₹') : null;
       let effectiveItemPrice = offerPricing ? offerPricing.offer_price : baseRegularPrice;
       const appliedDiscount = offerPricing ? offerPricing.discount_amount : 0;
       const appliedOfferId = offerPricing ? offerPricing.offer_id : null;
@@ -2618,21 +2686,29 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       } catch (_) {
         rawDbMods = [];
       }
+      const isPlanModifiersEnabled = isComplimentary || isFlagEnabled(planPermissions?.modifiers_enabled, true);
+      const isModifiersEnabled = Boolean(isPlanModifiersEnabled && isFlagEnabled(resto.modifiers_enabled, true));
       const verifiedModifiersList = [];
       if (Array.isArray(item.modifiers) && item.modifiers.length > 0) {
+        if (!isModifiersEnabled) {
+          return res.status(400).json({
+            error: 'modifiers_disabled',
+            message: `Add-ons are disabled for "${dbItem.name}".`
+          });
+        }
         for (const mod of item.modifiers) {
           if (!mod) continue;
           const modName = typeof mod === 'string' ? mod : (mod.name || '');
           const matchedDbMod = Array.isArray(rawDbMods)
             ? rawDbMods.find(m => m && m.name && m.name.toLowerCase().trim() === String(modName).toLowerCase().trim())
             : null;
-          if (!matchedDbMod || isNaN(Number(matchedDbMod.price))) {
+          const modPrice = matchedDbMod ? Number(matchedDbMod.price) : NaN;
+          if (!matchedDbMod || !Number.isFinite(modPrice) || modPrice < 0) {
             return res.status(400).json({
               error: 'invalid_modifier',
               message: `Add-on "${modName}" is not available or not priced for "${dbItem.name}".`
             });
           }
-          const modPrice = Number(matchedDbMod.price);
           modifierExtraPrice += modPrice;
           verifiedModifiersList.push({
             name: matchedDbMod.name || modName,
@@ -2650,7 +2726,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
         dish_id: item.dish_id,
         name: dbItem.name,
         portion: portionLabel,
-        modifiers: verifiedModifiersList.length > 0 ? verifiedModifiersList : (Array.isArray(item.modifiers) ? item.modifiers : []),
+        modifiers: verifiedModifiersList,
         price: effectiveItemPrice,
         regular_price: baseRegularPrice,
         discount_amount: appliedDiscount,
@@ -2663,6 +2739,16 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
 
     // Step 10: Idempotency & In-Flight Concurrency Mutex
     const customIdempKey = req.headers['x-idempotency-key'] || req.body?.idempotency_key;
+    const rawOrderTypePre = String(req.body.order_type || '').trim().toLowerCase();
+    const isTakeawayOrder = resolvedSpaceType === 'counter' || rawOrderTypePre === 'takeaway' || rawOrderTypePre === 'parcel' || String(cleanTable).toUpperCase() === 'COUNTER';
+    const effectiveOrderType = isTakeawayOrder ? 'takeaway' : 'dine_in';
+
+    const isEffectiveGst = Boolean(
+      (isComplimentary || (planPermissions?.gst_invoice_enabled !== 0 && planPermissions?.gst_invoice_enabled !== false && planPermissions?.gst_invoice_enabled !== '0' && planPermissions?.gst_invoice_enabled !== 'false')) &&
+      isFlagEnabled(resto.gst_enabled, false)
+    );
+    const taxBreakdown = calculateOrderTax(serverVerifiedTotal, isEffectiveGst);
+
     const itemsSig = crypto.createHash('sha256').update(JSON.stringify(verifiedItems.map(i => ({ id: i.dish_id, q: i.quantity, p: i.price })))).digest('hex').substring(0, 16);
     
     // Authoritative customer session binding:
@@ -2695,21 +2781,39 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       ? crypto.createHash('sha256').update(customerIdentity).digest('hex').substring(0, 16)
       : `anon_${Date.now()}_${crypto.randomBytes(8).toString('hex')}`;
 
-    const idempKey = customIdempKey 
-      ? `${targetId}:${resolvedSpaceType}:${cleanTable}:${customerBinding}:${String(customIdempKey).trim().substring(0, 64)}` 
+    const canonicalSpaceKey = resolvedSpaceNum && resolvedSpaceNum !== 'COUNTER' ? resolvedSpaceNum : cleanTable;
+    const spacePrefixTitle = resolvedSpaceType === 'cabin'
+      ? 'Cabin'
+      : resolvedSpaceType === 'room'
+        ? 'Room'
+        : resolvedSpaceType === 'vip'
+          ? 'VIP'
+          : 'Table';
+    const tableLookupAlt = canonicalSpaceKey && canonicalSpaceKey !== cleanTable ? `${spacePrefixTitle} ${canonicalSpaceKey}` : cleanTable;
+    const tableLookupVariants = Array.from(new Set([cleanTable, canonicalSpaceKey, tableLookupAlt].filter(Boolean)));
+    const tableVariantA = tableLookupVariants[0];
+    const tableVariantB = tableLookupVariants[1] || tableVariantA;
+    const tableVariantC = tableLookupVariants[2] || tableVariantB;
+
+    const idempKey = customIdempKey
+      ? `${targetId}:${resolvedSpaceType}:${canonicalSpaceKey}:${customerIdentity ? customerBinding : 'open'}:${String(customIdempKey).trim().substring(0, 64)}`
       : (resolvedSpaceType === 'counter'
           ? `${targetId}:counter:${customerBinding}:${itemsSig}`
-          : `${targetId}:${cleanTable}:${itemsSig}`);
+          : `${targetId}:${canonicalSpaceKey}:${itemsSig}`);
     const idempTtl = customIdempKey ? 60000 : 3000;
 
     // Check idempotency cache (3s for debounce signature, 60s for explicit client idempotency key)
     const cachedIdemp = orderIdempotencyCache.get(idempKey);
     if (cachedIdemp && (Date.now() - cachedIdemp.timestamp < idempTtl)) {
-      if (cachedIdemp.customerBinding && customerBinding && cachedIdemp.customerBinding !== customerBinding) {
+      if (customIdempKey && cachedIdemp.customerBinding && customerBinding && cachedIdemp.customerBinding !== customerBinding) {
         return res.status(409).json({
           error: 'idempotency_conflict',
           message: 'Idempotency key is bound to another customer.'
         });
+      }
+      if (!customIdempKey && cachedIdemp.customerBinding && cachedIdemp.customerBinding !== customerBinding) {
+        const { tracking_token: _omitTrack, ...safeCachedResp } = cachedIdemp.response || {};
+        return res.json(safeCachedResp);
       }
       return res.json({ ...cachedIdemp.response });
     }
@@ -2718,7 +2822,12 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     if (orderInFlightMutex.has(idempKey)) {
       try {
         const inFlightResult = await orderInFlightMutex.get(idempKey);
-        return res.json({ ...inFlightResult });
+        if (inFlightResult && (!inFlightResult._customerBinding || inFlightResult._customerBinding === customerBinding)) {
+          const { _customerBinding: _omitBind, ...publicRes } = inFlightResult;
+          return res.json(publicRes);
+        }
+        const { _customerBinding: _omitBind2, tracking_token: _omitTok2, ...safeSharedRes } = inFlightResult || {};
+        return res.json(safeSharedRes);
       } catch (e) {
         // If prior in-flight failed, proceed to fresh attempt
       }
@@ -2729,15 +2838,15 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     if (resolvedSpaceType !== 'counter' && !customIdempKey) {
       try {
         const recentOrder = await query(`
-          SELECT id, total_amount, created_at, session_id, round_number, parent_order_id, status
+          SELECT id, order_number, total_amount, subtotal_amount, cgst_amount, sgst_amount, tax_amount, grand_total_amount, gst_rate, created_at, session_id, round_number, parent_order_id, status, order_type, token_number, token_display
           FROM orders
-          WHERE restaurant_id = $1 AND table_number = $2 AND created_at >= $3
+          WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4) AND created_at >= $5
           ORDER BY id DESC LIMIT 1
-        `, [targetId, cleanTable, new Date(Date.now() - 3000).toISOString()]);
+        `, [targetId, tableVariantA, tableVariantB, tableVariantC, new Date(Date.now() - 3000).toISOString()]);
 
         if (recentOrder && recentOrder.length > 0) {
           const prev = recentOrder[0];
-          if (Number(prev.total_amount) === serverVerifiedTotal) {
+          if (Math.abs(Number(prev.total_amount) - taxBreakdown.grand_total) < 0.01) {
             const obsTok = signSessionObserverToken(
               resto,
               prev.session_id || `sess_${targetId}_${cleanTable}_${prev.parent_order_id || prev.id}`,
@@ -2746,11 +2855,21 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
             const debounceResp = {
               success: true,
               order_id: prev.id,
+              order_number: prev.order_number || prev.id,
               primary_order_id: prev.parent_order_id || prev.id,
-              total_amount: prev.total_amount,
+              total_amount: Number(prev.total_amount),
+              subtotal_amount: Number(prev.subtotal_amount || serverVerifiedTotal),
+              cgst_amount: Number(prev.cgst_amount || taxBreakdown.cgst),
+              sgst_amount: Number(prev.sgst_amount || taxBreakdown.sgst),
+              tax_amount: Number(prev.tax_amount || taxBreakdown.tax_total),
+              grand_total_amount: Number(prev.grand_total_amount || prev.total_amount),
+              gst_rate: Number(prev.gst_rate || taxBreakdown.gst_rate),
               session_id: prev.session_id,
               ...(obsTok ? { session_observer_token: obsTok } : {}),
               round_number: prev.round_number,
+              order_type: prev.order_type || effectiveOrderType,
+              token_number: prev.token_number || null,
+              token_display: prev.token_display || null,
               status: prev.status || 'pending'
             };
             orderIdempotencyCache.set(idempKey, { timestamp: Date.now(), customerBinding, itemsSig, response: debounceResp });
@@ -2771,16 +2890,16 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
 
     try {
       const responsePayload = await withTransaction(async (txQuery) => {
-        // 🛡️ Step A: Distributed Advisory Lock in PostgreSQL (Scoped to exact restaurant + table)
+        // 🛡️ Step A: Distributed Advisory Lock in PostgreSQL (Scoped to exact restaurant + canonical space)
         if (getDbType() === 'postgres') {
-          await txQuery('SELECT pg_advisory_xact_lock(hashtext($1))', [`order_lock_${targetId}_${cleanTable}`]);
+          await txQuery('SELECT pg_advisory_xact_lock(hashtext($1))', [`order_lock_${targetId}_${resolvedSpaceType}_${canonicalSpaceKey}`]);
         }
 
         // 🛡️ Step B: Durable Idempotency Check by customIdempKey (if supplied by client)
         if (customIdempKey) {
-          const storedKey = `${customerBinding}:${String(customIdempKey).trim()}`.substring(0, 100);
+          const storedKey = `${customerIdentity ? customerBinding : 'open'}:${String(customIdempKey).trim()}`.substring(0, 100);
           const existingByKey = await txQuery(`
-            SELECT id, order_number, session_id, round_number, parent_order_id, status, total_amount, distance_meters, order_type, token_number, token_display
+            SELECT id, order_number, session_id, round_number, parent_order_id, status, total_amount, subtotal_amount, cgst_amount, sgst_amount, tax_amount, grand_total_amount, gst_rate, distance_meters, order_type, token_number, token_display
             FROM orders 
             WHERE restaurant_id = $1 AND idempotency_key = $2 
             ORDER BY id DESC LIMIT 1
@@ -2809,6 +2928,12 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
               token_number: ex.token_number || null,
               token_display: ex.token_display || null,
               total_amount: Number(ex.total_amount),
+              subtotal_amount: Number(ex.subtotal_amount ?? ex.total_amount),
+              cgst_amount: Number(ex.cgst_amount || 0),
+              sgst_amount: Number(ex.sgst_amount || 0),
+              tax_amount: Number(ex.tax_amount || 0),
+              grand_total_amount: Number(ex.grand_total_amount ?? ex.total_amount),
+              gst_rate: Number(ex.gst_rate || 0),
               distance_meters: ex.distance_meters,
               message: isAddon
                 ? `🎉 Round ${ex.round_number} (Add-on Order No: ${exOrderNum}) placed for Table ${cleanTable}!`
@@ -2823,15 +2948,15 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
         if (resolvedSpaceType !== 'counter') {
           const threeSecAgo = new Date(Date.now() - 3000).toISOString();
           const recentOrder = await txQuery(`
-            SELECT id, order_number, total_amount, created_at, session_id, round_number, parent_order_id, status, distance_meters, order_type, token_number, token_display
+            SELECT id, order_number, total_amount, subtotal_amount, cgst_amount, sgst_amount, tax_amount, grand_total_amount, gst_rate, created_at, session_id, round_number, parent_order_id, status, distance_meters, order_type, token_number, token_display
             FROM orders
-            WHERE restaurant_id = $1 AND table_number = $2 AND created_at >= $3
+            WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4) AND created_at >= $5
             ORDER BY id DESC LIMIT 1
-          `, [targetId, cleanTable, threeSecAgo]);
+          `, [targetId, tableVariantA, tableVariantB, tableVariantC, threeSecAgo]);
 
           if (recentOrder && recentOrder.length > 0) {
             const prev = recentOrder[0];
-            if (Number(prev.total_amount) === serverVerifiedTotal) {
+            if (Math.abs(Number(prev.total_amount) - taxBreakdown.grand_total) < 0.01) {
               const isAddon = (Number(prev.round_number) || 1) > 1;
               const prevOrderNum = prev.order_number || prev.id;
               const obsTok = resolvedSpaceType !== 'counter'
@@ -2853,6 +2978,12 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
                 token_number: prev.token_number || null,
                 token_display: prev.token_display || null,
                 total_amount: Number(prev.total_amount),
+                subtotal_amount: Number(prev.subtotal_amount ?? prev.total_amount),
+                cgst_amount: Number(prev.cgst_amount || 0),
+                sgst_amount: Number(prev.sgst_amount || 0),
+                tax_amount: Number(prev.tax_amount || 0),
+                grand_total_amount: Number(prev.grand_total_amount ?? prev.total_amount),
+                gst_rate: Number(prev.gst_rate || 0),
                 distance_meters: prev.distance_meters,
                 message: isAddon
                   ? `🎉 Round ${prev.round_number} (Add-on Order No: ${prevOrderNum}) placed for Table ${cleanTable}!`
@@ -2873,12 +3004,12 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
             openOrders = await txQuery(`
               SELECT id, session_id, round_number, customer_name, customer_phone, items, total_amount, status
               FROM orders
-              WHERE restaurant_id = $1 AND table_number = $2
+              WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4)
                 AND status IN ('pending', 'preparing', 'kitchen', 'accepted', 'served')
                 AND (is_settled = 0 OR is_settled IS NULL)
-                AND created_at >= $3
+                AND created_at >= $5
               ORDER BY id ASC FOR UPDATE
-            `, [targetId, cleanTable, twelveHoursAgo]);
+            `, [targetId, tableVariantA, tableVariantB, tableVariantC, twelveHoursAgo]);
             if (getDbType() === 'postgres') {
               await txQuery('RELEASE SAVEPOINT open_orders_sp');
             }
@@ -2896,18 +3027,16 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
             openOrders = await txQuery(`
               SELECT id, session_id, round_number, customer_name, customer_phone, items, total_amount, status
               FROM orders
-              WHERE restaurant_id = $1 AND table_number = $2
+              WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4)
                 AND status IN ('pending', 'preparing', 'kitchen', 'accepted', 'served')
                 AND (is_settled = 0 OR is_settled IS NULL)
-                AND created_at >= $3
+                AND created_at >= $5
               ORDER BY id ASC FOR UPDATE
-            `, [targetId, cleanTable, twelveHoursAgo]);
+            `, [targetId, tableVariantA, tableVariantB, tableVariantC, twelveHoursAgo]);
           }
         }
 
-        const rawOrderType = String(req.body.order_type || '').trim().toLowerCase();
-        const isTakeawayOrder = resolvedSpaceType === 'counter' || rawOrderType === 'takeaway' || rawOrderType === 'parcel' || String(cleanTable).toUpperCase() === 'COUNTER';
-        const effectiveOrderType = isTakeawayOrder ? 'takeaway' : 'dine_in';
+        const rawOrderType = rawOrderTypePre;
 
         // 🎟️ Atomic Per-Business Sequential Order Number + IST Midnight Daily Takeaway Token
         const { orderNumber, tokenNumber, tokenDisplay } = await allocateRestaurantOrderNumbers(txQuery, targetId, {
@@ -2958,14 +3087,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
 
         const itemsJson = JSON.stringify(taggedItems);
         const createdAt = new Date().toISOString();
-        
-        // 🛡️ Server-Authoritative GST & Grand Total Calculation
-        const isEffectiveGst = Boolean(
-          (planPermissions?.gst_invoice_enabled !== 0 && planPermissions?.gst_invoice_enabled !== false && planPermissions?.gst_invoice_enabled !== '0' && planPermissions?.gst_invoice_enabled !== 'false') &&
-          (resto.gst_enabled === 1 || resto.gst_enabled === true || resto.gst_enabled === '1' || resto.gst_enabled === 'true')
-        );
-        const taxBreakdown = calculateOrderTax(serverVerifiedTotal, isEffectiveGst);
-        const storedIdempKey = customIdempKey ? `${customerBinding}:${String(customIdempKey).trim()}`.substring(0, 100) : null;
+        const storedIdempKey = customIdempKey ? `${customerIdentity ? customerBinding : 'open'}:${String(customIdempKey).trim()}`.substring(0, 100) : null;
 
         // 🛡️ TouchQR Phase 1: 128-bit Random Customer Tracking Credential
         const rawTrackingToken = crypto.randomBytes(16).toString('hex');
@@ -3002,10 +3124,10 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
             'pending',
             0,
             createdAt,
-            customer_latitude !== undefined && customer_latitude !== null ? Number(customer_latitude) : null,
-            customer_longitude !== undefined && customer_longitude !== null ? Number(customer_longitude) : null,
-            customer_accuracy !== undefined && customer_accuracy !== null ? Number(customer_accuracy) : null,
-            distanceMetersValue !== null && !isNaN(Number(distanceMetersValue)) ? Number(distanceMetersValue) : null,
+            safeCustLat,
+            safeCustLng,
+            safeCustAcc,
+            distanceMetersValue,
             sessionId,
             roundNumber,
             parentOrderId,
@@ -3149,7 +3271,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       const { _isNewOrder, ...publicResponsePayload } = responsePayload;
 
       orderIdempotencyCache.set(idempKey, { timestamp: Date.now(), customerBinding, itemsSig, response: publicResponsePayload });
-      executionResolve(publicResponsePayload);
+      executionResolve({ ...publicResponsePayload, _customerBinding: customerBinding });
       orderInFlightMutex.delete(idempKey);
 
       publishOrderLiveEvent(targetId, {
@@ -3198,7 +3320,26 @@ function parseOrderItemsSafe(rawItems) {
   return Array.isArray(rawItems) ? rawItems : [];
 }
 
-function buildConsolidatedOrderSummary(resto, anchorOrder, billRows) {
+async function resolveEffectiveGstEnabled(resto) {
+  let planGstEnabled = true;
+  try {
+    const planKey = String(resto?.plan_tier || 'pro').trim().toLowerCase();
+    const altPlanKey = planKey === 'vip_ultra' ? 'vip_ultra_plan' : (planKey === 'vip_ultra_plan' ? 'vip_ultra' : planKey);
+    const isComp = isAuthoritativeComplimentaryTenant(resto);
+    if (!isComp && planKey) {
+      const planRows = await query(
+        'SELECT gst_invoice_enabled FROM saas_plans WHERE LOWER(key) IN (LOWER($1), LOWER($2)) LIMIT 1',
+        [planKey, altPlanKey]
+      ).catch(() => []);
+      if (planRows && planRows[0] && planRows[0].gst_invoice_enabled !== undefined && planRows[0].gst_invoice_enabled !== null) {
+        planGstEnabled = isFlagEnabled(planRows[0].gst_invoice_enabled, true);
+      }
+    }
+  } catch (_) {}
+  return Boolean(planGstEnabled && isFlagEnabled(resto?.gst_enabled, false));
+}
+
+async function buildConsolidatedOrderSummary(resto, anchorOrder, billRows) {
   const allItems = [];
   let runningSubtotal = 0;
   let runningCgst = 0;
@@ -3261,11 +3402,13 @@ function buildConsolidatedOrderSummary(resto, anchorOrder, billRows) {
     grand_total_amount: Math.round(runningGrandTotal * 100) / 100
   };
 
+  const effectiveGstFlag = await resolveEffectiveGstEnabled(resto);
+
   return {
     sharedSummary,
     billSummary: {
       ...sharedSummary,
-      gst_enabled: Boolean(resto.gst_enabled === true || resto.gst_enabled === 1 || resto.gst_enabled === '1'),
+      gst_enabled: effectiveGstFlag,
       gstin_number: resto.gstin_number || '',
       currency_symbol: (resto.currency_symbol !== null && resto.currency_symbol !== undefined) ? resto.currency_symbol : '₹',
       payment_method: String(resolvedPaymentMethod || 'cash').toLowerCase(),
@@ -3325,7 +3468,7 @@ router.get('/orders/track/:id', async (req, res) => {
         const authToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : authHeader.split(' ')[1];
         if (authToken && authToken !== 'undefined' && authToken !== 'null') {
           const decoded = jwt.verify(authToken, JWT_SECRET);
-          if (decoded && (decoded.role === 'superadmin' || (decoded.role === 'restaurant_admin' && Number(decoded.restaurant_id) === Number(targetId)))) {
+          if (decoded && (decoded.role === 'superadmin' || (['restaurant_admin', 'admin'].includes(decoded.role) && Number(decoded.restaurant_id) === Number(targetId)))) {
             isStaffExempt = true;
           }
         }
@@ -3449,7 +3592,7 @@ router.get('/orders/track/:id', async (req, res) => {
         } catch (e) {}
       }
 
-      const { sharedSummary, billSummary: builtBillSummary } = buildConsolidatedOrderSummary(resto, order, billRows);
+      const { sharedSummary, billSummary: builtBillSummary } = await buildConsolidatedOrderSummary(resto, order, billRows);
       if (sharedSummary.rounds.length > 1) {
         sessionSummary = sharedSummary;
       }
@@ -3506,7 +3649,7 @@ router.get('/orders/active-table', async (req, res) => {
         const authToken = authHeader.split(' ')[1];
         if (authToken && authToken !== 'undefined' && authToken !== 'null') {
           const decoded = jwt.verify(authToken, JWT_SECRET);
-          if (decoded && (decoded.role === 'superadmin' || decoded.restaurant_id === targetId)) {
+          if (decoded && (decoded.role === 'superadmin' || (['restaurant_admin', 'admin'].includes(decoded.role) && Number(decoded.restaurant_id) === Number(targetId)))) {
             isAuthorized = true;
             isStaffAuthorized = true;
           }
@@ -3574,6 +3717,16 @@ router.get('/orders/active-table', async (req, res) => {
       const seat = cMatch[3] || cMatch[6];
       queryTable = `Screen ${screen} - Row ${row} - Seat ${seat}`;
       queryAlt = `S${screen}-${row}-${seat}`;
+    } else if (resolvedSpaceNum && resolvedSpaceNum !== 'COUNTER') {
+      const spacePrefixTitle = resolvedSpaceType === 'cabin'
+        ? 'Cabin'
+        : resolvedSpaceType === 'room'
+          ? 'Room'
+          : resolvedSpaceType === 'vip'
+            ? 'VIP'
+            : 'Table';
+      queryTable = resolvedSpaceNum;
+      queryAlt = `${spacePrefixTitle} ${resolvedSpaceNum}`;
     }
 
     let orders = [];
@@ -3669,7 +3822,7 @@ router.get('/orders/active-table', async (req, res) => {
                 );
                 if (Array.isArray(siblingRows) && siblingRows.length > 0) billRows = siblingRows;
               } catch (siblingErr) {}
-              const { billSummary } = buildConsolidatedOrderSummary(resto, prevOrder, billRows);
+              const { billSummary } = await buildConsolidatedOrderSummary(resto, prevOrder, billRows);
               return res.json({
                 id: prevOrder.id,
                 order_number: prevOrder.order_number || prevOrder.id,
@@ -3786,7 +3939,7 @@ router.get('/orders/active-table', async (req, res) => {
       sgst_amount: runningSgst,
       tax_amount: runningTax,
       grand_total_amount: runningGrandTotal,
-      gst_enabled: Boolean(resto.gst_enabled),
+      gst_enabled: await resolveEffectiveGstEnabled(resto),
       gstin_number: resto.gstin_number || '',
       currency_symbol: (resto.currency_symbol !== null && resto.currency_symbol !== undefined) ? resto.currency_symbol : '₹',
       items: allItemsAcrossRounds,
@@ -3809,6 +3962,9 @@ router.get('/orders/live-stream', async (req, res) => {
     if (!resto) {
       return res.status(404).json({ error: 'Restaurant not found' });
     }
+    if (resto.active === 0 || resto.active === false || resto.active === '0' || resto.active === 'false') {
+      return res.status(403).json({ error: 'restaurant_inactive' });
+    }
 
     const targetId = resto.id;
     let isStaffJwt = false;
@@ -3817,7 +3973,11 @@ router.get('/orders/live-stream', async (req, res) => {
         const authToken = req.headers.authorization.split(' ')[1];
         if (authToken && authToken !== 'undefined' && authToken !== 'null') {
           const decoded = jwt.verify(authToken, JWT_SECRET);
-          if (decoded && (decoded.role === 'superadmin' || Number(decoded.restaurant_id) === Number(targetId))) {
+          if (
+            decoded &&
+            (decoded.role === 'superadmin' ||
+              (['restaurant_admin', 'admin'].includes(decoded.role) && Number(decoded.restaurant_id) === Number(targetId)))
+          ) {
             isStaffJwt = true;
           }
         }
@@ -3875,13 +4035,21 @@ router.get('/orders/live-stream', async (req, res) => {
       return res.json({ mode: 'poll' });
     }
 
+    if (req.aborted || res.writableEnded || res.destroyed) {
+      return;
+    }
+
     res.status(200);
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
     if (typeof res.flushHeaders === 'function') res.flushHeaders();
-    res.write('retry: 2000\n\n');
+    try {
+      res.write('retry: 2000\n\n');
+    } catch (_) {
+      return;
+    }
 
     const matchesScope = (evt) => {
       if (!evt) return false;
@@ -3898,8 +4066,21 @@ router.get('/orders/live-stream', async (req, res) => {
       return false;
     };
 
-    const unsubscribe = subscribeRestaurantOrders(targetId, (evt) => {
-      if (res.writableEnded || res.destroyed || !matchesScope(evt)) return;
+    let cleanedUp = false;
+    let unsubscribe = () => {};
+    let keepAliveTimer = null;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      try { unsubscribe(); } catch (_) {}
+      if (keepAliveTimer) {
+        clearInterval(keepAliveTimer);
+        keepAliveTimer = null;
+      }
+    };
+
+    unsubscribe = subscribeRestaurantOrders(targetId, (evt) => {
+      if (cleanedUp || res.writableEnded || res.destroyed || !matchesScope(evt)) return;
       const safePayload = {
         order_id: evt.order_id,
         status: evt.status,
@@ -3907,22 +4088,32 @@ router.get('/orders/live-stream', async (req, res) => {
         is_settled: evt.is_settled,
         ts: evt.ts
       };
-      res.write(`event: order_update\ndata: ${JSON.stringify(safePayload)}\n\n`);
-      if (typeof res.flush === 'function') res.flush();
+      try {
+        res.write(`event: order_update\ndata: ${JSON.stringify(safePayload)}\n\n`);
+        if (typeof res.flush === 'function') res.flush();
+      } catch (_) {
+        cleanup();
+      }
     });
 
-    const keepAliveTimer = setInterval(() => {
-      if (res.writableEnded || res.destroyed) return;
-      res.write(': ping\n\n');
+    keepAliveTimer = setInterval(() => {
+      if (cleanedUp || res.writableEnded || res.destroyed) {
+        cleanup();
+        return;
+      }
+      try {
+        res.write(': ping\n\n');
+      } catch (_) {
+        cleanup();
+      }
     }, 18000);
     if (typeof keepAliveTimer.unref === 'function') keepAliveTimer.unref();
 
-    const cleanup = () => {
-      unsubscribe();
-      clearInterval(keepAliveTimer);
-    };
-
+    req.once('close', cleanup);
     res.once('close', cleanup);
+    if (req.aborted || res.writableEnded || res.destroyed) {
+      cleanup();
+    }
   } catch (err) {
     console.error('Order live-stream error:', err);
     if (!res.headersSent) {
@@ -4276,6 +4467,7 @@ router.get('/kitchen/orders', async (req, res) => {
         AND (
           (is_settled = 0 OR is_settled IS NULL)
           OR (order_type = 'takeaway' OR token_number IS NOT NULL OR token_display IS NOT NULL)
+          OR (status = 'accepted' AND sent_to_kds = 1 AND payment_method IS NOT NULL)
         )
       ORDER BY id ASC LIMIT 50
     `, [targetId]);

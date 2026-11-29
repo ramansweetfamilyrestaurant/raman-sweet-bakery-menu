@@ -616,15 +616,18 @@ export async function createDirectOrder(orderData, idempotencyKey = null) {
 
 export async function createAdminPosOrder(token, orderData) {
   const authToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('touchqr_admin_token') || localStorage.getItem('token') || localStorage.getItem('touchqr_superadmin_token')) : null);
-  const res = await fetch(`${API_BASE}/admin/pos-order`, {
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${authToken}`
+  };
+  if (orderData && orderData.idempotency_key) {
+    headers['X-Idempotency-Key'] = String(orderData.idempotency_key).trim();
+  }
+  return fetchWithTimeout(`${API_BASE}/admin/pos-order`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${authToken}`
-    },
+    headers,
     body: JSON.stringify(orderData)
-  });
-  return handleResponse(res, 'Failed to create POS counter order');
+  }, 15000, 'Failed to create POS counter order');
 }
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 10000, errorMsg = 'Request failed') {

@@ -193,9 +193,15 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
         if (actualResto.direct_ordering_enabled === 0 || actualResto.direct_ordering_enabled === false || actualResto.direct_ordering_enabled === '0' || actualResto.direct_ordering_enabled === 'false') {
           return false;
         }
-        if (actualResto.direct_ordering_enabled === 1 || actualResto.direct_ordering_enabled === true || actualResto.direct_ordering_enabled === '1' || actualResto.direct_ordering_enabled === 'true') {
-          return true;
-        }
+      }
+      if (perms?.direct_ordering_enabled !== undefined && perms?.direct_ordering_enabled !== null) {
+        return isBoolTrue(perms.direct_ordering_enabled, false);
+      }
+      if (actualSub?.direct_ordering_enabled !== undefined && actualSub?.direct_ordering_enabled !== null) {
+        return isBoolTrue(actualSub.direct_ordering_enabled, false);
+      }
+      if (actualResto?.direct_ordering_enabled !== undefined && actualResto?.direct_ordering_enabled !== null) {
+        return isBoolTrue(actualResto.direct_ordering_enabled, false);
       }
       return isBasic && !isComplimentary ? false : isBoolTrue(perms?.direct_ordering_enabled, isUnlimitedPlan);
     })(),

@@ -38,26 +38,32 @@ export async function allocateRestaurantOrderNumbers(txQuery, restaurantId, { is
     throw new Error(`Invalid restaurantId for order number allocation: ${restaurantId}`);
   }
 
+  const IST_SQL_FORMAT = (dt) => {
+    const d = dt instanceof Date ? dt : new Date(dt);
+    return d.toISOString().replace('T', ' ').slice(0, 19);
+  };
+
   const rowLockClause = dbType === 'postgres' ? ' FOR UPDATE' : '';
+  const readOrderSeq = async () => {
+    const seqRows = await txQuery(
+      `SELECT COALESCE(order_seq_counter, 0) AS seq FROM restaurants WHERE id = $1${rowLockClause}`,
+      [targetId]
+    );
+    const list = seqRows?.rows || seqRows || [];
+    return list[0]?.seq ? Number(list[0].seq) : 0;
+  };
   const currentSeq = await runWithPgSavepoint(
     txQuery,
     dbType,
     'order_seq_sp',
-    async () => {
-      const seqRows = await txQuery(
-        `SELECT COALESCE(order_seq_counter, 0) AS seq FROM restaurants WHERE id = $1${rowLockClause}`,
-        [targetId]
-      );
-      const list = seqRows?.rows || seqRows || [];
-      return list[0]?.seq ? Number(list[0].seq) : 0;
-    },
+    readOrderSeq,
     async () => {
       await runWithPgSavepoint(txQuery, dbType, 'order_seq_alt_sp', async () => {
         await txQuery(dbType === 'postgres'
           ? 'ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS order_seq_counter INT DEFAULT 0'
           : 'ALTER TABLE restaurants ADD COLUMN order_seq_counter INTEGER DEFAULT 0');
       });
-      return 0;
+      return await runWithPgSavepoint(txQuery, dbType, 'order_seq_retry_sp', readOrderSeq, async () => 0);
     }
   );
 
@@ -92,14 +98,17 @@ export async function allocateRestaurantOrderNumbers(txQuery, restaurantId, { is
   let tokenDisplay = null;
   if (isTakeaway) {
     const todayIstIso = getIstStartOfDayUtcIso(now);
+    const todayIstSqlSpace = IST_SQL_FORMAT(todayIstIso);
     const maxToken = await runWithPgSavepoint(
       txQuery,
       dbType,
       'order_tok_sp',
       async () => {
         const tokenRows = await txQuery(
-          'SELECT MAX(token_number) AS max_token FROM orders WHERE restaurant_id = $1 AND created_at >= $2',
-          [targetId, todayIstIso]
+          dbType === 'postgres'
+            ? 'SELECT MAX(token_number) AS max_token FROM orders WHERE restaurant_id = $1 AND created_at >= $2'
+            : "SELECT MAX(token_number) AS max_token FROM orders WHERE restaurant_id = $1 AND (replace(substr(created_at, 1, 19), 'T', ' ') >= $2)",
+          [targetId, dbType === 'postgres' ? todayIstIso : todayIstSqlSpace]
         );
         const tList = tokenRows?.rows || tokenRows || [];
         return tList[0]?.max_token ? Number(tList[0].max_token) : 0;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, Check, Star, Printer, Share2, Receipt } from 'lucide-react';
 import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { resolveImageUrl } from '../utils/imageHelper';
@@ -47,6 +47,7 @@ export default function BillCompletedModal({
 }) {
   const isHi = lang === 'hi';
   const [copiedReceipt, setCopiedReceipt] = useState(false);
+  const copyTimerRef = useRef(null);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -60,6 +61,10 @@ export default function BillCompletedModal({
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
     };
   }, [onClose]);
 
@@ -169,8 +174,10 @@ export default function BillCompletedModal({
       }
     }
     try {
+      let copied = false;
       if (navigator.clipboard && window.isSecureContext) {
         await navigator.clipboard.writeText(textReceipt);
+        copied = true;
       } else {
         const ta = document.createElement('textarea');
         ta.value = textReceipt;
@@ -178,12 +185,20 @@ export default function BillCompletedModal({
         ta.style.left = '-999999px';
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
+        copied = typeof document.execCommand === 'function' ? document.execCommand('copy') : false;
         document.body.removeChild(ta);
       }
-      setCopiedReceipt(true);
-      setTimeout(() => setCopiedReceipt(false), 1800);
-    } catch (e) {}
+      if (copied) {
+        setCopiedReceipt(true);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopiedReceipt(false);
+        }, 1800);
+      }
+    } catch (e) {
+      console.warn('Receipt copy failed:', e);
+    }
   };
 
   const handlePrintReceipt = () => {

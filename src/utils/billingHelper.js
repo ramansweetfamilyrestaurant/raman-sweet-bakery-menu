@@ -81,13 +81,24 @@ export function calculateBillDetails(order, allOrders = [], restaurantInfo = {},
     };
   }
 
+  const planGstFlag = (restaurantInfo?.gst_invoice_enabled !== undefined && restaurantInfo?.gst_invoice_enabled !== null)
+    ? restaurantInfo.gst_invoice_enabled
+    : settingsForm?.gst_invoice_enabled;
+  const isPlanGstEnabled = !(
+    planGstFlag === false ||
+    planGstFlag === 0 ||
+    planGstFlag === '0' ||
+    String(planGstFlag || '').trim().toLowerCase() === 'false'
+  );
   const effectiveGst = (restaurantInfo?.gst_enabled !== undefined && restaurantInfo?.gst_enabled !== null)
     ? restaurantInfo.gst_enabled
     : settingsForm?.gst_enabled;
   const isGst = Boolean(
-    effectiveGst === 1 ||
-    effectiveGst === '1' ||
-    effectiveGst === true
+    isPlanGstEnabled && (
+      effectiveGst === 1 ||
+      effectiveGst === '1' ||
+      effectiveGst === true
+    )
   );
 
   const currency = (restaurantInfo?.currency_symbol !== undefined && restaurantInfo?.currency_symbol !== null)

@@ -875,6 +875,10 @@ export default function AdminDashboard({
   const serviceReqSeqRef = useRef(0);
   const activeTokenRef = useRef(token);
   const lastAcceptedOrdersRef = useRef(orders);
+  const ordersRef = useRef(orders);
+  useEffect(() => {
+    ordersRef.current = orders;
+  }, [orders]);
   const lastOrdersSignatureRef = useRef('');
   const lastServiceReqSigRef = useRef('');
   const ordersCacheTimerRef = useRef(null);
@@ -1367,7 +1371,8 @@ export default function AdminDashboard({
         return true;
       }
 
-      const prevOrder = orders.find(o => String(o.id) === key);
+      const currentOrdersList = Array.isArray(ordersRef.current) ? ordersRef.current : orders;
+      const prevOrder = currentOrdersList.find(o => String(o.id) === key);
       const prevStatus = String(prevOrder?.status || '').toLowerCase();
       const wasAlreadyInKds = prevStatus === 'kitchen' || prevStatus === 'preparing' || Number(prevOrder?.sent_to_kds) === 1;
       const isMarkingPrepared =
@@ -1380,7 +1385,7 @@ export default function AdminDashboard({
         (newStatus === 'kitchen' || (newStatus === 'accepted' && apiExtraParams.sent_to_kds === 1)) &&
         apiExtraParams.sent_to_kds !== 0;
       if (isKotRouting && !skipAutoKot && !silent && isAutoPrintKotEnabled()) {
-        const acceptedOrder = prevOrder || orders.find(o => String(o.id) === key);
+        const acceptedOrder = prevOrder || currentOrdersList.find(o => String(o.id) === key);
         if (acceptedOrder) {
           handlePrintKOT(acceptedOrder);
         }
@@ -1395,7 +1400,7 @@ export default function AdminDashboard({
             console.warn('[SOUND] Kitchen prepared notification sound failed:', soundErr);
           }
         }
-        const targetOrder = orders.find(o => String(o.id) === key);
+        const targetOrder = prevOrder || currentOrdersList.find(o => String(o.id) === key);
         const tblNum = formatOrderLocation(targetOrder, restaurantInfo || settingsForm) || formatOrderLabel(targetOrder);
         showToast(`🛎️ ${tblNum} Food is PREPARED in Kitchen! Ready to Serve.`, 5000);
       } else if (newStatus === 'served' || newStatus === 'completed') {
@@ -1406,7 +1411,7 @@ export default function AdminDashboard({
             console.warn('[SOUND] Order completion notification sound failed:', soundErr);
           }
         }
-        const targetOrder = orders.find(o => String(o.id) === key);
+        const targetOrder = prevOrder || currentOrdersList.find(o => String(o.id) === key);
         const tblNum = formatOrderLocation(targetOrder, restaurantInfo || settingsForm) || formatOrderLabel(targetOrder);
         const msg = newStatus === 'served' ? `✓ ${tblNum} Marked Ready / Served!` : `💳 ${tblNum} Served & Bill Completed!`;
         showToast(msg, 4000);

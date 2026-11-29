@@ -105,6 +105,14 @@ export function isCustomerSpaceValid({ currentTableNum, currentSpaceType, hasVal
   if (activeType === 'counter') {
     if (String(currentTableNum).trim().toUpperCase() !== 'COUNTER') return false;
     if (!info) return true;
+    if (
+      info.counter_ordering_enabled === 0 ||
+      info.counter_ordering_enabled === false ||
+      info.counter_ordering_enabled === '0' ||
+      info.counter_ordering_enabled === 'false'
+    ) {
+      return false;
+    }
     return Boolean(
       isFlagEnabled(info.counter_ordering_enabled, false) ||
       Boolean(hasValidTokenShape && info.resto_type !== 'cinema' && info.business_type !== 'cinema_theatre')
