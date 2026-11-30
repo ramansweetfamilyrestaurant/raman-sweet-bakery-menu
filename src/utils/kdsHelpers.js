@@ -29,6 +29,23 @@ const SYSTEM_ROUTE_BLACKLIST = new Set([
   'support'
 ]);
 
+export function parseKdsTimestampMs(raw) {
+  if (!raw) return 0;
+  if (raw instanceof Date) {
+    const ms = raw.getTime();
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  const str = String(raw).trim();
+  if (!str) return 0;
+  const hasTz = /Z$|[+-]\d{2}:?\d{2}$/i.test(str);
+  const normalized = hasTz ? str : `${str.replace(' ', 'T')}Z`;
+  let ms = new Date(normalized).getTime();
+  if (!Number.isFinite(ms)) {
+    ms = new Date(str).getTime();
+  }
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 /**
  * Resolve tenant slug strictly from URL path or explicit ?slug= query parameter.
  * Strictly ignores localStorage.touchqr_admin_slug, touchqr_last_slug, etc.

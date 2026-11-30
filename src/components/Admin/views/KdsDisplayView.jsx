@@ -25,8 +25,9 @@ import {
   AlertCircle,
   ExternalLink
 } from 'lucide-react';
-import { playKdsChime } from '../../../utils/soundManager';
+import { playKdsChime, unlockNotificationSound } from '../../../utils/soundManager';
 import { filterActiveKitchenOrders } from '../../../utils/kdsQueueFilter';
+import { parseKdsTimestampMs, getKdsSoundPreference, setKdsSoundPreference } from '../../../utils/kdsHelpers';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
 import { resolveBusinessOrderNumber, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
 
@@ -39,14 +40,51 @@ export default function KdsDisplayView({
   const terminology = getBusinessTerminology(restaurantInfo || {});
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    const slug = restaurantInfo?.slug ? String(restaurantInfo.slug).trim().toLowerCase() : '';
+    if (!slug) return true;
+    return getKdsSoundPreference(slug) !== 'muted';
+  });
   const [checkedItemsMap, setCheckedItemsMap] = useState({}); // { `${orderId}_${itemIdx}`: boolean }
   const [showPrepSummary, setShowPrepSummary] = useState(true);
   const [selectedFilter, setSelectedFilter] = useState('all'); // 'all' | 'rush' | 'fresh'
   const [recentlyCompleted, setRecentlyCompleted] = useState([]);
   const [showCompletedDrawer, setShowCompletedDrawer] = useState(false);
+  const [completingIds, setCompletingIds] = useState([]);
+  const [recallingIds, setRecallingIds] = useState([]);
+  const [actionError, setActionError] = useState('');
 
   const prevActiveCountRef = useRef(0);
+  const isMountedRef = useRef(true);
+  const errorTimerRef = useRef(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (errorTimerRef.current) {
+        clearTimeout(errorTimerRef.current);
+        errorTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const slug = restaurantInfo?.slug ? String(restaurantInfo.slug).trim().toLowerCase() : '';
+    if (slug) {
+      setSoundEnabled(getKdsSoundPreference(slug) !== 'muted');
+    }
+  }, [restaurantInfo?.slug]);
+
+  const showTransientError = (msg) => {
+    if (!isMountedRef.current) return;
+    setActionError(msg);
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    errorTimerRef.current = setTimeout(() => {
+      errorTimerRef.current = null;
+      if (isMountedRef.current) setActionError('');
+    }, 5000);
+  };
 
   // Live Clock Updater (1s)
   useEffect(() => {
@@ -81,11 +119,10 @@ export default function KdsDisplayView({
     }
   };
 
-  // Helper to calculate elapsed time in minutes
+  // Helper to calculate elapsed time in minutes (UTC-safe for SQLite/ISO strings)
   const getElapsedMins = (createdAt) => {
-    if (!createdAt) return 0;
-    const created = new Date(createdAt).getTime();
-    if (isNaN(created)) return 0;
+    const created = parseKdsTimestampMs(createdAt);
+    if (!created) return 0;
     const diffMs = currentTime.getTime() - created;
     return Math.max(0, Math.floor(diffMs / 60000));
   };
@@ -109,24 +146,75 @@ export default function KdsDisplayView({
     }));
   };
 
-  // Mark food prepared and record in recently completed
-  const handleMarkPrepared = (order) => {
-    if (!order) return;
-    setRecentlyCompleted(prev => [
-      { ...order, completedAt: new Date() },
-      ...prev.filter(o => o.id !== order.id)
-    ].slice(0, 10));
-    if (onUpdateStatus) {
-      onUpdateStatus(order.id, 'kitchen', { kitchen_prepared: 1 });
+  // Preserve active kitchen status (and keep settled paid POS dine-in tickets on 'accepted' so they remain queue-eligible)
+  const resolvePreservedKdsStatus = (order) => {
+    const raw = String(order?.status || '').trim().toLowerCase();
+    const isSettled = order?.is_settled === 1 || order?.is_settled === true || order?.is_settled === '1';
+    const isTakeawayOrToken = Boolean(
+      order?.order_type === 'takeaway' ||
+      order?.token_display ||
+      order?.token_number ||
+      String(order?.table_number || '').toLowerCase().includes('counter')
+    );
+    const hasPosPayment = Boolean(
+      order?.is_pos_paid === true ||
+      (typeof order?.payment_method === 'string' && order.payment_method.trim() !== '')
+    );
+    if (isSettled && hasPosPayment && !isTakeawayOrToken) {
+      return 'accepted';
+    }
+    return ['accepted', 'preparing', 'kitchen'].includes(raw) ? raw : 'kitchen';
+  };
+
+  // Mark food prepared and record in recently completed ONLY after status update succeeds
+  const handleMarkPrepared = async (order) => {
+    if (!order || completingIds.includes(order.id)) return;
+    const targetStatus = resolvePreservedKdsStatus(order);
+    setCompletingIds(prev => [...prev, order.id]);
+    try {
+      const ok = onUpdateStatus ? await onUpdateStatus(order.id, targetStatus, { kitchen_prepared: 1 }) : true;
+      if (ok === false) {
+        showTransientError('Could not mark order prepared. Please try again.');
+        return;
+      }
+      if (isMountedRef.current) {
+        setRecentlyCompleted(prev => [
+          { ...order, status: targetStatus, completedAt: new Date() },
+          ...prev.filter(o => o.id !== order.id)
+        ].slice(0, 10));
+      }
+    } catch (err) {
+      showTransientError(err?.message || 'Failed to mark order prepared.');
+    } finally {
+      if (isMountedRef.current) {
+        setCompletingIds(prev => prev.filter(id => id !== order.id));
+      }
     }
   };
 
-  // Recall / Undo completed food
-  const handleRecallOrder = (order) => {
-    if (!order) return;
+  // Recall / Undo completed food cleanly (rolls back drawer if API fails)
+  const handleRecallOrder = async (order) => {
+    if (!order || recallingIds.includes(order.id)) return;
+    const targetStatus = resolvePreservedKdsStatus(order);
+    setRecallingIds(prev => [...prev, order.id]);
     setRecentlyCompleted(prev => prev.filter(o => o.id !== order.id));
-    if (onUpdateStatus) {
-      onUpdateStatus(order.id, 'kitchen', { kitchen_prepared: 0 });
+    try {
+      const ok = onUpdateStatus ? await onUpdateStatus(order.id, targetStatus, { kitchen_prepared: 0 }) : true;
+      if (ok === false) {
+        if (isMountedRef.current) {
+          setRecentlyCompleted(prev => [order, ...prev.filter(o => o.id !== order.id)].slice(0, 10));
+        }
+        showTransientError('Could not undo order preparation.');
+      }
+    } catch (err) {
+      if (isMountedRef.current) {
+        setRecentlyCompleted(prev => [order, ...prev.filter(o => o.id !== order.id)].slice(0, 10));
+      }
+      showTransientError(err?.message || 'Failed to recall order.');
+    } finally {
+      if (isMountedRef.current) {
+        setRecallingIds(prev => prev.filter(id => id !== order.id));
+      }
     }
   };
 
@@ -370,7 +458,17 @@ export default function KdsDisplayView({
           {/* Sound Toggle */}
           <button
             type="button"
-            onClick={() => setSoundEnabled(!soundEnabled)}
+            onClick={() => {
+              const nextEnabled = !soundEnabled;
+              setSoundEnabled(nextEnabled);
+              const slug = restaurantInfo?.slug ? String(restaurantInfo.slug).trim().toLowerCase() : '';
+              if (slug) {
+                setKdsSoundPreference(slug, nextEnabled ? 'enabled' : 'muted');
+              }
+              if (nextEnabled) {
+                try { unlockNotificationSound(); } catch (_) {}
+              }
+            }}
             style={{
               height: '38px',
               padding: '0 12px',
@@ -491,6 +589,28 @@ export default function KdsDisplayView({
       </div>
 
       {/* =========================================================================
+          1.5 ERROR NOTICE BANNER
+         ========================================================================= */}
+      {actionError && (
+        <div style={{
+          background: 'rgba(239, 68, 68, 0.12)',
+          border: '1px solid rgba(239, 68, 68, 0.35)',
+          color: '#FCA5A5',
+          padding: '8px 14px',
+          borderRadius: '10px',
+          fontSize: '0.80rem',
+          fontWeight: 600,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px'
+        }}>
+          <span>⚠️ {actionError}</span>
+          <button type="button" onClick={() => setActionError('')} style={{ background: 'none', border: 'none', color: '#FCA5A5', cursor: 'pointer', fontWeight: 700 }}>✕</button>
+        </div>
+      )}
+
+      {/* =========================================================================
           2. SUMMARY BAR
          ========================================================================= */}
       {showPrepSummary && aggregatedPrepItems.length > 0 && (
@@ -581,6 +701,7 @@ export default function KdsDisplayView({
                 </span>
                 <button
                   type="button"
+                  disabled={recallingIds.includes(ord.id)}
                   onClick={() => handleRecallOrder(ord)}
                   style={{
                     padding: '6px 12px',
@@ -593,10 +714,11 @@ export default function KdsDisplayView({
                     color: '#FCD34D',
                     fontSize: '0.72rem',
                     fontWeight: 600,
-                    cursor: 'pointer'
+                    cursor: recallingIds.includes(ord.id) ? 'not-allowed' : 'pointer',
+                    opacity: recallingIds.includes(ord.id) ? 0.6 : 1
                   }}
                 >
-                  Undo
+                  {recallingIds.includes(ord.id) ? 'Restoring...' : 'Undo'}
                 </button>
               </div>
             ))}
@@ -883,23 +1005,27 @@ export default function KdsDisplayView({
                                   </span>
                                 )}
 
-                                {mods.map((m, mIdx) => (
-                                  <span
-                                    key={mIdx}
-                                    style={{
-                                      fontSize: '0.6875rem',
-                                      color: '#FCD34D',
-                                      background: 'rgba(245, 158, 11, 0.1)',
-                                      padding: '1px 5px',
-                                      borderRadius: '4px',
-                                      maxWidth: '100%',
-                                      wordBreak: 'break-word',
-                                      overflowWrap: 'anywhere'
-                                    }}
-                                  >
-                                    + {m.name}
-                                  </span>
-                                ))}
+                                {mods.map((m, mIdx) => {
+                                  const modLabel = typeof m === 'string' ? m.trim() : String(m?.name || '').trim();
+                                  if (!modLabel) return null;
+                                  return (
+                                    <span
+                                      key={mIdx}
+                                      style={{
+                                        fontSize: '0.6875rem',
+                                        color: '#FCD34D',
+                                        background: 'rgba(245, 158, 11, 0.1)',
+                                        padding: '1px 5px',
+                                        borderRadius: '4px',
+                                        maxWidth: '100%',
+                                        wordBreak: 'break-word',
+                                        overflowWrap: 'anywhere'
+                                      }}
+                                    >
+                                      + {modLabel}
+                                    </span>
+                                  );
+                                })}
                               </div>
                             </div>
                           </div>
@@ -917,6 +1043,7 @@ export default function KdsDisplayView({
                 }}>
                   <button
                     type="button"
+                    disabled={completingIds.includes(order.id)}
                     onClick={() => handleMarkPrepared(order)}
                     className="kds-action-btn"
                     style={{
@@ -929,7 +1056,8 @@ export default function KdsDisplayView({
                       color: '#FFFFFF',
                       fontSize: '0.88rem',
                       fontWeight: 700,
-                      cursor: 'pointer',
+                      cursor: completingIds.includes(order.id) ? 'not-allowed' : 'pointer',
+                      opacity: completingIds.includes(order.id) ? 0.7 : 1,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -938,7 +1066,7 @@ export default function KdsDisplayView({
                     }}
                   >
                     <CheckCircle2 size={16} />
-                    <span>Mark Ready</span>
+                    <span>{completingIds.includes(order.id) ? 'Marking Ready...' : 'Mark Ready'}</span>
                   </button>
                 </div>
               </div>

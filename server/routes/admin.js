@@ -2440,6 +2440,18 @@ const handleUpdateSettings = async (req, res) => {
               kds_auth_version = COALESCE(kds_auth_version, 1) + 1 
           WHERE id = $1
         `, [targetId]);
+        query(
+          'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
+          [
+            targetId,
+            req.user?.role || 'restaurant_admin',
+            'KDS_PIN_CLEARED',
+            JSON.stringify({
+              updated_by: req.user?.username || req.user?.id || 'admin',
+              timestamp: new Date().toISOString()
+            })
+          ]
+        ).catch(() => {});
       } else {
         const cleanPin = String(kds_pin).trim();
         if (!/^\d{4}$/.test(cleanPin)) {
@@ -2455,6 +2467,18 @@ const handleUpdateSettings = async (req, res) => {
               kds_auth_version = COALESCE(kds_auth_version, 1) + 1 
           WHERE id = $2
         `, [pinHash, targetId]);
+        query(
+          'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
+          [
+            targetId,
+            req.user?.role || 'restaurant_admin',
+            'KDS_PIN_UPDATED',
+            JSON.stringify({
+              updated_by: req.user?.username || req.user?.id || 'admin',
+              timestamp: new Date().toISOString()
+            })
+          ]
+        ).catch(() => {});
       }
     }
 

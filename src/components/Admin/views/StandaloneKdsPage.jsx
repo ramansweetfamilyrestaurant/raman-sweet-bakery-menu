@@ -38,6 +38,7 @@ import { filterActiveKitchenOrders } from '../../../utils/kdsQueueFilter';
 import {
   resolveKdsSlug,
   parseRecallErrorResponse,
+  parseKdsTimestampMs,
   calculateConnectionStatus,
   getKdsSoundPreference,
   setKdsSoundPreference,
@@ -190,7 +191,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
     };
   }, []);
 
-  // Browser online/offline event listeners as supplemental signals
+  // Browser online/offline & tab wake-up listeners as supplemental sync signals
   useEffect(() => {
     const handleOnline = () => {
       if (isMountedRef.current && typeof fetchOrdersRef.current === 'function') {
@@ -202,13 +203,31 @@ export default function StandaloneKdsPage({ slug = '' }) {
         setConnectionStatus('offline');
       }
     };
+    const handleWakeSync = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (isMountedRef.current && typeof fetchOrdersRef.current === 'function') {
+        fetchOrdersRef.current();
+      }
+    };
 
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('online', handleOnline);
+      window.addEventListener('offline', handleOffline);
+      window.addEventListener('focus', handleWakeSync);
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', handleWakeSync);
+    }
 
     return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('online', handleOnline);
+        window.removeEventListener('offline', handleOffline);
+        window.removeEventListener('focus', handleWakeSync);
+      }
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', handleWakeSync);
+      }
     };
   }, []);
 
@@ -1229,8 +1248,8 @@ export default function StandaloneKdsPage({ slug = '' }) {
   };
 
   const getElapsedMins = (createdAt) => {
-    if (!createdAt) return 0;
-    const orderTime = new Date(createdAt).getTime();
+    const orderTime = parseKdsTimestampMs(createdAt);
+    if (!orderTime) return 0;
     const now = Date.now();
     return Math.max(0, Math.floor((now - orderTime) / 60000));
   };
@@ -2384,23 +2403,27 @@ export default function StandaloneKdsPage({ slug = '' }) {
                                   </span>
                                 )}
 
-                                {mods.map((m, mIdx) => (
-                                  <span
-                                    key={mIdx}
-                                    style={{
-                                      fontSize: '0.6875rem',
-                                      color: '#FCD34D',
-                                      background: 'rgba(245, 158, 11, 0.1)',
-                                      padding: '1px 5px',
-                                      borderRadius: '4px',
-                                      maxWidth: '100%',
-                                      wordBreak: 'break-word',
-                                      overflowWrap: 'anywhere'
-                                    }}
-                                  >
-                                    + {m.name}
-                                  </span>
-                                ))}
+                                {mods.map((m, mIdx) => {
+                                  const modLabel = typeof m === 'string' ? m.trim() : String(m?.name || '').trim();
+                                  if (!modLabel) return null;
+                                  return (
+                                    <span
+                                      key={mIdx}
+                                      style={{
+                                        fontSize: '0.6875rem',
+                                        color: '#FCD34D',
+                                        background: 'rgba(245, 158, 11, 0.1)',
+                                        padding: '1px 5px',
+                                        borderRadius: '4px',
+                                        maxWidth: '100%',
+                                        wordBreak: 'break-word',
+                                        overflowWrap: 'anywhere'
+                                      }}
+                                    >
+                                      + {modLabel}
+                                    </span>
+                                  );
+                                })}
                               </div>
                             </div>
                           </div>

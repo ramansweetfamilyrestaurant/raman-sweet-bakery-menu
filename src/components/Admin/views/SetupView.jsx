@@ -252,6 +252,17 @@ export default function SetupView({
   totalTablesCount = 0
 }) {
   const resolvedCaps = capabilities || resolveTenantCapabilities(restaurantInfo, settingsForm);
+  const isKdsPlanAllowed = resolvedCaps
+    ? resolvedCaps.kds_enabled !== false
+    : Boolean(
+        settingsForm?.kds_enabled === 1 ||
+        settingsForm?.kds_enabled === true ||
+        settingsForm?.kds_enabled === '1' ||
+        restaurantInfo?.kds_enabled === 1 ||
+        restaurantInfo?.kds_enabled === true ||
+        restaurantInfo?.kds_enabled === '1' ||
+        restaurantInfo?.permissions?.kds_enabled === true
+      );
   const themeSaveSeqRef = useRef(0);
   const themeSavePendingRef = useRef(0);
   const themeSaveConfirmedSeqRef = useRef(0);
@@ -4973,16 +4984,6 @@ export default function SetupView({
   };
 
   const renderOrdersDevicesFullPage = () => {
-    const isKdsPlanAllowed = Boolean(
-      settingsForm?.kds_enabled === 1 ||
-      settingsForm?.kds_enabled === true ||
-      settingsForm?.kds_enabled === '1' ||
-      restaurantInfo?.kds_enabled === 1 ||
-      restaurantInfo?.kds_enabled === true ||
-      restaurantInfo?.kds_enabled === '1' ||
-      restaurantInfo?.permissions?.kds_enabled === true
-    );
-
     const isDualAllowed = Boolean(
       resolvedCaps?.dual_printer_enabled ||
       capabilities?.dual_printer_enabled ||
@@ -7644,7 +7645,6 @@ export default function SetupView({
 
   const renderSecurityCredentialsFullPage = () => {
     const isKdsConfigured = Boolean(restaurantInfo?.kds_pin_configured);
-    const isKdsPlanAllowed = resolvedCaps ? resolvedCaps.kds_enabled !== false : true;
     const currentAdminUsername = credForm?.newUsername || localStorage.getItem('admin_username') || 'admin';
 
     // Password strength helper
@@ -7783,7 +7783,7 @@ export default function SetupView({
         });
         const data = await res.json();
         if (res.ok && data.success) {
-          setSaveSuccessMsg(cleanPin ? '✓ Kitchen Display 4-Digit PIN updated!' : '✓ KDS PIN cleared and unlocked.');
+          setSaveSuccessMsg(cleanPin ? '✓ Kitchen Display 4-Digit PIN updated!' : '✓ KDS PIN cleared. Standalone Kitchen screen is now locked until a new PIN is set.');
           setTimeout(() => setSaveSuccessMsg(''), 4000);
           setSecurityModal(null);
           setSecKdsPin('');
@@ -11983,50 +11983,36 @@ export default function SetupView({
       </div>
 
       {/* Card 2: Kitchen Display System (KDS) Screen Toggle */}
-      {(() => {
-        const isKdsPlanAllowed = Boolean(
-          settingsForm?.kds_enabled === 1 ||
-          settingsForm?.kds_enabled === true ||
-          settingsForm?.kds_enabled === '1' ||
-          restaurantInfo?.kds_enabled === 1 ||
-          restaurantInfo?.kds_enabled === true ||
-          restaurantInfo?.kds_enabled === '1' ||
-          restaurantInfo?.permissions?.kds_enabled === true
-        );
-
-        return (
-          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EDE9FE', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-                  🍳
-                </div>
-                <div>
-                  <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Kitchen Display System (KDS)</strong>
-                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Dedicated kitchen tablet screen for chef prep</span>
-                </div>
-              </div>
-              {isKdsPlanAllowed ? (
-                <input
-                  type="checkbox"
-                  checked={settingsForm.kds_screen_enabled !== false && settingsForm.kds_screen_enabled !== 0}
-                  onChange={(e) => setSettingsForm({ ...settingsForm, kds_screen_enabled: e.target.checked ? 1 : 0 })}
-                  style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
-                />
-              ) : (
-                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#B45309', background: '#FEF3C7', border: '1px solid #F59E0B', padding: '3px 10px', borderRadius: '20px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  🔒 Enterprise Feature
-                </span>
-              )}
+      <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EDE9FE', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+              🍳
             </div>
-            <p style={{ fontSize: '0.76rem', color: '#64748B', margin: 0, lineHeight: 1.45, paddingLeft: '46px' }}>
-              {isKdsPlanAllowed
-                ? 'Enables the fullscreen Kitchen Display Screen tab for chef order preparation and instant completed alerts.'
-                : 'Kitchen Display screen access is restricted to the Enterprise Plan tier. Contact SuperAdmin to upgrade.'}
-            </p>
+            <div>
+              <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Kitchen Display System (KDS)</strong>
+              <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Dedicated kitchen tablet screen for chef prep</span>
+            </div>
           </div>
-        );
-      })()}
+          {isKdsPlanAllowed ? (
+            <input
+              type="checkbox"
+              checked={settingsForm.kds_screen_enabled !== false && settingsForm.kds_screen_enabled !== 0}
+              onChange={(e) => setSettingsForm({ ...settingsForm, kds_screen_enabled: e.target.checked ? 1 : 0 })}
+              style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
+            />
+          ) : (
+            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#B45309', background: '#FEF3C7', border: '1px solid #F59E0B', padding: '3px 10px', borderRadius: '20px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              🔒 Enterprise Feature
+            </span>
+          )}
+        </div>
+        <p style={{ fontSize: '0.76rem', color: '#64748B', margin: 0, lineHeight: 1.45, paddingLeft: '46px' }}>
+          {isKdsPlanAllowed
+            ? 'Enables the fullscreen Kitchen Display Screen tab for chef order preparation and instant completed alerts.'
+            : 'Kitchen Display screen access is restricted to the Enterprise Plan tier. Contact SuperAdmin to upgrade.'}
+        </p>
+      </div>
 
       {/* Card 3: Printer Setup Box */}
       <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '14px', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>

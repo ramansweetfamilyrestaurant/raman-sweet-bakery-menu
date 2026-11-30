@@ -1,3 +1,5 @@
+import { parseKdsTimestampMs } from './kdsHelpers.js';
+
 /**
  * Shared Pure KDS Queue Filter Utility
  *
@@ -9,7 +11,8 @@
  * 2. Missing lifecycle fields (is_settled === undefined || kitchen_prepared === undefined)
  *    are rejected because their state is unknown.
  *    Explicit legacy database NULL is treated as 0 (unsettled / unprepared).
- * 3. Explicitly settled orders (is_settled === 1 || is_settled === true || is_settled === '1') are excluded.
+ * 3. Explicitly settled orders (is_settled === 1 || is_settled === true || is_settled === '1')
+ *    are excluded UNLESS takeaway/token/counter or paid POS dine-in awaiting prep.
  * 4. Explicitly prepared orders (kitchen_prepared === 1 || kitchen_prepared === true || kitchen_prepared === '1') are excluded.
  * 5. Status check:
  *    - 'kitchen' and 'preparing' orders are INCLUDED regardless of sent_to_kds.
@@ -34,27 +37,32 @@ export function isOrderActiveInKitchen(order) {
     return false;
   }
 
-  // Exclude explicitly settled orders UNLESS it is a Takeaway/Token/Counter order awaiting kitchen preparation
+  // Status and KDS routing evaluation
+  const status = typeof order.status === 'string' ? order.status.trim().toLowerCase() : '';
+  const isSentToKds = order.sent_to_kds === 1 || order.sent_to_kds === true || order.sent_to_kds === '1';
+
+  // Exclude explicitly settled orders UNLESS it is a Takeaway/Token/Counter or Paid POS Dine-In order awaiting kitchen prep
   const isTakeawayOrToken = Boolean(
     order.order_type === 'takeaway' ||
     order.token_display ||
     order.token_number ||
     String(order.table_number || '').toLowerCase().includes('counter')
   );
+  const isPaidPosDineInTicket = Boolean(
+    status === 'accepted' &&
+    isSentToKds &&
+    (order.is_pos_paid === true || (typeof order.payment_method === 'string' && order.payment_method.trim() !== ''))
+  );
   const isSettled = order.is_settled === 1 || order.is_settled === true || order.is_settled === '1';
-  if (isSettled && !isTakeawayOrToken) {
+  if (isSettled && !isTakeawayOrToken && !isPaidPosDineInTicket) {
     return false;
   }
-
-  // Status and KDS routing evaluation
-  const status = typeof order.status === 'string' ? order.status.trim().toLowerCase() : '';
 
   if (status === 'kitchen' || status === 'preparing') {
     return true;
   }
 
   if (status === 'accepted') {
-    const isSentToKds = order.sent_to_kds === 1 || order.sent_to_kds === true || order.sent_to_kds === '1';
     return isSentToKds;
   }
 
@@ -71,8 +79,8 @@ export function filterActiveKitchenOrders(orders) {
 
   // FIFO kitchen queue ordering (oldest tickets first)
   return active.sort((a, b) => {
-    const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
-    const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+    const timeA = parseKdsTimestampMs(a.created_at);
+    const timeB = parseKdsTimestampMs(b.created_at);
     return timeA - timeB;
   });
 }

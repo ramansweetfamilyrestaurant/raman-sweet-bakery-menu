@@ -4272,8 +4272,8 @@ export function verifyKdsAuthorization(req, resto, requiredPermission = 'kds:rea
     };
   }
 
-  // Case 2: Restaurant Admin access (matching tenant)
-  if (decoded.role === 'restaurant_admin') {
+  // Case 2: Restaurant Admin / Staff access (matching tenant)
+  if (decoded.role === 'restaurant_admin' || decoded.role === 'admin') {
     if (Number(decoded.restaurant_id) !== Number(resto.id)) {
       return { authorized: false, status: 403, error: 'TENANT_MISMATCH', message: 'Admin token does not belong to this restaurant.' };
     }
@@ -4343,9 +4343,10 @@ export async function verifyKdsTenantAndEntitlement(restoOrSlug, queryFn = query
     return { authorized: false, status: 403, error: 'KDS_DISABLED', message: 'Kitchen Display System (KDS) is disabled on your SaaS plan tier.' };
   }
 
+  const altPlanTierKey = planTierKey === 'vip_ultra' ? 'vip_ultra_plan' : (planTierKey === 'vip_ultra_plan' ? 'vip_ultra' : planTierKey);
   let planRows;
   try {
-    planRows = await queryFn('SELECT kds_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTierKey]);
+    planRows = await queryFn('SELECT kds_enabled FROM saas_plans WHERE LOWER(key) IN (LOWER($1), LOWER($2)) LIMIT 1', [planTierKey, altPlanTierKey]);
   } catch (dbErr) {
     // 7. If plan verification fails because of a database error, return HTTP 503 and PLAN_VERIFICATION_UNAVAILABLE
     console.error('KDS plan verification database error:', dbErr.message);
@@ -4456,7 +4457,7 @@ router.get('/kitchen/orders', async (req, res) => {
     const orders = await query(`
       SELECT id, order_number, session_id, round_number, parent_order_id, table_number,
              customer_name, items, status, sent_to_kds, kitchen_prepared, is_settled, notes, created_at,
-             order_type, token_number, token_display
+             order_type, token_number, token_display, payment_method
       FROM orders
       WHERE restaurant_id = $1
         AND (
@@ -4492,6 +4493,7 @@ router.get('/kitchen/orders', async (req, res) => {
         sent_to_kds: o.sent_to_kds,
         kitchen_prepared: o.kitchen_prepared,
         is_settled: o.is_settled,
+        is_pos_paid: Boolean(String(o.status || '').toLowerCase() === 'accepted' && Number(o.sent_to_kds) === 1 && o.payment_method),
         order_type: o.order_type || 'dine_in',
         token_number: o.token_number || null,
         token_display: o.token_display || null,
@@ -4511,7 +4513,7 @@ router.get('/kitchen/orders', async (req, res) => {
     if (reconcileIds.length > 0) {
       const recPlaceholders = reconcileIds.map((_, idx) => `$${idx + 2}`).join(', ');
       const recRows = await query(
-        `SELECT id, status, kitchen_prepared FROM orders WHERE restaurant_id = $1 AND id IN (${recPlaceholders})`,
+        `SELECT id, status, kitchen_prepared, is_settled FROM orders WHERE restaurant_id = $1 AND id IN (${recPlaceholders})`,
         [targetId, ...reconcileIds]
       );
       reconcileStatuses = {};
@@ -4519,7 +4521,8 @@ router.get('/kitchen/orders', async (req, res) => {
         reconcileStatuses[String(r.id)] = {
           id: r.id,
           status: String(r.status || '').toLowerCase(),
-          kitchen_prepared: Number(r.kitchen_prepared) === 1 ? 1 : 0
+          kitchen_prepared: Number(r.kitchen_prepared) === 1 ? 1 : 0,
+          is_settled: (r.is_settled === 1 || r.is_settled === true || r.is_settled === '1') ? 1 : 0
         };
       }
     }
@@ -4541,11 +4544,11 @@ router.patch('/kitchen/orders/:id/complete', async (req, res) => {
   try {
     const { id } = req.params;
     const slug = req.query.slug || req.body?.slug;
-    const numericId = parseInt(id, 10);
-    const orderId = isNaN(numericId) ? id : numericId;
+    const rawIdStr = String(id || '').trim();
+    const orderId = /^\d+$/.test(rawIdStr) ? parseInt(rawIdStr, 10) : 0;
 
-    if (!orderId) {
-      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid order ID is required' });
+    if (!orderId || orderId <= 0) {
+      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid positive numeric order ID is required' });
     }
 
     if (!slug || typeof slug !== 'string' || slug.trim() === '') {
@@ -4567,9 +4570,53 @@ router.patch('/kitchen/orders/:id/complete', async (req, res) => {
 
     const targetId = resto.id;
 
-    // Check if order exists and belongs to this tenant restaurant
+    // Atomically transition an eligible unprepared KDS order to kitchen_prepared = 1
+    const updateRes = await query(`
+      UPDATE orders
+      SET kitchen_prepared = 1,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = $1
+        AND restaurant_id = $2
+        AND (kitchen_prepared = 0 OR kitchen_prepared IS NULL)
+        AND (
+          status IN ('kitchen', 'preparing')
+          OR (status = 'accepted' AND sent_to_kds = 1)
+        )
+      RETURNING id, order_number, table_number, parent_order_id, session_id, status, sent_to_kds, kitchen_prepared, is_settled
+    `, [orderId, targetId]);
+
+    if (updateRes && updateRes.length > 0) {
+      const updated = updateRes[0];
+      const updStatus = String(updated.status || 'kitchen').toLowerCase();
+      const updSentToKds = updated.sent_to_kds === 1 || updated.sent_to_kds === true || updated.sent_to_kds === '1';
+
+      publishOrderLiveEvent(targetId, {
+        orderId,
+        primaryOrderId: updated.parent_order_id || orderId,
+        sessionId: updated.session_id || null,
+        tableNumber: updated.table_number || null,
+        status: updStatus || 'kitchen',
+        kitchen_prepared: 1,
+        sent_to_kds: updSentToKds ? 1 : 0,
+        is_settled: (updated.is_settled === 1 || updated.is_settled === true || updated.is_settled === '1') ? 1 : 0
+      });
+
+      const displayNum = updated.order_number || orderId;
+      sendRestaurantPushNotification(targetId, {
+        title: '🍳 Food Prepared in Kitchen!',
+        body: `Order No: ${displayNum} (${updated.table_number || 'Table'}) is ready to serve.`,
+        tag: `food-prepared-${orderId}`,
+        type: 'food_prepared',
+        orderId,
+        url: '/admin'
+      }).catch(() => {});
+
+      return res.json({ success: true, id: orderId, kitchen_prepared: 1, idempotent: false });
+    }
+
+    // Fallback inspection when 0 rows were modified (not found, ineligible/terminal, or sequential/concurrent duplicate)
     const checkOrder = await query(
-      'SELECT id, kitchen_prepared FROM orders WHERE id = $1 AND restaurant_id = $2',
+      'SELECT id, status, sent_to_kds, kitchen_prepared FROM orders WHERE id = $1 AND restaurant_id = $2',
       [orderId, targetId]
     );
 
@@ -4577,29 +4624,24 @@ router.patch('/kitchen/orders/:id/complete', async (req, res) => {
       return res.status(404).json({ error: 'order_not_found', message: 'Order not found for this restaurant' });
     }
 
-    // Set kitchen_prepared=1 strictly scoped to tenant restaurant_id
-    await query(
-      'UPDATE orders SET kitchen_prepared = 1 WHERE id = $1 AND restaurant_id = $2',
-      [orderId, targetId]
-    );
+    const ordRow = checkOrder[0];
+    const ordStatus = String(ordRow.status || '').toLowerCase();
+    if (['completed', 'cancelled', 'rejected'].includes(ordStatus)) {
+      return res.status(409).json({
+        error: 'ORDER_TERMINAL',
+        message: `Terminal or cancelled order ('${ordStatus}') cannot be marked prepared in KDS.`
+      });
+    }
+    const isSentToKds = ordRow.sent_to_kds === 1 || ordRow.sent_to_kds === true || ordRow.sent_to_kds === '1';
+    const isKdsEligible = ['kitchen', 'preparing'].includes(ordStatus) || (ordStatus === 'accepted' && isSentToKds);
+    if (!isKdsEligible) {
+      return res.status(409).json({
+        error: 'ORDER_NOT_IN_KDS',
+        message: 'Order has not been sent to the Kitchen Display queue.'
+      });
+    }
 
-    const kdsOrdMeta = await query(
-      'SELECT parent_order_id, session_id, table_number, status, sent_to_kds, is_settled FROM orders WHERE id = $1 AND restaurant_id = $2',
-      [orderId, targetId]
-    );
-    const metaRow = kdsOrdMeta && kdsOrdMeta[0];
-    publishOrderLiveEvent(targetId, {
-      orderId,
-      primaryOrderId: metaRow?.parent_order_id || orderId,
-      sessionId: metaRow?.session_id || null,
-      tableNumber: metaRow?.table_number || null,
-      status: metaRow?.status || 'kitchen',
-      kitchen_prepared: 1,
-      sent_to_kds: metaRow?.sent_to_kds ?? 1,
-      is_settled: metaRow?.is_settled ?? 0
-    });
-
-    res.json({ success: true, id: orderId, kitchen_prepared: 1 });
+    res.json({ success: true, id: orderId, kitchen_prepared: 1, idempotent: true });
   } catch (err) {
     console.error('Mark kitchen prepared error:', err);
     res.status(500).json({ error: 'Failed to mark kitchen prepared' });
@@ -4611,11 +4653,11 @@ router.patch('/kitchen/orders/:id/recall', async (req, res) => {
   try {
     const { id } = req.params;
     const slug = req.query.slug || req.body?.slug;
-    const numericId = parseInt(id, 10);
-    const orderId = isNaN(numericId) ? id : numericId;
+    const rawIdStr = String(id || '').trim();
+    const orderId = /^\d+$/.test(rawIdStr) ? parseInt(rawIdStr, 10) : 0;
 
-    if (!orderId) {
-      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid order ID is required' });
+    if (!orderId || orderId <= 0) {
+      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid positive numeric order ID is required' });
     }
 
     if (!slug || typeof slug !== 'string' || slug.trim() === '') {
