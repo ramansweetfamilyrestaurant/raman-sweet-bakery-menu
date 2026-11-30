@@ -117,6 +117,11 @@ const formatAnalyticsPeriodLabel = (period) => {
   return 'Selected Period';
 };
 
+const toFinite = (val, fallback = 0) => {
+  const num = Number(val);
+  return Number.isFinite(num) ? num : fallback;
+};
+
 export default function AnalyticsView({
   analyticsData = {},
   selectedFilterPeriod = null,
@@ -146,10 +151,10 @@ export default function AnalyticsView({
   const spaceSingular = isHotel ? 'Room' : isCinema ? 'Seat' : (terminology.spaceSingular || 'Table');
   const spacePlural = isHotel ? 'Rooms' : isCinema ? 'Seats' : (terminology.spacePlural || 'Tables');
 
-  const todayScans = Number(analyticsData?.today_scans ?? 0);
-  const yesterdayScans = Number(analyticsData?.yesterday_scans ?? 0);
-  const weeklyScans = Number(analyticsData?.weekly_scans ?? 0);
-  const totalScans = Number(analyticsData?.total_scans ?? restaurantInfo?.scan_count ?? 0);
+  const todayScans = toFinite(analyticsData?.today_scans, 0);
+  const yesterdayScans = toFinite(analyticsData?.yesterday_scans, 0);
+  const weeklyScans = toFinite(analyticsData?.weekly_scans, 0);
+  const totalScans = toFinite(analyticsData?.total_scans ?? restaurantInfo?.scan_count, 0);
   const peakScanHour = analyticsData?.peak_scan_hour || null;
   const hourlyScansToday = Array.isArray(analyticsData?.hourly_scans_today) ? analyticsData.hourly_scans_today : [];
   const topTablesScannedToday = Array.isArray(analyticsData?.top_tables_scanned_today) ? analyticsData.top_tables_scanned_today : [];
@@ -164,9 +169,12 @@ export default function AnalyticsView({
     setActiveTab('top_items');
   };
 
+  const hasLoadedAnalytics = Boolean(
+    analyticsData && typeof analyticsData === 'object' && Object.keys(analyticsData).length > 0
+  );
   const payloadPeriod = analyticsData?.selected_period || 'all';
   const requestedPeriod = selectedFilterPeriod || payloadPeriod;
-  const isPeriodSyncing = syncStatus === 'loading' && requestedPeriod !== payloadPeriod;
+  const isPeriodSyncing = syncStatus === 'loading' && (!hasLoadedAnalytics || requestedPeriod !== payloadPeriod);
   const isPeriodSyncError = syncStatus === 'error';
   const lastUpdatedTimeLabel = useMemo(() => {
     if (!analyticsData?.last_updated) return null;
@@ -199,13 +207,13 @@ export default function AnalyticsView({
   const isExporting = exporting || exportingAll;
 
   // 1. Authoritative KPI Metrics (Strictly live, zero mock fallbacks)
-  const totalSales = Number(analyticsData?.period_sales ?? analyticsData?.total_sales ?? 0);
-  const totalOrders = Number(analyticsData?.period_orders ?? analyticsData?.total_orders ?? 0);
-  const aov = Number(analyticsData?.period_aov ?? analyticsData?.average_order_value ?? (totalOrders > 0 ? Math.round(totalSales / totalOrders) : 0));
-  const distinctDishesCount = Number(analyticsData?.distinct_dishes_count ?? 0);
-  const totalItemsSold = Number(analyticsData?.total_items_sold ?? 0);
+  const totalSales = toFinite(analyticsData?.period_sales ?? analyticsData?.total_sales, 0);
+  const totalOrders = toFinite(analyticsData?.period_orders ?? analyticsData?.total_orders, 0);
+  const aov = toFinite(analyticsData?.period_aov ?? analyticsData?.average_order_value, totalOrders > 0 ? Math.round(totalSales / totalOrders) : 0);
+  const distinctDishesCount = toFinite(analyticsData?.distinct_dishes_count, 0);
+  const totalItemsSold = toFinite(analyticsData?.total_items_sold, 0);
   const growthPercentage = analyticsData?.growth_percentage !== undefined && analyticsData?.growth_percentage !== null
-    ? Number(analyticsData.growth_percentage)
+    ? toFinite(analyticsData.growth_percentage, null)
     : null;
 
   // Format date range label strictly for the currently rendered payload period (IST-safe UTC midpoint)
@@ -225,9 +233,7 @@ export default function AnalyticsView({
     }
   };
 
-  const handleExportClick = () => {
-    if (isExporting) return;
-    const exportFn = onExportReport || onDownloadAllCSV;
+  const invokeExportWithPeriod = (exportFn) => {
     if (!exportFn) return;
     if (requestedPeriod.startsWith('month:')) {
       const parts = requestedPeriod.replace('month:', '').split('-');
@@ -239,13 +245,29 @@ export default function AnalyticsView({
     exportFn(requestedPeriod, null, null);
   };
 
+  const handleExportClick = () => {
+    if (isExporting) return;
+    invokeExportWithPeriod(onExportReport || onDownloadAllCSV);
+  };
+
+  const handleExportCsvClick = () => {
+    if (isExporting || !onDownloadAllCSV) return;
+    invokeExportWithPeriod(onDownloadAllCSV);
+  };
+
   // Compact currency formatter for Y-axis guidance
   const formatCompactCurrency = (val, sym = '₹') => {
-    const num = Number(val || 0);
-    if (num >= 10000000) return `${sym}${(num / 10000000).toFixed(1).replace(/\.0$/, '')}Cr`;
-    if (num >= 100000) return `${sym}${(num / 100000).toFixed(1).replace(/\.0$/, '')}L`;
+    const num = toFinite(val, 0);
+    if (sym === '₹') {
+      if (num >= 10000000) return `${sym}${(num / 10000000).toFixed(1).replace(/\.0$/, '')}Cr`;
+      if (num >= 100000) return `${sym}${(num / 100000).toFixed(1).replace(/\.0$/, '')}L`;
+      if (num >= 1000) return `${sym}${(num / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+      return `${sym}${num.toLocaleString('en-IN')}`;
+    }
+    if (num >= 1000000000) return `${sym}${(num / 1000000000).toFixed(1).replace(/\.0$/, '')}B`;
+    if (num >= 1000000) return `${sym}${(num / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
     if (num >= 1000) return `${sym}${(num / 1000).toFixed(1).replace(/\.0$/, '')}K`;
-    return `${sym}${num.toLocaleString('en-IN')}`;
+    return `${sym}${num.toLocaleString('en-US')}`;
   };
 
   const chartTrendSubtitle = useMemo(() => {
@@ -264,11 +286,11 @@ export default function AnalyticsView({
     if (Array.isArray(list) && list.length > 0) {
       return list;
     }
-    return [{ date: 'Today', displayDate: 'Today', sales: totalSales }];
-  }, [analyticsData?.daily_chart_data, analyticsData?.daily_chart, totalSales]);
+    return [{ date: payloadPeriod, displayDate: activeDateRangeLabel || 'Period', sales: totalSales }];
+  }, [analyticsData?.daily_chart_data, analyticsData?.daily_chart, payloadPeriod, activeDateRangeLabel, totalSales]);
 
   const maxSales = useMemo(() => {
-    const max = Math.max(...rawChartData.map(d => Number(d.sales || 0)));
+    const max = Math.max(...rawChartData.map(d => Math.max(0, toFinite(d.sales, 0))), 0);
     return max > 0 ? max : 100;
   }, [rawChartData]);
 
@@ -299,12 +321,13 @@ export default function AnalyticsView({
       const x = rawChartData.length > 1
         ? paddingLeft + (idx / (rawChartData.length - 1)) * usableWidth
         : paddingLeft + usableWidth / 2;
-      const salesVal = Number(d.sales || 0);
+      const salesVal = Math.max(0, toFinite(d.sales, 0));
       const y = paddingTop + usableHeight - (salesVal / maxSales) * usableHeight;
       const roundedX = Math.round(x * 10) / 10;
       const roundedY = Math.round(y * 10) / 10;
       return {
         ...d,
+        origIndex: idx,
         sales: salesVal,
         x: roundedX,
         y: roundedY,
@@ -495,10 +518,10 @@ export default function AnalyticsView({
   // 5. Dynamic Payment Methods Donut Breakdown
   const paymentAnalytics = useMemo(() => {
     const pmSource = analyticsData?.period_payment_methods || analyticsData?.payment_methods || {};
-    const upiAmt = Number(pmSource?.upi?.amount || 0);
-    const cashAmt = Number(pmSource?.cash?.amount || 0);
-    const cardAmt = Number(pmSource?.card?.amount || 0);
-    const otherAmt = Number(pmSource?.other?.amount || 0);
+    const upiAmt = Math.max(0, toFinite(pmSource?.upi?.amount, 0));
+    const cashAmt = Math.max(0, toFinite(pmSource?.cash?.amount, 0));
+    const cardAmt = Math.max(0, toFinite(pmSource?.card?.amount, 0));
+    const otherAmt = Math.max(0, toFinite(pmSource?.other?.amount, 0));
     const totalAmt = upiAmt + cashAmt + cardAmt + otherAmt;
 
     const list = [
@@ -511,7 +534,7 @@ export default function AnalyticsView({
     const circumference = 87.96;
     let accumulatedOffset = 0;
     const slices = list.map(item => {
-      const pct = parseFloat(item.percent);
+      const pct = Math.min(100, Math.max(0, toFinite(parseFloat(item.percent), 0)));
       const strokeLen = (pct / 100) * circumference;
       const strokeDasharray = `${strokeLen.toFixed(2)} ${(circumference - strokeLen).toFixed(2)}`;
       const strokeDashoffset = (-accumulatedOffset).toFixed(2);
@@ -526,12 +549,13 @@ export default function AnalyticsView({
     return { totalAmt, slices };
   }, [analyticsData?.period_payment_methods, analyticsData?.payment_methods]);
 
-  // 6. Recent Live Orders (Authoritative slice from analytics payload; only falls back if backend omitted field)
+  // 6. Recent Live Orders (Authoritative slice from analytics payload; only falls back for 'all'/'today' if backend omitted field)
   const recentOrdersList = useMemo(() => {
     const hasBackendRecent = Array.isArray(analyticsData?.recent_orders);
+    const allowLiveFallback = !hasBackendRecent && (requestedPeriod === 'all' || requestedPeriod === 'today');
     const rawList = hasBackendRecent
       ? analyticsData.recent_orders
-      : (Array.isArray(orders) ? orders.filter(o => !['cancelled', 'rejected'].includes(String(o?.status || '').toLowerCase())) : []);
+      : (allowLiveFallback && Array.isArray(orders) ? orders.filter(o => !['cancelled', 'rejected'].includes(String(o?.status || '').toLowerCase())) : []);
 
     if (rawList.length === 0) return [];
     const formatOrderSpace = (order) => {
@@ -549,7 +573,16 @@ export default function AnalyticsView({
       const sType = String(order.space_type || inferredType || (isHotel ? 'room' : isCinema ? 'cinema_seat' : 'table')).toLowerCase();
       if (sType === 'counter' || raw.toUpperCase() === 'COUNTER') return 'Counter';
       if (sType === 'room') return `Room ${raw.replace(/^room\s*#?/i, '').trim() || raw}`;
-      if (sType === 'cinema_seat' || sType === 'cinema') return `Seat ${raw.replace(/^seat\s*#?/i, '').trim() || raw}`;
+      if (sType === 'cinema_seat' || sType === 'cinema') {
+        const cMatch = raw.match(/^(?:screen\s*(\d+)[\s\-_•|]+row\s*([a-zA-Z]+)[\s\-_•|]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z]+)[\-_:](\d+))/i);
+        if (cMatch) {
+          const sc = String(parseInt(cMatch[1] || cMatch[4], 10));
+          const rw = (cMatch[2] || cMatch[5]).toUpperCase();
+          const st = String(parseInt(cMatch[3] || cMatch[6], 10));
+          return `Screen ${sc} Row ${rw} Seat ${st}`;
+        }
+        return `Seat ${raw.replace(/^seat\s*#?/i, '').trim() || raw}`;
+      }
       if (sType === 'cabin') return `Cabin ${raw.replace(/^cabin\s*#?/i, '').trim() || raw}`;
       if (sType === 'vip') return `VIP ${raw.replace(/^vip\s*#?/i, '').trim() || raw}`;
       if (sType === 'table') {
@@ -564,15 +597,16 @@ export default function AnalyticsView({
       try {
         if (typeof o.items === 'string') {
           const parsed = JSON.parse(o.items);
-          itemsCount = Array.isArray(parsed) ? parsed.reduce((sum, it) => sum + Number(it.quantity || it.qty || 1), 0) : 1;
+          itemsCount = Array.isArray(parsed) ? parsed.reduce((sum, it) => sum + toFinite(it?.quantity ?? it?.qty, 1), 0) : 1;
         } else if (Array.isArray(o.items)) {
-          itemsCount = o.items.reduce((sum, it) => sum + Number(it.quantity || it.qty || 1), 0);
+          itemsCount = o.items.reduce((sum, it) => sum + toFinite(it?.quantity ?? it?.qty, 1), 0);
         }
-      } catch (e) {}
+      } catch (e) { }
 
-      const d = o.created_at ? new Date(o.created_at) : new Date();
-      const dateStr = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Kolkata' });
-      const timeStr = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+      const d = o.created_at ? new Date(o.created_at) : null;
+      const hasValidDate = d && !isNaN(d.getTime());
+      const dateStr = hasValidDate ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Kolkata' }) : 'N/A';
+      const timeStr = hasValidDate ? d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '';
 
       return {
         id: o.id,
@@ -614,11 +648,11 @@ export default function AnalyticsView({
           {/* Interactive Plot Stage */}
           <div className="analytics-chart-stage" style={{ position: 'relative', flex: 1, minWidth: 0 }}>
             {activeHoverPoint && (() => {
-              const hoverPercent = activeHoverPoint.xPercent;
+              const hoverPercent = Math.max(10, Math.min(90, activeHoverPoint.xPercent));
               let xTransform = '-50%';
-              if (hoverPercent > 74) {
+              if (hoverPercent > 72) {
                 xTransform = '-96%';
-              } else if (hoverPercent < 26) {
+              } else if (hoverPercent < 28) {
                 xTransform = '-4%';
               }
               const yTransform = activeHoverPoint.y > 42 ? '-105%' : '10%';
@@ -680,7 +714,7 @@ export default function AnalyticsView({
 
               {showBars && chartPoints.map((pt, idx) => {
                 const colH = Math.max(160 - pt.y, 0);
-                const isHovered = activeHoverPoint?.date === pt.date;
+                const isHovered = activeHoverPoint?.origIndex === idx;
                 return (
                   <g key={`col-${idx}`}>
                     <rect
@@ -750,7 +784,7 @@ export default function AnalyticsView({
 
             {/* Visible circular point markers (decoupled from hit regions so markers never block nearby points) */}
             {chartPoints.map((pt, idx) => {
-              const isHovered = activeHoverPoint?.date === pt.date;
+              const isHovered = activeHoverPoint?.origIndex === idx;
               return (
                 <span
                   key={`pt-${idx}`}
@@ -801,7 +835,7 @@ export default function AnalyticsView({
           minWidth: 0
         }}>
           {visibleXLabels.map((pt, idx) => {
-            const isActive = activeHoverPoint?.date === pt.date;
+            const isActive = activeHoverPoint?.origIndex === pt.origIndex;
             const isFirst = idx === 0 && visibleXLabels.length > 1 && pt.xPercent < 15;
             const isLast = idx === visibleXLabels.length - 1 && visibleXLabels.length > 1 && pt.xPercent > 85;
             const xAlignTransform = isFirst ? 'translateX(0%)' : isLast ? 'translateX(-100%)' : 'translateX(-50%)';
@@ -1278,6 +1312,7 @@ export default function AnalyticsView({
             <Calendar size={14} color="#64748B" style={{ marginRight: '8px', flexShrink: 0 }} />
             <select
               className="analytics-period-select"
+              aria-label="Analytics date range"
               value={requestedPeriod}
               onChange={handlePeriodChange}
             >
@@ -1348,24 +1383,48 @@ export default function AnalyticsView({
             <span>
               {syncStatus === 'loading'
                 ? 'Refreshing…'
-                : (syncStatus === 'error' || !lastUpdatedTimeLabel)
+                : syncStatus === 'error'
                   ? (lastUpdatedTimeLabel ? `Last synced ${lastUpdatedTimeLabel}` : 'Sync unavailable')
-                  : `Auto refresh in ${String(refreshCountdown).padStart(2, '0')}s`}
+                  : lastUpdatedTimeLabel
+                    ? `Auto refresh in ${String(refreshCountdown).padStart(2, '0')}s`
+                    : 'Ready to sync'}
             </span>
           </div>
+
+          {/* Export CSV Button */}
+          {analyticsExportEnabled && typeof onDownloadAllCSV === 'function' && (
+            <button
+              type="button"
+              onClick={handleExportCsvClick}
+              disabled={isExporting}
+              aria-busy={exportingAll}
+              className="analytics-header-control-item analytics-export-btn"
+              style={{
+                background: '#FFFFFF',
+                color: '#0F172A',
+                border: '1px solid #CBD5E1',
+                cursor: isExporting ? 'not-allowed' : 'pointer'
+              }}
+            >
+              <Download size={13} />
+              <span>{exportingAll ? 'Exporting...' : 'Export CSV'}</span>
+            </button>
+          )}
 
           {/* Export Report Button */}
           {analyticsExportEnabled && (
             <button
+              type="button"
               onClick={handleExportClick}
               disabled={isExporting}
+              aria-busy={exporting}
               className="analytics-header-control-item analytics-export-btn"
               style={{
                 cursor: isExporting ? 'not-allowed' : 'pointer'
               }}
             >
               <Download size={13} />
-              <span>{isExporting ? 'Exporting...' : 'Export Report'}</span>
+              <span>{exporting ? 'Exporting...' : 'Export Report'}</span>
             </button>
           )}
         </div>
@@ -1374,7 +1433,7 @@ export default function AnalyticsView({
       {/* ========================================================
           2. SUBTABS NAVIGATION BAR
          ======================================================== */}
-      <div className="analytics-subtabs-row">
+      <div className="analytics-subtabs-row" role="tablist" aria-label="Analytics sections">
         {[
           { key: 'overview', label: 'Overview' },
           { key: 'sales', label: 'Sales' },
@@ -1384,6 +1443,9 @@ export default function AnalyticsView({
         ].map(tab => (
           <button
             key={tab.key}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.key}
             className={`analytics-subtab-btn ${activeTab === tab.key ? 'active' : ''}`}
             onClick={() => setActiveTab(tab.key)}
           >
@@ -1853,6 +1915,7 @@ export default function AnalyticsView({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
+                      gap: '10px',
                       background: '#F8FAFC',
                       padding: '8px 10px',
                       borderRadius: '10px',
@@ -1977,7 +2040,7 @@ export default function AnalyticsView({
 
                     {/* Smooth Progress Bar */}
                     <div style={{ width: '100%', height: '4px', background: '#E2E8F0', borderRadius: '2px', overflow: 'hidden' }}>
-                      <div style={{ width: `${cat.percentage}%`, height: '100%', background: cat.color, borderRadius: '2px', transition: 'width 0.3s ease' }} />
+                      <div style={{ width: `${Math.min(100, Math.max(0, toFinite(cat.percentage, 0)))}%`, maxWidth: '100%', height: '100%', background: cat.color, borderRadius: '2px', transition: 'width 0.3s ease' }} />
                     </div>
                   </div>
                 ))}
@@ -2043,6 +2106,7 @@ export default function AnalyticsView({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
+                      gap: '10px',
                       background: '#F8FAFC',
                       padding: '8px 10px',
                       borderRadius: '10px',
@@ -2193,43 +2257,50 @@ export default function AnalyticsView({
                   </span>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'flex-end', gap: '2px', height: '100px', paddingTop: '10px', width: '100%', minWidth: 0 }}>
-                  {hourlyScansToday.map((slot) => {
-                    const maxVal = Math.max(...hourlyScansToday.map(s => s.count), 1);
-                    const barHeight = slot.count > 0 ? Math.max(12, Math.round((slot.count / maxVal) * 80)) : 4;
-                    const isPeak = slot.count === maxVal && maxVal > 0;
-                    return (
-                      <div
-                        key={slot.hour}
-                        title={`${slot.label}: ${slot.count} scans`}
-                        style={{
-                          flex: 1,
-                          minWidth: 0,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          gap: '4px',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: '100%',
-                            height: `${barHeight}px`,
-                            background: isPeak ? '#7E22CE' : slot.count > 0 ? '#A855F7' : '#E2E8F0',
-                            borderRadius: '3px 3px 0 0',
-                            transition: 'all 0.2s'
-                          }}
-                        />
-                        {slot.hour % 6 === 0 && (
-                          <span style={{ fontSize: '0.56rem', color: '#94A3B8', fontWeight: 600 }}>
-                            {slot.hour === 0 ? '12A' : slot.hour === 6 ? '6A' : slot.hour === 12 ? '12P' : '6P'}
-                          </span>
-                        )}
+                {(() => {
+                  const maxVal = Math.max(...hourlyScansToday.map(s => toFinite(s.count, 0)), 1);
+                  return (
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '2px', height: '84px', paddingTop: '10px', width: '100%', minWidth: 0 }}>
+                        {hourlyScansToday.map((slot) => {
+                          const cnt = Math.max(0, toFinite(slot.count, 0));
+                          const barHeight = cnt > 0 ? Math.max(12, Math.round((cnt / maxVal) * 74)) : 4;
+                          const isPeak = cnt === maxVal && cnt > 0;
+                          return (
+                            <div
+                              key={slot.hour}
+                              tabIndex={0}
+                              role="img"
+                              aria-label={`${slot.label}: ${cnt} scans`}
+                              title={`${slot.label}: ${cnt} scans`}
+                              style={{
+                                flex: 1,
+                                minWidth: 0,
+                                width: '100%',
+                                height: `${barHeight}px`,
+                                background: isPeak ? '#7E22CE' : cnt > 0 ? '#A855F7' : '#E2E8F0',
+                                borderRadius: '3px 3px 0 0',
+                                transition: 'all 0.2s',
+                                cursor: 'pointer'
+                              }}
+                            />
+                          );
+                        })}
                       </div>
-                    );
-                  })}
-                </div>
+                      <div style={{ display: 'flex', gap: '2px', height: '16px', marginTop: '4px', width: '100%', minWidth: 0 }}>
+                        {hourlyScansToday.map((slot) => (
+                          <div key={`lbl-${slot.hour}`} style={{ flex: 1, minWidth: 0, textAlign: 'center', overflow: 'visible' }}>
+                            {slot.hour % 6 === 0 && (
+                              <span style={{ fontSize: '0.56rem', color: '#64748B', fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-block' }}>
+                                {slot.hour === 0 ? '12A' : slot.hour === 6 ? '6A' : slot.hour === 12 ? '12P' : '6P'}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Top Scanned Locations Breakdown */}
@@ -2321,6 +2392,8 @@ export default function AnalyticsView({
                     return (
                       <div
                         key={space.space_number}
+                        tabIndex={0}
+                        aria-label={`${space.label}: ${space.scans_today} scans, ${space.orders_today} orders (${space.conversion_rate}% conversion)`}
                         title={`${space.label}: ${space.scans_today} scans, ${space.orders_today} orders (${space.conversion_rate}% conv)`}
                         style={{
                           background: isHot ? '#FAF5FF' : isActive ? '#F0FDF4' : '#F8FAFC',
@@ -2425,10 +2498,12 @@ export default function AnalyticsView({
                         </td>
                         <td style={{ padding: '10px', textAlign: 'right' }}>
                           <button
+                            type="button"
+                            title="View order in Orders"
                             onClick={onViewOrders}
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94A3B8', padding: 0 }}
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', padding: 0 }}
                           >
-                            <MoreVertical size={14} />
+                            <MoreVertical size={14} aria-hidden="true" />
                           </button>
                         </td>
                       </tr>

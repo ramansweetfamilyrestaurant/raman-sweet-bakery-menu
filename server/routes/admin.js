@@ -43,7 +43,11 @@ import {
   scanCompactDishRefsFromJson,
   roundMoney,
   normalizeAnalyticsCurrencySymbol,
-  resolveAnalyticsCurrencyCode
+  resolveAnalyticsCurrencyCode,
+  sanitizeSpreadsheetCell,
+  extractPaymentSummaryEntry,
+  resolveSummaryPaymentLabel,
+  parseItemQty
 } from '../utils/analyticsHelper.js';
 import { normalizeVerificationMode } from '../utils/presenceVerification.js';
 import {
@@ -5247,13 +5251,11 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
         dailyOrdersMap[dStr] = 0;
       }
     } else if (selectedPeriod === '6m') {
-      for (let i = 180; i >= 0; i -= 5) {
+      for (let i = 180; i >= 0; i--) {
         const dStr = getISTDateOffset(i, referenceNow);
         dailySalesMap[dStr] = 0;
         dailyOrdersMap[dStr] = 0;
       }
-      dailySalesMap[todayStr] = 0;
-      dailyOrdersMap[todayStr] = 0;
     }
 
     const monthlySalesMap = {};
@@ -5261,17 +5263,18 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
     const currentMonthKey = todayStr.substring(0, 7);
     let earliestMonthKey = currentMonthKey;
 
-    // Query active non-cancelled orders for tenant
-    const orders = await query(
-      "SELECT id, order_number, total_amount, status, payment_method, items, created_at, table_number, order_type, session_id, customer_name FROM orders WHERE restaurant_id = $1 AND status NOT IN ('rejected', 'cancelled') ORDER BY id DESC",
-      [targetId]
-    );
-
-    // Query historical summaries for tenant
-    const summaries = await query(
-      'SELECT summary_date, total_sales, total_orders, top_dishes_summary, items_summary, payment_methods_summary FROM daily_sales_summaries WHERE restaurant_id = $1 ORDER BY summary_date ASC',
-      [targetId]
-    );
+    // Query active non-cancelled orders and historical summaries atomically so concurrent compaction cannot double-count
+    const { orders, summaries } = await withTransaction(async (txQuery) => {
+      const ordRows = await txQuery(
+        "SELECT id, order_number, total_amount, status, payment_method, items, created_at, table_number, order_type, session_id, customer_name FROM orders WHERE restaurant_id = $1 AND status NOT IN ('rejected', 'cancelled') ORDER BY id DESC",
+        [targetId]
+      );
+      const sumRows = await txQuery(
+        'SELECT summary_date, total_sales, total_orders, top_dishes_summary, items_summary, payment_methods_summary FROM daily_sales_summaries WHERE restaurant_id = $1 ORDER BY summary_date ASC',
+        [targetId]
+      );
+      return { orders: ordRows, summaries: sumRows };
+    }, { readOnlyRepeatable: true });
 
     // Load tenant categories, dishes, 7-day scan hour buckets, today aggregated space scans, configured cinema seats, and explicit cinema config counts
     let restoConfigFailed = false;
@@ -5355,7 +5358,7 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
 
       if (!raw && !rawOrderType) return 'table';
       if (raw.toLowerCase() === 'counter' || rawOrderType === 'takeaway' || rawOrderType === 'parcel' || /^sess_\d+_counter_/i.test(rawSession)) return 'counter';
-      if (/^(?:screen\s*\d+|s?\d+[\-_:][a-zA-Z]+[\-_:]\d+)/i.test(raw)) return 'cinema_seat';
+      if (/^(?:screen\s*\d+|seat\b|s?\d+[\-_:][a-zA-Z]+[\-_:]\d+)/i.test(raw)) return 'cinema_seat';
       if (/^room\b/i.test(raw)) return 'room';
       if (/^cabin\b/i.test(raw)) return 'cabin';
       if (/^vip\b/i.test(raw)) return 'vip';
@@ -5504,6 +5507,8 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
 
     let todaySales = 0;
     let todayOrders = 0;
+    let yesterdaySales = 0;
+    let yesterdayOrders = 0;
     let weeklySales = 0;
     let monthlySales = 0;
     let prevMonthSales = 0;
@@ -5527,10 +5532,11 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
     const resolveAnalyticsItemIdentity = (item, fallbackName = 'Unknown Dish') => {
       const rawName = extractRawDishName(item);
       const rawDishId = extractRawDishId(item);
-      const isCombo = isComboOrderItem(item) || (typeof rawDishId === 'string' && rawDishId.startsWith('combo:'));
+      const matchedComboByName = !rawDishId && rawName ? comboNameMap[rawName.toLowerCase()] : null;
+      const isCombo = isComboOrderItem(item) || (typeof rawDishId === 'string' && rawDishId.startsWith('combo:')) || Boolean(matchedComboByName);
       if (isCombo) {
         const cleanComboId = rawDishId ? String(rawDishId).replace(/^combo:/i, '').trim() : '';
-        const matchedCombo = cleanComboId ? comboIdMap[cleanComboId] : comboNameMap[rawName.toLowerCase()];
+        const matchedCombo = cleanComboId ? comboIdMap[cleanComboId] : matchedComboByName;
         const effectiveComboId = cleanComboId || (matchedCombo ? String(matchedCombo.id) : null);
         const comboDisplayName = rawName || matchedCombo?.name || fallbackName;
         const dishKey = effectiveComboId ? `combo:${effectiveComboId}` : `combo_name:${comboDisplayName.toLowerCase()}`;
@@ -5543,7 +5549,7 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
         };
       }
       const cleanId = (rawDishId !== null && rawDishId !== undefined && String(rawDishId).trim() !== '') ? String(rawDishId).trim() : null;
-      const dishCat = cleanId ? dishIdToCategory[cleanId] : dishNameToCategory[rawName.toLowerCase()];
+      const dishCat = (cleanId && dishIdToCategory[cleanId]) || (rawName ? dishNameToCategory[rawName.toLowerCase()] : null);
       const displayName = rawName || dishCat?.canonical_name || fallbackName;
       const dishKey = cleanId ? `dish:${cleanId}` : `name:${displayName.toLowerCase()}`;
       return {
@@ -5561,8 +5567,8 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
       totalSales += amt;
       totalOrdersCount += 1;
 
-      const createdAtDate = parseSafeDate(o.created_at) || new Date();
-      const dateStr = getFormattedLocalDate(createdAtDate);
+      const createdAtDate = parseSafeDate(o.created_at);
+      const dateStr = createdAtDate ? getFormattedLocalDate(createdAtDate) : '';
 
       // Available months discovery
       if (dateStr && dateStr.length >= 7) {
@@ -5592,17 +5598,20 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
             tableOrdersTodayMap[scopedKey] = (tableOrdersTodayMap[scopedKey] || 0) + 1;
           }
         }
+      } else if (dateStr === yesterdayStr) {
+        yesterdaySales += amt;
+        yesterdayOrders += 1;
       }
-      if (dateStr >= sevenDaysAgoStr) {
+      if (dateStr && dateStr >= sevenDaysAgoStr && dateStr <= todayStr) {
         weeklySales += amt;
       }
-      if (dateStr >= thirtyDaysAgoStr) {
+      if (dateStr && dateStr >= thirtyDaysAgoStr && dateStr <= todayStr) {
         monthlySales += amt;
-      } else if (dateStr >= sixtyDaysAgoStr) {
+      } else if (dateStr && dateStr >= sixtyDaysAgoStr && dateStr < thirtyDaysAgoStr) {
         prevMonthSales += amt;
       }
 
-      const inPeriod = isDateInPeriod(dateStr, selectedPeriod, periodStartDate, periodEndDate);
+      const inPeriod = selectedPeriod === 'all' ? true : isDateInPeriod(dateStr, selectedPeriod, periodStartDate, periodEndDate);
       if (inPeriod) {
         periodSales += amt;
         periodOrdersCount += 1;
@@ -5629,7 +5638,7 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
       const itemsList = parseJsonItems(o.items);
 
       itemsList.forEach(item => {
-        const qty = Number(item.quantity || item.qty || 1);
+        const qty = parseItemQty(item, 1);
         const price = Number(item.price) || 0;
         const lineTotal = price * qty;
         const { dishKey, dishId, dishName, isCombo, catInfo } = resolveAnalyticsItemIdentity(item, 'Unknown Dish');
@@ -5641,10 +5650,11 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
         allTimeDishSalesMap[dishKey].revenue += lineTotal;
 
         // Complete 100% Category Sales Accumulation
-        const cKey = catInfo.category_name;
+        const catName = catInfo.category_name;
+        const cKey = (catInfo.category_id !== null && catInfo.category_id !== undefined) ? `id:${catInfo.category_id}` : `name:${catName}`;
 
         if (!allTimeCatSalesMap[cKey]) {
-          allTimeCatSalesMap[cKey] = { category_id: catInfo.category_id, name: cKey, amount: 0, count: 0 };
+          allTimeCatSalesMap[cKey] = { category_id: catInfo.category_id, name: catName, amount: 0, count: 0 };
         }
         allTimeCatSalesMap[cKey].amount += lineTotal;
         allTimeCatSalesMap[cKey].count += qty;
@@ -5657,7 +5667,7 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
           periodDishSalesMap[dishKey].revenue += lineTotal;
 
           if (!periodCatSalesMap[cKey]) {
-            periodCatSalesMap[cKey] = { category_id: catInfo.category_id, name: cKey, amount: 0, count: 0 };
+            periodCatSalesMap[cKey] = { category_id: catInfo.category_id, name: catName, amount: 0, count: 0 };
           }
           periodCatSalesMap[cKey].amount += lineTotal;
           periodCatSalesMap[cKey].count += qty;
@@ -5672,8 +5682,10 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
       totalSales += amt;
       totalOrdersCount += orderCnt;
 
-      const dDate = parseSafeDate(s.summary_date) || new Date(s.summary_date);
-      const summaryDateStr = getFormattedLocalDate(dDate) || s.summary_date;
+      const dDate = parseSafeDate(s.summary_date);
+      const summaryDateStr = dDate
+        ? getFormattedLocalDate(dDate)
+        : (typeof s.summary_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.summary_date.trim()) ? s.summary_date.trim() : '');
 
       if (summaryDateStr && summaryDateStr.length >= 7) {
         const mKey = summaryDateStr.substring(0, 7);
@@ -5685,14 +5697,18 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
         }
       }
 
-      if (summaryDateStr >= sevenDaysAgoStr) weeklySales += amt;
-      if (summaryDateStr >= thirtyDaysAgoStr) {
+      if (summaryDateStr === yesterdayStr) {
+        yesterdaySales += amt;
+        yesterdayOrders += orderCnt;
+      }
+      if (summaryDateStr && summaryDateStr >= sevenDaysAgoStr && summaryDateStr <= todayStr) weeklySales += amt;
+      if (summaryDateStr && summaryDateStr >= thirtyDaysAgoStr && summaryDateStr <= todayStr) {
         monthlySales += amt;
-      } else if (summaryDateStr >= sixtyDaysAgoStr) {
+      } else if (summaryDateStr && summaryDateStr >= sixtyDaysAgoStr && summaryDateStr < thirtyDaysAgoStr) {
         prevMonthSales += amt;
       }
 
-      const inPeriod = isDateInPeriod(summaryDateStr, selectedPeriod, periodStartDate, periodEndDate);
+      const inPeriod = selectedPeriod === 'all' ? true : isDateInPeriod(summaryDateStr, selectedPeriod, periodStartDate, periodEndDate);
       if (inPeriod) {
         periodSales += amt;
         periodOrdersCount += orderCnt;
@@ -5723,8 +5739,7 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
 
       if (pMethodsSummary) {
         ['upi', 'cash', 'card', 'other'].forEach(pm => {
-          const val = Number(pMethodsSummary[pm] || pMethodsSummary[pm]?.amount || 0);
-          const cnt = Number(pMethodsSummary[pm]?.count || (val > 0 ? 1 : 0));
+          const { amount: val, count: cnt } = extractPaymentSummaryEntry(pMethodsSummary, pm);
           allTimePaymentMethods[pm].amount += val;
           allTimePaymentMethods[pm].count += cnt;
           if (inPeriod) {
@@ -5747,7 +5762,7 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
 
       if (Array.isArray(itemsList)) {
         itemsList.forEach(td => {
-          const dQty = Number(td.quantity ?? td.qty ?? td.count ?? 1);
+          const dQty = parseItemQty(td, 1);
           const dRev = Number(td.revenue || 0);
           const { dishKey, dishId, dishName, isCombo, catInfo } = resolveAnalyticsItemIdentity(td, 'Dish');
 
@@ -5758,10 +5773,11 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
           allTimeDishSalesMap[dishKey].revenue += dRev;
 
           // Complete 100% Category Sales Accumulation for rollups
-          const cKey = catInfo.category_name;
+          const catName = catInfo.category_name;
+          const cKey = (catInfo.category_id !== null && catInfo.category_id !== undefined) ? `id:${catInfo.category_id}` : `name:${catName}`;
 
           if (!allTimeCatSalesMap[cKey]) {
-            allTimeCatSalesMap[cKey] = { category_id: catInfo.category_id, name: cKey, amount: 0, count: 0 };
+            allTimeCatSalesMap[cKey] = { category_id: catInfo.category_id, name: catName, amount: 0, count: 0 };
           }
           allTimeCatSalesMap[cKey].amount += dRev;
           allTimeCatSalesMap[cKey].count += dQty;
@@ -5774,7 +5790,7 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
             periodDishSalesMap[dishKey].revenue += dRev;
 
             if (!periodCatSalesMap[cKey]) {
-              periodCatSalesMap[cKey] = { category_id: catInfo.category_id, name: cKey, amount: 0, count: 0 };
+              periodCatSalesMap[cKey] = { category_id: catInfo.category_id, name: catName, amount: 0, count: 0 };
             }
             periodCatSalesMap[cKey].amount += dRev;
             periodCatSalesMap[cKey].count += dQty;
@@ -5854,7 +5870,7 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
       dailyChartData = Object.keys(dailySalesMap).sort().map(dateKey => ({
         date: dateKey,
         displayDate: new Date(dateKey + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' }),
-        sales: dailySalesMap[dateKey] || 0,
+        sales: roundMoney(dailySalesMap[dateKey] || 0),
         orders: dailyOrdersMap[dateKey] !== undefined ? dailyOrdersMap[dateKey] : 0
       }));
     }
@@ -5865,7 +5881,9 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
     const scanConversionRateToday = todayScans > 0 ? Math.min(100, Math.round((todayOrders / todayScans) * 100)) : 0;
 
     const enrichedTopTablesScannedToday = topTablesScannedToday.map(item => {
-      const scopedOrderKey = `${normalizeSpaceType(item.space_type || 'table')}:${normalizeSpaceNumber(item.table)}`;
+      const scopedOrderKey = (item.space_type === 'counter' && (!item.table || item.table === 'Direct/Counter'))
+        ? 'counter:COUNTER'
+        : `${normalizeSpaceType(item.space_type || 'table')}:${normalizeSpaceNumber(item.table)}`;
       const ordersCount = tableOrdersTodayMap[scopedOrderKey] || 0;
       const convRate = item.count > 0 ? Math.min(100, Math.round((ordersCount / item.count) * 100)) : 0;
       return {
@@ -6032,6 +6050,8 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
       today_sales: roundMoney(todaySales),
       today_revenue: roundMoney(todaySales),
       today_orders: todayOrders,
+      yesterday_sales: roundMoney(yesterdaySales),
+      yesterday_orders: yesterdayOrders,
       today_scans: todayScans,
       yesterday_scans: yesterdayScans,
       weekly_scans: weeklyScans,
@@ -6090,14 +6110,23 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
 
 async function resolveAdminExportEntitlement(targetId, restoRow) {
   if (!restoRow) return false;
-  const subRows = await query(
-    'SELECT * FROM subscriptions WHERE restaurant_id = $1 ORDER BY id DESC LIMIT 1',
+  let authoritativeSub = null;
+  const completedSubRows = await query(
+    "SELECT * FROM subscriptions WHERE restaurant_id = $1 AND LOWER(COALESCE(status, '')) NOT IN ('pending', 'created', 'abandoned', 'initiated') ORDER BY id DESC LIMIT 1",
     [targetId]
   );
-  const latestSub = subRows && subRows.length > 0 ? subRows[0] : null;
+  if (completedSubRows && completedSubRows.length > 0) {
+    authoritativeSub = completedSubRows[0];
+  } else {
+    const subRows = await query(
+      'SELECT * FROM subscriptions WHERE restaurant_id = $1 ORDER BY id DESC LIMIT 1',
+      [targetId]
+    );
+    authoritativeSub = subRows && subRows.length > 0 ? subRows[0] : null;
+  }
   return isAnalyticsExportAllowed(
     query,
-    (r) => isAuthoritativeComplimentaryTenant(r, latestSub),
+    (r) => isAuthoritativeComplimentaryTenant(r, authoritativeSub),
     restoRow
   );
 }
@@ -6178,19 +6207,21 @@ router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription
 
     // 1. Process Live Orders
     orders.forEach(o => {
-      const d = parseSafeDate(o.created_at) || new Date();
-      const dStr = getFormattedLocalDate(d);
-      if (!isDateInPeriod(dStr, selectedPeriod, periodStartDate, periodEndDate)) return;
+      const d = parseSafeDate(o.created_at);
+      const dStr = d ? getFormattedLocalDate(d) : '';
+      if (selectedPeriod !== 'all' && !isDateInPeriod(dStr, selectedPeriod, periodStartDate, periodEndDate)) return;
 
       let timeStr = 'N/A';
-      try {
-        timeStr = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).format(d);
-      } catch (e) { }
+      if (d) {
+        try {
+          timeStr = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).format(d);
+        } catch (e) { }
+      }
 
       const itemsList = parseJsonItems(o.items);
 
-      const totalItemCount = itemsList.reduce((acc, i) => acc + (Number(i.quantity ?? i.qty ?? i.count) || 1), 0);
-      const itemsDetailStr = itemsList.map(i => `${extractRawDishName(i) || 'Item'} (x${i.quantity ?? i.qty ?? i.count ?? 1})`).join(', ');
+      const totalItemCount = itemsList.reduce((acc, i) => acc + parseItemQty(i, 1), 0);
+      const itemsDetailStr = itemsList.map(i => `${extractRawDishName(i) || 'Item'} (x${parseItemQty(i, 1)})`).join(', ');
 
       const amt = Number(o.total_amount) || 0;
       const pCategory = classifyPaymentMethod(o.payment_method);
@@ -6218,7 +6249,7 @@ router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription
       csvRows.push([
         'LIVE_ORDER',
         `Order No: ${o.order_number || o.id}`,
-        dStr,
+        dStr || 'N/A',
         timeStr,
         1,
         String(o.table_number || '1'),
@@ -6238,18 +6269,21 @@ router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription
 
     // 2. Process Historical Summaries (DAILY_ROLLUP)
     summaries.forEach(s => {
-      const dDate = parseSafeDate(s.summary_date) || new Date(s.summary_date);
-      const sDateStr = getFormattedLocalDate(dDate) || s.summary_date;
-      if (!isDateInPeriod(sDateStr, selectedPeriod, periodStartDate, periodEndDate)) return;
+      const dDate = parseSafeDate(s.summary_date);
+      const sDateStr = dDate
+        ? getFormattedLocalDate(dDate)
+        : (typeof s.summary_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.summary_date.trim()) ? s.summary_date.trim() : '');
+      if (selectedPeriod !== 'all' && !isDateInPeriod(sDateStr, selectedPeriod, periodStartDate, periodEndDate)) return;
 
-      const orderCount = Number(s.total_orders) || 1;
+      const parsedOrders = Number(s.total_orders);
+      const orderCount = Number.isFinite(parsedOrders) ? parsedOrders : 0;
       const amt = Number(s.total_sales) || 0;
 
       const itemsList = parseJsonItems(s.items_summary || s.top_dishes_summary);
 
-      const totalItemCount = Array.isArray(itemsList) ? itemsList.reduce((acc, i) => acc + (Number(i.quantity ?? i.qty ?? i.count) || 1), 0) : 0;
+      const totalItemCount = Array.isArray(itemsList) ? itemsList.reduce((acc, i) => acc + parseItemQty(i, 1), 0) : 0;
       const itemsDetailStr = Array.isArray(itemsList) && itemsList.length > 0
-        ? itemsList.map(i => `${extractRawDishName(i) || 'Item'} (x${i.quantity ?? i.qty ?? i.count ?? 1})`).join(', ')
+        ? itemsList.map(i => `${extractRawDishName(i) || 'Item'} (x${parseItemQty(i, 1)})`).join(', ')
         : 'Daily Summary';
 
       let pMethodsSummary = null;
@@ -6265,18 +6299,15 @@ router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription
       let otherAmt = 0;
 
       if (pMethodsSummary) {
-        cashAmt = Number(pMethodsSummary.cash || pMethodsSummary.cash?.amount || 0);
-        upiAmt = Number(pMethodsSummary.upi || pMethodsSummary.upi?.amount || 0);
-        cardAmt = Number(pMethodsSummary.card || pMethodsSummary.card?.amount || 0);
-        otherAmt = Number(pMethodsSummary.other || pMethodsSummary.other?.amount || 0);
+        cashAmt = extractPaymentSummaryEntry(pMethodsSummary, 'cash').amount;
+        upiAmt = extractPaymentSummaryEntry(pMethodsSummary, 'upi').amount;
+        cardAmt = extractPaymentSummaryEntry(pMethodsSummary, 'card').amount;
+        otherAmt = extractPaymentSummaryEntry(pMethodsSummary, 'other').amount;
       } else {
         cashAmt = amt;
       }
 
-      let pMethodDisplay = 'MIXED';
-      if (cashAmt > 0 && upiAmt === 0 && cardAmt === 0 && otherAmt === 0) pMethodDisplay = 'CASH';
-      else if (upiAmt > 0 && cashAmt === 0 && cardAmt === 0 && otherAmt === 0) pMethodDisplay = 'UPI';
-      else if (cardAmt > 0 && cashAmt === 0 && upiAmt === 0 && otherAmt === 0) pMethodDisplay = 'CARD';
+      const pMethodDisplay = resolveSummaryPaymentLabel(cashAmt, upiAmt, cardAmt, otherAmt);
 
       grandTotalRepresentedOrders += orderCount;
       rollupRowCount += 1;
@@ -6412,10 +6443,21 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
       let catRows = [];
       let comboRows = [];
       try {
-        [catRows, comboRows] = await Promise.all([
-          txQuery('SELECT id, name FROM dishes WHERE restaurant_id = $1', [targetId]),
-          txQuery('SELECT id, name FROM combos WHERE restaurant_id = $1', [targetId]).catch(() => [])
-        ]);
+        catRows = await txQuery('SELECT id, name FROM dishes WHERE restaurant_id = $1', [targetId]);
+        if (getDbType() === 'postgres') {
+          await txQuery('SAVEPOINT sp_xlsx_combos');
+        }
+        try {
+          comboRows = await txQuery('SELECT id, name FROM combos WHERE restaurant_id = $1', [targetId]);
+          if (getDbType() === 'postgres') {
+            await txQuery('RELEASE SAVEPOINT sp_xlsx_combos');
+          }
+        } catch (_) {
+          if (getDbType() === 'postgres') {
+            await txQuery('ROLLBACK TO SAVEPOINT sp_xlsx_combos');
+          }
+          comboRows = [];
+        }
       } catch (err) {
         catalogQueryFailed = true;
         console.warn('XLSX catalog dishes query error:', err.message);
@@ -6449,9 +6491,9 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
 
     const selectedOrderEntries = [];
     orders.forEach(o => {
-      const d = parseSafeDate(o.created_at) || new Date();
-      const dStr = getFormattedLocalDate(d);
-      if (isDateInPeriod(dStr, selectedPeriod, periodStartDate, periodEndDate)) {
+      const d = parseSafeDate(o.created_at);
+      const dStr = d ? getFormattedLocalDate(d) : '';
+      if (selectedPeriod === 'all' || isDateInPeriod(dStr, selectedPeriod, periodStartDate, periodEndDate)) {
         const itemsList = parseJsonItems(o.items);
         itemsList.forEach(it => registerDishRef(extractRawDishId(it), extractRawDishName(it)));
         selectedOrderEntries.push({ o, d, dStr, itemsList });
@@ -6462,10 +6504,12 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
 
     const selectedSummaryEntries = [];
     summaries.forEach(s => {
-      const dDate = parseSafeDate(s.summary_date) || new Date(s.summary_date);
-      const sDateStr = getFormattedLocalDate(dDate) || s.summary_date;
+      const dDate = parseSafeDate(s.summary_date);
+      const sDateStr = dDate
+        ? getFormattedLocalDate(dDate)
+        : (typeof s.summary_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.summary_date.trim()) ? s.summary_date.trim() : '');
       const rawSummaryItems = s.items_summary || s.top_dishes_summary;
-      if (isDateInPeriod(sDateStr, selectedPeriod, periodStartDate, periodEndDate)) {
+      if (selectedPeriod === 'all' || isDateInPeriod(sDateStr, selectedPeriod, periodStartDate, periodEndDate)) {
         const itemsList = parseJsonItems(rawSummaryItems);
         itemsList.forEach(it => registerDishRef(extractRawDishId(it), extractRawDishName(it)));
         selectedSummaryEntries.push({ s, sDateStr, itemsList });
@@ -6537,12 +6581,14 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
     // 1. Process Selected Live Orders
     selectedOrderEntries.forEach(({ o, d, dStr, itemsList }) => {
       let timeStr = 'N/A';
-      try {
-        timeStr = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).format(d);
-      } catch (e) { }
+      if (d) {
+        try {
+          timeStr = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }).format(d);
+        } catch (e) { }
+      }
 
-      const totalItemCount = itemsList.reduce((acc, i) => acc + (Number(i.quantity || i.qty) || 1), 0);
-      const itemsDetailStr = itemsList.map(i => `${i.name || i.title || 'Item'} (x${i.quantity || i.qty || 1})`).join(', ');
+      const totalItemCount = itemsList.reduce((acc, i) => acc + parseItemQty(i, 1), 0);
+      const itemsDetailStr = itemsList.map(i => `${extractRawDishName(i) || 'Item'} (x${parseItemQty(i, 1)})`).join(', ');
 
       const amt = Number(o.total_amount) || 0;
       const pCategory = classifyPaymentMethod(o.payment_method);
@@ -6568,29 +6614,35 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
       grandTotalRevenue += amt;
 
       // Track Trend
-      const trend = dailyTrendMap.get(dStr) || { date: dStr, orders: 0, revenue: 0 };
-      trend.orders += 1;
-      trend.revenue += amt;
-      dailyTrendMap.set(dStr, trend);
+      if (dStr) {
+        const trend = dailyTrendMap.get(dStr) || { date: dStr, orders: 0, revenue: 0 };
+        trend.orders += 1;
+        trend.revenue += amt;
+        dailyTrendMap.set(dStr, trend);
+      }
 
       // Track Dish Sales (keyed stably by Dish ID or unambiguous normalized name)
       itemsList.forEach(item => {
-        const dQty = Number(item.quantity || item.qty || 1);
-        const dRev = (Number(item.price) || 0) * dQty || (totalItemCount > 0 ? (amt / totalItemCount) * dQty : amt);
+        const dQty = parseItemQty(item, 1);
+        const rawPrice = item?.price;
+        const hasExplicitPrice = rawPrice !== undefined && rawPrice !== null && rawPrice !== '' && Number.isFinite(Number(rawPrice));
+        const dRev = hasExplicitPrice
+          ? Number(rawPrice) * dQty
+          : (totalItemCount > 0 ? (amt / totalItemCount) * dQty : amt);
         accumulateXlsxDish(item, dQty, dRev);
       });
 
       reportRows.push({
         record_type: 'LIVE_ORDER',
         id: `Order No: ${o.order_number || o.id}`,
-        date: dStr,
+        date: dStr || 'N/A',
         time: timeStr,
         order_count: 1,
-        table: String(o.table_number || '1'),
-        customer_name: o.customer_name || 'Dine-In Guest',
-        customer_phone: String(o.customer_phone || 'N/A'),
+        table: sanitizeSpreadsheetCell(String(o.table_number || '1')),
+        customer_name: sanitizeSpreadsheetCell(o.customer_name || 'Dine-In Guest'),
+        customer_phone: sanitizeSpreadsheetCell(String(o.customer_phone || 'N/A')),
         items_count: totalItemCount,
-        items_detail: itemsDetailStr,
+        items_detail: sanitizeSpreadsheetCell(itemsDetailStr),
         payment_method: pMethodDisplay,
         cash_amt: cashAmt,
         upi_amt: upiAmt,
@@ -6603,17 +6655,18 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
 
     // 2. Process Selected Historical Summaries (DAILY_ROLLUP)
     selectedSummaryEntries.forEach(({ s, sDateStr, itemsList }) => {
-      const orderCount = Number(s.total_orders) || 1;
+      const parsedOrders = Number(s.total_orders);
+      const orderCount = Number.isFinite(parsedOrders) ? parsedOrders : 0;
       const amt = Number(s.total_sales) || 0;
 
-      const totalItemCount = Array.isArray(itemsList) ? itemsList.reduce((acc, i) => acc + (Number(i.quantity ?? i.qty ?? i.count) || 1), 0) : 0;
+      const totalItemCount = Array.isArray(itemsList) ? itemsList.reduce((acc, i) => acc + parseItemQty(i, 1), 0) : 0;
       const itemsDetailStr = Array.isArray(itemsList) && itemsList.length > 0
         ? itemsList.map(i => {
           const storedName = extractRawDishName(i);
           const rawId = extractRawDishId(i);
           const cleanId = (rawId !== null && rawId !== undefined && String(rawId).trim() !== '') ? String(rawId).trim() : null;
           const resolvedName = storedName || (cleanId && dishNameById.get(cleanId)) || 'Item';
-          return `${resolvedName} (x${i.quantity ?? i.qty ?? i.count ?? 1})`;
+          return `${resolvedName} (x${parseItemQty(i, 1)})`;
         }).join(', ')
         : 'Daily Summary';
 
@@ -6630,18 +6683,15 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
       let otherAmt = 0;
 
       if (pMethodsSummary) {
-        cashAmt = Number(pMethodsSummary.cash || pMethodsSummary.cash?.amount || 0);
-        upiAmt = Number(pMethodsSummary.upi || pMethodsSummary.upi?.amount || 0);
-        cardAmt = Number(pMethodsSummary.card || pMethodsSummary.card?.amount || 0);
-        otherAmt = Number(pMethodsSummary.other || pMethodsSummary.other?.amount || 0);
+        cashAmt = extractPaymentSummaryEntry(pMethodsSummary, 'cash').amount;
+        upiAmt = extractPaymentSummaryEntry(pMethodsSummary, 'upi').amount;
+        cardAmt = extractPaymentSummaryEntry(pMethodsSummary, 'card').amount;
+        otherAmt = extractPaymentSummaryEntry(pMethodsSummary, 'other').amount;
       } else {
         cashAmt = amt;
       }
 
-      let pMethodDisplay = 'MIXED';
-      if (cashAmt > 0 && upiAmt === 0 && cardAmt === 0 && otherAmt === 0) pMethodDisplay = 'CASH';
-      else if (upiAmt > 0 && cashAmt === 0 && cardAmt === 0 && otherAmt === 0) pMethodDisplay = 'UPI';
-      else if (cardAmt > 0 && cashAmt === 0 && upiAmt === 0 && otherAmt === 0) pMethodDisplay = 'CARD';
+      const pMethodDisplay = resolveSummaryPaymentLabel(cashAmt, upiAmt, cardAmt, otherAmt);
 
       grandTotalRepresentedOrders += orderCount;
       rollupRowCount += 1;
@@ -6653,15 +6703,17 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
       grandTotalRevenue += amt;
 
       // Track Trend
-      const trend = dailyTrendMap.get(sDateStr) || { date: sDateStr, orders: 0, revenue: 0 };
-      trend.orders += orderCount;
-      trend.revenue += amt;
-      dailyTrendMap.set(sDateStr, trend);
+      if (sDateStr) {
+        const trend = dailyTrendMap.get(sDateStr) || { date: sDateStr, orders: 0, revenue: 0 };
+        trend.orders += orderCount;
+        trend.revenue += amt;
+        dailyTrendMap.set(sDateStr, trend);
+      }
 
       // Track Dish Sales
       if (Array.isArray(itemsList)) {
         itemsList.forEach(item => {
-          const dQty = Number(item.quantity ?? item.qty ?? item.count ?? 1);
+          const dQty = parseItemQty(item, 1);
           const dRev = Number(item.revenue || 0) || (Number(item.price) || 0) * dQty;
           accumulateXlsxDish(item, dQty, dRev);
         });
@@ -6669,15 +6721,15 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
 
       reportRows.push({
         record_type: 'DAILY_ROLLUP',
-        id: `SUMMARY-${sDateStr}`,
-        date: sDateStr,
+        id: `SUMMARY-${sDateStr || 'N/A'}`,
+        date: sDateStr || 'N/A',
         time: 'Full Day Aggregate',
         order_count: orderCount,
         table: 'Multiple Tables',
         customer_name: 'Daily Compaction',
         customer_phone: 'N/A',
         items_count: totalItemCount,
-        items_detail: itemsDetailStr,
+        items_detail: sanitizeSpreadsheetCell(itemsDetailStr),
         payment_method: pMethodDisplay,
         cash_amt: cashAmt,
         upi_amt: upiAmt,
@@ -6725,7 +6777,7 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
     sheet1.addRow(['TOUCHQR — SALES REPORT']);
     sheet1.getRow(1).font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FF0F172A' } };
 
-    sheet1.addRow([`Restaurant Name: ${restoName}`]);
+    sheet1.addRow([sanitizeSpreadsheetCell(`Restaurant Name: ${restoName}`)]);
     sheet1.getRow(2).font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } };
 
     sheet1.addRow([`Report Period: ${periodLabel}`]);
@@ -6855,7 +6907,7 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
     sheet2.addRow(['TOUCHQR — SALES SUMMARY']);
     sheet2.getRow(1).font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FF0F172A' } };
 
-    sheet2.addRow([`Restaurant Name: ${restoName}`]);
+    sheet2.addRow([sanitizeSpreadsheetCell(`Restaurant Name: ${restoName}`)]);
     sheet2.getRow(2).font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } };
 
     sheet2.addRow([`Report Period: ${periodLabel}`]);
@@ -6940,7 +6992,7 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
 
     const sortedDishes = Array.from(dishSalesMap.values()).sort((a, b) => b.quantity - a.quantity || b.revenue - a.revenue);
     sortedDishes.slice(0, 10).forEach((d, idx) => {
-      const row = sheet2.addRow([idx + 1, d.name, d.quantity, d.revenue]);
+      const row = sheet2.addRow([idx + 1, sanitizeSpreadsheetCell(d.name), d.quantity, d.revenue]);
       row.getCell(1).alignment = { horizontal: 'center' };
       row.getCell(3).numFmt = '#,##0';
       row.getCell(4).numFmt = excelCurrencyFmt;
@@ -6963,7 +7015,7 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
     sheet3.addRow(['TOUCHQR — DISH LEVEL SALES REPORT']);
     sheet3.getRow(1).font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FF0F172A' } };
 
-    sheet3.addRow([`Restaurant: ${restoName} | Period: ${periodLabel}`]);
+    sheet3.addRow([sanitizeSpreadsheetCell(`Restaurant: ${restoName} | Period: ${periodLabel}`)]);
     sheet3.getRow(2).font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } };
 
     sheet3.addRow([`Generated At: ${generatedAtIST}`]);
@@ -6984,8 +7036,8 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
     sortedDishes.forEach((d, idx) => {
       const row = sheet3.addRow([
         idx + 1,
-        d.dish_id,
-        d.name,
+        d.dish_id !== null && d.dish_id !== undefined ? sanitizeSpreadsheetCell(d.dish_id) : d.dish_id,
+        sanitizeSpreadsheetCell(d.name),
         d.quantity,
         d.revenue
       ]);
@@ -7014,7 +7066,11 @@ router.post('/optimize-db', authenticateToken, requireActiveSubscription, async 
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const daysOld = req.body.daysOld || 90;
+    const rawDaysOld = req.body?.daysOld ?? 90;
+    const daysOld = parseInt(rawDaysOld, 10);
+    if (!Number.isInteger(daysOld) || daysOld < 1 || daysOld > 3650) {
+      return res.status(400).json({ error: 'invalid_days_old', message: 'daysOld must be an integer between 1 and 3650' });
+    }
     const result = await runAutoDataSummarization(daysOld, targetId);
     res.json(result);
   } catch (err) {
@@ -7029,29 +7085,6 @@ router.post('/optimize-db', authenticateToken, requireActiveSubscription, async 
 
 // Shared Day-End Closing computation helper (excludes unpaid/unsettled orders from cash/sales drawer)
 async function computeDayClosingReport(targetId, qDate = '') {
-  const parseSafeDate = (dateVal) => {
-    if (!dateVal) return null;
-    if (dateVal instanceof Date) return isNaN(dateVal.getTime()) ? null : dateVal;
-    let str = String(dateVal).trim();
-    if (str.includes(' ') && !str.includes('T')) str = str.replace(' ', 'T');
-    if (!str.endsWith('Z') && !str.includes('+') && !str.slice(10).includes('-')) str = str + 'Z';
-    const d = new Date(str);
-    return isNaN(d.getTime()) ? null : d;
-  };
-
-  const getFormattedLocalDate = (dateObj) => {
-    const d = parseSafeDate(dateObj);
-    if (!d) return '';
-    try {
-      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
-    } catch (e) {
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    }
-  };
-
   const targetDate = qDate ? String(qDate).trim() : getFormattedLocalDate(new Date());
 
   const restoRows = await query(

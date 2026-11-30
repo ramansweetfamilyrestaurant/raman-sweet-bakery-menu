@@ -9,6 +9,11 @@ export function parseSafeDate(dateVal) {
   if (dateVal instanceof Date) return isNaN(dateVal.getTime()) ? null : dateVal;
   let str = String(dateVal).trim();
   if (!str) return null;
+  // Treat bare YYYY-MM-DD calendar dates as noon UTC to prevent invalid 'YYYY-MM-DDZ' and IST day-boundary shifts
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    const bareDate = new Date(`${str}T12:00:00Z`);
+    return isNaN(bareDate.getTime()) ? null : bareDate;
+  }
   if (str.includes(' ') && !str.includes('T')) {
     str = str.replace(' ', 'T');
   }
@@ -192,17 +197,60 @@ export function classifyPaymentMethod(rawMethod) {
   return 'other';
 }
 
+const FORMULA_PREFIX_RE = /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/;
+
+export function neutralizeFormulaPrefix(str) {
+  const s = String(str ?? '');
+  // Prefix apostrophe when formula trigger starts at index 0 OR after leading spaces/NBSP
+  const trimmedLeadingSpaces = s.replace(/^[ \v\f\u00A0\u2000-\u200B]+/, '');
+  if (FORMULA_PREFIX_RE.test(s) || FORMULA_PREFIX_RE.test(trimmedLeadingSpaces)) {
+    return `'${s}`;
+  }
+  return s;
+}
+
 export function escapeCSVCell(val) {
   if (val === null || val === undefined) return '""';
   if (typeof val === 'number' && Number.isFinite(val)) {
     return `"${val}"`;
   }
-  let str = String(val);
-  // Prevent CSV / spreadsheet formula injection (ASCII & fullwidth/control prefixes)
-  if (/^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/.test(str)) {
-    str = `'${str}`;
+  const safe = neutralizeFormulaPrefix(val);
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function sanitizeSpreadsheetCell(val) {
+  if (val === null || val === undefined) return val;
+  if (typeof val === 'number' || typeof val === 'boolean') return val;
+  return neutralizeFormulaPrefix(val);
+}
+
+export function extractPaymentSummaryEntry(summaryObj, key) {
+  const raw = summaryObj && typeof summaryObj === 'object' ? summaryObj[key] : undefined;
+  if (raw && typeof raw === 'object') {
+    const rawAmt = Number(raw.amount);
+    const amount = Number.isFinite(rawAmt) ? rawAmt : 0;
+    const rawCnt = Number(raw.count);
+    const count = Number.isFinite(rawCnt) ? rawCnt : (amount > 0 ? 1 : 0);
+    return { amount, count };
   }
-  return `"${str.replace(/"/g, '""')}"`;
+  const rawNum = Number(raw);
+  const amount = Number.isFinite(rawNum) ? rawNum : 0;
+  return { amount, count: amount > 0 ? 1 : 0 };
+}
+
+export function resolveSummaryPaymentLabel(cashAmt, upiAmt, cardAmt, otherAmt) {
+  if (cashAmt > 0 && upiAmt === 0 && cardAmt === 0 && otherAmt === 0) return 'CASH';
+  if (upiAmt > 0 && cashAmt === 0 && cardAmt === 0 && otherAmt === 0) return 'UPI';
+  if (cardAmt > 0 && cashAmt === 0 && upiAmt === 0 && otherAmt === 0) return 'CARD';
+  if (otherAmt > 0 && cashAmt === 0 && upiAmt === 0 && cardAmt === 0) return 'OTHER';
+  return 'MIXED';
+}
+
+export function parseItemQty(item, defaultVal = 1) {
+  const raw = item?.quantity ?? item?.qty ?? item?.count;
+  if (raw === undefined || raw === null || raw === '') return defaultVal;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : defaultVal;
 }
 
 export function sanitizeAttachmentFilename(name) {
@@ -258,9 +306,10 @@ export async function isAnalyticsExportAllowed(queryFn, isComplimentaryFn, resto
     return true;
   }
   const planTier = String(resto.plan_tier || 'pro').trim().toLowerCase();
+  const altPlanTier = planTier === 'vip_ultra' ? 'vip_ultra_plan' : (planTier === 'vip_ultra_plan' ? 'vip_ultra' : planTier);
   const planRows = await queryFn(
-    'SELECT analytics_export_enabled FROM saas_plans WHERE LOWER(key) = LOWER($1)',
-    [planTier]
+    'SELECT analytics_export_enabled FROM saas_plans WHERE LOWER(key) IN (LOWER($1), LOWER($2)) LIMIT 1',
+    [planTier, altPlanTier]
   );
   return resolvePlanAnalyticsExport(false, planRows && planRows.length > 0 ? planRows[0] : null);
 }

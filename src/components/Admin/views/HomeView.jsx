@@ -32,6 +32,7 @@ import {
 import { formatQuota } from '../../../utils/planCapabilities';
 import { getDishImageUrl } from '../../../utils/imageHelper';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
+import { getCurrencySymbol } from '../../../utils/currencyHelper';
 
 const safeParseItems = (items) => {
   if (!items) return [];
@@ -137,6 +138,8 @@ export default function HomeView({
   const isCinema = terminology.serviceModel === 'cinema';
 
   // 1. Sanitize Orders & Service Requests
+  const currSym = getCurrencySymbol(currencySymbol);
+
   const safeOrders = useMemo(() => {
     return (Array.isArray(orders) ? orders : []).filter(o => o.status !== 'rejected' && o.status !== 'cancelled');
   }, [orders]);
@@ -148,10 +151,7 @@ export default function HomeView({
   // 2. Date Boundaries (Asia/Kolkata IST)
   const now = new Date();
   const todayStr = getLocalDateStr(now);
-
-  const yesterdayDate = new Date();
-  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-  const yesterdayStr = getLocalDateStr(yesterdayDate);
+  const yesterdayStr = getLocalDateStr(new Date(now.getTime() - 86400000));
 
   // 3. Today & Yesterday Orders Aggregation
   const todayOrdersList = useMemo(() => {
@@ -164,20 +164,22 @@ export default function HomeView({
 
   // 4. Live KPI Metrics (Strictly Authoritative)
   const todayRevenue = analyticsData?.today_sales !== undefined && analyticsData?.today_sales !== null
-    ? Number(analyticsData.today_sales)
+    ? (Number.isFinite(Number(analyticsData.today_sales)) ? Number(analyticsData.today_sales) : 0)
     : (analyticsData?.today_revenue !== undefined && analyticsData?.today_revenue !== null
-        ? Number(analyticsData.today_revenue)
-        : todayOrdersList.reduce((sum, o) => sum + Number(o.total_amount || o.total || 0), 0));
+        ? (Number.isFinite(Number(analyticsData.today_revenue)) ? Number(analyticsData.today_revenue) : 0)
+        : todayOrdersList.reduce((sum, o) => sum + (Number(o.total_amount || o.total) || 0), 0));
 
   const yesterdayRevenue = analyticsData?.yesterday_sales !== undefined && analyticsData?.yesterday_sales !== null
-    ? Number(analyticsData.yesterday_sales)
-    : yesterdayOrdersList.reduce((sum, o) => sum + Number(o.total_amount || o.total || 0), 0);
+    ? (Number.isFinite(Number(analyticsData.yesterday_sales)) ? Number(analyticsData.yesterday_sales) : 0)
+    : yesterdayOrdersList.reduce((sum, o) => sum + (Number(o.total_amount || o.total) || 0), 0);
 
   const todayOrdersCount = analyticsData?.today_orders !== undefined && analyticsData?.today_orders !== null
-    ? Number(analyticsData.today_orders)
+    ? (Number.isFinite(Number(analyticsData.today_orders)) ? Number(analyticsData.today_orders) : 0)
     : todayOrdersList.length;
 
-  const yesterdayOrdersCount = yesterdayOrdersList.length;
+  const yesterdayOrdersCount = analyticsData?.yesterday_orders !== undefined && analyticsData?.yesterday_orders !== null
+    ? (Number.isFinite(Number(analyticsData.yesterday_orders)) ? Number(analyticsData.yesterday_orders) : 0)
+    : yesterdayOrdersList.length;
 
   // Real Mathematical Growth
   const salesGrowthVsYesterday = yesterdayRevenue > 0
@@ -371,7 +373,7 @@ export default function HomeView({
         IconComponent = CheckCircle2;
       }
 
-      const sub = `${loc} • ${currencySymbol}${o.total_amount || 0}${items.length > 0 ? ` (${items.length} ${items.length === 1 ? 'item' : 'items'})` : ''}`;
+      const sub = `${loc} • ${currSym}${o.total_amount || 0}${items.length > 0 ? ` (${items.length} ${items.length === 1 ? 'item' : 'items'})` : ''}`;
 
       activities.push({
         id: `order_${o.id}`,
@@ -437,7 +439,7 @@ export default function HomeView({
 
   // Compute SVG Points for 320x120 viewport
   const chartCoordinates = useMemo(() => {
-    const width = 300;
+    const width = 320;
     const height = 100;
     const paddingX = 10;
     const paddingY = 10;
@@ -595,9 +597,9 @@ export default function HomeView({
             justifyContent: 'center',
             flexShrink: 0
           }}>
-            {currencySymbol === '$' ? (
+            {currSym === '$' ? (
               <DollarSign size={20} strokeWidth={2.4} />
-            ) : currencySymbol === '₹' || !currencySymbol || currencySymbol === 'Rs' || currencySymbol === 'INR' ? (
+            ) : currSym === '₹' ? (
               <IndianRupee size={20} strokeWidth={2.4} />
             ) : (
               <Banknote size={20} strokeWidth={2.4} />
@@ -608,7 +610,7 @@ export default function HomeView({
               Today's Sales
             </div>
             <div style={{ fontSize: '1.42rem', fontWeight: 900, color: '#0F172A', letterSpacing: '-0.02em', marginTop: '1px' }}>
-              {(currencySymbol && String(currencySymbol).trim().toLowerCase() !== 'none') ? currencySymbol : '₹'}{Math.round(todayRevenue).toLocaleString('en-IN')}
+              {currSym}{Math.round(todayRevenue).toLocaleString('en-IN')}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
               {salesGrowthVsYesterday !== null ? (
@@ -635,7 +637,7 @@ export default function HomeView({
         </div>
 
         {/* KPI 2: Orders Today */}
-        <div style={{
+        <div className="home-kpi-card" style={{
           background: '#FFFFFF',
           borderRadius: '16px',
           border: '1px solid #E2E8F0',
@@ -688,7 +690,7 @@ export default function HomeView({
         </div>
 
         {/* KPI 3: Pending Orders */}
-        <div style={{
+        <div className="home-kpi-card" style={{
           background: '#FFFFFF',
           borderRadius: '16px',
           border: '1px solid #E2E8F0',
@@ -742,7 +744,7 @@ export default function HomeView({
         </div>
 
         {/* KPI 4: Today's QR Scans */}
-        <div style={{
+        <div className="home-kpi-card" style={{
           background: '#FFFFFF',
           borderRadius: '16px',
           border: '1px solid #E2E8F0',
@@ -836,7 +838,7 @@ export default function HomeView({
                 <div style={{ marginBottom: '14px' }}>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
                     <span style={{ fontSize: '1.45rem', fontWeight: 900, color: '#0F172A', letterSpacing: '-0.02em' }}>
-                      {currencySymbol}{weeklySalesTotal.toLocaleString('en-IN')}
+                      {currSym}{weeklySalesTotal.toLocaleString('en-IN')}
                     </span>
                     <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#16A34A' }}>
                       7-Day Revenue
@@ -851,9 +853,9 @@ export default function HomeView({
               {/* Dynamic Vector Area Chart */}
               <div style={{ position: 'relative', width: '100%', height: '150px', marginTop: '10px', display: 'flex', gap: '8px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', fontSize: '0.62rem', color: '#94A3B8', paddingBottom: '20px' }}>
-                  <span>{currencySymbol}{maxChartSales >= 1000 ? `${Math.round(maxChartSales / 1000)}k` : maxChartSales}</span>
-                  <span>{currencySymbol}{maxChartSales >= 2000 ? `${Math.round((maxChartSales * 0.66) / 1000)}k` : Math.round(maxChartSales * 0.66)}</span>
-                  <span>{currencySymbol}{maxChartSales >= 2000 ? `${Math.round((maxChartSales * 0.33) / 1000)}k` : Math.round(maxChartSales * 0.33)}</span>
+                  <span>{currSym}{maxChartSales >= 1000 ? `${Math.round(maxChartSales / 1000)}k` : maxChartSales}</span>
+                  <span>{currSym}{maxChartSales >= 2000 ? `${Math.round((maxChartSales * 0.66) / 1000)}k` : Math.round(maxChartSales * 0.66)}</span>
+                  <span>{currSym}{maxChartSales >= 2000 ? `${Math.round((maxChartSales * 0.33) / 1000)}k` : Math.round(maxChartSales * 0.33)}</span>
                   <span>0</span>
                 </div>
 
@@ -923,7 +925,7 @@ export default function HomeView({
                       pointerEvents: 'none',
                       whiteSpace: 'nowrap'
                     }}>
-                      {activeTooltipPoint.displayDate}: {currencySymbol}{Number(activeTooltipPoint.sales || 0).toLocaleString('en-IN')}
+                      {activeTooltipPoint.displayDate}: {currSym}{Number(activeTooltipPoint.sales || 0).toLocaleString('en-IN')}
                     </div>
                   )}
 
@@ -1379,7 +1381,7 @@ export default function HomeView({
               </strong>
               <span style={{ fontSize: '0.78rem', color: '#854D0E' }}>
                 {todayRevenue > 0 
-                  ? `You have recorded ${todayOrdersCount} ${todayOrdersCount === 1 ? 'order' : 'orders'} worth ${currencySymbol}${Math.round(todayRevenue).toLocaleString('en-IN')} today! 🚀`
+                  ? `You have recorded ${todayOrdersCount} ${todayOrdersCount === 1 ? 'order' : 'orders'} worth ${currSym}${Math.round(todayRevenue).toLocaleString('en-IN')} today! 🚀`
                   : "Your digital QR menu and live order workflow are connected and ready for customers."}
               </span>
             </div>
@@ -1410,7 +1412,7 @@ export default function HomeView({
 
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
                   <span style={{ fontSize: '1.75rem', fontWeight: 900, color: '#FFFFFF', letterSpacing: '-0.02em' }}>
-                    {currencySymbol}{planPrice.toLocaleString('en-IN')}
+                    {currSym}{planPrice.toLocaleString('en-IN')}
                   </span>
                   <span style={{ fontSize: '0.82rem', color: '#94A3B8', fontWeight: 500 }}>
                     {isComplimentary ? '· Complimentary' : '/ month'}

@@ -1079,153 +1079,68 @@ export default function AdminDashboard({
     }
   };
 
-  // Centralized RFC 4180 safe CSV escaping
-  const escapeCSVCell = (val) => {
-    if (val === null || val === undefined) return '';
-    const str = String(val);
-    if (/[",\r\n]/.test(str)) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
+  const triggerBlobDownload = (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    // Defer revocation so Safari/iOS WebKit finishes async download handoff before blob URL is freed
+    setTimeout(() => {
+      try { URL.revokeObjectURL(url); } catch (_) { }
+    }, 1500);
   };
 
-  const generateAndDownloadCSV = (orderList, titlePrefix = 'Sales_Report') => {
-    try {
-      if (!orderList || orderList.length === 0) {
-        alert('No sales data available to export');
-        return;
-      }
-
-      const getDateParts = (dateStr) => {
-        if (!dateStr) return { date: 'N/A', time: 'N/A' };
-        const str = String(dateStr).trim();
-        let d = new Date(str);
-        if (isNaN(d.getTime())) {
-          d = new Date(str.replace(' ', 'T'));
-        }
-        if (!isNaN(d.getTime())) {
-          const day = String(d.getDate()).padStart(2, '0');
-          const month = String(d.getMonth() + 1).padStart(2, '0');
-          const year = d.getFullYear();
-          let hours = d.getHours();
-          const minutes = String(d.getMinutes()).padStart(2, '0');
-          const ampm = hours >= 12 ? 'PM' : 'AM';
-          hours = hours % 12;
-          hours = hours ? hours : 12;
-          const formattedHours = String(hours).padStart(2, '0');
-          return { date: `${day}-${month}-${year}`, time: `${formattedHours}:${minutes} ${ampm}` };
-        }
-        const parts = str.split(' ');
-        if (parts.length >= 2) return { date: parts[0], time: parts[1] };
-        return { date: str, time: 'N/A' };
-      };
-
-      const headers = [
-        'Order ID',
-        'Date',
-        'Time',
-        'Table Number',
-        'Customer Name',
-        'Customer Phone',
-        'Items Count',
-        'Items List',
-        'Status',
-        'Amount (INR)'
-      ];
-
-      const rows = orderList.map(order => {
-        const { date, time } = getDateParts(order.created_at);
-        const parsedItems = safeParseItems(order.items);
-        const itemsListStr = parsedItems.map(i => {
-          const cleanName = (i.name || '').replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, '').trim();
-          return `${cleanName || i.name} (x${i.quantity || 1})`;
-        }).join(', ');
-
-        return [
-          formatOrderLabel(order),
-          date,
-          time,
-          String(order.table_number || '1'),
-          order.customer_name || 'Dine-In Guest',
-          order.customer_phone ? String(order.customer_phone) : 'N/A',
-          parsedItems.reduce((acc, i) => acc + (Number(i.quantity) || 1), 0),
-          itemsListStr,
-          (order.status || 'COMPLETED').toUpperCase(),
-          Number(order.total_amount) || 0
-        ];
-      });
-
-      // Construct RFC 4180 CSV with UTF-8 BOM (\uFEFF) for seamless Microsoft Excel & multi-language support
-      const csvContent = '\uFEFF' + [
-        headers.map(escapeCSVCell).join(','),
-        ...rows.map(row => row.map(escapeCSVCell).join(','))
-      ].join('\r\n');
-
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      const fileName = `${titlePrefix}_${new Date().toISOString().substring(0, 10)}.csv`;
-      link.setAttribute('download', fileName);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error('[CSV EXPORT ERROR]', err);
-      alert('Failed to generate CSV sales report. Please try again.');
+  const handleExportError = (err, fallbackMsg) => {
+    if (err?.isUnauthorized) {
+      if (handleDashboardLogout) handleDashboardLogout();
+      return;
     }
+    if (err?.isSubscriptionExpired || err?.code === 'SUBSCRIPTION_EXPIRED') {
+      alert('Your subscription has expired. Please renew your plan to export reports.');
+      return;
+    }
+    if (err?.feature === 'analytics_export_enabled' || err?.status === 403) {
+      alert('Sales Report Export is not enabled on your current subscription plan tier.');
+      return;
+    }
+    alert(err?.message || fallbackMsg);
   };
 
-  // 📅 Export Today's / Daily Sales (Since 12:00 AM Midnight Today)
-  const handleDownloadTodaySalesReport = async () => {
+  // 📊 Export Selected Period CSV Report
+  const handleExportSalesCSV = async (period = 'all', year = null, month = null, fallbackFilename = 'Sales_Report.csv', fallbackError = 'Unable to generate CSV sales report. Please try again.') => {
+    if (exportingAll) return;
     setExportingAll(true);
     try {
-      const blob = await exportAdminAnalyticsCSV(token, 'today');
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      const todayISO = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
-      link.download = `Daily_Sales_Report_${todayISO}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const blob = await exportAdminAnalyticsCSV(token, period, year, month);
+      triggerBlobDownload(blob, blob?.filename || fallbackFilename);
     } catch (err) {
-      alert(err.message || 'Failed to export daily sales report');
+      handleExportError(err, fallbackError);
     } finally {
       setExportingAll(false);
     }
   };
 
-  // 📊 Unified 1-Click Professional Sales Report Export (Step 3.16C)
+  // 📅 Export Today's / Daily Sales (Since 12:00 AM Midnight Today)
+  const handleDownloadTodaySalesReport = () => {
+    const todayISO = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    return handleExportSalesCSV('today', null, null, `Daily_Sales_Report_${todayISO}.csv`, 'Failed to export daily sales report');
+  };
+
+  // 📊 Unified 1-Click Professional Sales Report Export (XLSX)
   const handleExportSalesReport = async (period = 'all', year = null, month = null) => {
     if (exportingReport) return;
     setExportingReport(true);
     try {
       const { blob, filename } = await exportAdminAnalyticsXLSX(token, period, year, month);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename || 'Sales_Report.xlsx';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, filename || 'Sales_Report.xlsx');
     } catch (err) {
-      if (err.status === 403 || err.feature === 'analytics_export_enabled') {
-        alert('Sales Report Export is not enabled on your current subscription plan tier.');
-      } else {
-        alert('Unable to generate sales report. Please try again.');
-      }
+      handleExportError(err, 'Unable to generate sales report. Please try again.');
     } finally {
       setExportingReport(false);
     }
-  };
-
-  // 📊 Backward compatibility fallback handlers
-  const handleDownloadAllSalesReport = async (period = 'all', year = null, month = null) => {
-    return handleExportSalesReport(period, year, month);
   };
 
   const handleResolveServiceRequest = async (id) => {
@@ -1335,7 +1250,7 @@ export default function AdminDashboard({
         bc.postMessage({ type: 'order_update', order_id: orderId, ...meta, ts: Date.now() });
         bc.close();
       }
-    } catch {}
+    } catch { }
   };
 
   const handleUpdateStatus = async (orderId, newStatus, extraParams = {}) => {
@@ -2400,7 +2315,7 @@ export default function AdminDashboard({
               errorCorrectionLevel: 'M',
               color: { dark: '#000000', light: '#FFFFFF' }
             });
-          } catch (_) { }
+          } catch (_) {}
         }
       }
       htmlContent = getBillHTML(order, paymentMode, isReprint, settingsForm.printer_paper_width || '80mm', upiQrDataUrl, { upiId, payeeName });
@@ -2462,9 +2377,7 @@ export default function AdminDashboard({
     analyticsFilterRef.current = analyticsFilterState;
   }, [analyticsFilterState]);
 
-  useEffect(() => {
-    if (prevAnalyticsTokenRef.current === token) return;
-    prevAnalyticsTokenRef.current = token;
+  const resetAnalyticsFilterAndSync = () => {
     const resetFilter = { period: 'all', year: null, month: null };
     analyticsFilterRef.current = resetFilter;
     setAnalyticsFilterState(resetFilter);
@@ -2472,12 +2385,25 @@ export default function AdminDashboard({
     analyticsRequestSeqRef.current += 1;
     lifetimeRequestSeqRef.current += 1;
     lifetimeAcceptedSeqRef.current = lifetimeRequestSeqRef.current;
+  };
+
+  useEffect(() => {
+    if (prevAnalyticsTokenRef.current === token) return;
+    prevAnalyticsTokenRef.current = token;
+    resetAnalyticsFilterAndSync();
   }, [token]);
+
+  useEffect(() => {
+    if (['home', 'dishes', 'categories', 'combos'].includes(activeTab)) {
+      lifetimeRetryCountRef.current = 0;
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     if (activeTab !== 'analytics' || !token) return undefined;
     const effectToken = token;
-    const effectTenantKey = activeTenantKeyRef.current || `${effectToken}_${propSlug || localStorage.getItem('touchqr_admin_slug') || ''}`;
+    const effectSlug = propSlug || localStorage.getItem('touchqr_admin_slug') || '';
+    const effectTenantKey = activeTenantKeyRef.current || `${effectToken}_${effectSlug}`;
     const isAllTimeFilter =
       analyticsFilterState.period === 'all' &&
       !analyticsFilterState.year &&
@@ -2486,30 +2412,59 @@ export default function AdminDashboard({
     return startAnalyticsPolling({
       fetchAnalytics: async () => {
         const pollLifetimeSeq = isAllTimeFilter ? ++lifetimeRequestSeqRef.current : null;
-        const data = await fetchAdminAnalytics(
-          effectToken,
-          analyticsFilterState.period,
-          analyticsFilterState.year,
-          analyticsFilterState.month
-        );
-        if (
-          pollLifetimeSeq !== null &&
-          activeTokenRef.current === effectToken &&
-          (!activeTenantKeyRef.current || effectTenantKey === activeTenantKeyRef.current)
-        ) {
-          acceptLifetimeAnalytics(data, pollLifetimeSeq);
+        if (isAllTimeFilter) {
+          lifetimeInFlightKeyRef.current = effectTenantKey;
         }
-        return data;
+        try {
+          const data = await fetchAdminAnalytics(
+            effectToken,
+            analyticsFilterState.period,
+            analyticsFilterState.year,
+            analyticsFilterState.month
+          );
+          if (
+            pollLifetimeSeq !== null &&
+            activeTokenRef.current === effectToken &&
+            (!activeTenantKeyRef.current || effectTenantKey === activeTenantKeyRef.current)
+          ) {
+            if (acceptLifetimeAnalytics(data, pollLifetimeSeq)) {
+              lifetimeRetryCountRef.current = 0;
+            }
+          }
+          return data;
+        } finally {
+          if (isAllTimeFilter && lifetimeInFlightKeyRef.current === effectTenantKey) {
+            lifetimeInFlightKeyRef.current = '';
+          }
+        }
       },
       onSuccess: (data) => {
         setAnalyticsData(data);
+        if (
+          isAllTimeFilter &&
+          effectSlug &&
+          analyticsFilterRef.current.period === 'all' &&
+          !analyticsFilterRef.current.year &&
+          !analyticsFilterRef.current.month &&
+          activeTokenRef.current === effectToken &&
+          (!activeTenantKeyRef.current || effectTenantKey === activeTenantKeyRef.current)
+        ) {
+          try {
+            localStorage.setItem(`admin_cache_${effectSlug}_analytics`, JSON.stringify(data));
+          } catch (_) {}
+        }
       },
       onStatusChange: (nextState) => setAnalyticsSyncState(nextState),
-      onError: (err) => console.warn('Analytics polling notice:', err),
+      onError: (err) => {
+        console.warn('Analytics polling notice:', err);
+        if (err?.isUnauthorized && handleDashboardLogout) {
+          handleDashboardLogout();
+        }
+      },
       seqRef: analyticsRequestSeqRef,
       intervalMs: 10000
     });
-  }, [activeTab, token, analyticsFilterState, analyticsRetryKey]);
+  }, [activeTab, token, propSlug, analyticsFilterState, analyticsRetryKey]);
 
   const handleFilterAnalytics = (period = 'all', year = null, month = null) => {
     const nextFilter = { period, year, month };
@@ -2980,8 +2935,7 @@ export default function AdminDashboard({
       ordersRequestSeqRef.current += 1;
       serviceReqSeqRef.current += 1;
       setAnalyticsData(currentSlug ? getInitialAdminState('analytics', null) : null);
-      lifetimeRequestSeqRef.current += 1;
-      lifetimeAcceptedSeqRef.current = lifetimeRequestSeqRef.current;
+      resetAnalyticsFilterAndSync();
       lifetimeInFlightKeyRef.current = '';
       lifetimeRetryCountRef.current = 0;
       if (lifetimeRetryTimerRef.current) {
@@ -4934,13 +4888,13 @@ export default function AdminDashboard({
                       : analyticsFilterState.period
                   }
                   onExportReport={handleExportSalesReport}
-                  onDownloadAllCSV={handleDownloadAllSalesReport}
+                  onDownloadAllCSV={handleExportSalesCSV}
                   onFilterPeriod={handleFilterAnalytics}
                   syncStatus={analyticsSyncState.status}
                   syncError={analyticsSyncState.error}
                   onRetrySync={() => setAnalyticsRetryKey(prev => prev + 1)}
                   exporting={exportingReport}
-                  exportingAll={exportingReport}
+                  exportingAll={exportingAll}
                   analyticsExportEnabled={tenantCaps.analytics_export_enabled}
                   currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
                   categories={safeCategories}
@@ -5177,7 +5131,7 @@ export default function AdminDashboard({
               {!['home', 'orders', 'floor-map', 'service-requests', 'kds', 'analytics', 'dishes', 'categories', 'combos', 'qr-generator', 'offers', 'customers', 'billing', 'subscription', 'notifications', 'support', 'settings', 'pos'].includes(activeTab) && (
                 <HomeView
                   restaurantInfo={mergedRestaurantInfo}
-                  analyticsData={analyticsData}
+                  analyticsData={lifetimeAnalyticsData || (!analyticsData?.selected_period || analyticsData.selected_period === 'all' ? analyticsData : null)}
                   orders={orders}
                   serviceRequests={serviceRequests}
                   dishes={safeDishes}

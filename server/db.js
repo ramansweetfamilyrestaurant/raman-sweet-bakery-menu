@@ -8,7 +8,13 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 dotenv.config();
 
 import { getVerifiedTestDatabaseUrl, verifyTestDatabaseIdentity } from './tests/testDbGuard.js';
-import { extractRawDishId, parseJsonItems } from './utils/analyticsHelper.js';
+import {
+  extractRawDishId,
+  parseJsonItems,
+  parseSafeDate as parseAnalyticsSafeDate,
+  getFormattedLocalDate as formatAnalyticsLocalDate,
+  extractPaymentSummaryEntry
+} from './utils/analyticsHelper.js';
 
 let dbType = 'sqlite';
 let pgPool = null;
@@ -2673,34 +2679,9 @@ async function logAudit(restaurantId, actorRole, action, details) {
 const compactionLocks = new Set();
 
 async function runAutoDataSummarization(daysOld = 30, targetRestaurantId = null) {
-  const parseSafeDate = (dateVal) => {
-    if (!dateVal) return null;
-    if (dateVal instanceof Date) return isNaN(dateVal.getTime()) ? null : dateVal;
-    let str = String(dateVal).trim();
-    if (str.includes(' ') && !str.includes('T')) {
-      str = str.replace(' ', 'T');
-    }
-    str = str.replace(/([+-]\d{2})$/, '$1:00');
-    const d = new Date(str);
-    return isNaN(d.getTime()) ? null : d;
-  };
-
-  const getFormattedLocalDate = (dateObj) => {
-    const d = parseSafeDate(dateObj);
-    if (!d) return '';
-    try {
-      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
-    } catch (e) {
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    }
-  };
-
   const cutoffDate = new Date();
   cutoffDate.setDate(cutoffDate.getDate() - daysOld);
-  const cutoffDateStr = getFormattedLocalDate(cutoffDate);
+  const cutoffDateStr = formatAnalyticsLocalDate(cutoffDate);
 
   let tenantIds = [];
   if (targetRestaurantId) {
@@ -2745,7 +2726,8 @@ async function runAutoDataSummarization(daysOld = 30, targetRestaurantId = null)
         const invalidOrderIds = [];
 
         for (const o of tenantOrders) {
-          const dStr = getFormattedLocalDate(o.created_at);
+          const parsedDate = parseAnalyticsSafeDate(o.created_at);
+          const dStr = parsedDate ? formatAnalyticsLocalDate(parsedDate) : '';
           if (!dStr || dStr > cutoffDateStr) {
             continue; // Only process orders on or before the cutoff date
           }
@@ -2873,10 +2855,10 @@ async function runAutoDataSummarization(daysOld = 30, targetRestaurantId = null)
               }
             } catch (e) { }
 
-            finalPaymentMethods.upi += Number(existPayments.upi || existPayments.upi?.amount || 0);
-            finalPaymentMethods.cash += Number(existPayments.cash || existPayments.cash?.amount || 0);
-            finalPaymentMethods.card += Number(existPayments.card || existPayments.card?.amount || 0);
-            finalPaymentMethods.other += Number(existPayments.other || existPayments.other?.amount || 0);
+            finalPaymentMethods.upi += extractPaymentSummaryEntry(existPayments, 'upi').amount;
+            finalPaymentMethods.cash += extractPaymentSummaryEntry(existPayments, 'cash').amount;
+            finalPaymentMethods.card += extractPaymentSummaryEntry(existPayments, 'card').amount;
+            finalPaymentMethods.other += extractPaymentSummaryEntry(existPayments, 'other').amount;
           }
 
           const allItemsList = Object.values(finalItemsMap);

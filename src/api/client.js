@@ -854,8 +854,8 @@ export async function rejectPresenceRequest(id, token, reason = 'Rejected by sta
   return handleResponse(res, 'Failed to reject presence verification');
 }
 
-export async function fetchAdminAnalytics(token, period = 'all', year = null, month = null) {
-  let url = `${API_BASE}/admin/analytics`;
+function buildAnalyticsUrl(endpoint, period = 'all', year = null, month = null) {
+  let url = `${API_BASE}${endpoint}`;
   const params = new URLSearchParams();
   if (year && month) {
     params.append('year', year);
@@ -865,6 +865,68 @@ export async function fetchAdminAnalytics(token, period = 'all', year = null, mo
   }
   const qs = params.toString();
   if (qs) url += `?${qs}`;
+  return url;
+}
+
+function parseContentDispositionFilename(res, fallbackName) {
+  const cd = res?.headers?.get('Content-Disposition') || '';
+  const utf8Match = cd.match(/filename\*\s*=\s*UTF-8''([^;\r\n]+)/i);
+  if (utf8Match && utf8Match[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ''));
+    } catch (_) {
+      return utf8Match[1].trim().replace(/^"|"$/g, '');
+    }
+  }
+  const quotedMatch = cd.match(/filename\s*=\s*"([^"]+)"/i);
+  if (quotedMatch && quotedMatch[1]) return quotedMatch[1].trim();
+  const unquotedMatch = cd.match(/filename\s*=\s*([^;\r\n]+)/i);
+  if (unquotedMatch && unquotedMatch[1]) return unquotedMatch[1].trim();
+  return fallbackName;
+}
+
+async function fetchAnalyticsExportBlob(endpoint, fallbackName, token, period = 'all', year = null, month = null) {
+  const url = buildAnalyticsUrl(endpoint, period, year, month);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30000);
+  try {
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      const err = new Error(errData.message || errData.error || `Export failed with HTTP ${res.status}`);
+      err.status = res.status;
+      err.feature = errData.feature;
+      err.error = errData.error || '';
+      err.code = errData.code || errData.error || '';
+      if (res.status === 401 || (res.status === 403 && (errData.error === 'Invalid or expired token.' || (errData.message && errData.message.includes('expired token'))))) {
+        err.isUnauthorized = true;
+      }
+      if (res.status === 403 && (errData.error === 'SUBSCRIPTION_EXPIRED' || (errData.message && errData.message.includes('expired')))) {
+        err.isSubscriptionExpired = true;
+        err.code = 'SUBSCRIPTION_EXPIRED';
+      }
+      throw err;
+    }
+    const blob = await res.blob();
+    const filename = parseContentDispositionFilename(res, fallbackName);
+    return { blob, filename };
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      const timeoutErr = new Error('Export request timed out. Please try again.');
+      timeoutErr.isTimeout = true;
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export async function fetchAdminAnalytics(token, period = 'all', year = null, month = null) {
+  const url = buildAnalyticsUrl('/admin/analytics', period, year, month);
 
   return fetchWithTimeout(
     url,
@@ -875,55 +937,29 @@ export async function fetchAdminAnalytics(token, period = 'all', year = null, mo
 }
 
 export async function exportAdminAnalyticsCSV(token, period = 'all', year = null, month = null) {
-  let url = `${API_BASE}/admin/analytics/export/csv`;
-  const params = new URLSearchParams();
-  if (year && month) {
-    params.append('year', year);
-    params.append('month', month);
-  } else if (period && period !== 'all') {
-    params.append('period', period);
-  }
-  const qs = params.toString();
-  if (qs) url += `?${qs}`;
-
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData.error || `Export failed with HTTP ${res.status}`);
-  }
-  return await res.blob();
+  const { blob, filename } = await fetchAnalyticsExportBlob(
+    '/admin/analytics/export/csv',
+    'Sales_Report.csv',
+    token,
+    period,
+    year,
+    month
+  );
+  try {
+    Object.defineProperty(blob, 'filename', { value: filename, configurable: true });
+  } catch (_) {}
+  return blob;
 }
 
 export async function exportAdminAnalyticsXLSX(token, period = 'all', year = null, month = null) {
-  let url = `${API_BASE}/admin/analytics/export/xlsx`;
-  const params = new URLSearchParams();
-  if (year && month) {
-    params.append('year', year);
-    params.append('month', month);
-  } else if (period && period !== 'all') {
-    params.append('period', period);
-  }
-  const qs = params.toString();
-  if (qs) url += `?${qs}`;
-
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    const err = new Error(errData.error || `Export failed with HTTP ${res.status}`);
-    err.status = res.status;
-    err.feature = errData.feature;
-    throw err;
-  }
-  const blob = await res.blob();
-  const contentDisposition = res.headers.get('Content-Disposition') || '';
-  let filename = 'Sales_Report.xlsx';
-  const match = contentDisposition.match(/filename="?([^"]+)"?/);
-  if (match && match[1]) filename = match[1];
-  return { blob, filename };
+  return fetchAnalyticsExportBlob(
+    '/admin/analytics/export/xlsx',
+    'Sales_Report.xlsx',
+    token,
+    period,
+    year,
+    month
+  );
 }
 
 // ========== COMBO / THALI DEALS ==========
