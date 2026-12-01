@@ -283,3 +283,26 @@ export const supportTicketReplyRateLimiter = [
   enforceDistributedRateLimitGuard('tkt_reply'),
   innerTicketReplyLimiter
 ];
+
+/**
+ * 11. AI Review Reply Generation Rate Limiter
+ * Protection against tenant/IP abuse of external LLM API quota
+ * Limit: 25 requests per restaurant/IP per 5 minutes (elevated in test mode)
+ */
+const innerAiReviewReplyLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000, // 5 minutes
+  max: process.env.NODE_ENV === 'test' ? 1000 : 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  passOnStoreError: true,
+  validate: { keyGeneratorIpFallback: false },
+  keyGenerator: (req) => `ai_review:${req.user?.restaurant_id || req.ip || 'anonymous'}`,
+  store: getRateLimitStore('ai_review:'),
+  message: { error: 'TOO_MANY_AI_REQUESTS', message: 'Too many AI review reply requests. Please wait a few minutes before generating more.' },
+  handler: createRateLimitHandler({ error: 'TOO_MANY_AI_REQUESTS', message: 'Too many AI review reply requests. Please wait a few minutes before generating more.' })
+});
+
+export const aiReviewReplyRateLimiter = [
+  enforceDistributedRateLimitGuard('ai_review_reply'),
+  innerAiReviewReplyLimiter
+];

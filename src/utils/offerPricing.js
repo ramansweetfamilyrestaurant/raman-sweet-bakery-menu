@@ -40,7 +40,7 @@ export function calculateOfferPrice(basePrice, offer, sym = '₹') {
     discounted = Math.max(0, roundOfferCurrency(numBase - discAmt));
     badge = `${pct}% OFF`;
   } else if (offer.type === 'flat') {
-    const flatVal = Math.max(0, rawValue);
+    const flatVal = Math.max(0, roundOfferCurrency(rawValue));
     const discAmt = roundOfferCurrency(Math.min(numBase, flatVal));
     discounted = Math.max(0, roundOfferCurrency(numBase - discAmt));
     badge = cleanSym ? `${cleanSym}${flatVal} OFF` : `${flatVal} OFF`;

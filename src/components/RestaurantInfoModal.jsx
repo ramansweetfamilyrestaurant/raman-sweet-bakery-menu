@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { X, Clock, Phone, MapPin, ShieldCheck, ExternalLink, Star, Store } from 'lucide-react';
 import { getRestaurantLogoUrl } from '../utils/imageHelper';
 import { triggerHaptic } from '../utils/haptics';
+import { sanitizeHttpUrl, openSafeExternalUrl } from '../utils/customerHelpers';
 
 export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpenReviewModal }) {
   useEffect(() => {
@@ -22,8 +23,9 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
   const phoneText = String(info?.phone || '').trim();
   const addressText = String(info?.address || '').trim();
   const mapsUrl = String(info?.google_maps_url || '').trim();
+  const safeMapsUrl = sanitizeHttpUrl(mapsUrl);
   const hasReviewsBtn = Boolean(info?.google_reviews_enabled);
-  const hasAnyInfo = Boolean(fssaiText || openingHoursText || phoneText || addressText || mapsUrl || hasReviewsBtn);
+  const hasAnyInfo = Boolean(fssaiText || openingHoursText || phoneText || addressText || safeMapsUrl || hasReviewsBtn);
 
   const infoRowStyle = {
     background: 'var(--bg-secondary, #F8FAFC)',
@@ -260,9 +262,9 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
               </a>
             )}
 
-            {mapsUrl && (
+            {safeMapsUrl && (
               <a
-                href={mapsUrl}
+                href={safeMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => triggerHaptic('light')}
@@ -296,7 +298,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                   triggerHaptic('medium');
                   if (onClose) onClose();
                   if (onOpenReviewModal) onOpenReviewModal();
-                  else if (info?.google_review_url) window.open(info.google_review_url, '_blank');
+                  else openSafeExternalUrl(info?.google_review_url, info?.google_maps_url);
                 }}
                 style={{
                   flex: '1 1 auto',

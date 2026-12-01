@@ -152,3 +152,25 @@ export function buildScopedStorageKey(prefix, { slug = '', spaceType = 'table', 
   const cleanSlug = String(slug || 'default').trim().toLowerCase() || 'default';
   return `${prefix}_${cleanSlug}_${cleanSpace}_${cleanNum}`;
 }
+
+export function sanitizeHttpUrl(rawUrl, fallback = '') {
+  if (typeof rawUrl !== 'string') return fallback;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return fallback;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return trimmed;
+    }
+  } catch {
+    // Reject relative/malformed URLs for external links
+  }
+  return fallback;
+}
+
+export function openSafeExternalUrl(rawUrl, fallbackUrl = '') {
+  const safeUrl = sanitizeHttpUrl(rawUrl) || sanitizeHttpUrl(fallbackUrl);
+  if (!safeUrl || typeof window === 'undefined') return false;
+  window.open(safeUrl, '_blank', 'noopener,noreferrer');
+  return true;
+}

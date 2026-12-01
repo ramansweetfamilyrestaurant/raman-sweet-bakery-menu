@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { resolveTenantCapabilities } from '../../../utils/planCapabilities';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
+import { sanitizeHttpUrl, openSafeExternalUrl } from '../../../utils/customerHelpers';
 
 export default function ReviewView({ 
   settingsForm = {}, 
@@ -412,7 +413,7 @@ export default function ReviewView({
 
     // Open Google Review page if connected
     if (settingsForm?.google_review_url) {
-      window.open(settingsForm.google_review_url, '_blank');
+      openSafeExternalUrl(settingsForm.google_review_url);
     }
   };
 
@@ -665,7 +666,7 @@ export default function ReviewView({
 
           {isGoogleConnected ? (
             <a
-              href={settingsForm.google_review_url}
+              href={sanitizeHttpUrl(settingsForm.google_review_url) || '#'}
               target="_blank"
               rel="noopener noreferrer"
               style={{
@@ -908,7 +909,7 @@ export default function ReviewView({
                       {settingsForm.google_review_url}
                     </code>
                     <a
-                      href={settingsForm.google_review_url}
+                      href={sanitizeHttpUrl(settingsForm.google_review_url) || '#'}
                       target="_blank"
                       rel="noopener noreferrer"
                       style={{
@@ -1133,7 +1134,7 @@ export default function ReviewView({
 
                       {settingsForm?.google_review_url && (
                         <a
-                          href={settingsForm.google_review_url}
+                          href={sanitizeHttpUrl(settingsForm.google_review_url) || '#'}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}

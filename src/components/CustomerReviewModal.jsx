@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, 
   Star, 
@@ -13,6 +13,7 @@ import {
 import { generateSmartReview, getCustomerReviewProfile } from '../utils/aiReviewGenerator';
 import { getBusinessTerminology } from '../utils/businessTaxonomy';
 import { resolveImageUrl } from '../utils/imageHelper';
+import { sanitizeHttpUrl, openSafeExternalUrl } from '../utils/customerHelpers';
 
 export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
   const isHi = lang === 'hi';
@@ -26,30 +27,46 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
   const [customNote, setCustomNote] = useState('');
   const [showNoteInput, setShowNoteInput] = useState(false);
   const [generatedReview, setGeneratedReview] = useState('');
+  const [isEdited, setIsEdited] = useState(false);
   const [copiedToast, setCopiedToast] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
+  const actionTimerRef = useRef(null);
 
-  // Lock body scrolling when modal is mounted on mobile
+  // Lock body scrolling, listen for Escape, and clear pending timers on unmount
   useEffect(() => {
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && onClose) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = originalOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+      if (actionTimerRef.current) clearTimeout(actionTimerRef.current);
     };
-  }, []);
+  }, [onClose]);
 
-  // Re-generate AI review on any input change
+  // Reset chip selection & edited state when outlet/business vertical changes
   useEffect(() => {
+    setSelectedChips(profile.defaultChips || []);
+    setIsEdited(false);
+  }, [profile.typeKey, restoName]);
+
+  // Re-generate AI review on input change unless customer manually edited the draft
+  useEffect(() => {
+    if (isEdited) return;
     const reviewText = generateSmartReview({
       restoName,
       restoType: info?.resto_type,
       businessType: info?.business_type,
       rating,
       selectedChips,
-      customNote
+      customNote,
+      lang
     });
     setGeneratedReview(reviewText);
-  }, [restoName, info?.resto_type, info?.business_type, rating, selectedChips, customNote]);
+  }, [restoName, info?.resto_type, info?.business_type, rating, selectedChips, customNote, lang, isEdited]);
 
   const toggleChip = (chipLabel) => {
     if (selectedChips.includes(chipLabel)) {
@@ -59,20 +76,41 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
     }
   };
 
-  const handleCopyAndPost = async () => {
-    // Robust copy to clipboard with fallback for non-secure / webview contexts
+  const handleResetReviewDraft = () => {
+    setIsEdited(false);
+    setGeneratedReview(
+      generateSmartReview({
+        restoName,
+        restoType: info?.resto_type,
+        businessType: info?.business_type,
+        rating,
+        selectedChips,
+        customNote,
+        lang
+      })
+    );
+  };
+
+  const handleCopyAndPost = () => {
+    // Open destination synchronously in the user gesture (prevents iOS Safari popup blocking)
+    const googleUrl = sanitizeHttpUrl(info?.google_review_url)
+      || sanitizeHttpUrl(info?.google_maps_url)
+      || `https://www.google.com/search?q=${encodeURIComponent(restoName + ' ' + (info?.address || ''))}`;
+
     try {
       if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(generatedReview);
+        navigator.clipboard.writeText(generatedReview).catch(() => {});
       } else {
         const textArea = document.createElement('textarea');
         textArea.value = generatedReview;
+        textArea.setAttribute('readonly', '');
         textArea.style.position = 'fixed';
         textArea.style.left = '-999999px';
         textArea.style.top = '-999999px';
         document.body.appendChild(textArea);
         textArea.focus();
         textArea.select();
+        textArea.setSelectionRange(0, textArea.value.length);
         document.execCommand('copy');
         document.body.removeChild(textArea);
       }
@@ -80,29 +118,29 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
       console.warn('Clipboard copy error, proceeding to open URL:', err);
     }
 
+    openSafeExternalUrl(googleUrl);
     setCopiedToast(true);
 
-    setTimeout(() => {
+    if (actionTimerRef.current) clearTimeout(actionTimerRef.current);
+    actionTimerRef.current = setTimeout(() => {
       setCopiedToast(false);
-      const hasCustomUrl = info?.google_review_url && typeof info.google_review_url === 'string' && info.google_review_url.trim() !== '';
-      const googleUrl = hasCustomUrl
-        ? info.google_review_url.trim()
-        : `https://www.google.com/search?q=${encodeURIComponent(restoName + ' ' + (info?.address || ''))}`;
-      window.open(googleUrl, '_blank');
       if (onClose) onClose();
     }, 850);
   };
 
   const handleWhatsAppManager = () => {
-    const rawNumber = info?.whatsapp_number || info?.phone || '';
-    const cleanNumber = String(rawNumber).replace(/[^0-9]/g, '');
+    const rawNumber = String(info?.whatsapp_number || info?.phone || '').trim();
+    const cleanNumber = rawNumber.replace(/[^0-9]/g, '');
     const textMsg = encodeURIComponent(
       `Hello ${restoName}, I would like to share private feedback about my recent visit: "${generatedReview || customNote || 'Regarding food/service'}"`
     );
-    const waUrl = cleanNumber 
-      ? `https://wa.me/${cleanNumber.length === 10 ? '91' + cleanNumber : cleanNumber}?text=${textMsg}`
+    const formattedPhone = rawNumber.startsWith('+')
+      ? cleanNumber
+      : (/^[6-9]\d{9}$/.test(cleanNumber) ? `91${cleanNumber}` : cleanNumber);
+    const waUrl = formattedPhone
+      ? `https://wa.me/${formattedPhone}?text=${textMsg}`
       : `https://wa.me/?text=${textMsg}`;
-    window.open(waUrl, '_blank');
+    openSafeExternalUrl(waUrl);
     if (onClose) onClose();
   };
 
@@ -222,6 +260,9 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
       `}</style>
 
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="customer-review-title"
         className="customer-review-sheet"
         style={{
           background: '#FFFFFF',
@@ -287,7 +328,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
               )}
             </div>
             <div style={{ minWidth: 0 }}>
-              <h3 style={{
+              <h3 id="customer-review-title" style={{
                 margin: 0,
                 fontSize: '0.94rem',
                 fontWeight: 800,
@@ -375,6 +416,8 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                     key={star}
                     type="button"
                     className="review-star-btn"
+                    aria-label={isHi ? `5 में से ${star} स्टार रेटिंग दें` : `Rate ${star} out of 5 stars`}
+                    aria-pressed={star <= rating}
                     onClick={() => setRating(star)}
                     style={{
                       background: 'none',
@@ -454,6 +497,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                       key={chip.id}
                       type="button"
                       className="review-chip-btn"
+                      aria-pressed={isSelected}
                       onClick={() => toggleChip(chip.label)}
                       style={{
                         background: isSelected ? '#0F172A' : '#F8FAFC',
@@ -483,19 +527,21 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
               <input
                 type="text"
+                aria-label={isHi ? 'डिश या नोट लिखें' : 'Mention a dish or item'}
                 value={customNote}
                 onChange={(e) => setCustomNote(e.target.value)}
                 placeholder={isHi ? 'डिश या मिठाई का नाम लिखें (जैसे काजू कतली, पनीर बटर...)' : (profile.placeholder || 'Mention a dish or item...')}
                 autoFocus
                 style={{
                   flex: 1,
-                  height: '36px',
-                  padding: '0 10px',
+                  minWidth: 0,
+                  minHeight: '38px',
+                  padding: '6px 10px',
                   borderRadius: '10px',
                   border: '1px solid #CBD5E1',
                   background: '#FFFFFF',
                   color: '#0F172A',
-                  fontSize: '0.76rem',
+                  fontSize: '16px',
                   outline: 'none',
                   boxSizing: 'border-box'
                 }}
@@ -507,14 +553,16 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                   setShowNoteInput(false);
                 }}
                 style={{
-                  height: '36px',
-                  padding: '0 8px',
+                  height: '38px',
+                  padding: '0 10px',
                   borderRadius: '10px',
                   border: '1px solid #E2E8F0',
                   background: '#F8FAFC',
                   color: '#64748B',
-                  fontSize: '0.70rem',
-                  cursor: 'pointer'
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  flexShrink: 0
                 }}
               >
                 {isHi ? 'हटाएं' : 'Cancel'}
@@ -532,7 +580,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
             flexDirection: 'column',
             gap: '8px'
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
               <span style={{
                 background: '#EEF2FF',
                 color: '#4338CA',
@@ -546,21 +594,48 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
               }}>
                 <Sparkles size={11} /> {isHi ? 'सुझाया गया रिव्यू (AI)' : 'AI Suggested Review'}
               </span>
-              <span style={{ fontSize: '0.68rem', color: '#94A3B8', fontWeight: 600 }}>
-                {isHi ? 'टैप करके बदलें' : 'Tap text to edit'}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {isEdited && (
+                  <button
+                    type="button"
+                    onClick={handleResetReviewDraft}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      fontSize: '0.68rem',
+                      fontWeight: 700,
+                      color: '#2563EB',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '3px'
+                    }}
+                  >
+                    <RotateCcw size={11} />
+                    <span>{isHi ? 'रीसेट' : 'Reset'}</span>
+                  </button>
+                )}
+                <span style={{ fontSize: '0.68rem', color: '#94A3B8', fontWeight: 600 }}>
+                  {isHi ? 'टैप करके बदलें' : 'Tap text to edit'}
+                </span>
+              </div>
             </div>
 
             <textarea
+              aria-label={isHi ? 'सुझाया गया गूगल रिव्यू टेक्स्ट' : 'Suggested Google review text'}
               value={generatedReview}
-              onChange={(e) => setGeneratedReview(e.target.value)}
+              onChange={(e) => {
+                setIsEdited(true);
+                setGeneratedReview(e.target.value);
+              }}
               rows={3}
               style={{
                 width: '100%',
                 border: 'none',
                 background: 'transparent',
                 resize: 'none',
-                fontSize: '0.80rem',
+                fontSize: '16px',
                 lineHeight: 1.45,
                 color: '#1E293B',
                 fontWeight: 500,
@@ -579,7 +654,8 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                 onClick={handleWhatsAppManager}
                 style={{
                   width: '100%',
-                  height: '46px',
+                  minHeight: '46px',
+                  padding: '10px 14px',
                   background: '#25D366',
                   color: '#FFFFFF',
                   border: 'none',
@@ -591,10 +667,13 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '8px',
+                  whiteSpace: 'normal',
+                  textAlign: 'center',
+                  lineHeight: 1.25,
                   boxShadow: '0 4px 12px rgba(37, 211, 102, 0.3)'
                 }}
               >
-                <MessageCircle size={18} />
+                <MessageCircle size={18} style={{ flexShrink: 0 }} />
                 <span>{isHi ? 'सीधे मैनेजर से बात करें (व्हाट्सएप)' : 'Share Feedback with Management (Private)'}</span>
               </button>
 
@@ -608,7 +687,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                   fontSize: '0.74rem',
                   fontWeight: 700,
                   cursor: 'pointer',
-                  padding: '4px 0',
+                  padding: '6px 0',
                   textDecoration: 'underline'
                 }}
               >
@@ -622,7 +701,8 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
               onClick={handleCopyAndPost}
               style={{
                 width: '100%',
-                height: '46px',
+                minHeight: '46px',
+                padding: '10px 14px',
                 background: copiedToast ? '#16A34A' : '#1A73E8',
                 color: '#FFFFFF',
                 border: 'none',
@@ -634,6 +714,9 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px',
+                whiteSpace: 'normal',
+                textAlign: 'center',
+                lineHeight: 1.25,
                 boxShadow: copiedToast
                   ? '0 4px 12px rgba(22, 163, 74, 0.3)'
                   : '0 4px 12px rgba(26, 115, 232, 0.25)',

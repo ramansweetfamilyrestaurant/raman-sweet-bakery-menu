@@ -33,7 +33,9 @@ import {
   isCustomDomainHost,
   parseCustomerSpaceFromLocation,
   isCustomerSpaceValid,
-  buildScopedStorageKey
+  buildScopedStorageKey,
+  sanitizeHttpUrl,
+  openSafeExternalUrl
 } from './utils/customerHelpers';
 import { formatOrderLabel, resolveBusinessOrderNumber } from './utils/orderNumberHelper';
 import { clearBrowserCachesSafe, tryReserveChunkReload } from './utils/chunkRecovery';
@@ -753,6 +755,13 @@ export default function App() {
 
   const handleSendWhatsAppOrder = () => {
     if (!info || cartItems.length === 0) return;
+    if (nextOfferTransitionMsRef.current && Date.now() >= nextOfferTransitionMsRef.current) {
+      loadMenuData(info?.slug || '', true);
+      alert(lang === 'hi'
+        ? 'कुछ ऑफर का समय बदल गया है। कृपया ताज़ा कीमतें जांचकर दोबारा ऑर्डर भेजें।'
+        : 'An offer schedule just updated. Menu prices have been refreshed—please review your cart and tap Send again.');
+      return;
+    }
     const rawPhone = info.whatsapp_number || info.phone || '';
     const phone = rawPhone.replace(/[^0-9]/g, '');
     if (!phone) {
@@ -824,6 +833,17 @@ export default function App() {
   const [presenceModalOpen, setPresenceModalOpen] = useState(false);
   const [presencePolicy, setPresencePolicy] = useState(null);
   const pendingOrderPayloadRef = useRef(null);
+  const menuTransitionTimerRef = useRef(null);
+  const nextOfferTransitionMsRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (menuTransitionTimerRef.current) {
+        clearTimeout(menuTransitionTimerRef.current);
+        menuTransitionTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Invalidate presence token when physical table or restaurant context changes
   useEffect(() => {
@@ -2003,7 +2023,7 @@ export default function App() {
         return;
       }
       const serverSub = Number(res?.subtotal_amount);
-      const hasPriceDrift = Number.isFinite(serverSub) && Math.abs(serverSub - grandTotal) >= 0.5;
+      const hasPriceDrift = Number.isFinite(serverSub) && Math.abs(serverSub - grandTotal) >= 0.01;
       if (hasPriceDrift) {
         loadMenuData(slug, true);
       }
@@ -2182,7 +2202,7 @@ export default function App() {
       }
       const cartSub = payload.items.reduce((sum, it) => sum + ((Number(it.price) || 0) * (Number(it.quantity) || 1)), 0);
       const serverSub = Number(res?.subtotal_amount);
-      const hasPriceDrift = Number.isFinite(serverSub) && Math.abs(serverSub - cartSub) >= 0.5;
+      const hasPriceDrift = Number.isFinite(serverSub) && Math.abs(serverSub - cartSub) >= 0.01;
       if (hasPriceDrift) {
         loadMenuData(payload?.slug || '', true);
       }
@@ -2306,6 +2326,21 @@ export default function App() {
               catData = bundle.categories || [];
               dishData = bundle.dishes || [];
               comboData = bundle.combos || [];
+              if (menuTransitionTimerRef.current) {
+                clearTimeout(menuTransitionTimerRef.current);
+                menuTransitionTimerRef.current = null;
+              }
+              nextOfferTransitionMsRef.current = null;
+              if (bundle.next_transition_at) {
+                const nextMs = new Date(bundle.next_transition_at).getTime();
+                if (!Number.isNaN(nextMs)) {
+                  nextOfferTransitionMsRef.current = nextMs;
+                  const delayMs = Math.min(2147483647, Math.max(500, nextMs - Date.now() + 250));
+                  menuTransitionTimerRef.current = setTimeout(() => {
+                    loadMenuData(infoData?.slug || slug || '', true);
+                  }, delayMs);
+                }
+              }
               console.log('[PUBLIC TENANT] resolved restaurant id:', infoData.id);
               console.log('[PUBLIC TENANT] resolved restaurant name:', infoData.name);
             }
@@ -3100,13 +3135,11 @@ export default function App() {
     if (isAiReviewEnabled) {
       setShowReviewModal(true);
     } else {
-      const targetUrl = (info?.google_review_url && typeof info.google_review_url === 'string' && info.google_review_url.trim())
-        ? info.google_review_url.trim()
-        : (info?.google_maps_url && typeof info.google_maps_url === 'string' && info.google_maps_url.trim())
-          ? info.google_maps_url.trim()
-          : `https://www.google.com/search?q=${encodeURIComponent((info?.name || 'TouchQR Store') + ' ' + (info?.address || ''))}`;
+      const targetUrl = sanitizeHttpUrl(info?.google_review_url)
+        || sanitizeHttpUrl(info?.google_maps_url)
+        || `https://www.google.com/search?q=${encodeURIComponent((info?.name || 'TouchQR Store') + ' ' + (info?.address || ''))}`;
 
-      window.open(targetUrl, '_blank');
+      openSafeExternalUrl(targetUrl);
     }
   };
 
@@ -5434,19 +5467,19 @@ export default function App() {
                                   {getCurrencySymbol(info?.currency_symbol)}{formatPriceNumber(comparePrice)}
                                 </span>
                               )}
-                              {hasDiscount && comparePrice > effectivePrice && (
+                              {(combo.offer_badge || (hasDiscount && comparePrice > effectivePrice)) && (
                                 <span style={{
                                   fontSize: '0.62rem',
                                   fontWeight: 800,
-                                  color: '#15803D',
-                                  background: '#DCFCE7',
-                                  border: '1px solid #BBF7D0',
+                                  color: combo.offer_badge ? '#FFFFFF' : '#15803D',
+                                  background: combo.offer_badge ? 'linear-gradient(135deg, #EF4444, #DC2626)' : '#DCFCE7',
+                                  border: combo.offer_badge ? 'none' : '1px solid #BBF7D0',
                                   padding: '1px 5px',
                                   borderRadius: '4px',
                                   lineHeight: 1.1,
                                   letterSpacing: '0.02em'
                                 }}>
-                                  {Math.round(((comparePrice - effectivePrice) / comparePrice) * 100)}% OFF
+                                  {combo.offer_badge || `${Math.round(((comparePrice - effectivePrice) / comparePrice) * 100)}% OFF`}
                                 </span>
                               )}
                             </div>

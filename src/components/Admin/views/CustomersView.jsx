@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Users, 
   Search, 
@@ -53,11 +53,14 @@ export default function CustomersView({
   const sym = getCurrencySymbol(settingsForm?.currency_symbol !== undefined ? settingsForm.currency_symbol : (restaurantInfo?.currency_symbol || currencySymbol));
   
   // SuperAdmin-configured data retention policy (Dynamic)
-  const retentionDays = Number(
-    restaurantInfo?.order_retention_days || 
-    settingsForm?.order_retention_days || 
-    90
-  );
+  const retentionDays = (() => {
+    const explicit = Number(restaurantInfo?.order_retention_days || settingsForm?.order_retention_days || 0);
+    if (explicit > 0) return explicit;
+    const tier = String(restaurantInfo?.plan_tier || settingsForm?.plan_tier || '').toLowerCase();
+    if (restaurantInfo?.is_complimentary || restaurantInfo?.is_vip || tier.includes('enterprise') || tier.includes('vip')) return 365;
+    if (tier === 'basic') return 30;
+    return 90;
+  })();
 
   // Live Orders State (merges retained fetch history + newer live orders)
   const [rawOrders, setRawOrders] = useState(Array.isArray(orders) && orders.length > 0 ? orders : []);
@@ -73,6 +76,17 @@ export default function CustomersView({
   // Guest Detail Drawer / Modal State (tracked by ID so drawer refreshes cleanly)
   const [selectedGuestId, setSelectedGuestId] = useState(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
+  const loadRequestIdRef = useRef(0);
+  const copyTimerRef = useRef(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   // Merge live incoming orders from parent dashboard cleanly without dropping historical records
   useEffect(() => {
@@ -84,7 +98,17 @@ export default function CustomersView({
       orders.forEach(o => {
         const key = String(o.id);
         const existing = byId.get(key);
-        if (!existing || existing.status !== o.status || existing.is_settled !== o.is_settled || existing.payment_method !== o.payment_method || existing.total_amount !== o.total_amount || existing.items !== o.items) {
+        if (
+          !existing ||
+          existing.status !== o.status ||
+          existing.is_settled !== o.is_settled ||
+          existing.payment_method !== o.payment_method ||
+          existing.total_amount !== o.total_amount ||
+          existing.grand_total_amount !== o.grand_total_amount ||
+          existing.customer_name !== o.customer_name ||
+          existing.customer_phone !== o.customer_phone ||
+          existing.items !== o.items
+        ) {
           byId.set(key, o);
           changed = true;
         }
@@ -93,24 +117,29 @@ export default function CustomersView({
     });
   }, [orders]);
 
-  // Load all retained orders for tenant
+  // Load all retained orders for tenant cleanly without race conditions
   const loadOrders = useCallback(async (isManualRefresh = false) => {
     if (!token) return;
+    const reqId = ++loadRequestIdRef.current;
     if (isManualRefresh) setRefreshing(true);
     else setLoading(true);
     setErrorMsg('');
 
     try {
       const data = await fetchAdminOrders(token, 'all');
+      if (!isMountedRef.current || reqId !== loadRequestIdRef.current) return;
       if (Array.isArray(data)) {
         setRawOrders(data);
       }
     } catch (err) {
+      if (!isMountedRef.current || reqId !== loadRequestIdRef.current) return;
       console.warn('Failed to load retained orders for customer insights:', err);
       setErrorMsg(err.message || 'Failed to load guest activity');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (isMountedRef.current && reqId === loadRequestIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [token]);
 
@@ -119,17 +148,36 @@ export default function CustomersView({
     loadOrders();
   }, [loadOrders]);
 
-  // Copy phone handler
+  // Copy phone handler with HTTP/WebView fallback
   const handleCopyPhone = async (phoneNumber) => {
     if (!phoneNumber) return;
+    let copied = false;
     try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText && (typeof window === 'undefined' || window.isSecureContext)) {
         await navigator.clipboard.writeText(phoneNumber);
-        setCopiedPhone(true);
-        setTimeout(() => setCopiedPhone(false), 2000);
+        copied = true;
+      } else if (typeof document !== 'undefined') {
+        const textArea = document.createElement('textarea');
+        textArea.value = phoneNumber;
+        textArea.setAttribute('readonly', '');
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        textArea.setSelectionRange(0, textArea.value.length);
+        copied = document.execCommand('copy');
+        document.body.removeChild(textArea);
       }
     } catch (_) {
-      // Clipboard API unavailable in restricted context
+      copied = false;
+    }
+    if (copied) {
+      setCopiedPhone(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) setCopiedPhone(false);
+      }, 2000);
     }
   };
 
@@ -149,6 +197,21 @@ export default function CustomersView({
     () => (selectedGuestId ? guestRecords.find(g => g.id === selectedGuestId) || null : null),
     [guestRecords, selectedGuestId]
   );
+
+  // Lock background scrolling and support Escape key while guest detail sheet is open
+  useEffect(() => {
+    if (!selectedGuest) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setSelectedGuestId(null);
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [selectedGuest]);
 
   // Filtered and Searched Guest Records
   const displayedGuests = useMemo(() => {
@@ -270,13 +333,9 @@ export default function CustomersView({
           }
         }
         @media (max-width: 768px) {
-          .guest-timeframe-select {
-            font-size: 0.80rem !important;
-            min-height: 36px !important;
-            height: 36px !important;
-          }
+          .guest-timeframe-select,
           .guest-search-input {
-            font-size: 0.85rem !important;
+            font-size: 16px !important;
             min-height: 40px !important;
             height: 40px !important;
           }
@@ -836,7 +895,15 @@ export default function CustomersView({
                     return (
                       <tr
                         key={guest.id}
+                        role="button"
+                        tabIndex={0}
                         onClick={() => setSelectedGuestId(guest.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedGuestId(guest.id);
+                          }
+                        }}
                         className="guest-row-item"
                         style={{
                           borderBottom: '1px solid #F1F5F9',
@@ -994,7 +1061,15 @@ export default function CustomersView({
               displayedGuests.map((guest) => (
                 <div
                   key={guest.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setSelectedGuestId(guest.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedGuestId(guest.id);
+                    }
+                  }}
                   style={{
                     background: '#FFFFFF',
                     borderRadius: '12px',
@@ -1374,6 +1449,9 @@ export default function CustomersView({
           }}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="guest-drawer-title"
             className="guest-details-sheet-panel"
             onClick={(e) => e.stopPropagation()}
             style={{
@@ -1401,12 +1479,13 @@ export default function CustomersView({
                 <span style={{ fontSize: '0.66rem', fontWeight: 800, color: selectedGuest.isIdentified ? '#059669' : '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   {selectedGuest.isIdentified ? 'Customer Details' : 'Guest Activity'}
                 </span>
-                <h2 style={{ fontSize: '1.12rem', fontWeight: 900, color: '#0F172A', margin: '2px 0 0 0' }}>
+                <h2 id="guest-drawer-title" style={{ fontSize: '1.12rem', fontWeight: 900, color: '#0F172A', margin: '2px 0 0 0' }}>
                   {selectedGuest.displayName}
                 </h2>
               </div>
               <button
                 type="button"
+                aria-label="Close customer details"
                 onClick={() => setSelectedGuestId(null)}
                 style={{
                   width: '32px',
@@ -1529,7 +1608,10 @@ export default function CustomersView({
                   {selectedGuest.orders.map((ord, idx) => {
                     const items = parseOrderItemsSafe(ord.items);
                     const ordTime = parseOrderDateSafe(ord.created_at);
-                    const ordTotal = Number(ord.total_amount || ord.grand_total_amount || 0);
+                    const rawOrdTotal = (ord.total_amount !== undefined && ord.total_amount !== null && ord.total_amount !== '')
+                      ? Number(ord.total_amount)
+                      : Number(ord.grand_total_amount ?? 0);
+                    const ordTotal = Number.isFinite(rawOrdTotal) && rawOrdTotal >= 0 ? rawOrdTotal : 0;
                     const ordLocationLabel = formatGuestOrderLocation(ord, restaurantInfo);
 
                     return (

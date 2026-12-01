@@ -34,6 +34,7 @@ import {
 } from '../../../api/client';
 import { CUSTOMER_MENU_THEMES, THEME_LIST, resolveTheme, isThemeAllowedForPlan } from '../../../constants/themes';
 import { resolveTenantCapabilities } from '../../../utils/planCapabilities';
+import { sanitizeHttpUrl } from '../../../utils/customerHelpers';
 import BillingView from './BillingView';
 import { playKitchenSiren, unlockNotificationSound } from '../../../utils/soundManager';
 
@@ -2139,9 +2140,9 @@ export default function SetupView({
               }}
             />
           </div>
-          {settingsForm.google_review_url && (
+          {sanitizeHttpUrl(settingsForm.google_review_url) && (
             <a
-              href={settingsForm.google_review_url}
+              href={sanitizeHttpUrl(settingsForm.google_review_url)}
               target="_blank"
               rel="noopener noreferrer"
               style={{

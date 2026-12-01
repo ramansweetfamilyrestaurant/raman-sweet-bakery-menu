@@ -6,8 +6,8 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { query, withTransaction, getDbType } from '../db.js';
 import { isR2Active } from '../services/r2ImageService.js';
-import { 
-  registrationRateLimiter, 
+import {
+  registrationRateLimiter,
   authExchangeRateLimiter,
   locationVerifyRateLimiter,
   orderCreationRateLimiter,
@@ -18,20 +18,20 @@ import { JWT_SECRET } from '../config/jwt.js';
 import { isAuthoritativeComplimentaryTenant } from '../services/subscriptionState.js';
 import { resolvePlanAllowedThemes } from '../config/themes.js';
 import { exchangeAuthCode } from '../services/authCodeService.js';
-import { calculateOfferPrice } from '../../src/utils/offerPricing.js';
+import { calculateOfferPrice, roundOfferCurrency } from '../../src/utils/offerPricing.js';
 import { isCustomDomainHost } from '../../src/utils/customerHelpers.js';
-export { calculateOfferPrice };
+export { calculateOfferPrice, roundOfferCurrency };
 import { checkExpiredSubscriptions } from '../subscriptionCron.js';
 import { verifyQrToken, normalizeSpaceType, normalizeSpaceNumber, validateSpaceCapacity, generateRestaurantQrSecret } from '../utils/qrSecurity.js';
 import { publishOrderLiveEvent, subscribeRestaurantOrders } from '../utils/orderLiveBus.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
 import { sendRestaurantPushNotification } from '../services/pushService.js';
-import { 
-  resolveEffectiveVerificationPolicy, 
-  generatePresenceToken, 
-  verifyPresenceToken, 
-  generateQrContextHash, 
-  normalizeVerificationMode, 
+import {
+  resolveEffectiveVerificationPolicy,
+  generatePresenceToken,
+  verifyPresenceToken,
+  generateQrContextHash,
+  normalizeVerificationMode,
   isValidVerificationMode,
   VERIFICATION_MODES,
   GPS_TOLERANCE,
@@ -45,8 +45,8 @@ import {
   inspectComboComponentAvailability,
   enrichCombosWithLiveDishes
 } from '../utils/comboHelper.js';
-import { 
-  resolveBusinessProfile, 
+import {
+  resolveBusinessProfile,
   resolveBannerBadge,
   resolveBusinessCategoryFromType
 } from '../config/businessTaxonomy.js';
@@ -65,7 +65,7 @@ setInterval(() => {
       orderIdempotencyCache.delete(k);
     }
   }
-}, 30000);
+}, 30000).unref?.();
 
 // 🔐 Opaque session-bound observer credential so multiple devices observing an active table session
 // can track post-settlement/cancelled confirmation, while a valid table QR alone cannot retrieve history.
@@ -163,8 +163,8 @@ function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
   const dLat = (lat2 - lat1) * rad;
   const dLon = (lon2 - lon1) * rad;
   const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(lat1 * rad) * Math.cos(lat2 * rad) *
-            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.round(R * c);
 }
@@ -511,7 +511,7 @@ async function resolveRestaurant(req, slug) {
           if (restos && restos.length > 0) return await ensureRestoSecret(restos[0]);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   // 3. Check incoming Host header for custom domain mapping (e.g. menu.restaurant.com)
@@ -587,6 +587,19 @@ export function calculateOrderTax(subtotal, gstEnabled) {
   };
 }
 
+function parseUtcOfferTimestamp(val) {
+  if (!val) return null;
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val;
+  const trimmed = String(val).trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(trimmed)) {
+    const parsedUtc = new Date(`${trimmed.replace(' ', 'T')}Z`);
+    return Number.isNaN(parsedUtc.getTime()) ? null : parsedUtc;
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 export function resolveActiveOfferMaps(rawOffers = [], rawOfferItems = [], now = new Date()) {
   const validOffersMap = new Map();
   let nextTransitionAt = null;
@@ -599,10 +612,10 @@ export function resolveActiveOfferMaps(rawOffers = [], rawOfferItems = [], now =
   };
 
   (rawOffers || []).forEach(off => {
-    const startsAt = off.starts_at ? new Date(off.starts_at) : null;
-    const endsAt = off.ends_at ? new Date(off.ends_at) : null;
-    if (startsAt && Number.isNaN(startsAt.getTime())) return;
-    if (endsAt && Number.isNaN(endsAt.getTime())) return;
+    const startsAt = parseUtcOfferTimestamp(off.starts_at);
+    const endsAt = parseUtcOfferTimestamp(off.ends_at);
+    if (off.starts_at && !startsAt) return;
+    if (off.ends_at && !endsAt) return;
 
     if (startsAt && startsAt.getTime() > nowMs) {
       trackTransition(startsAt.getTime());
@@ -879,8 +892,8 @@ router.get('/menu-bundle', async (req, res) => {
         Number(cached.payload?.info?.id) === Number(targetId)
       ) {
         if (shouldIncrementScan) {
-          query('UPDATE restaurants SET scan_count = COALESCE(scan_count, 0) + 1 WHERE id = $1', [targetId]).catch(() => {});
-          query('INSERT INTO qr_scan_events (restaurant_id, space_type, table_number) VALUES ($1, $2, $3)', [targetId, spaceType, tableNumber]).catch(() => {});
+          query('UPDATE restaurants SET scan_count = COALESCE(scan_count, 0) + 1 WHERE id = $1', [targetId]).catch(() => { });
+          query('INSERT INTO qr_scan_events (restaurant_id, space_type, table_number) VALUES ($1, $2, $3)', [targetId, spaceType, tableNumber]).catch(() => { });
         }
         return res.json(cached.payload);
       }
@@ -923,13 +936,13 @@ router.get('/menu-bundle', async (req, res) => {
 
     // Increment scan count asynchronously after main data fetch and log event
     if (shouldIncrementScan) {
-      query('UPDATE restaurants SET scan_count = COALESCE(scan_count, 0) + 1 WHERE id = $1', [targetId]).catch(() => {});
-      query('INSERT INTO qr_scan_events (restaurant_id, space_type, table_number) VALUES ($1, $2, $3)', [targetId, spaceType, tableNumber]).catch(() => {});
+      query('UPDATE restaurants SET scan_count = COALESCE(scan_count, 0) + 1 WHERE id = $1', [targetId]).catch(() => { });
+      query('INSERT INTO qr_scan_events (restaurant_id, space_type, table_number) VALUES ($1, $2, $3)', [targetId, spaceType, tableNumber]).catch(() => { });
     }
 
     let filtersVis = resto.filters_visibility;
     if (typeof filtersVis === 'string') {
-      try { filtersVis = JSON.parse(filtersVis); } catch (e) {}
+      try { filtersVis = JSON.parse(filtersVis); } catch (e) { }
     }
     if (!filtersVis) {
       filtersVis = { must_try: true, combo: true, special: true, under100: true };
@@ -943,7 +956,7 @@ router.get('/menu-bundle', async (req, res) => {
     }
 
     const saasP = (planRows && planRows.length > 0) ? planRows[0] : {};
-    
+
     const isFieldTrue = (fieldVal, defaultVal = true) => {
       if (fieldVal === undefined || fieldVal === null) return defaultVal;
       return fieldVal === 1 || fieldVal === true || fieldVal === '1' || fieldVal === 'true';
@@ -970,7 +983,7 @@ router.get('/menu-bundle', async (req, res) => {
     const customDomainEnabled = isComplimentary ? true : isFieldTrue(saasP.custom_domain_enabled, isUnlimitedPlan);
     const analyticsExportEnabled = isFieldTrue(saasP.analytics_export_enabled, true);
     const gstInvoiceEnabled = isFieldTrue(saasP.gst_invoice_enabled, true);
-    const aiReviewEnabled = isFieldTrue(saasP.ai_review_enabled, true);
+    const aiReviewEnabled = isComplimentary ? true : isFieldTrue(saasP.ai_review_enabled, true);
     const bluetoothKotEnabled = isFieldTrue(saasP.bluetooth_kot_enabled, isUnlimitedPlan);
     const dualPrinterEnabled = isComplimentary ? true : isFieldTrue(saasP.dual_printer_enabled, isUnlimitedPlan);
 
@@ -1056,7 +1069,8 @@ router.get('/menu-bundle', async (req, res) => {
       categories: categories || [],
       dishes: enrichedDishes || [],
       combos: enrichedCombos || [],
-      offers: validOffers || []
+      offers: validOffers || [],
+      next_transition_at: nextTransitionAt ? new Date(nextTransitionAt).toISOString() : null
     };
 
     if (canonicalSlug && getMenuBundleCacheGen(canonicalSlug) === cacheBuildStartGen) {
@@ -1116,7 +1130,7 @@ router.get('/info', async (req, res) => {
             }
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (isSuspended) {
@@ -1134,7 +1148,7 @@ router.get('/info', async (req, res) => {
     // Parse filters_visibility if stored as JSON string or object
     let filtersVis = resto.filters_visibility;
     if (typeof filtersVis === 'string') {
-      try { filtersVis = JSON.parse(filtersVis); } catch (e) {}
+      try { filtersVis = JSON.parse(filtersVis); } catch (e) { }
     }
     if (!filtersVis || typeof filtersVis !== 'object') {
       filtersVis = { must_try: true, combo: true, special: true, under100: true };
@@ -1155,8 +1169,8 @@ router.get('/info', async (req, res) => {
     const { spaceType: infoSpaceType, tableNumber: infoTableNumber } = extractScanSpace(req);
 
     if (shouldIncrementInfoScan) {
-      query('UPDATE restaurants SET scan_count = COALESCE(scan_count, 0) + 1 WHERE id = $1', [resto.id]).catch(() => {});
-      query('INSERT INTO qr_scan_events (restaurant_id, space_type, table_number) VALUES ($1, $2, $3)', [resto.id, infoSpaceType, infoTableNumber]).catch(() => {});
+      query('UPDATE restaurants SET scan_count = COALESCE(scan_count, 0) + 1 WHERE id = $1', [resto.id]).catch(() => { });
+      query('INSERT INTO qr_scan_events (restaurant_id, space_type, table_number) VALUES ($1, $2, $3)', [resto.id, infoSpaceType, infoTableNumber]).catch(() => { });
     }
 
     const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
@@ -1173,16 +1187,35 @@ router.get('/info', async (req, res) => {
     const isPlanDirectOrdering = (saasPlan.direct_ordering_enabled !== undefined && saasPlan.direct_ordering_enabled !== null) ? (saasPlan.direct_ordering_enabled === 1 || saasPlan.direct_ordering_enabled === true || saasPlan.direct_ordering_enabled === '1' || saasPlan.direct_ordering_enabled === 'true') : isUnlimited;
     const directOrderingEnabled = Boolean(isPlanDirectOrdering && (resto.direct_ordering_enabled !== 0 && resto.direct_ordering_enabled !== false && resto.direct_ordering_enabled !== '0' && resto.direct_ordering_enabled !== 'false'));
 
-    const googleReviewsEnabled = (saasPlan.google_reviews_enabled !== undefined ? (saasPlan.google_reviews_enabled === 1 || saasPlan.google_reviews_enabled === true || saasPlan.google_reviews_enabled === '1') : (planTierKey !== 'basic'));
+    const isInfoFieldTrue = (val, def = true) => {
+      if (val === undefined || val === null) return def;
+      return val === 1 || val === true || val === '1' || String(val).trim().toLowerCase() === 'true';
+    };
+    const resolveInfoPermission = (saasVal, restoVal, def = true) => {
+      const sEnabled = isInfoFieldTrue(saasVal, def);
+      if (restoVal !== undefined && restoVal !== null) {
+        return sEnabled && isInfoFieldTrue(restoVal, def);
+      }
+      return sEnabled;
+    };
+
+    const googleReviewsEnabled = isComplimentary ? true : resolveInfoPermission(saasPlan.google_reviews_enabled, resto.google_reviews_enabled, planTierKey !== 'basic');
     const maxCombos = (saasPlan.max_combos !== undefined ? Number(saasPlan.max_combos) : (planTierKey === 'basic' ? 3 : planTierKey === 'pro' ? 10 : 9999));
-    const watermarkRemovalEnabled = saasPlan.watermark_removal_enabled !== undefined ? (saasPlan.watermark_removal_enabled === 1 || saasPlan.watermark_removal_enabled === true || saasPlan.watermark_removal_enabled === '1') : true;
-    const customDomainEnabled = (saasPlan.custom_domain_enabled !== undefined ? (saasPlan.custom_domain_enabled === 1 || saasPlan.custom_domain_enabled === true || saasPlan.custom_domain_enabled === '1') : isUnlimited);
-    const multiLanguageEnabled = saasPlan.multi_language_enabled !== undefined ? (saasPlan.multi_language_enabled === 1 || saasPlan.multi_language_enabled === true || saasPlan.multi_language_enabled === '1') : true;
-    const analyticsExportEnabled = saasPlan.analytics_export_enabled !== undefined ? (saasPlan.analytics_export_enabled === 1 || saasPlan.analytics_export_enabled === true || saasPlan.analytics_export_enabled === '1') : true;
-    const gstInvoiceEnabled = (saasPlan.gst_invoice_enabled !== undefined ? (saasPlan.gst_invoice_enabled === 1 || saasPlan.gst_invoice_enabled === true || saasPlan.gst_invoice_enabled === '1') : true);
-    const aiReviewEnabled = saasPlan.ai_review_enabled !== undefined ? (saasPlan.ai_review_enabled === 1 || saasPlan.ai_review_enabled === true || saasPlan.ai_review_enabled === '1') : true;
-    const kdsEnabled = (saasPlan.kds_enabled !== undefined ? (saasPlan.kds_enabled === 1 || saasPlan.kds_enabled === true || saasPlan.kds_enabled === '1') : isUnlimited);
-    const bluetoothKotEnabled = (saasPlan.bluetooth_kot_enabled !== undefined ? (saasPlan.bluetooth_kot_enabled === 1 || saasPlan.bluetooth_kot_enabled === true || saasPlan.bluetooth_kot_enabled === '1') : isUnlimited);
+    const watermarkRemovalEnabled = isInfoFieldTrue(saasPlan.watermark_removal_enabled, true);
+    const customDomainEnabled = isComplimentary ? true : isInfoFieldTrue(saasPlan.custom_domain_enabled, isUnlimited);
+    const multiLanguageEnabled = isInfoFieldTrue(saasPlan.multi_language_enabled, true);
+    const analyticsExportEnabled = isInfoFieldTrue(saasPlan.analytics_export_enabled, true);
+    const gstInvoiceEnabled = isInfoFieldTrue(saasPlan.gst_invoice_enabled, true);
+    const aiReviewEnabled = isComplimentary ? true : isInfoFieldTrue(saasPlan.ai_review_enabled, true);
+    const kdsEnabled = isInfoFieldTrue(saasPlan.kds_enabled, isUnlimited);
+    const bluetoothKotEnabled = isInfoFieldTrue(saasPlan.bluetooth_kot_enabled, isUnlimited);
+    const resolvedOrderRetentionDays = (isComplimentary || isUnlimited)
+      ? 365
+      : (saasPlan.order_retention_days !== undefined && saasPlan.order_retention_days !== null && Number(saasPlan.order_retention_days) > 0
+        ? Number(saasPlan.order_retention_days)
+        : (resto.order_retention_days !== undefined && resto.order_retention_days !== null && Number(resto.order_retention_days) > 0
+          ? Number(resto.order_retention_days)
+          : (planTierKey === 'basic' ? 30 : 90)));
     const dualPrinterEnabled = (saasPlan.dual_printer_enabled !== undefined ? (saasPlan.dual_printer_enabled === 1 || saasPlan.dual_printer_enabled === true || saasPlan.dual_printer_enabled === '1') : isUnlimited);
     const modifiersEnabled = saasPlan.modifiers_enabled !== undefined ? (saasPlan.modifiers_enabled === 1 || saasPlan.modifiers_enabled === true || saasPlan.modifiers_enabled === '1') : true;
     const isPlanCounterOrdering = (saasPlan.counter_ordering_enabled !== undefined && saasPlan.counter_ordering_enabled !== null)
@@ -1271,7 +1304,7 @@ router.get('/info', async (req, res) => {
       max_seats: (saasPlan.max_seats !== undefined && saasPlan.max_seats !== null) ? Number(saasPlan.max_seats) : 9999,
       table_prefix: resto.table_prefix || 'table',
       counter_ordering_enabled: effectiveCounterOrdering,
-      order_retention_days: resto.order_retention_days || 7,
+      order_retention_days: resolvedOrderRetentionDays,
       custom_domain: resto.custom_domain || '',
       table_verification_mode: resto.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
       staff_verification_timeout_seconds: Number(resto.staff_verification_timeout_seconds) || 120,
@@ -1336,7 +1369,7 @@ function resolveMenuRouteAccess(req, requestedAdminView, requestedRestoId) {
       if (token && token !== 'undefined' && token !== 'null') {
         decodedUser = jwt.verify(token, JWT_SECRET);
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (isAdminView) {
@@ -1806,7 +1839,7 @@ router.post('/orders/verify-location', locationVerifyRateLimiter, async (req, re
     }
     const resolvedSpaceType = normalizeSpaceType(space_type || rawTable || resto.table_prefix || 'table');
     const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
-    
+
     let cleanTable = rawTable;
     if (resolvedSpaceType === 'cinema_seat') {
       const cMatch = String(resolvedSpaceNum).match(/^S?(\d+)-([A-Za-z]+)-(\d+)$/i);
@@ -2124,7 +2157,7 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
     try {
       const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
       if (planRows && planRows.length > 0) planPermissions = planRows[0];
-    } catch (planErr) {}
+    } catch (planErr) { }
 
     const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
     const planKeyLower = String(resto.plan_tier || 'pro').toLowerCase();
@@ -2224,7 +2257,7 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
       tag: `presence-${verificationToken}`,
       type: 'presence_verification',
       url: '/admin'
-    }).catch(() => {});
+    }).catch(() => { });
 
     return res.json({
       success: true,
@@ -2370,7 +2403,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     try {
       const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
       if (planRows && planRows.length > 0) planPermissions = planRows[0];
-    } catch (planErr) {}
+    } catch (planErr) { }
 
     const planTierKey = String(resto.plan_tier || 'pro').toLowerCase();
     const isUnlimited = planTierKey === 'enterprise' || planTierKey === 'vip_ultra' || planTierKey === 'vip_ultra_plan' || planTierKey === 'vip';
@@ -2414,7 +2447,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     }
     const resolvedSpaceType = normalizeSpaceType(space_type || rawTable || resto.table_prefix || 'table');
     const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
-    
+
     let cleanTable = rawTable;
     if (resolvedSpaceType === 'cinema_seat') {
       const cMatch = String(resolvedSpaceNum).match(/^S?(\d+)-([A-Za-z]+)-(\d+)$/i);
@@ -2647,7 +2680,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
         const rawPortionType = String(item.portion_type || '').toLowerCase().trim();
         const dbHalfLabel = String(dbItem.portion_half_label || '').toLowerCase().trim();
         const hasHalfPrice = dbItem.price_half !== null && dbItem.price_half !== undefined && Number(dbItem.price_half) > 0;
-        
+
         isHalfPortion = hasHalfPrice && (
           rawPortionType === 'half' ||
           rawPortion === 'half' ||
@@ -2717,10 +2750,10 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
         }
       }
 
-      baseRegularPrice += modifierExtraPrice;
-      effectiveItemPrice += modifierExtraPrice;
+      baseRegularPrice = roundOfferCurrency(baseRegularPrice + modifierExtraPrice);
+      effectiveItemPrice = roundOfferCurrency(effectiveItemPrice + modifierExtraPrice);
 
-      serverVerifiedTotal += effectiveItemPrice * qty;
+      serverVerifiedTotal = roundOfferCurrency(serverVerifiedTotal + (effectiveItemPrice * qty));
 
       verifiedItems.push({
         dish_id: item.dish_id,
@@ -2750,17 +2783,17 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     const taxBreakdown = calculateOrderTax(serverVerifiedTotal, isEffectiveGst);
 
     const itemsSig = crypto.createHash('sha256').update(JSON.stringify(verifiedItems.map(i => ({ id: i.dish_id, q: i.quantity, p: i.price })))).digest('hex').substring(0, 16);
-    
+
     // Authoritative customer session binding:
     // 1. Stable, high-entropy customer session scope (from X-Customer-Session header or body)
     // 2. Cryptographic presence token (from table presence verification)
     // Security Invariant: An unverified phone number alone is NEVER treated as proof of identity.
     const rawPresenceToken = String(presence_token || location_token || '').trim();
     const rawCustomerSession = String(
-      req.headers['x-customer-session'] || 
-      req.headers['x-session-id'] || 
-      req.body?.customer_session_token || 
-      req.body?.customer_session_id || 
+      req.headers['x-customer-session'] ||
+      req.headers['x-session-id'] ||
+      req.body?.customer_session_token ||
+      req.body?.customer_session_id ||
       ''
     ).trim();
 
@@ -2798,8 +2831,8 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     const idempKey = customIdempKey
       ? `${targetId}:${resolvedSpaceType}:${canonicalSpaceKey}:${customerIdentity ? customerBinding : 'open'}:${String(customIdempKey).trim().substring(0, 64)}`
       : (resolvedSpaceType === 'counter'
-          ? `${targetId}:counter:${customerBinding}:${itemsSig}`
-          : `${targetId}:${canonicalSpaceKey}:${itemsSig}`);
+        ? `${targetId}:counter:${customerBinding}:${itemsSig}`
+        : `${targetId}:${canonicalSpaceKey}:${itemsSig}`);
     const idempTtl = customIdempKey ? 60000 : 3000;
 
     // Check idempotency cache (3s for debounce signature, 60s for explicit client idempotency key)
@@ -2876,7 +2909,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
             return res.json(debounceResp);
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // Create deferred execution promise for in-flight mutex lock
@@ -2885,7 +2918,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       executionResolve = resolve;
       executionReject = reject;
     });
-    executionPromise.catch(() => {});
+    executionPromise.catch(() => { });
     orderInFlightMutex.set(idempKey, executionPromise);
 
     try {
@@ -2938,8 +2971,8 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
               message: isAddon
                 ? `🎉 Round ${ex.round_number} (Add-on Order No: ${exOrderNum}) placed for Table ${cleanTable}!`
                 : (resolvedSpaceType === 'counter'
-                    ? `🎉 Counter Order No: ${exOrderNum} placed successfully!`
-                    : `🎉 Order No: ${exOrderNum} placed successfully for Table ${cleanTable}!`)
+                  ? `🎉 Counter Order No: ${exOrderNum} placed successfully!`
+                  : `🎉 Order No: ${exOrderNum} placed successfully for Table ${cleanTable}!`)
             };
           }
         }
@@ -3018,12 +3051,12 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
               throw openErr;
             }
             if (getDbType() === 'postgres') {
-              try { await txQuery('ROLLBACK TO SAVEPOINT open_orders_sp'); } catch (e) {}
+              try { await txQuery('ROLLBACK TO SAVEPOINT open_orders_sp'); } catch (e) { }
             }
-            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS session_id VARCHAR(100)'); } catch (e) {}
-            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS round_number INT DEFAULT 1'); } catch (e) {}
-            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS parent_order_id INT'); } catch (e) {}
-            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_settled INT DEFAULT 0'); } catch (e) {}
+            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS session_id VARCHAR(100)'); } catch (e) { }
+            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS round_number INT DEFAULT 1'); } catch (e) { }
+            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS parent_order_id INT'); } catch (e) { }
+            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_settled INT DEFAULT 0'); } catch (e) { }
             openOrders = await txQuery(`
               SELECT id, session_id, round_number, customer_name, customer_phone, items, total_amount, status
               FROM orders
@@ -3068,7 +3101,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           if (!primaryOrder.session_id) {
             try {
               await txQuery('UPDATE orders SET session_id = $1 WHERE id = $2', [sessionId, primaryOrder.id]);
-            } catch (e) {}
+            } catch (e) { }
           }
         } else {
           sessionId = isPureCounterOrder
@@ -3148,8 +3181,8 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
             throw insertErr;
           }
           if (getDbType() === 'postgres') {
-            try { await txQuery('ROLLBACK TO SAVEPOINT order_insert_sp'); } catch (e) {}
-            try { await txQuery('RELEASE SAVEPOINT order_insert_sp'); } catch (e) {}
+            try { await txQuery('ROLLBACK TO SAVEPOINT order_insert_sp'); } catch (e) { }
+            try { await txQuery('RELEASE SAVEPOINT order_insert_sp'); } catch (e) { }
           }
           const isSchemaMissing = Boolean(
             (insertErr.code === '42703' && (String(insertErr.message).toLowerCase().includes('notes') || String(insertErr.message).toLowerCase().includes('tracking_token_hash'))) ||
@@ -3165,28 +3198,28 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           }
 
           console.warn('Auto-healing columns on order insertion:', insertErr.message);
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS session_id VARCHAR(100)'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS round_number INT DEFAULT 1'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS parent_order_id INT'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_settled INT DEFAULT 0'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS sent_to_kds INT DEFAULT 0'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS kitchen_prepared INT DEFAULT 0'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS subtotal_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS cgst_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS sgst_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS grand_total_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS gst_rate NUMERIC(5, 2) DEFAULT 0'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_latitude DECIMAL(10, 8)'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_longitude DECIMAL(11, 8)'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_accuracy INT'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS distance_meters INT'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128)'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_token_hash VARCHAR(64)'); } catch (e) {}
-          try { await txQuery("ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_type VARCHAR(20) DEFAULT 'dine_in'"); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS token_number INT DEFAULT NULL'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS token_display VARCHAR(50) DEFAULT NULL'); } catch (e) {}
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_number INT DEFAULT NULL'); } catch (e) {}
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS session_id VARCHAR(100)'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS round_number INT DEFAULT 1'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS parent_order_id INT'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_settled INT DEFAULT 0'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS sent_to_kds INT DEFAULT 0'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS kitchen_prepared INT DEFAULT 0'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS subtotal_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS cgst_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS sgst_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS grand_total_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS gst_rate NUMERIC(5, 2) DEFAULT 0'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_latitude DECIMAL(10, 8)'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_longitude DECIMAL(11, 8)'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_accuracy INT'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS distance_meters INT'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128)'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_token_hash VARCHAR(64)'); } catch (e) { }
+          try { await txQuery("ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_type VARCHAR(20) DEFAULT 'dine_in'"); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS token_number INT DEFAULT NULL'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS token_display VARCHAR(50) DEFAULT NULL'); } catch (e) { }
+          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_number INT DEFAULT NULL'); } catch (e) { }
 
           result = await txQuery(`
             INSERT INTO orders (
@@ -3260,10 +3293,10 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           message: isTakeawayOrder
             ? `🎉 Takeaway Order No: ${orderNumber} placed! Your Pickup Token is ${tokenDisplay}!`
             : (isAddonOrder
-                ? `🎉 Round ${roundNumber} (Add-on Order No: ${orderNumber}) placed for Table ${cleanTable}!`
-                : (resolvedSpaceType === 'counter'
-                    ? `🎉 Counter Order No: ${orderNumber} placed! Your Pickup Token is ${tokenDisplay}!`
-                    : `🎉 Order No: ${orderNumber} placed successfully for Table ${cleanTable}!`))
+              ? `🎉 Round ${roundNumber} (Add-on Order No: ${orderNumber}) placed for Table ${cleanTable}!`
+              : (resolvedSpaceType === 'counter'
+                ? `🎉 Counter Order No: ${orderNumber} placed! Your Pickup Token is ${tokenDisplay}!`
+                : `🎉 Order No: ${orderNumber} placed successfully for Table ${cleanTable}!`))
         };
       });
 
@@ -3295,7 +3328,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           type: 'new_order',
           orderId: publicResponsePayload.order_id,
           url: '/admin'
-        }).catch(() => {});
+        }).catch(() => { });
       }
 
       res.json(publicResponsePayload);
@@ -3335,7 +3368,7 @@ async function resolveEffectiveGstEnabled(resto) {
         planGstEnabled = isFlagEnabled(planRows[0].gst_invoice_enabled, true);
       }
     }
-  } catch (_) {}
+  } catch (_) { }
   return Boolean(planGstEnabled && isFlagEnabled(resto?.gst_enabled, false));
 }
 
@@ -3472,7 +3505,7 @@ router.get('/orders/track/:id', async (req, res) => {
             isStaffExempt = true;
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // 🛡️ Step 2: Customer Tracking or Observer Credential Authentication (Headers ONLY - no URL query fallback)
@@ -3589,7 +3622,7 @@ router.get('/orders/track/:id', async (req, res) => {
           if (Array.isArray(siblingRows) && siblingRows.length > 0) {
             billRows = siblingRows;
           }
-        } catch (e) {}
+        } catch (e) { }
       }
 
       const { sharedSummary, billSummary: builtBillSummary } = await buildConsolidatedOrderSummary(resto, order, billRows);
@@ -3654,7 +3687,7 @@ router.get('/orders/active-table', async (req, res) => {
             isStaffAuthorized = true;
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (!isAuthorized) {
@@ -3821,7 +3854,7 @@ router.get('/orders/active-table', async (req, res) => {
                   [targetId, rootId, prevSessionId]
                 );
                 if (Array.isArray(siblingRows) && siblingRows.length > 0) billRows = siblingRows;
-              } catch (siblingErr) {}
+              } catch (siblingErr) { }
               const { billSummary } = await buildConsolidatedOrderSummary(resto, prevOrder, billRows);
               return res.json({
                 id: prevOrder.id,
@@ -3981,7 +4014,7 @@ router.get('/orders/live-stream', async (req, res) => {
             isStaffJwt = true;
           }
         }
-      } catch {}
+      } catch { }
     }
 
     let scopedOrder = null;
@@ -4013,10 +4046,10 @@ router.get('/orders/live-stream', async (req, res) => {
         const capCheck = await validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum);
         const qrResult = receivedQrToken
           ? verifyQrToken(resto.slug, resolvedSpaceType, resolvedSpaceNum, resto.qr_secret, receivedQrToken, {
-              restaurantId: resto.id,
-              requireHmac: true,
-              rawSpaceNumber: rawTable
-            })
+            restaurantId: resto.id,
+            requireHmac: true,
+            rawSpaceNumber: rawTable
+          })
           : null;
         if (!capCheck?.valid || !qrResult?.valid) {
           return res.status(403).json({ error: 'unauthorized_table_stream' });
@@ -4067,12 +4100,12 @@ router.get('/orders/live-stream', async (req, res) => {
     };
 
     let cleanedUp = false;
-    let unsubscribe = () => {};
+    let unsubscribe = () => { };
     let keepAliveTimer = null;
     const cleanup = () => {
       if (cleanedUp) return;
       cleanedUp = true;
-      try { unsubscribe(); } catch (_) {}
+      try { unsubscribe(); } catch (_) { }
       if (keepAliveTimer) {
         clearInterval(keepAliveTimer);
         keepAliveTimer = null;
@@ -4205,7 +4238,7 @@ router.post('/service-requests', serviceRequestRateLimiter, async (req, res) => 
       tag: `waiter-call-${requestId}`,
       type: 'waiter_call',
       url: '/admin'
-    }).catch(() => {});
+    }).catch(() => { });
 
     let successMsg = `🛎️ Staff notified for Table ${resolvedSpaceNum}! A waiter will attend shortly.`;
     if (isHotel) {
@@ -4609,7 +4642,7 @@ router.patch('/kitchen/orders/:id/complete', async (req, res) => {
         type: 'food_prepared',
         orderId,
         url: '/admin'
-      }).catch(() => {});
+      }).catch(() => { });
 
       return res.json({ success: true, id: orderId, kitchen_prepared: 1, idempotent: false });
     }

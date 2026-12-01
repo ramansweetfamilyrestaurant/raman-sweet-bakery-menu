@@ -72,6 +72,132 @@ export default function PosBillingView({
   const lastUpiUriRef = useRef(null);
   const submitLockRef = useRef(false);
   const attemptIdempKeyRef = useRef(null);
+  const offerTransitionTimerRef = useRef(null);
+  const [liveMenuSnapshot, setLiveMenuSnapshot] = useState(null);
+
+  const effectiveDishesSource = useMemo(() => {
+    if (!Array.isArray(liveMenuSnapshot?.dishes)) return dishes;
+    const snapMap = new Map(liveMenuSnapshot.dishes.map(d => [String(d.id), d]));
+    return (Array.isArray(dishes) ? dishes : []).map(d => {
+      if (!d) return d;
+      const live = snapMap.get(String(d.id));
+      if (live) {
+        return {
+          ...d,
+          offer: live.offer ?? null,
+          offer_price: live.offer_price,
+          offer_badge: live.offer_badge,
+          regular_price: live.regular_price ?? d.regular_price ?? d.price
+        };
+      }
+      if (d.offer_price !== undefined || d.offer_badge || d.offer) {
+        const { offer, offer_price, offer_badge, ...rest } = d;
+        return rest;
+      }
+      return d;
+    });
+  }, [liveMenuSnapshot, dishes]);
+
+  const effectiveCombosSource = useMemo(() => {
+    if (!Array.isArray(liveMenuSnapshot?.combos)) return combos;
+    const snapMap = new Map(liveMenuSnapshot.combos.map(c => [String(c.id), c]));
+    return (Array.isArray(combos) ? combos : []).map(c => {
+      if (!c) return c;
+      const live = snapMap.get(String(c.id));
+      if (live) {
+        return {
+          ...c,
+          offer: live.offer ?? null,
+          offer_price: live.offer_price,
+          offer_badge: live.offer_badge,
+          regular_price: live.regular_price ?? c.regular_price ?? c.price
+        };
+      }
+      if (c.offer_price !== undefined || c.offer_badge || c.offer) {
+        const { offer, offer_price, offer_badge, ...rest } = c;
+        return rest;
+      }
+      return c;
+    });
+  }, [liveMenuSnapshot, combos]);
+
+  // Keep POS offer prices synchronized with live /api/menu-bundle transitions
+  useEffect(() => {
+    const slug = restaurantInfo?.slug || settingsForm?.slug || '';
+    if (!slug) return undefined;
+    let isCancelled = false;
+
+    const refreshPosOfferSnapshot = async () => {
+      try {
+        const res = await fetch(`/api/menu-bundle?slug=${encodeURIComponent(slug)}&scan=0`);
+        if (!res.ok || isCancelled) return;
+        const bundle = await res.json();
+        if (isCancelled || !bundle) return;
+        setLiveMenuSnapshot({
+          dishes: Array.isArray(bundle.dishes) ? bundle.dishes : null,
+          combos: Array.isArray(bundle.combos) ? bundle.combos : null
+        });
+        if (offerTransitionTimerRef.current) {
+          clearTimeout(offerTransitionTimerRef.current);
+          offerTransitionTimerRef.current = null;
+        }
+        if (bundle.next_transition_at) {
+          const nextMs = new Date(bundle.next_transition_at).getTime();
+          if (!Number.isNaN(nextMs)) {
+            const delay = Math.min(2147483647, Math.max(500, nextMs - Date.now() + 250));
+            offerTransitionTimerRef.current = setTimeout(refreshPosOfferSnapshot, delay);
+          }
+        }
+      } catch {
+        // Ignore transient network errors; server remains authoritative on submit
+      }
+    };
+
+    refreshPosOfferSnapshot();
+    return () => {
+      isCancelled = true;
+      if (offerTransitionTimerRef.current) {
+        clearTimeout(offerTransitionTimerRef.current);
+        offerTransitionTimerRef.current = null;
+      }
+    };
+  }, [restaurantInfo?.slug, settingsForm?.slug]);
+
+  // Synchronize existing cart item prices whenever live dishes/combos update (e.g. offer expiry)
+  useEffect(() => {
+    setCart(prev => {
+      if (!Array.isArray(prev) || prev.length === 0) return prev;
+      let changed = false;
+      const dishMap = new Map((effectiveDishesSource || []).map(d => [String(d.id), d]));
+      const comboMap = new Map((effectiveCombosSource || []).map(c => [`combo_${c.id}`, c]));
+      const next = prev.map(item => {
+        const lookup = item.dish?.isCombo
+          ? comboMap.get(String(item.dish.id))
+          : dishMap.get(String(item.dish?.id));
+        if (!lookup) return item;
+        const extraPrice = Array.isArray(item.modifiers)
+          ? item.modifiers.reduce((acc, m) => acc + (Number(m.price) || 0), 0)
+          : 0;
+        const normalizedLookup = item.dish?.isCombo
+          ? {
+              ...lookup,
+              id: item.dish.id,
+              comboId: lookup.id,
+              isCombo: true,
+              comboIncludes: item.dish.comboIncludes || ''
+            }
+          : lookup;
+        const basePrice = getDishBasePrice(normalizedLookup, item.selectedVariant || 'full');
+        const nextPrice = Math.round((basePrice + extraPrice) * 100) / 100;
+        if (Math.abs((Number(item.price) || 0) - nextPrice) >= 0.01) {
+          changed = true;
+          return { ...item, dish: { ...item.dish, ...normalizedLookup }, price: nextPrice };
+        }
+        return item;
+      });
+      return changed ? next : prev;
+    });
+  }, [effectiveDishesSource, effectiveCombosSource]);
 
   useEffect(() => {
     attemptIdempKeyRef.current = null;
@@ -199,14 +325,14 @@ export default function PosBillingView({
   }, [addonModalData, successOrder, isMobileCartOpen, search]);
 
   const posDishMap = useMemo(() => {
-    return new Map((Array.isArray(dishes) ? dishes : []).map(d => [String(d.id), d]));
-  }, [dishes]);
+    return new Map((Array.isArray(effectiveDishesSource) ? effectiveDishesSource : []).map(d => [String(d.id), d]));
+  }, [effectiveDishesSource]);
 
   // Filter dishes & combos
   const filteredDishes = useMemo(() => {
     const list = [];
     if (selectedCategory !== 'combos') {
-      (Array.isArray(dishes) ? dishes : []).forEach(dish => {
+      (Array.isArray(effectiveDishesSource) ? effectiveDishesSource : []).forEach(dish => {
         if (!dish) return;
         if (selectedCategory !== 'all' && String(dish.category_id) !== String(selectedCategory)) return;
         const isNonVeg = isPosItemNonVeg(dish);
@@ -226,7 +352,7 @@ export default function PosBillingView({
     }
 
     if (selectedCategory === 'all' || selectedCategory === 'combos') {
-      (Array.isArray(combos) ? combos : []).forEach(combo => {
+      (Array.isArray(effectiveCombosSource) ? effectiveCombosSource : []).forEach(combo => {
         if (!combo) return;
         const comboMeta = resolveComboMeta(combo, posDishMap);
         const enrichedCombo = {
@@ -261,7 +387,7 @@ export default function PosBillingView({
       });
     }
     return list;
-  }, [dishes, combos, posDishMap, selectedCategory, dietFilter, search]);
+  }, [effectiveDishesSource, effectiveCombosSource, posDishMap, selectedCategory, dietFilter, search]);
 
   // Cart operations
   const getDishBasePrice = (dish, variant = 'full') => {
@@ -499,6 +625,7 @@ export default function PosBillingView({
         const orderData = result.order;
         const authoritativeTotal = Number(orderData.grand_total_amount ?? orderData.total_amount ?? grandTotal);
         const effectiveBillTotal = Number.isFinite(authoritativeTotal) && authoritativeTotal >= 0 ? authoritativeTotal : grandTotal;
+        const hasPosPriceDrift = Math.abs(effectiveBillTotal - grandTotal) >= 0.05;
         const tenderVal = Number(cashTendered);
         const changeToReturn = (paymentMethod === 'cash' && Number.isFinite(tenderVal) && tenderVal > effectiveBillTotal)
           ? Math.round((tenderVal - effectiveBillTotal) * 100) / 100
@@ -507,7 +634,8 @@ export default function PosBillingView({
         setSuccessOrder({
           order: orderData,
           token_display: result.token_display || orderData.token_display,
-          change_to_return: changeToReturn
+          change_to_return: changeToReturn,
+          ...(hasPosPriceDrift ? { _priceAdjustedFrom: grandTotal, _authoritativeTotal: effectiveBillTotal } : {})
         });
         attemptIdempKeyRef.current = null;
 
@@ -2329,6 +2457,21 @@ export default function PosBillingView({
               {' • '}
               Total Paid: <strong style={{ color: '#059669' }}>{curr}{formatPriceNumber(successOrder.order.total_amount)}</strong> ({successOrder.order.payment_method?.toUpperCase()})
             </div>
+
+            {successOrder._priceAdjustedFrom !== undefined && (
+              <div style={{
+                background: '#FEF3C7',
+                border: '1px solid #FDE68A',
+                color: '#92400E',
+                borderRadius: '10px',
+                padding: '8px 12px',
+                marginBottom: '12px',
+                fontSize: '0.76rem',
+                fontWeight: 700
+              }}>
+                Offer schedule changed before checkout: cart preview {curr}{formatPriceNumber(successOrder._priceAdjustedFrom)} updated to authoritative total {curr}{formatPriceNumber(successOrder._authoritativeTotal)}.
+              </div>
+            )}
 
             {/* Change to Return Banner if Cash Tendered > Total */}
             {successOrder.change_to_return > 0 && (

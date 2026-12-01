@@ -470,46 +470,67 @@ export function generateSmartReview({
   businessType = null,
   rating = 5,
   selectedChips = [],
-  customNote = ''
+  customNote = '',
+  lang = 'en'
 }) {
   const profile = getCustomerReviewProfile(businessType, restoType);
   const typeKey = profile.typeKey;
-  const ratingKey = rating >= 4 ? rating : 3;
-  const pool = TEMPLATE_MATRIX[typeKey]?.[ratingKey] || TEMPLATE_MATRIX.multi_cuisine[ratingKey] || TEMPLATE_MATRIX.multi_cuisine[5];
-  
-  // Pick template based on variety hash
-  const templateIdx = Math.abs(restoName.length + (selectedChips.length * 3)) % pool.length;
-  let text = pool[templateIdx].replace(/{name}/g, restoName);
+  const isHi = String(lang || '').toLowerCase().startsWith('hi');
+  const numRating = Number(rating) || 5;
+
+  let text = '';
+  if (isHi) {
+    if (numRating >= 4) {
+      text = `${restoName} में बहुत अच्छा अनुभव रहा। स्वाद, साफ-सफाई और सेवा की गुणवत्ता बेहतरीन थी।`;
+    } else if (numRating === 3) {
+      text = `${restoName} में अनुभव ठीक रहा। सेवा और गुणवत्ता में कुछ सुधार की गुंजाइश है।`;
+    } else {
+      text = `${restoName} में आज का अनुभव उम्मीद के अनुसार नहीं रहा। उम्मीद है प्रबंधन इस पर ध्यान देकर सेवा को बेहतर बनाएगा।`;
+    }
+  } else if (numRating <= 2) {
+    text = `My recent experience at ${restoName} fell short of expectations. Sharing honest feedback so the team can improve service and quality.`;
+  } else {
+    const ratingKey = numRating >= 4 ? numRating : 3;
+    const pool = TEMPLATE_MATRIX[typeKey]?.[ratingKey] || TEMPLATE_MATRIX.multi_cuisine[ratingKey] || TEMPLATE_MATRIX.multi_cuisine[5];
+
+    // Pick template based on variety hash
+    const templateIdx = Math.abs(restoName.length + (selectedChips.length * 3)) % pool.length;
+    text = pool[templateIdx].replace(/{name}/g, restoName);
+  }
 
   // Weave clean highlight chips naturally into human phrasing (no emojis in prose!)
-  if (selectedChips && selectedChips.length > 0) {
+  if (numRating >= 3 && selectedChips && selectedChips.length > 0) {
     const cleanTags = selectedChips.map(cleanChipLabel).filter(Boolean);
     if (cleanTags.length > 0) {
-      const joinedTags = cleanTags.length === 1 
-        ? cleanTags[0].toLowerCase() 
-        : `${cleanTags.slice(0, -1).map(t => t.toLowerCase()).join(', ')} and ${cleanTags[cleanTags.length - 1].toLowerCase()}`;
+      if (isHi) {
+        const joinedHi = cleanTags.join(', ');
+        if (!text.endsWith('।') && !text.endsWith('.')) text += '।';
+        text += ` खासतौर पर ${joinedHi} पसंद आया।`;
+      } else {
+        const joinedTags = cleanTags.length === 1
+          ? cleanTags[0].toLowerCase()
+          : `${cleanTags.slice(0, -1).map(t => t.toLowerCase()).join(', ')} and ${cleanTags[cleanTags.length - 1].toLowerCase()}`;
 
-      // Pick a natural connector variation based on tags length
-      const connectors = [
-        `Loved the ${joinedTags}.`,
-        `Really liked the ${joinedTags}.`,
-        `Special appreciation for the ${joinedTags}.`,
-        `The ${joinedTags} stood out.`
-      ];
-      const connector = connectors[cleanTags.length % connectors.length];
+        const connectors = [
+          `Loved the ${joinedTags}.`,
+          `Really liked the ${joinedTags}.`,
+          `Special appreciation for the ${joinedTags}.`,
+          `The ${joinedTags} stood out.`
+        ];
+        const connector = connectors[cleanTags.length % connectors.length];
 
-      // Avoid double periods and append smoothly
-      if (!text.endsWith('.')) text += '.';
-      text += ` ${connector}`;
+        if (!text.endsWith('.')) text += '.';
+        text += ` ${connector}`;
+      }
     }
   }
 
   // Add custom customer note naturally
   const trimmedNote = customNote ? customNote.trim() : '';
   if (trimmedNote) {
-    const formattedNote = trimmedNote.charAt(0).toUpperCase() + trimmedNote.slice(1);
-    if (!text.endsWith('.')) text += '.';
-    text += ` ${formattedNote}${formattedNote.endsWith('.') ? '' : '.'}`;
+    const formattedNote = isHi ? trimmedNote : (trimmedNote.charAt(0).toUpperCase() + trimmedNote.slice(1));
+    if (!text.endsWith('.') && !text.endsWith('।')) text += isHi ? '।' : '.';
+    text += ` ${formattedNote}${(formattedNote.endsWith('.') || formattedNote.endsWith('।')) ? '' : (isHi ? '।' : '.')}`;
   }
 
   // Final cleanup: Replace any exclamation marks with standard periods for a natural human review

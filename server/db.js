@@ -16,6 +16,18 @@ import {
   extractPaymentSummaryEntry
 } from './utils/analyticsHelper.js';
 
+// Force PostgreSQL TIMESTAMP WITHOUT TIME ZONE (OID 1114) to parse as UTC so offer
+// schedules and timestamps stay consistent across local TZ (e.g. IST) and UTC servers.
+if (pg?.types?.setTypeParser) {
+  pg.types.setTypeParser(1114, (str) => {
+    if (!str) return null;
+    if (/[Zz]$/.test(str) || /[+-]\d{2}(:?\d{2})?$/.test(str)) {
+      return new Date(str);
+    }
+    return new Date(`${str.replace(' ', 'T')}Z`);
+  });
+}
+
 let dbType = 'sqlite';
 let pgPool = null;
 let sqliteDb = null;

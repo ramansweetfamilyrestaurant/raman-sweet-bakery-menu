@@ -100,7 +100,7 @@ export function classifyOrderChannel(order = {}) {
 
 export function isGenericGuestLabel(name = '') {
   const clean = String(name || '').trim().toLowerCase();
-  if (!clean || clean.length < 2) return true;
+  if (!clean || clean.length < 2 || /^\d+$/.test(clean)) return true;
   return (
     clean.includes('guest') ||
     clean.includes('table') ||
@@ -111,7 +111,13 @@ export function isGenericGuestLabel(name = '') {
     clean.includes('vip customer') ||
     clean.includes('walk-in') ||
     clean.includes('walkin') ||
-    clean === 'customer'
+    clean === 'customer' ||
+    clean === 'unknown' ||
+    clean === 'anonymous' ||
+    clean === 'anon' ||
+    clean === 'n/a' ||
+    clean === 'na' ||
+    clean === 'desk'
   );
 }
 
@@ -160,7 +166,10 @@ export function buildGuestRecordsAndMetrics(filteredOrders = [], restaurantInfo 
     const phone = String(o.customer_phone || '').trim();
     const sessionId = String(o.session_id || '').trim();
     const tableNum = String(o.table_number || '').trim();
-    const amount = Number(o.total_amount || o.grand_total_amount || 0);
+    const rawAmount = (o.total_amount !== undefined && o.total_amount !== null && o.total_amount !== '')
+      ? Number(o.total_amount)
+      : Number(o.grand_total_amount ?? 0);
+    const amount = Number.isFinite(rawAmount) && rawAmount >= 0 ? rawAmount : 0;
     const createdAt = parseOrderDateSafe(o.created_at);
     const source = classifyOrderChannel(o);
 
@@ -180,7 +189,7 @@ export function buildGuestRecordsAndMetrics(filteredOrders = [], restaurantInfo 
       isIdentified = true;
       displayName = (!isGenericGuestLabel(name) ? name : '') || `Guest (${canonicalDigits.slice(-4)})`;
     } else if (!isGenericGuestLabel(name)) {
-      groupKey = `name_${name.toLowerCase()}`;
+      groupKey = sessionId ? `name_${name.toLowerCase()}_${sessionId}` : `name_${name.toLowerCase()}_o${o.id}`;
       isIdentified = true;
       displayName = name;
     } else if (sessionId) {
@@ -234,8 +243,10 @@ export function buildGuestRecordsAndMetrics(filteredOrders = [], restaurantInfo 
     const items = parseOrderItemsSafe(o.items);
     items.forEach(it => {
       const iName = it.name || it.dish_name || 'Item';
-      const qty = Number(it.quantity || it.qty || 1);
-      const price = Number(it.price || 0);
+      const rawQty = Number(it.quantity ?? it.qty ?? 1);
+      const qty = Number.isFinite(rawQty) && rawQty > 0 ? rawQty : 1;
+      const rawPrice = Number(it.price ?? 0);
+      const price = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0;
       rec.itemsMap[iName] = (rec.itemsMap[iName] || 0) + qty;
 
       if (!overallItemsMap[iName]) {

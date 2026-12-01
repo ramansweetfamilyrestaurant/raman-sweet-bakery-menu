@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Tag, 
   Plus, 
@@ -44,10 +44,23 @@ function isOfferActiveFlag(val) {
   return s !== 'false' && s !== 'f' && s !== '0' && s !== '';
 }
 
+function parseUtcOfferDate(val) {
+  if (!val) return null;
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val;
+  const trimmed = String(val).trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(trimmed)) {
+    const parsedUtc = new Date(`${trimmed.replace(' ', 'T')}Z`);
+    return Number.isNaN(parsedUtc.getTime()) ? null : parsedUtc;
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 function formatDateTimeLocalInput(value) {
   if (!value) return '';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
+  const d = parseUtcOfferDate(value);
+  if (!d) return '';
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
@@ -97,9 +110,38 @@ export default function OffersView({
   const [itemSearchQuery, setItemSearchQuery] = useState('');
   const [itemCategoryFilter, setItemCategoryFilter] = useState('all');
   const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState('');
 
-  // Delete Confirmation Modal State
+  // Delete Confirmation Modal State & In-Flight Locks
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+  const [togglingOfferId, setTogglingOfferId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  const showTimedSuccessToast = (msg, durationMs = 3500) => {
+    setSuccessToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setSuccessToast(''), durationMs);
+  };
+
+  useEffect(() => {
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        if (deleteConfirmId && !deletingId) setDeleteConfirmId(null);
+        else if (showModal && !submitting) setShowModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [deleteConfirmId, deletingId, showModal, submitting]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Load Offers from backend
   const loadOffers = async () => {
@@ -121,15 +163,17 @@ export default function OffersView({
     loadOffers();
   }, [token]);
 
-  // Helper: Determine Offer Lifecycle Status
+  // Helper: Determine Offer Lifecycle Status (UTC-safe + invalid-date-safe)
   const getOfferStatus = (offer) => {
-    if (!isOfferActiveFlag(offer.active)) return 'paused';
+    if (!isOfferActiveFlag(offer?.active)) return 'paused';
     const now = new Date();
-    const startsAt = offer.starts_at ? new Date(offer.starts_at) : null;
-    const endsAt = offer.ends_at ? new Date(offer.ends_at) : null;
+    const startsAt = parseUtcOfferDate(offer?.starts_at);
+    const endsAt = parseUtcOfferDate(offer?.ends_at);
 
-    if (startsAt && !Number.isNaN(startsAt.getTime()) && startsAt > now) return 'scheduled';
-    if (endsAt && !Number.isNaN(endsAt.getTime()) && endsAt <= now) return 'expired';
+    if (offer?.starts_at && !startsAt) return 'paused';
+    if (offer?.ends_at && !endsAt) return 'expired';
+    if (startsAt && startsAt > now) return 'scheduled';
+    if (endsAt && endsAt <= now) return 'expired';
     return 'active';
   };
 
@@ -178,7 +222,7 @@ export default function OffersView({
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        return off.name.toLowerCase().includes(q) || (off.type && off.type.toLowerCase().includes(q));
+        return String(off?.name || '').toLowerCase().includes(q) || (off?.type && String(off.type).toLowerCase().includes(q));
       }
       return true;
     });
@@ -204,11 +248,13 @@ export default function OffersView({
     setItemSearchQuery('');
     setItemCategoryFilter('all');
     setCurrentStep(1);
+    setModalError('');
     setShowModal(true);
   };
 
   // Open Edit Modal
   const handleOpenEditModal = (offer) => {
+    setModalError('');
     setEditingOfferId(offer.id);
     setFormName(offer.name || '');
     setFormType(offer.type || 'percentage');
@@ -374,11 +420,12 @@ export default function OffersView({
     const schedule = resolveEffectiveSchedule();
     const validationError = validateDiscountAndSchedule(schedule);
     if (validationError) {
-      alert(validationError);
+      setModalError(validationError);
       return;
     }
 
     const val = Number(formValue);
+    setModalError('');
     setSubmitting(true);
     try {
       const itemsPayload = [
@@ -398,18 +445,17 @@ export default function OffersView({
 
       if (editingOfferId) {
         await updateAdminOffer(editingOfferId, payload, token);
-        setSuccessToast(`✓ Offer "${formName.trim()}" updated.`);
+        showTimedSuccessToast(`✓ Offer "${formName.trim()}" updated.`, 4000);
       } else {
         await createAdminOffer(payload, token);
-        setSuccessToast(`✓ Offer "${formName.trim()}" created and published.`);
+        showTimedSuccessToast(`✓ Offer "${formName.trim()}" created and published.`, 4000);
       }
 
       setShowModal(false);
       await loadOffers();
       if (typeof onOffersUpdated === 'function') onOffersUpdated();
-      setTimeout(() => setSuccessToast(''), 4000);
     } catch (err) {
-      alert(err.message || 'Failed to save offer');
+      setModalError(err.message || 'Failed to save offer');
     } finally {
       setSubmitting(false);
     }
@@ -418,29 +464,38 @@ export default function OffersView({
   // Toggle Offer Active Status
   const handleToggleOffer = async (offer, e) => {
     if (e) e.stopPropagation();
+    if (togglingOfferId === offer.id) return;
+    setTogglingOfferId(offer.id);
+    setErrorMsg('');
     try {
       const newStatus = !isOfferActiveFlag(offer.active);
       await toggleAdminOffer(offer.id, newStatus, token);
       setOffersList(prev => prev.map(o => o.id === offer.id ? { ...o, active: newStatus ? 1 : 0 } : o));
       if (typeof onOffersUpdated === 'function') onOffersUpdated();
-      setSuccessToast(`✓ Offer "${offer.name}" ${newStatus ? 'resumed' : 'paused'}.`);
-      setTimeout(() => setSuccessToast(''), 3000);
+      showTimedSuccessToast(`✓ Offer "${offer.name}" ${newStatus ? 'resumed' : 'paused'}.`, 3000);
     } catch (err) {
-      alert(err.message || 'Failed to update offer status');
+      setErrorMsg(err.message || 'Failed to update offer status');
+    } finally {
+      setTogglingOfferId(null);
     }
   };
 
   // Delete Offer
   const handleDeleteOffer = async (id) => {
+    if (!id || deletingId === id) return;
+    setDeletingId(id);
+    setErrorMsg('');
     try {
       await deleteAdminOffer(id, token);
       setOffersList(prev => prev.filter(o => o.id !== id));
       setDeleteConfirmId(null);
       if (typeof onOffersUpdated === 'function') onOffersUpdated();
-      setSuccessToast('✓ Offer deleted successfully.');
-      setTimeout(() => setSuccessToast(''), 3000);
+      showTimedSuccessToast('✓ Offer deleted successfully.', 3000);
     } catch (err) {
-      alert(err.message || 'Failed to delete offer');
+      setErrorMsg(err.message || 'Failed to delete offer');
+      setDeleteConfirmId(null);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -707,7 +762,7 @@ export default function OffersView({
         }
         @media (max-width: 768px) {
           .offers-compact-input, .offers-compact-select {
-            font-size: 0.82rem !important;
+            font-size: 16px !important;
             min-height: 38px !important;
             height: 38px !important;
           }
@@ -743,6 +798,48 @@ export default function OffersView({
           }
         }
       `}</style>
+
+      {/* Error Banner */}
+      {errorMsg && (
+        <div
+          role="alert"
+          style={{
+            padding: '10px 14px',
+            borderRadius: '10px',
+            fontSize: '0.80rem',
+            fontWeight: 700,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+            background: '#FEF2F2',
+            color: '#B91C1C',
+            border: '1px solid #FECACA'
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <AlertCircle size={15} style={{ flexShrink: 0 }} />
+            <span>{errorMsg}</span>
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={loadOffers}
+              style={{ background: '#FFFFFF', border: '1px solid #FECACA', borderRadius: '6px', padding: '3px 8px', cursor: 'pointer', color: '#B91C1C', fontSize: '0.72rem', fontWeight: 800 }}
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              aria-label="Dismiss error"
+              onClick={() => setErrorMsg('')}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 0 }}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {successToast && (
@@ -1085,6 +1182,7 @@ export default function OffersView({
                   {status !== 'expired' && (
                     <button
                       type="button"
+                      disabled={togglingOfferId === offer.id || deletingId === offer.id}
                       onClick={(e) => handleToggleOffer(offer, e)}
                       title={isOfferActiveFlag(offer.active) ? 'Pause Offer' : 'Resume Offer'}
                       style={{
@@ -1096,7 +1194,8 @@ export default function OffersView({
                         color: '#334155',
                         fontSize: '0.72rem',
                         fontWeight: 800,
-                        cursor: 'pointer',
+                        cursor: togglingOfferId === offer.id ? 'not-allowed' : 'pointer',
+                        opacity: togglingOfferId === offer.id ? 0.6 : 1,
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
@@ -1104,12 +1203,13 @@ export default function OffersView({
                       }}
                     >
                       {isOfferActiveFlag(offer.active) ? <Pause size={12} /> : <Play size={12} />}
-                      <span>{isOfferActiveFlag(offer.active) ? 'Pause' : 'Resume'}</span>
+                      <span>{togglingOfferId === offer.id ? 'Updating...' : (isOfferActiveFlag(offer.active) ? 'Pause' : 'Resume')}</span>
                     </button>
                   )}
 
                   <button
                     type="button"
+                    disabled={deletingId === offer.id}
                     onClick={() => handleOpenEditModal(offer)}
                     title="Edit Offer"
                     style={{
@@ -1121,7 +1221,7 @@ export default function OffersView({
                       color: '#334155',
                       fontSize: '0.72rem',
                       fontWeight: 800,
-                      cursor: 'pointer',
+                      cursor: deletingId === offer.id ? 'not-allowed' : 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '4px',
@@ -1134,6 +1234,8 @@ export default function OffersView({
 
                   <button
                     type="button"
+                    disabled={deletingId === offer.id}
+                    aria-label={`Delete offer ${offer.name || ''}`}
                     onClick={() => setDeleteConfirmId(offer.id)}
                     title="Delete Offer"
                     style={{
@@ -1146,7 +1248,8 @@ export default function OffersView({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      cursor: 'pointer',
+                      cursor: deletingId === offer.id ? 'not-allowed' : 'pointer',
+                      opacity: deletingId === offer.id ? 0.6 : 1,
                       transition: 'all 0.15s ease'
                     }}
                   >
@@ -1384,18 +1487,23 @@ export default function OffersView({
           padding: '16px',
           boxSizing: 'border-box'
         }}>
-          <div style={{
-            background: '#FFFFFF',
-            borderRadius: '20px',
-            maxWidth: '560px',
-            width: '100%',
-            maxHeight: '90vh',
-            display: 'flex',
-            flexDirection: 'column',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
-            boxSizing: 'border-box',
-            overflow: 'hidden'
-          }}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="offers-modal-title"
+            style={{
+              background: '#FFFFFF',
+              borderRadius: '20px',
+              maxWidth: '560px',
+              width: '100%',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
+              boxSizing: 'border-box',
+              overflow: 'hidden'
+            }}
+          >
             {/* Modal Header */}
             <div style={{
               padding: '18px 20px',
@@ -1405,7 +1513,7 @@ export default function OffersView({
               alignItems: 'center'
             }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#0F172A' }}>
+                <h3 id="offers-modal-title" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#0F172A' }}>
                   {editingOfferId ? 'Edit Promotion Offer' : 'Create New Promotion Offer'}
                 </h3>
                 <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
@@ -1414,8 +1522,10 @@ export default function OffersView({
               </div>
               <button
                 type="button"
+                aria-label="Close offer modal"
+                disabled={submitting}
                 onClick={() => setShowModal(false)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
+                style={{ background: 'none', border: 'none', cursor: submitting ? 'not-allowed' : 'pointer', color: '#64748B' }}
               >
                 <X size={20} />
               </button>
@@ -1423,7 +1533,38 @@ export default function OffersView({
 
             {/* Modal Body Scroll */}
             <div style={{ padding: '20px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              
+              {modalError && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    background: '#FEF2F2',
+                    color: '#B91C1C',
+                    border: '1px solid #FECACA'
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                    <span>{modalError}</span>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Dismiss modal error"
+                    onClick={() => setModalError('')}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 0 }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+
               {/* STEP 1: OFFER BASICS */}
               {currentStep === 1 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -1432,6 +1573,7 @@ export default function OffersView({
                       Offer Name <span style={{ color: '#DC2626' }}>*</span>
                     </label>
                     <input
+                      className="offers-compact-input"
                       type="text"
                       value={formName}
                       onChange={(e) => setFormName(e.target.value)}
@@ -1463,8 +1605,10 @@ export default function OffersView({
                       ].map(t => {
                         const isSel = formType === t.id;
                         return (
-                          <div
+                          <button
                             key={t.id}
+                            type="button"
+                            aria-pressed={isSel}
                             onClick={() => setFormType(t.id)}
                             style={{
                               padding: '10px',
@@ -1473,7 +1617,8 @@ export default function OffersView({
                               background: isSel ? '#ECFDF5' : '#FAF8F5',
                               cursor: 'pointer',
                               textAlign: 'center',
-                              boxSizing: 'border-box'
+                              boxSizing: 'border-box',
+                              width: '100%'
                             }}
                           >
                             <strong style={{ fontSize: '0.80rem', color: isSel ? '#064E3B' : '#0F172A', display: 'block' }}>
@@ -1482,7 +1627,7 @@ export default function OffersView({
                             <span style={{ fontSize: '0.64rem', color: '#64748B' }}>
                               {t.desc}
                             </span>
-                          </div>
+                          </button>
                         );
                       })}
                     </div>
@@ -1501,24 +1646,30 @@ export default function OffersView({
                       type="button"
                       onClick={() => {
                         if (modalItemTypeTab === 'combos') {
-                          if (selectedComboIds.length === (combos || []).length) {
-                            setSelectedComboIds([]);
+                          const visibleComboIds = filteredCombosForSelection.map(c => Number(c.id));
+                          const allVisibleCombosSelected = visibleComboIds.length > 0 && visibleComboIds.every(id => selectedComboIds.some(sid => Number(sid) === id));
+                          if (allVisibleCombosSelected) {
+                            const visibleSet = new Set(visibleComboIds);
+                            setSelectedComboIds(prev => prev.filter(id => !visibleSet.has(Number(id))));
                           } else {
-                            setSelectedComboIds((combos || []).map(c => Number(c.id)));
+                            setSelectedComboIds(prev => Array.from(new Set([...prev.map(Number), ...visibleComboIds])));
                           }
                         } else {
-                          if (selectedDishIds.length === (dishes || []).length) {
-                            setSelectedDishIds([]);
+                          const visibleDishIds = filteredDishesForSelection.map(d => Number(d.id));
+                          const allVisibleDishesSelected = visibleDishIds.length > 0 && visibleDishIds.every(id => selectedDishIds.some(sid => Number(sid) === id));
+                          if (allVisibleDishesSelected) {
+                            const visibleSet = new Set(visibleDishIds);
+                            setSelectedDishIds(prev => prev.filter(id => !visibleSet.has(Number(id))));
                           } else {
-                            setSelectedDishIds((dishes || []).map(d => Number(d.id)));
+                            setSelectedDishIds(prev => Array.from(new Set([...prev.map(Number), ...visibleDishIds])));
                           }
                         }
                       }}
                       style={{ background: 'none', border: 'none', color: '#064E3B', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
                     >
                       {modalItemTypeTab === 'combos'
-                        ? (selectedComboIds.length === (combos || []).length && (combos || []).length > 0 ? 'Deselect All Combos' : 'Select All Combos')
-                        : (selectedDishIds.length === (dishes || []).length && (dishes || []).length > 0 ? 'Deselect All' : `Select All ${terminology.dishPlural || 'Dishes'}`)}
+                        ? (filteredCombosForSelection.length > 0 && filteredCombosForSelection.every(c => selectedComboIds.some(id => Number(id) === Number(c.id))) ? 'Deselect Visible Combos' : 'Select Visible Combos')
+                        : (filteredDishesForSelection.length > 0 && filteredDishesForSelection.every(d => selectedDishIds.some(id => Number(id) === Number(d.id))) ? 'Deselect Visible' : `Select Visible ${terminology.dishPlural || 'Dishes'}`)}
                     </button>
                   </div>
 
@@ -1771,6 +1922,20 @@ export default function OffersView({
                       <strong style={{ fontSize: '0.78rem', color: '#0F172A' }}>Always Active (No expiration date)</strong>
                     </label>
 
+                    {editingOfferId && (
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', paddingTop: '4px', borderTop: '1px dashed #E2E8F0' }}>
+                        <input
+                          type="checkbox"
+                          checked={formActive}
+                          onChange={(e) => setFormActive(e.target.checked)}
+                          style={{ width: '16px', height: '16px', accentColor: '#064E3B', cursor: 'pointer' }}
+                        />
+                        <strong style={{ fontSize: '0.78rem', color: '#0F172A' }}>
+                          Offer Status: {formActive ? 'Active (Published)' : 'Paused (Hidden from menu)'}
+                        </strong>
+                      </label>
+                    )}
+
                     {!formAlwaysActive && (
                       <div className="offers-datetime-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
                         <div style={{ minWidth: 0 }}>
@@ -1930,7 +2095,10 @@ export default function OffersView({
               {currentStep > 1 ? (
                 <button
                   type="button"
-                  onClick={() => setCurrentStep(prev => prev - 1)}
+                  onClick={() => {
+                    setModalError('');
+                    setCurrentStep(prev => prev - 1);
+                  }}
                   style={{ height: '36px', padding: '0 14px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer' }}
                 >
                   Back
@@ -1944,20 +2112,21 @@ export default function OffersView({
                   type="button"
                   onClick={() => {
                     if (currentStep === 1 && !formName.trim()) {
-                      alert('Please enter an offer name.');
+                      setModalError('Please enter an offer name.');
                       return;
                     }
                     if (currentStep === 2 && selectedDishIds.length === 0 && selectedComboIds.length === 0) {
-                      alert('Please select at least one menu item or combo deal.');
+                      setModalError('Please select at least one menu item or combo deal.');
                       return;
                     }
                     if (currentStep === 3) {
                       const err = validateDiscountAndSchedule();
                       if (err) {
-                        alert(err);
+                        setModalError(err);
                         return;
                       }
                     }
+                    setModalError('');
                     setCurrentStep(prev => prev + 1);
                   }}
                   style={{ height: '36px', padding: '0 16px', borderRadius: '8px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 900, cursor: 'pointer' }}
@@ -1998,23 +2167,28 @@ export default function OffersView({
           padding: '16px',
           boxSizing: 'border-box'
         }}>
-          <div style={{
-            background: '#FFFFFF',
-            borderRadius: '20px',
-            maxWidth: '420px',
-            width: '100%',
-            padding: '24px',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
-            boxSizing: 'border-box',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '14px'
-          }}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="offers-delete-modal-title"
+            style={{
+              background: '#FFFFFF',
+              borderRadius: '20px',
+              maxWidth: '420px',
+              width: '100%',
+              padding: '24px',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
+              boxSizing: 'border-box',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px'
+            }}
+          >
             <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#FEF2F2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Trash2 size={20} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: '#0F172A' }}>
+              <h3 id="offers-delete-modal-title" style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: '#0F172A' }}>
                 Delete Promotion Offer?
               </h3>
               <p style={{ margin: '4px 0 0', fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45 }}>
@@ -2025,17 +2199,19 @@ export default function OffersView({
             <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
               <button
                 type="button"
+                disabled={deletingId === deleteConfirmId}
                 onClick={() => setDeleteConfirmId(null)}
-                style={{ flex: 1, height: '38px', borderRadius: '10px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}
+                style={{ flex: 1, height: '38px', borderRadius: '10px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontWeight: 800, fontSize: '0.78rem', cursor: deletingId === deleteConfirmId ? 'not-allowed' : 'pointer' }}
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={deletingId === deleteConfirmId}
                 onClick={() => handleDeleteOffer(deleteConfirmId)}
-                style={{ flex: 1, height: '38px', borderRadius: '10px', border: 'none', background: '#DC2626', color: '#FFFFFF', fontWeight: 900, fontSize: '0.78rem', cursor: 'pointer' }}
+                style={{ flex: 1, height: '38px', borderRadius: '10px', border: 'none', background: '#DC2626', color: '#FFFFFF', fontWeight: 900, fontSize: '0.78rem', cursor: deletingId === deleteConfirmId ? 'not-allowed' : 'pointer', opacity: deletingId === deleteConfirmId ? 0.7 : 1 }}
               >
-                Delete Offer
+                {deletingId === deleteConfirmId ? 'Deleting...' : 'Delete Offer'}
               </button>
             </div>
           </div>
