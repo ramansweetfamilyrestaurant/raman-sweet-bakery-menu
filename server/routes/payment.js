@@ -3,12 +3,14 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { query, withTransaction } from '../db.js';
-import { authenticateToken, clearSubStatusCache } from '../middleware/auth.js';
+import { authenticateToken, requireAdminRole, clearSubStatusCache } from '../middleware/auth.js';
 import { createCashfreeSubscriptionSession, fetchCashfreeSubscriptionStatus, getCashfreeConfig, getCashfreeConfigAsync, verifyCashfreeWebhookSignature, verifyCashfreeWebhookSignatureAsync } from '../services/cashfree.js';
 import { createOneTimeAuthCode } from '../services/authCodeService.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { registrationRateLimiter } from '../middleware/rateLimiters.js';
 import { resolveBusinessCategoryFromType } from '../config/businessTaxonomy.js';
+import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
+import { generateRestaurantQrSecret } from '../utils/qrSecurity.js';
 
 const router = express.Router();
 
@@ -27,24 +29,54 @@ export function normalizeGatewayPaymentId(id) {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function resolveAuthorizedSubStatus(trialEndValue, fallbackExpiryValue) {
+  const trialDt = parseFlexibleDate(trialEndValue);
+  if (trialDt) {
+    return trialDt.getTime() >= Date.now() ? 'trialing' : 'awaiting_charge';
+  }
+  const fallbackDt = parseFlexibleDate(fallbackExpiryValue);
+  if (fallbackDt && fallbackDt.getTime() < Date.now()) {
+    return 'awaiting_charge';
+  }
+  return 'trialing';
+}
+
 function getAppBaseUrl(req) {
   if (process.env.APP_BASE_URL && !process.env.APP_BASE_URL.includes('onrender.com')) {
     return process.env.APP_BASE_URL.replace(/\/$/, '');
   }
-  if (req && req.headers) {
-    const proto = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
-    const host = req.headers['x-forwarded-host'] || req.headers.host;
-    if (host && !host.includes('onrender.com')) {
-      return `${proto}://${host}`;
-    }
+  const host = String(req?.headers?.host || '').trim().toLowerCase();
+  const hostName = host.split(':')[0];
+  if (host && (hostName === 'localhost' || hostName === '127.0.0.1' || hostName === 'touchqr.in' || hostName.endsWith('.touchqr.in') || hostName.endsWith('.vercel.app'))) {
+    const proto = (hostName === 'localhost' || hostName === '127.0.0.1') ? 'http' : 'https';
+    return `${proto}://${host}`;
   }
   return 'https://touchqr.in';
 }
 
-// Helper to log payment audit trail
-async function logPaymentAudit(restaurantId, action, details) {
+async function isAllowedClientReturnUrl(rawUrl, req) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
   try {
-    await query(
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    const baseHost = new URL(getAppBaseUrl(req)).hostname.toLowerCase();
+    if (host === baseHost || host === 'localhost' || host === '127.0.0.1' || host === 'touchqr.in' || host.endsWith('.touchqr.in') || host.endsWith('.vercel.app')) {
+      return true;
+    }
+    const cleanHost = host.replace(/^www\./, '');
+    const match = await query('SELECT 1 FROM restaurants WHERE LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2 LIMIT 1', [cleanHost, `www.${cleanHost}`]);
+    return Boolean(match && match.length > 0);
+  } catch {
+    return false;
+  }
+}
+
+// Helper to log payment audit trail
+async function logPaymentAudit(restaurantId, action, details, txQuery = null) {
+  try {
+    const exec = txQuery || query;
+    await exec(
       'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
       [restaurantId || null, 'payment_gateway', action, typeof details === 'object' ? JSON.stringify(details) : String(details)]
     );
@@ -116,16 +148,15 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
 
     const selectedPlanKey = (plan_tier || 'pro').toLowerCase().trim();
 
-    // 2. Resolve Plan Details
-    const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = $1', [selectedPlanKey]);
-    const dbPlan = planRows[0] || {
-      id: 2,
-      key: 'pro',
-      name: 'Pro Luxury Plan',
-      price: 999,
-      industry: 'restaurant',
-      max_tables: 100
-    };
+    // 2. Resolve Plan Details (strictly from saas_plans catalog — reject unknown or inactive plans)
+    const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [selectedPlanKey]);
+    const dbPlan = planRows[0];
+    if (!dbPlan || dbPlan.is_active === 0 || dbPlan.is_active === false) {
+      return res.status(400).json({
+        error: 'invalid_plan',
+        message: `Selected subscription plan '${selectedPlanKey}' is invalid or currently unavailable.`
+      });
+    }
 
     // 🛡️ Validate Plan Industry against Business Vertical
     const cleanBizType = (business_type || '').trim().toLowerCase() || 'restaurant';
@@ -144,11 +175,20 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       });
     }
 
-    // 🛡️ Validate Venue Capacities Against Plan Quotas
+    // 🛡️ Validate Venue Capacities (Non-negative integers within Plan Quotas)
     const reqTables = Number(total_tables) || 0;
+    const reqCabins = Number(req.body.total_cabins) || 0;
     const reqRooms = Number(total_rooms) || 0;
+    const reqVip = Number(req.body.total_vip) || 0;
     const reqScreens = Number(total_screens) || 0;
     const reqSeats = Number(total_seats) || 0;
+
+    if ([reqTables, reqCabins, reqRooms, reqVip, reqScreens, reqSeats].some(n => !Number.isInteger(n) || n < 0)) {
+      return res.status(400).json({
+        error: 'invalid_capacity',
+        message: 'Space capacities must be valid non-negative whole numbers.'
+      });
+    }
 
     if (expectedIndustry === 'hotel') {
       const maxRooms = dbPlan.max_rooms !== undefined && dbPlan.max_rooms !== null ? Number(dbPlan.max_rooms) : 9999;
@@ -175,10 +215,24 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       }
     } else {
       const maxTables = dbPlan.max_tables !== undefined && dbPlan.max_tables !== null ? Number(dbPlan.max_tables) : 9999;
+      const maxCabins = dbPlan.max_cabins !== undefined && dbPlan.max_cabins !== null ? Number(dbPlan.max_cabins) : 0;
+      const maxVip = dbPlan.max_vip !== undefined && dbPlan.max_vip !== null ? Number(dbPlan.max_vip) : 0;
       if (reqTables > maxTables) {
         return res.status(400).json({
           error: 'capacity_exceeds_plan',
           message: `Selected plan '${dbPlan.name}' supports up to ${maxTables} dining tables. Requested: ${reqTables} tables.`
+        });
+      }
+      if (reqCabins > maxCabins) {
+        return res.status(400).json({
+          error: 'capacity_exceeds_plan',
+          message: `Selected plan '${dbPlan.name}' supports up to ${maxCabins} cabins. Requested: ${reqCabins} cabins.`
+        });
+      }
+      if (reqVip > maxVip) {
+        return res.status(400).json({
+          error: 'capacity_exceeds_plan',
+          message: `Selected plan '${dbPlan.name}' supports up to ${maxVip} VIP spaces. Requested: ${reqVip} VIP spaces.`
         });
       }
     }
@@ -187,7 +241,7 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
     const trialDays = Math.max(1, parseInt(sysRows[0]?.value || '16', 10));
     const trialEndISO = new Date(Date.now() + trialDays * 86400 * 1000).toISOString();
 
-    const regId = `reg_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
+    const regId = `reg_${Date.now()}_${crypto.randomBytes(8).toString('hex')}`;
     const baseUrl = getAppBaseUrl(req);
     const returnUrl = `${baseUrl}/api/payment/register-return?reg_id=${regId}`;
 
@@ -201,6 +255,7 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       trialEndISO,
       customerName: (owner_name || name).trim(),
       customerPhone: cleanPhone,
+      customerEmail: cleanOwnerEmail || undefined,
       returnUrl
     });
 
@@ -224,12 +279,15 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       plan_price: dbPlan.price,
       trial_days: trialDays,
       subscription_id: cfResult.subscription_id,
+      customer_id: cfResult.customer_id,
       business_type: cleanBizType,
       service_model: resolveBusinessCategoryFromType(cleanBizType),
-      total_tables: total_tables !== undefined ? Number(total_tables) || 0 : 0,
-      total_rooms: total_rooms !== undefined ? Number(total_rooms) || 0 : 0,
-      total_screens: total_screens !== undefined ? Number(total_screens) || 0 : 0,
-      total_seats: total_seats !== undefined ? Number(total_seats) || 0 : 0
+      total_tables: reqTables,
+      total_cabins: reqCabins,
+      total_rooms: reqRooms,
+      total_vip: reqVip,
+      total_screens: reqScreens,
+      total_seats: reqSeats
     };
 
     // Store registration payload in pending_registrations table with explicit columns & secure hash
@@ -267,7 +325,7 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
 
   } catch (err) {
     console.error('Checkout pre-register error:', err);
-    res.status(500).json({ error: err.message || 'Failed to initialize subscription checkout' });
+    res.status(500).json({ error: 'Failed to initialize subscription checkout' });
   }
 });
 
@@ -276,8 +334,9 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
  * Uses a single database transaction to guarantee atomic creation of restaurant, subscription, & admin.
  * Fully idempotent — safe against duplicate webhooks & user page refreshes.
  */
-export async function finalizePendingRegistration(reg_id, inputSubId = null) {
-  const regRows = await query('SELECT payload, created_slug, created_jwt, created_user, status, cashfree_subscription_id, password_hash FROM pending_registrations WHERE id = $1', [reg_id]);
+export async function finalizePendingRegistration(reg_id, inputSubId = null, outerTxQuery = null) {
+  const preQuery = outerTxQuery || query;
+  const regRows = await preQuery('SELECT payload, restaurant_id, created_slug, created_jwt, created_user, status, expires_at, cashfree_subscription_id, password_hash FROM pending_registrations WHERE id = $1', [reg_id]);
   if (!regRows || regRows.length === 0) {
     throw new Error('Registration session expired or invalid');
   }
@@ -292,14 +351,24 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null) {
   }
 
   // Idempotent Check: Return existing result if already finalized
-  if (regRecord.created_jwt && regRecord.created_slug) {
+  if (regRecord.created_jwt && regRecord.created_slug && regRecord.restaurant_id) {
     console.log('[REGISTRATION] Already finalized for session:', reg_id);
     return {
       already_completed: true,
+      newRestoId: regRecord.restaurant_id,
       cleanSlug: regRecord.created_slug,
       jwtToken: regRecord.created_jwt,
       username: regRecord.created_user || regData.owner_username
     };
+  }
+
+  if (regRecord.status === 'expired') {
+    throw new Error('Registration session expired or invalid');
+  }
+  const regExp = parseFlexibleDate(regRecord.expires_at);
+  if (regExp && regExp.getTime() < Date.now()) {
+    await preQuery("UPDATE pending_registrations SET status = 'expired', updated_at = CURRENT_TIMESTAMP WHERE id = $1", [reg_id]);
+    throw new Error('Registration session expired or invalid');
   }
 
   // Authoritative server-issued subscription ID from pending_registrations record
@@ -328,7 +397,7 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null) {
 
   if (!isAuthorized) {
     console.warn(`[REGISTRATION] verification failed — status '${statusStr}' not authorized`);
-    await query("UPDATE pending_registrations SET status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE id = $1", [reg_id]);
+    await preQuery("UPDATE pending_registrations SET status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE id = $1", [reg_id]);
     throw new Error(`Subscription payment was not authorized (Status: ${statusStr || 'FAILED'})`);
   }
 
@@ -342,31 +411,28 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null) {
 
   console.log('[REGISTRATION] verification successful for subId:', targetSubId);
 
-  // Re-verify existing restaurant / admin idempotency
-  const existingResto = await query('SELECT id, slug, phone FROM restaurants WHERE phone = $1', [regData.phone]);
-  const existingAdmin = await query('SELECT id, username, restaurant_id FROM admins WHERE username = $1', [regData.owner_username]);
+  const runAtomicFinalize = async (txQuery) => {
+    const phoneCheck = await txQuery('SELECT id, slug, mandate_id FROM restaurants WHERE phone = $1', [regData.phone]);
+    const adminCheck = await txQuery('SELECT id, username, restaurant_id FROM admins WHERE username = $1', [regData.owner_username]);
 
-  if (existingResto.length > 0 && existingAdmin.length > 0) {
-    const cleanSlug = existingResto[0].slug;
-    const adminUsername = regData.owner_username;
-    const adminId = existingAdmin[0].id;
-    const jwtToken = jwt.sign(
-      { id: adminId, username: adminUsername, role: 'restaurant_admin', restaurant_id: existingAdmin[0].restaurant_id, slug: cleanSlug },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
+    // Only treat as idempotent recovery if this exact Cashfree mandate created both records
+    if (phoneCheck.length > 0 && phoneCheck[0].mandate_id && String(phoneCheck[0].mandate_id) === String(targetSubId)) {
+      if (adminCheck.length > 0 && Number(adminCheck[0].restaurant_id) === Number(phoneCheck[0].id)) {
+        const cleanSlug = phoneCheck[0].slug;
+        const jwtToken = jwt.sign(
+          { id: adminCheck[0].id, username: adminCheck[0].username, role: 'restaurant_admin', restaurant_id: phoneCheck[0].id, slug: cleanSlug },
+          JWT_SECRET,
+          { expiresIn: '30d' }
+        );
+        await txQuery(
+          "UPDATE pending_registrations SET status = 'completed', completed_at = CURRENT_TIMESTAMP, restaurant_id = $1, created_slug = $2, created_jwt = $3, created_user = $4 WHERE id = $5",
+          [phoneCheck[0].id, cleanSlug, jwtToken, adminCheck[0].username, reg_id]
+        );
+        return { newRestoId: phoneCheck[0].id, cleanSlug, jwtToken, username: adminCheck[0].username };
+      }
+    }
 
-    await query("UPDATE pending_registrations SET status = 'completed', completed_at = CURRENT_TIMESTAMP, restaurant_id = $1, created_slug = $2, created_jwt = $3, created_user = $4 WHERE id = $5", [existingResto[0].id, cleanSlug, jwtToken, adminUsername, reg_id]);
-
-    return { newRestoId: existingResto[0].id, cleanSlug, jwtToken, username: adminUsername };
-  }
-
-  // Database Transaction for Atomic Creation
-  const result = await withTransaction(async (txQuery) => {
-    const phoneCheck = await txQuery('SELECT id FROM restaurants WHERE phone = $1', [regData.phone]);
     if (phoneCheck.length > 0) throw new Error('Mobile number already registered');
-
-    const adminCheck = await txQuery('SELECT id FROM admins WHERE username = $1', [regData.owner_username]);
     if (adminCheck.length > 0) throw new Error('Username already taken');
 
     let baseSlug = regData.name.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/[\s_]+/g, '-').replace(/-+/g, '-');
@@ -380,7 +446,7 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null) {
       counter++;
     }
 
-    const planRows = await txQuery('SELECT * FROM saas_plans WHERE key = $1', [regData.plan_tier || 'pro']);
+    const planRows = await txQuery('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [regData.plan_tier || 'pro']);
     const dbPlan = planRows[0] || { id: 2, key: 'pro', name: 'Pro Luxury Plan', price: 999 };
 
     const now = new Date();
@@ -399,11 +465,13 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null) {
     const isMandateActive = (statusStr === 'ACTIVE' || statusStr === 'COMPLETED');
     const mandateStatus = isMandateActive ? 'active' : 'bank_approval_pending';
     const autoDebitEnabled = isMandateActive ? 1 : 0;
+    const qrSecret = generateRestaurantQrSecret();
+    const cfCustomerId = cfStatus.customer_details?.customer_id || regData.customer_id || null;
 
     const restoRes = await txQuery(`
       INSERT INTO restaurants (
-        name, slug, tagline, logo, phone, address, opening_hours, plan_tier, plan_price, plan_expires_at, trial_started_at, trial_ends_at, whatsapp_number, theme_color, business_type, service_model, business_category, active, total_tables, total_rooms, total_screens, total_seats, mandate_status, mandate_id, auto_debit_enabled, onboarding_completed, location_initialized, owner_name, owner_email, subscription_type
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30) RETURNING id
+        name, slug, tagline, logo, phone, address, opening_hours, plan_tier, plan_price, plan_expires_at, trial_started_at, trial_ends_at, whatsapp_number, theme_color, business_type, service_model, business_category, active, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats, mandate_status, mandate_id, auto_debit_enabled, onboarding_completed, location_initialized, owner_name, owner_email, subscription_type, qr_secret
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33) RETURNING id
     `, [
       regData.name, cleanSlug, regData.tagline || '100% Fresh & Authentic Food',
       '/images/default-logo.webp',
@@ -412,24 +480,27 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null) {
       effectiveBiz,
       regCategory,
       regCategory,
-      1,
+      true,
       Number(regData.total_tables) || 0,
+      Number(regData.total_cabins) || 0,
       Number(regData.total_rooms) || 0,
+      Number(regData.total_vip) || 0,
       Number(regData.total_screens) || 0,
       Number(regData.total_seats) || 0,
       mandateStatus, targetSubId || null, autoDebitEnabled, false, false, regData.owner_name || '',
       regData.owner_email || null,
-      subType
+      subType,
+      qrSecret
     ]);
 
     const newRestoId = restoRes[0]?.id || restoRes.lastInsertRowid;
 
     await txQuery(`
       INSERT INTO subscriptions (
-        restaurant_id, plan_id, gateway, gateway_subscription_id, status, amount, currency, billing_cycle, trial_start, trial_end, current_period_start, current_period_end, subscription_type
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        restaurant_id, plan_id, gateway, gateway_subscription_id, gateway_customer_id, status, amount, currency, billing_cycle, trial_start, trial_end, current_period_start, current_period_end, subscription_type
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
     `, [
-      newRestoId, dbPlan.id, 'cashfree', targetSubId || null, subStatus, dbPlan.price, 'INR', 'monthly', trialStartedAt, trialEndsAt, nowISO, expiryDateISO, subType
+      newRestoId, dbPlan.id, 'cashfree', targetSubId || null, cfCustomerId, subStatus, dbPlan.price, 'INR', 'monthly', trialStartedAt, trialEndsAt, nowISO, expiryDateISO, subType
     ]);
 
     let hash = regRecord.password_hash || regData.password_hash;
@@ -460,18 +531,16 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null) {
     );
 
     return { newRestoId, cleanSlug, jwtToken, username: regData.owner_username };
-  });
+  };
 
-  // Clean Fresh Start (No demo categories or dishes seeded)
-
-  await query("UPDATE pending_registrations SET status = 'completed', completed_at = CURRENT_TIMESTAMP, restaurant_id = $1, created_slug = $2, created_jwt = $3, created_user = $4 WHERE id = $5", [result.newRestoId, result.cleanSlug, result.jwtToken, result.username, reg_id]);
+  const result = outerTxQuery ? await runAtomicFinalize(outerTxQuery) : await withTransaction(runAtomicFinalize);
 
   console.log('[REGISTRATION] restaurant finalized successfully for:', result.cleanSlug);
   return result;
 }
 
 // ALL /api/payment/register-return - Cashfree subscription return callback for pre-registration (supports GET & POST)
-router.all('/register-return', async (req, res) => {
+router.all('/register-return', registrationRateLimiter, async (req, res) => {
   const reg_id = req.query.reg_id || req.body?.reg_id || req.query.reg_token || req.body?.reg_token;
   const inputSubId = req.query.subscription_id || req.query.sub_id || req.body?.subscription_id || req.body?.sub_id;
   const baseUrl = getAppBaseUrl(req);
@@ -501,10 +570,13 @@ router.all('/register-return', async (req, res) => {
     res.redirect(`${baseUrl}/${result.cleanSlug}/admin?code=${encodeURIComponent(authCode)}&slug=${encodeURIComponent(result.cleanSlug)}`);
   } catch (err) {
     console.error('[REGISTRATION] verification failed:', err.message);
+    const rawMsg = String(err.message || '');
+    const isKnownSafeMsg = /expired or invalid|not authorized|mismatch|already registered|already taken|corrupted/i.test(rawMsg);
+    const safeErr = isKnownSafeMsg ? rawMsg : 'Failed to complete registration verification.';
     if (isSuperAdminOrigin) {
-      return res.redirect(`${baseUrl}/superadmin?tab=tenants&error=${encodeURIComponent(err.message)}`);
+      return res.redirect(`${baseUrl}/superadmin?tab=tenants&error=${encodeURIComponent(safeErr)}`);
     }
-    res.redirect(`${baseUrl}/register?error=${encodeURIComponent(err.message)}`);
+    res.redirect(`${baseUrl}/register?error=${encodeURIComponent(safeErr)}`);
   }
 });
 
@@ -521,29 +593,74 @@ const handleCreateSubscription = async (req, res) => {
     const { plan_tier, return_url } = req.body;
     const requestedPlanKey = (plan_tier || 'pro').toLowerCase().trim();
 
-    // 1. Authoritative Plan Resolution from Database saas_plans Table
-    const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = $1', [requestedPlanKey]);
-    const dbPlan = planRows[0] || {
-      id: 2,
-      key: 'pro',
-      name: 'Pro Luxury Plan',
-      price: 999
-    };
+    // Fetch Restaurant & existing sub details first to validate vertical & VIP status
+    const restoRows = await query('SELECT * FROM restaurants WHERE id = $1', [targetRestoId]);
+    const resto = restoRows[0];
+    if (!resto) {
+      return res.status(404).json({ error: 'Restaurant account not found.' });
+    }
 
-    const originalPrice = Number(dbPlan.price) || 999;
-
-    // Fetch Restaurant & Owner Details from DB
-    const restoRows = await query('SELECT id, name, phone, slug FROM restaurants WHERE id = $1', [targetRestoId]);
-    const resto = restoRows[0] || { id: targetRestoId, name: `Restaurant ${targetRestoId}`, phone: '9876543210', slug: 'demo' };
-
-    // Fetch active trial end from database for subscription_first_charge_time alignment
-    const subTrailRows = await query(`
-      SELECT trial_end FROM subscriptions
+    const existingActiveSubRows = await query(`
+      SELECT * FROM subscriptions
       WHERE restaurant_id = $1
       ORDER BY ${SUBSCRIPTION_PRIORITY_ORDER}
       LIMIT 1
     `, [targetRestoId]);
-    const trialEndISO = subTrailRows[0]?.trial_end || new Date(Date.now() + 16 * 86400 * 1000).toISOString();
+    const existingSub = existingActiveSubRows[0] || null;
+
+    if (isAuthoritativeComplimentaryTenant(resto, existingSub)) {
+      return res.status(403).json({
+        error: 'COMPLIMENTARY_VIP_MANAGED',
+        message: 'Complimentary VIP accounts are managed by TouchQR Super Admin and do not require self-serve payment setup.'
+      });
+    }
+
+    // 1. Authoritative Plan Resolution from Database saas_plans Table (reject unknown/inactive plans)
+    const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [requestedPlanKey]);
+    const dbPlan = planRows[0];
+    if (!dbPlan || dbPlan.is_active === 0 || dbPlan.is_active === false) {
+      return res.status(400).json({
+        error: 'invalid_plan',
+        message: `Plan '${requestedPlanKey}' is invalid or currently unavailable.`
+      });
+    }
+
+    // 🛡️ Industry Vertical Validation
+    const restoService = String(resto.service_model || '').toLowerCase();
+    const restoBiz = String(resto.business_type || '').toLowerCase();
+    const isHotel = restoService === 'hotel' || restoBiz === 'hotel_resort';
+    const isCinema = restoService === 'cinema' || restoService === 'seat_service' || restoBiz === 'cinema_theatre';
+    const tenantIndustry = isHotel ? 'hotel' : (isCinema ? 'cinema' : 'restaurant');
+    const planIndustry = String(dbPlan.industry || 'restaurant').toLowerCase();
+    if (planIndustry !== tenantIndustry) {
+      return res.status(403).json({
+        error: 'industry_mismatch',
+        message: `Plan '${dbPlan.name}' belongs to the ${planIndustry} industry and cannot be used for your ${tenantIndustry} account.`
+      });
+    }
+
+    const originalPrice = Number(dbPlan.price) || 999;
+
+    // Validate client-supplied return_url against trusted origins; default to backend callback
+    const defaultReturnUrl = `${getAppBaseUrl(req)}/api/payment/subscription-return`;
+    let safeReturnUrl = defaultReturnUrl;
+    if (return_url) {
+      const allowed = await isAllowedClientReturnUrl(return_url, req);
+      if (!allowed) {
+        return res.status(400).json({
+          error: 'INVALID_RETURN_URL',
+          message: 'Provided return_url is not an authorized origin.'
+        });
+      }
+      safeReturnUrl = return_url.trim();
+    }
+
+    // Align first charge time cleanly: preserve active future trial end; otherwise schedule prompt first charge (5 mins ahead)
+    const candidateTrialEnd = parseFlexibleDate(existingSub?.trial_end || resto.trial_ends_at);
+    const nowMs = Date.now();
+    const trialEndISO = (candidateTrialEnd && candidateTrialEnd.getTime() > nowMs + 60000)
+      ? candidateTrialEnd.toISOString()
+      : new Date(nowMs + 5 * 60 * 1000).toISOString();
 
     // 2. Call Cashfree Sandbox Client Service — planPrice = ORIGINAL FULL PRICE for recurring billing
     const cfResult = await createCashfreeSubscriptionSession({
@@ -554,7 +671,8 @@ const handleCreateSubscription = async (req, res) => {
       trialEndISO,
       customerName: resto.name,
       customerPhone: resto.phone,
-      returnUrl: return_url || `${getAppBaseUrl(req)}/api/payment/subscription-return`
+      customerEmail: resto.owner_email || undefined,
+      returnUrl: safeReturnUrl
     });
 
     if (!cfResult.configured) {
@@ -604,12 +722,13 @@ const handleCreateSubscription = async (req, res) => {
       ]);
     }
 
-    // Only mark restaurant mandate as 'pending' if there isn't already an active mandate on file
+    // Only mark restaurant mandate as 'pending' if there isn't already an active or admin_granted mandate on file
     await query(`
       UPDATE restaurants
       SET mandate_id = $1, mandate_status = 'pending'
-      WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'active')
+      WHERE id = $2 AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted'))
     `, [cfResult.subscription_id, targetRestoId]);
+    clearSubStatusCache(targetRestoId);
 
     await logPaymentAudit(targetRestoId, 'CASHFREE_SANDBOX_SUB_CREATED', {
       subscription_id: cfResult.subscription_id,
@@ -642,8 +761,8 @@ const handleCreateSubscription = async (req, res) => {
   }
 };
 
-router.post('/create-subscription', authenticateToken, handleCreateSubscription);
-router.post('/create-mandate', authenticateToken, handleCreateSubscription);
+router.post('/create-subscription', authenticateToken, requireAdminRole, handleCreateSubscription);
+router.post('/create-mandate', authenticateToken, requireAdminRole, handleCreateSubscription);
 
 // ==========================================
 // 2. SERVER-SIDE SUBSCRIPTION VERIFICATION
@@ -663,16 +782,17 @@ const handleVerifySubscription = async (req, res) => {
 
     // 1. Authoritative Local Record Check: verify that subscriptionId belongs strictly to this restaurant!
     const subRows = await query(
-      'SELECT id, gateway_subscription_id, status FROM subscriptions WHERE restaurant_id = $1 AND gateway_subscription_id = $2',
+      'SELECT id, gateway_subscription_id, gateway_customer_id, status, trial_end FROM subscriptions WHERE restaurant_id = $1 AND gateway_subscription_id = $2',
       [restoId, subscriptionId]
     );
 
     const restoRows = await query(
-      'SELECT id, mandate_id FROM restaurants WHERE id = $1',
+      'SELECT id, mandate_id, trial_ends_at, plan_expires_at, mandate_status, subscription_type FROM restaurants WHERE id = $1',
       [restoId]
     );
+    const restoRecord = restoRows?.[0] || {};
 
-    const isOwnedByResto = (subRows && subRows.length > 0) || (restoRows && restoRows[0]?.mandate_id === subscriptionId);
+    const isOwnedByResto = (subRows && subRows.length > 0) || (restoRecord.mandate_id === subscriptionId);
     if (!isOwnedByResto) {
       console.warn(`[VERIFY-SUB] Cross-tenant access attempt rejected: Restaurant ${restoId} attempted to verify unowned subscription ${subscriptionId}`);
       return res.status(403).json({
@@ -684,14 +804,21 @@ const handleVerifySubscription = async (req, res) => {
     // 2. Fetch Cashfree Subscription Status server-side
     const cfStatus = await fetchCashfreeSubscriptionStatus(subscriptionId);
     if (!cfStatus.success) {
-      return res.status(400).json(cfStatus);
+      return res.status(400).json({
+        success: false,
+        error: cfStatus.error || 'CASHFREE_VERIFY_FAILED',
+        message: cfStatus.message || 'Unable to verify subscription status with gateway.'
+      });
     }
 
-    // 3. Verify Cashfree customer identity
-    const expectedCustomerId = `cust_${restoId}`;
+    // 3. Verify Cashfree customer identity (supports both cust_<restoId> and pre-reg stored gateway_customer_id)
+    const expectedCustomerIds = [
+      `cust_${restoId}`,
+      subRows?.[0]?.gateway_customer_id
+    ].filter(Boolean);
     const cfCustomerId = cfStatus.customer_details?.customer_id;
-    if (cfCustomerId && cfCustomerId !== expectedCustomerId) {
-      console.warn(`[VERIFY-SUB] Cashfree customer ID mismatch: Expected ${expectedCustomerId}, got ${cfCustomerId}`);
+    if (cfCustomerId && !expectedCustomerIds.includes(cfCustomerId)) {
+      console.warn(`[VERIFY-SUB] Cashfree customer ID mismatch: Expected one of ${expectedCustomerIds.join(', ')}, got ${cfCustomerId}`);
       return res.status(403).json({
         error: 'TENANT_MISMATCH',
         message: 'The payment gateway customer details do not match your restaurant identity.'
@@ -704,14 +831,19 @@ const handleVerifySubscription = async (req, res) => {
     const isTerminalFailure = ['FAILED', 'REJECTED', 'CANCELLED'].includes(subStatus);
     const isAuthorized = isMandateActive || isApprovalPending;
 
+    const nextPendingSubStatus = resolveAuthorizedSubStatus(
+      subRows?.[0]?.trial_end || restoRecord.trial_ends_at,
+      restoRecord.plan_expires_at
+    );
+
     if (isMandateActive) {
       await query(`
-        UPDATE restaurants SET mandate_id = $1, mandate_status = 'active', auto_debit_enabled = 1 WHERE id = $2
+        UPDATE restaurants SET mandate_id = $1, mandate_status = 'active', auto_debit_enabled = 1 WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
       `, [subscriptionId, restoId]);
 
       await query(`
-        UPDATE subscriptions SET status = 'trialing', updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $1 AND gateway_subscription_id = $2 AND status = 'pending'
-      `, [restoId, subscriptionId]);
+        UPDATE subscriptions SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized')
+      `, [nextPendingSubStatus, restoId, subscriptionId]);
 
       await logPaymentAudit(restoId, 'CASHFREE_SANDBOX_SUB_VERIFIED', {
         subscription_id: subscriptionId,
@@ -719,12 +851,12 @@ const handleVerifySubscription = async (req, res) => {
       });
     } else if (isApprovalPending) {
       await query(`
-        UPDATE restaurants SET mandate_id = $1, mandate_status = 'bank_approval_pending', auto_debit_enabled = 0 WHERE id = $2
+        UPDATE restaurants SET mandate_id = $1, mandate_status = 'bank_approval_pending', auto_debit_enabled = 0 WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
       `, [subscriptionId, restoId]);
 
       await query(`
-        UPDATE subscriptions SET status = 'trialing', updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $1 AND gateway_subscription_id = $2 AND status = 'pending'
-      `, [restoId, subscriptionId]);
+        UPDATE subscriptions SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized')
+      `, [nextPendingSubStatus, restoId, subscriptionId]);
 
       await logPaymentAudit(restoId, 'CASHFREE_SANDBOX_SUB_PENDING_APPROVAL', {
         subscription_id: subscriptionId,
@@ -733,7 +865,7 @@ const handleVerifySubscription = async (req, res) => {
     } else if (isTerminalFailure) {
       // Fix F-02: Explicitly record terminal failure and disable auto debit while strictly preserving trial_ends_at
       await query(`
-        UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1
+        UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
       `, [restoId]);
 
       await query(`
@@ -757,13 +889,20 @@ const handleVerifySubscription = async (req, res) => {
         ? 'bank_approval_pending'
         : (isTerminalFailure ? 'failed' : (subStatus ? 'unknown' : 'pending')));
 
+    const safeDetails = {
+      subscription_id: cfStatus.subscription_id || subscriptionId,
+      subscription_status: cfStatus.subscription_status || subStatus,
+      next_schedule_date: cfStatus.next_schedule_date || null,
+      customer_id: cfStatus.customer_details?.customer_id || null
+    };
+
     res.json({
       success: true,
       subscription_id: subscriptionId,
       subscription_status: cfStatus.subscription_status,
       authorized: isAuthorized,
       mandate_status: normalizedMandateStatus,
-      details: cfStatus
+      details: safeDetails
     });
   } catch (err) {
     console.error('Verify subscription error:', err);
@@ -771,8 +910,8 @@ const handleVerifySubscription = async (req, res) => {
   }
 };
 
-router.get('/verify-subscription', authenticateToken, handleVerifySubscription);
-router.post('/verify-subscription', authenticateToken, handleVerifySubscription);
+router.get('/verify-subscription', authenticateToken, requireAdminRole, handleVerifySubscription);
+router.post('/verify-subscription', authenticateToken, requireAdminRole, handleVerifySubscription);
 
 // Calendar-month date calculation helper (e.g. Jan 15 -> Feb 15, Jan 31 -> Feb 28)
 function addCalendarMonth(date = new Date()) {
@@ -830,7 +969,7 @@ const handleSubscriptionReturn = async (req, res) => {
 
     // 2. Resolve target restaurant strictly by authoritative mapping in database
     const subRows = await query(
-      'SELECT restaurant_id FROM subscriptions WHERE gateway_subscription_id = $1 ORDER BY id DESC LIMIT 1',
+      'SELECT restaurant_id, gateway_customer_id, trial_end FROM subscriptions WHERE gateway_subscription_id = $1 ORDER BY id DESC LIMIT 1',
       [subscriptionId]
     );
     let restoId = subRows[0]?.restaurant_id || null;
@@ -850,33 +989,37 @@ const handleSubscriptionReturn = async (req, res) => {
 
     // 3. Fetch Cashfree Subscription Status server-side
     const cfStatus = await fetchCashfreeSubscriptionStatus(subscriptionId);
-    const subStatus = cfStatus.subscription_status || 'PENDING';
-    const isAuthorized = cfStatus.success && (subStatus === 'ACTIVE' || subStatus === 'BANK_APPROVAL_PENDING');
+    const subStatus = (cfStatus.subscription_status || 'PENDING').toUpperCase();
+    const isAuthorized = cfStatus.success && (subStatus === 'ACTIVE' || subStatus === 'BANK_APPROVAL_PENDING' || subStatus === 'COMPLETED');
 
     // 4. Verify tenant customer identity matches Cashfree record
     const cfCustomerId = cfStatus.customer_details?.customer_id;
-    const expectedCustomerId = `cust_${restoId}`;
-    if (cfCustomerId && cfCustomerId !== expectedCustomerId) {
-      console.error('[Cashfree Return] Security Violation: Customer ID mismatch. Expected:', expectedCustomerId, 'Received:', cfCustomerId);
+    const expectedCustomerIds = [`cust_${restoId}`, subRows[0]?.gateway_customer_id].filter(Boolean);
+    if (cfCustomerId && !expectedCustomerIds.includes(cfCustomerId)) {
+      console.error('[Cashfree Return] Security Violation: Customer ID mismatch. Expected:', expectedCustomerIds, 'Received:', cfCustomerId);
       return res.redirect(303, `${baseRedirectUrl}?verified=false&status=TENANT_MISMATCH`);
     }
 
-    if (isAuthorized) {
-      const restoRows = await query('SELECT slug FROM restaurants WHERE id = $1', [restoId]);
-      const restoSlug = restoRows[0]?.slug;
+    const restoRows = await query('SELECT slug, trial_ends_at, plan_expires_at FROM restaurants WHERE id = $1', [restoId]);
+    const restoSlug = restoRows[0]?.slug;
 
+    if (isAuthorized) {
       const isMandateActive = (subStatus === 'ACTIVE' || subStatus === 'COMPLETED');
       const mandateStatus = isMandateActive ? 'active' : 'bank_approval_pending';
       const autoDebit = isMandateActive ? 1 : 0;
+      const nextSubStatus = resolveAuthorizedSubStatus(
+        subRows[0]?.trial_end || restoRows[0]?.trial_ends_at,
+        restoRows[0]?.plan_expires_at
+      );
 
-      // Mandate Authorized! Update active status in DB
+      // Mandate Authorized! Update active status in DB (never overwrite admin_granted VIP)
       await query(
-        "UPDATE restaurants SET mandate_id = $1, mandate_status = $2, auto_debit_enabled = $3 WHERE id = $4",
+        "UPDATE restaurants SET mandate_id = $1, mandate_status = $2, auto_debit_enabled = $3 WHERE id = $4 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')",
         [subscriptionId, mandateStatus, autoDebit, restoId]
       );
       await query(
-        "UPDATE subscriptions SET status = 'trialing', updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $1 AND (status = 'pending' OR status = 'initialized')",
-        [restoId]
+        "UPDATE subscriptions SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized')",
+        [nextSubStatus, restoId, subscriptionId]
       );
       await logPaymentAudit(restoId, 'CASHFREE_RETURN_VERIFIED', {
         subscription_id: subscriptionId,
@@ -893,13 +1036,20 @@ const handleSubscriptionReturn = async (req, res) => {
       return res.redirect(303, `${baseRedirectUrl}?verified=true&status=${mandateStatus}`);
     }
 
-    // Mandate Authorization Failed, Pending, or Cancelled!
+    // Only transition mandate_status to 'failed' on explicit terminal failures (not user back-navigation PENDING/INITIALIZED)
+    const isTerminalFailure = ['FAILED', 'REJECTED', 'CANCELLED', 'VOID'].includes(subStatus);
     console.warn('[Cashfree Return] Mandate NOT authorized. Status:', subStatus, 'restoId:', restoId);
-    await query(
-      "UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'active')",
-      [restoId]
-    );
-    clearSubStatusCache(restoId);
+    if (isTerminalFailure) {
+      await query(
+        "UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted'))",
+        [restoId]
+      );
+      await query(
+        "UPDATE subscriptions SET status = 'payment_failed', updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $1 AND gateway_subscription_id = $2 AND status IN ('pending', 'initialized')",
+        [restoId, subscriptionId]
+      );
+      clearSubStatusCache(restoId);
+    }
     return res.redirect(303, `${baseRedirectUrl}?verified=false&status=${encodeURIComponent(subStatus)}`);
   } catch (err) {
     console.error('[Cashfree Return] Error during return processing:', err.message);
@@ -916,13 +1066,24 @@ router.get('/subscription-return', handleSubscriptionReturn);
 // ==========================================
 // 3. PHASE 2B PRODUCTION WEBHOOK HANDLER
 // ==========================================
-const handleCashfreeWebhook = async (req, res) => {
+export const handleCashfreeWebhook = async (req, res) => {
   const rawBody = req.rawBody || (typeof req.body === 'string' ? req.body : JSON.stringify(req.body));
   const signature = req.headers['x-webhook-signature'] || req.headers['x-cashfree-signature'];
   const timestamp = req.headers['x-webhook-timestamp'] || req.headers['x-cashfree-timestamp'];
 
   if (!rawBody || !signature || !timestamp) {
     return res.status(401).json({ error: 'INVALID_SIGNATURE', message: 'Missing signature headers or raw request payload' });
+  }
+
+  // Enforce timestamp replay window (±15 min) when numeric epoch is sent
+  const rawTsNum = Number(String(timestamp).trim());
+  if (!Number.isFinite(rawTsNum) || rawTsNum <= 0) {
+    return res.status(401).json({ error: 'INVALID_TIMESTAMP', message: 'Invalid webhook timestamp header' });
+  }
+  const tsMs = rawTsNum < 1e12 ? rawTsNum * 1000 : rawTsNum;
+  const ageMs = Date.now() - tsMs;
+  if (ageMs > 15 * 60 * 1000 || ageMs < -5 * 60 * 1000) {
+    return res.status(401).json({ error: 'TIMESTAMP_EXPIRED', message: 'Webhook timestamp outside permitted replay window' });
   }
 
   // 1. Signature Verification Security Check (Strict Async Resolution from system_settings or env)
@@ -977,11 +1138,18 @@ const handleCashfreeWebhook = async (req, res) => {
         return { status: 'DUPLICATE_IGNORED', message: 'Event already processed' };
       }
 
-      // Record webhook event in database
-      await txQuery(`
-        INSERT INTO webhook_events (gateway, event_id, event_type, payload, processed, created_at)
-        VALUES ('cashfree', $1, $2, $3, $4, CURRENT_TIMESTAMP)
-      `, [eventId, eventType, JSON.stringify(payload), false]);
+      // Record webhook event in database (catch concurrent duplicate key collisions cleanly)
+      try {
+        await txQuery(`
+          INSERT INTO webhook_events (gateway, event_id, event_type, payload, processed, created_at)
+          VALUES ('cashfree', $1, $2, $3, $4, CURRENT_TIMESTAMP)
+        `, [eventId, eventType, JSON.stringify(payload), false]);
+      } catch (dupErr) {
+        if (dupErr?.code === '23505' || dupErr?.code === 'SQLITE_CONSTRAINT' || dupErr?.code === 'SQLITE_CONSTRAINT_UNIQUE' || String(dupErr?.message || '').includes('UNIQUE')) {
+          return { status: 'DUPLICATE_IGNORED', message: 'Event already processed' };
+        }
+        throw dupErr;
+      }
 
       // Resolve tenant restaurant EXCLUSIVELY by subscription_id mapping in database
       let restoId = null;
@@ -994,24 +1162,40 @@ const handleCashfreeWebhook = async (req, res) => {
 
       if (!restoId && subscriptionId) {
         console.warn(`⚠️ Webhook received for unmapped subscription_id: ${subscriptionId}. Checking pending_registrations...`);
+        const escapedSubLike = String(subscriptionId).replace(/[\\%_]/g, '\\$&');
         const pendingRows = await txQuery(
-          "SELECT id FROM pending_registrations WHERE cashfree_subscription_id = $1 OR payload LIKE $2 LIMIT 1",
-          [subscriptionId, `%${subscriptionId}%`]
+          "SELECT id FROM pending_registrations WHERE cashfree_subscription_id = $1 OR payload LIKE $2 ESCAPE '\\' LIMIT 1",
+          [subscriptionId, `%${escapedSubLike}%`]
         );
         if (pendingRows && pendingRows.length > 0) {
           try {
-            const finalized = await finalizePendingRegistration(pendingRows[0].id, subscriptionId);
+            const finalized = await finalizePendingRegistration(pendingRows[0].id, subscriptionId, txQuery);
             restoId = finalized.newRestoId;
+            if (restoId && !subDbRecord) {
+              const refreshedSubRows = await txQuery('SELECT * FROM subscriptions WHERE gateway_subscription_id = $1 LIMIT 1', [subscriptionId]);
+              subDbRecord = refreshedSubRows[0] || null;
+            }
           } catch (finErr) {
             console.warn('[WEBHOOK] Pending registration finalization notice:', finErr.message);
           }
         }
       }
 
+      // Fetch restaurant record to check authoritative VIP/ADMIN_GRANTED status (prevents preserved Cashfree sub webhooks from clobbering VIP state)
+      let isVipResto = false;
+      let currentRestoRow = null;
+      if (restoId) {
+        const rRows = await txQuery('SELECT * FROM restaurants WHERE id = $1 LIMIT 1', [restoId]);
+        currentRestoRow = rRows[0] || null;
+        isVipResto = Boolean(currentRestoRow && isAuthoritativeComplimentaryTenant(currentRestoRow, subDbRecord));
+      }
+
       // Out-of-order check: do not reactivate cancelled or expired subscriptions
       if (subDbRecord && ['cancelled', 'expired'].includes(subDbRecord.status)) {
-        if (['SUBSCRIPTION_AUTH_STATUS', 'SUBSCRIPTION_AUTHORIZATION_SUCCESS', 'SUBSCRIPTION_STATUS_CHANGED'].includes(eventType)) {
-          const incomingStatus = (data.authorization_details?.authorization_status || data.status || data.subscription_status || '').toUpperCase();
+        if (['SUBSCRIPTION_AUTH_STATUS', 'SUBSCRIPTION_AUTHORIZATION_SUCCESS', 'SUBSCRIPTION_STATUS_CHANGED', 'SUBSCRIPTION_RESUMED'].includes(eventType)) {
+          const incomingStatus = eventType === 'SUBSCRIPTION_RESUMED'
+            ? 'ACTIVE'
+            : (data.authorization_details?.authorization_status || data.status || data.subscription_status || '').toUpperCase();
           if (incomingStatus === 'ACTIVE' || incomingStatus === 'SUCCESS') {
             console.warn(`[WEBHOOK] Out-of-order activation event ${eventType} ignored for terminated subscription ${subscriptionId}`);
             await txQuery('UPDATE webhook_events SET processed = $1, processed_at = CURRENT_TIMESTAMP WHERE gateway = $2 AND event_id = $3', [true, 'cashfree', eventId]);
@@ -1026,18 +1210,26 @@ const handleCashfreeWebhook = async (req, res) => {
         const rawAuthStatus = data.authorization_details?.authorization_status || data.status || data.subscription_status || null;
         const authStatus = rawAuthStatus ? String(rawAuthStatus).toUpperCase() : null;
         if (authStatus === 'ACTIVE' || authStatus === 'SUCCESS') {
-          if (restoId) {
-            await txQuery("UPDATE restaurants SET mandate_status = 'active', mandate_id = $1, auto_debit_enabled = 1 WHERE id = $2", [subscriptionId, restoId]);
+          if (restoId && !isVipResto) {
+            await txQuery("UPDATE restaurants SET mandate_status = 'active', mandate_id = $1, auto_debit_enabled = 1 WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [subscriptionId, restoId]);
           }
-          await txQuery("UPDATE subscriptions SET status = 'trialing' WHERE gateway_subscription_id = $1 AND status = 'pending'", [subscriptionId]);
+          const nextAuthSubStatus = resolveAuthorizedSubStatus(
+            subDbRecord?.trial_end || currentRestoRow?.trial_ends_at,
+            currentRestoRow?.plan_expires_at
+          );
+          await txQuery("UPDATE subscriptions SET status = $1 WHERE gateway_subscription_id = $2 AND status = 'pending'", [nextAuthSubStatus, subscriptionId]);
         } else if (authStatus === 'BANK_APPROVAL_PENDING') {
-          if (restoId) {
-            await txQuery("UPDATE restaurants SET mandate_status = 'bank_approval_pending', mandate_id = $1, auto_debit_enabled = 0 WHERE id = $2", [subscriptionId, restoId]);
+          if (restoId && !isVipResto) {
+            await txQuery("UPDATE restaurants SET mandate_status = 'bank_approval_pending', mandate_id = $1, auto_debit_enabled = 0 WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [subscriptionId, restoId]);
           }
-          await txQuery("UPDATE subscriptions SET status = 'trialing' WHERE gateway_subscription_id = $1 AND status = 'pending'", [subscriptionId]);
+          const nextAuthSubStatus = resolveAuthorizedSubStatus(
+            subDbRecord?.trial_end || currentRestoRow?.trial_ends_at,
+            currentRestoRow?.plan_expires_at
+          );
+          await txQuery("UPDATE subscriptions SET status = $1 WHERE gateway_subscription_id = $2 AND status = 'pending'", [nextAuthSubStatus, subscriptionId]);
         } else if (authStatus === 'FAILED' || authStatus === 'REJECTED' || authStatus === 'CANCELLED') {
-          if (restoId) {
-            await txQuery("UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1", [restoId]);
+          if (restoId && !isVipResto) {
+            await txQuery("UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [restoId]);
           }
         } else {
           console.warn(`[WEBHOOK] Authorization status unknown or missing: ${authStatus}. Entitlement will not be granted.`);
@@ -1048,21 +1240,38 @@ const handleCashfreeWebhook = async (req, res) => {
         const subStatus = (data.status || data.subscription_status || '').toUpperCase();
         if (subStatus === 'ACTIVE') {
           if (restoId && subDbRecord && !['cancelled', 'expired'].includes(subDbRecord.status)) {
-            await txQuery("UPDATE restaurants SET mandate_status = 'active', auto_debit_enabled = 1 WHERE id = $1", [restoId]);
-            await txQuery("UPDATE subscriptions SET status = 'active' WHERE gateway_subscription_id = $1", [subscriptionId]);
+            if (!isVipResto) {
+              await txQuery("UPDATE restaurants SET mandate_status = 'active', auto_debit_enabled = 1 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [restoId]);
+            }
+            if (subDbRecord.status === 'pending') {
+              const nextStatusFromPending = resolveAuthorizedSubStatus(
+                subDbRecord.trial_end || currentRestoRow?.trial_ends_at,
+                currentRestoRow?.plan_expires_at
+              );
+              await txQuery("UPDATE subscriptions SET status = $1 WHERE gateway_subscription_id = $2 AND status = 'pending'", [nextStatusFromPending, subscriptionId]);
+            } else {
+              // Promote only if already awaiting charge or paused/failed; keep active trial in 'trialing' until first charge
+              await txQuery("UPDATE subscriptions SET status = 'active' WHERE gateway_subscription_id = $1 AND status IN ('active', 'awaiting_charge', 'paused', 'payment_failed')", [subscriptionId]);
+            }
           }
         } else if (subStatus === 'CANCELLED') {
           if (restoId) {
             await txQuery(`UPDATE subscriptions SET cancel_requested_at = COALESCE(cancel_requested_at, CURRENT_TIMESTAMP), auto_renew = 0, cancelled_at = CURRENT_TIMESTAMP WHERE gateway_subscription_id = $1`, [subscriptionId]);
-            await txQuery("UPDATE restaurants SET mandate_status = 'cancelled', auto_debit_enabled = 0 WHERE id = $1", [restoId]);
+            if (!isVipResto) {
+              await txQuery("UPDATE restaurants SET mandate_status = 'cancelled', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [restoId]);
+            }
           }
         } else if (subStatus === 'PAUSED') {
           if (restoId) {
             await txQuery("UPDATE subscriptions SET status = 'paused' WHERE gateway_subscription_id = $1", [subscriptionId]);
           }
-        } else if (subStatus === 'EXPIRED' || subStatus === 'COMPLETED') {
+        } else if (subStatus === 'EXPIRED') {
           if (restoId) {
             await txQuery("UPDATE subscriptions SET status = 'expired' WHERE gateway_subscription_id = $1", [subscriptionId]);
+          }
+        } else if (subStatus === 'COMPLETED') {
+          if (restoId && !isVipResto) {
+            await txQuery("UPDATE restaurants SET mandate_status = 'active', auto_debit_enabled = 1 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [restoId]);
           }
         } else {
           console.warn(`[WEBHOOK] SUBSCRIPTION_STATUS_CHANGED received unhandled status: ${subStatus}`);
@@ -1074,7 +1283,7 @@ const handleCashfreeWebhook = async (req, res) => {
         if (!paymentId) {
           console.warn(`⚠️ [WEBHOOK] ${eventType} rejected: missing reliable gateway payment_id for subscription ${subscriptionId}. Entitlement fail-closed.`);
           if (restoId) {
-            await logPaymentAudit(restoId, 'REJECTED_MISSING_PAYMENT_IDENTIFIER', { subscription_id: subscriptionId, event_id: eventId });
+            await logPaymentAudit(restoId, 'REJECTED_MISSING_PAYMENT_IDENTIFIER', { subscription_id: subscriptionId, event_id: eventId }, txQuery);
           }
           await txQuery('UPDATE webhook_events SET processed = $1, processed_at = CURRENT_TIMESTAMP WHERE gateway = $2 AND event_id = $3', [true, 'cashfree', eventId]);
           return { status: 'REJECTED_MISSING_PAYMENT_IDENTIFIER', message: 'Payment-success event lacks reliable gateway payment identifier' };
@@ -1088,10 +1297,24 @@ const handleCashfreeWebhook = async (req, res) => {
           const planRows = await txQuery('SELECT * FROM saas_plans WHERE id = $1', [subDbRecord.plan_id || 2]);
           const currentPlan = planRows[0];
           const expectedPrice = Number(currentPlan?.price || 499);
+          const rawPayType = String(data.payment_details?.payment_type || data.payment_details?.payment_group || '').toUpperCase();
+          const isAuthTokenDebit = rawPayType === 'AUTH' || rawPayType === 'SUBSCRIPTION_AUTH' || (payAmount > 0 && payAmount <= 5 && expectedPrice >= 50 && ['pending', 'trialing', 'awaiting_charge'].includes(subDbRecord.status));
 
           if (payAmount <= 0) {
             console.warn(`⚠️ Payment amount non-positive: ₹${payAmount}. Entitlement not granted.`);
-            await logPaymentAudit(restoId, 'INVALID_PAYMENT_AMOUNT', { subscription_id: subscriptionId, received: payAmount });
+            await logPaymentAudit(restoId, 'INVALID_PAYMENT_AMOUNT', { subscription_id: subscriptionId, received: payAmount }, txQuery);
+          } else if (isAuthTokenDebit) {
+            const existingPayments = await txQuery('SELECT id FROM payments WHERE gateway = $1 AND gateway_payment_id = $2', ['cashfree', paymentId]);
+            if (existingPayments && existingPayments.length > 0) {
+              await txQuery('UPDATE webhook_events SET processed = $1, processed_at = CURRENT_TIMESTAMP WHERE gateway = $2 AND event_id = $3', [true, 'cashfree', eventId]);
+              return { status: 'DUPLICATE_PAYMENT_IGNORED', message: 'Payment already processed' };
+            }
+            const paidAtISO = new Date().toISOString();
+            await txQuery(`
+              INSERT INTO payments (restaurant_id, subscription_id, gateway, gateway_payment_id, amount, currency, status, payment_type, paid_at)
+              VALUES ($1, $2, 'cashfree', $3, $4, 'INR', 'SUCCESS', 'authorization', $5)
+            `, [restoId, subDbRecord.id, paymentId, payAmount, paidAtISO]);
+            await logPaymentAudit(restoId, 'MANDATE_AUTH_DEBIT_RECORDED', { subscription_id: subscriptionId, payment_id: paymentId, amount: payAmount }, txQuery);
           } else if (payAmount < expectedPrice) {
             // Discrepancy: paid amount is less than expected plan price
             // Record payment for reconciliation; do NOT grant higher tier entitlement, but preserve access for paid period
@@ -1101,11 +1324,12 @@ const handleCashfreeWebhook = async (req, res) => {
               received: payAmount,
               expected: expectedPrice,
               reconciliation: 'preserved_paid_period_without_higher_tier'
-            });
+            }, txQuery);
 
             // Idempotent: Only process and extend period if this payment was not already recorded!
             const existingPayments = await txQuery('SELECT id FROM payments WHERE gateway = $1 AND gateway_payment_id = $2', ['cashfree', paymentId]);
             if (existingPayments && existingPayments.length > 0) {
+              await txQuery('UPDATE webhook_events SET processed = $1, processed_at = CURRENT_TIMESTAMP WHERE gateway = $2 AND event_id = $3', [true, 'cashfree', eventId]);
               return { status: 'DUPLICATE_PAYMENT_IGNORED', message: 'Payment already processed' };
             }
 
@@ -1129,14 +1353,17 @@ const handleCashfreeWebhook = async (req, res) => {
               WHERE gateway_subscription_id = $5
             `, [periodStart, periodEnd, periodEnd, periodStart, subscriptionId]);
 
-            await txQuery(`
-              UPDATE restaurants SET active = true, plan_expires_at = $1 WHERE id = $2
-            `, [periodEnd, restoId]);
+            if (!isVipResto) {
+              await txQuery(`
+                UPDATE restaurants SET active = true, plan_expires_at = $1 WHERE id = $2
+              `, [periodEnd, restoId]);
+            }
           } else {
             // Paid amount is valid and meets or exceeds expectedPrice
             // Idempotent: Only process and extend period if this payment was not already recorded!
             const existingPayments = await txQuery('SELECT id FROM payments WHERE gateway = $1 AND gateway_payment_id = $2', ['cashfree', paymentId]);
             if (existingPayments && existingPayments.length > 0) {
+              await txQuery('UPDATE webhook_events SET processed = $1, processed_at = CURRENT_TIMESTAMP WHERE gateway = $2 AND event_id = $3', [true, 'cashfree', eventId]);
               return { status: 'DUPLICATE_PAYMENT_IGNORED', message: 'Payment already processed' };
             }
 
@@ -1155,7 +1382,7 @@ const handleCashfreeWebhook = async (req, res) => {
                   WHERE gateway_subscription_id = $3
                 `, [schedPlan.id, Number(schedPlan.price), subscriptionId]);
                 await txQuery(`
-                  UPDATE restaurants SET plan_tier = $1, plan_price = $2 WHERE id = $3
+                  UPDATE restaurants SET plan_tier = $1, plan_price = CASE WHEN UPPER(COALESCE(subscription_type, 'PAID')) = 'ADMIN_GRANTED' THEN 0 ELSE $2 END WHERE id = $3
                 `, [schedPlan.key, Number(schedPlan.price), restoId]);
                 console.log(`✅ Paid upgrade confirmed and applied: tenant ${restoId} upgraded to ${schedPlan.key} (₹${schedPlan.price})`);
               }
@@ -1181,9 +1408,11 @@ const handleCashfreeWebhook = async (req, res) => {
               WHERE gateway_subscription_id = $5
             `, [periodStart, periodEnd, periodEnd, periodStart, subscriptionId]);
 
-            await txQuery(`
-              UPDATE restaurants SET active = true, plan_expires_at = $1, mandate_status = 'active' WHERE id = $2
-            `, [periodEnd, restoId]);
+            if (!isVipResto) {
+              await txQuery(`
+                UPDATE restaurants SET active = true, plan_expires_at = $1, mandate_status = 'active' WHERE id = $2
+              `, [periodEnd, restoId]);
+            }
           }
         }
       }
@@ -1199,7 +1428,9 @@ const handleCashfreeWebhook = async (req, res) => {
           // Set cancel_requested_at and auto_renew=0, but DO NOT immediately expire
           // Let cron determine when access actually ends based on current_period_end/trial_ends_at
           await txQuery(`UPDATE subscriptions SET cancel_requested_at = COALESCE(cancel_requested_at, CURRENT_TIMESTAMP), auto_renew = 0, cancelled_at = CURRENT_TIMESTAMP WHERE gateway_subscription_id = $1`, [subscriptionId]);
-          await txQuery("UPDATE restaurants SET mandate_status = 'cancelled', auto_debit_enabled = 0 WHERE id = $1", [restoId]);
+          if (!isVipResto) {
+            await txQuery("UPDATE restaurants SET mandate_status = 'cancelled', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [restoId]);
+          }
         }
       }
 
@@ -1210,20 +1441,20 @@ const handleCashfreeWebhook = async (req, res) => {
       }
 
       else if (eventType === 'SUBSCRIPTION_RESUMED') {
-        if (restoId) {
+        if (restoId && subDbRecord && !['cancelled', 'expired'].includes(subDbRecord.status)) {
           await txQuery("UPDATE subscriptions SET status = 'active' WHERE gateway_subscription_id = $1", [subscriptionId]);
         }
       }
 
       else if (eventType === 'PRE_DEBIT_NOTIFICATION') {
         if (restoId) {
-          await logPaymentAudit(restoId, 'PRE_DEBIT_NOTIFICATION_RECEIVED', { subscription_id: subscriptionId, payload });
+          await logPaymentAudit(restoId, 'PRE_DEBIT_NOTIFICATION_RECEIVED', { subscription_id: subscriptionId, payload }, txQuery);
         }
       }
 
       else if (eventType === 'REFUND' || eventType === 'SUBSCRIPTION_REFUND') {
         if (restoId) {
-          await logPaymentAudit(restoId, 'REFUND_AUDIT_LOGGED', { subscription_id: subscriptionId, payload });
+          await logPaymentAudit(restoId, 'REFUND_AUDIT_LOGGED', { subscription_id: subscriptionId, payload }, txQuery);
         }
       }
 
@@ -1231,7 +1462,7 @@ const handleCashfreeWebhook = async (req, res) => {
       await txQuery('UPDATE webhook_events SET processed = $1, processed_at = CURRENT_TIMESTAMP WHERE gateway = $2 AND event_id = $3', [true, 'cashfree', eventId]);
 
       if (restoId) {
-        await logPaymentAudit(restoId, `WEBHOOK_${eventType}`, { subscription_id: subscriptionId, payment_id: paymentId, event_id: eventId });
+        await logPaymentAudit(restoId, `WEBHOOK_${eventType}`, { subscription_id: subscriptionId, payment_id: paymentId, event_id: eventId }, txQuery);
         clearSubStatusCache(restoId);
       }
 
@@ -1241,7 +1472,7 @@ const handleCashfreeWebhook = async (req, res) => {
     res.status(200).json({ success: true, ...result });
   } catch (err) {
     console.error('Webhook processing error:', err);
-    res.status(500).json({ error: 'WEBHOOK_PROCESSING_FAILED', message: err.message });
+    res.status(500).json({ error: 'WEBHOOK_PROCESSING_FAILED' });
   }
 };
 
@@ -1251,7 +1482,7 @@ router.post('/webhook/cashfree', handleCashfreeWebhook);
 // ==========================================
 // 4. PAYMENT HISTORY & BILLING STATUS FOR ADMIN
 // ==========================================
-router.get('/history', authenticateToken, async (req, res) => {
+router.get('/history', authenticateToken, requireAdminRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) {
@@ -1259,9 +1490,10 @@ router.get('/history', authenticateToken, async (req, res) => {
     }
 
     const payments = await query(`
-      SELECT p.*, s.gateway_subscription_id 
+      SELECT p.*, s.gateway_subscription_id, sp.key AS plan_key, sp.name AS plan_name
       FROM payments p
       LEFT JOIN subscriptions s ON p.subscription_id = s.id
+      LEFT JOIN saas_plans sp ON s.plan_id = sp.id
       WHERE p.restaurant_id = $1
       ORDER BY p.id DESC LIMIT 50
     `, [targetRestoId]);
@@ -1287,30 +1519,43 @@ router.get('/history', authenticateToken, async (req, res) => {
 // ==========================================
 // 5. CANCEL MANDATE / SUBSCRIPTION
 // ==========================================
-router.post('/cancel-mandate', authenticateToken, async (req, res) => {
+router.post('/cancel-mandate', authenticateToken, requireAdminRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
 
-    // Find the current active/trialing subscription
+    const restoCheckRows = await query('SELECT * FROM restaurants WHERE id = $1 LIMIT 1', [targetRestoId]);
+    const currentResto = restoCheckRows[0] || {};
+    if (isAuthoritativeComplimentaryTenant(currentResto)) {
+      return res.status(403).json({
+        error: 'COMPLIMENTARY_VIP_MANAGED',
+        message: 'Complimentary VIP accounts are managed by TouchQR Super Admin.'
+      });
+    }
+
+    // Find the current Cashfree/paid subscription (never touch admin_granted VIP rows)
     const subRows = await query(
       `SELECT s.*, r.trial_ends_at, r.plan_expires_at, r.mandate_status
        FROM subscriptions s
        JOIN restaurants r ON r.id = s.restaurant_id
-       WHERE s.restaurant_id = $1 AND s.status IN ('trialing', 'pending', 'active')
+       WHERE s.restaurant_id = $1
+         AND COALESCE(s.gateway, 'cashfree') != 'admin_granted'
+         AND UPPER(COALESCE(s.subscription_type, 'PAID')) != 'ADMIN_GRANTED'
+         AND s.status IN ('trialing', 'pending', 'active', 'awaiting_charge', 'payment_failed', 'paused')
        ORDER BY CASE
          WHEN s.status IN ('active', 'trialing') THEN 0
-         WHEN s.status = 'pending' THEN 1
-         ELSE 2
+         WHEN s.status IN ('awaiting_charge', 'payment_failed', 'paused') THEN 1
+         WHEN s.status = 'pending' THEN 2
+         ELSE 3
        END ASC, s.id DESC LIMIT 1`,
       [targetRestoId]
     );
     const sub = subRows[0];
 
     if (!sub) {
-      return res.json({ success: false, error: 'No active subscription found' });
+      return res.status(404).json({ success: false, error: 'No active subscription found' });
     }
 
     // Idempotency: if already cancel-requested, return existing state
@@ -1326,13 +1571,19 @@ router.post('/cancel-mandate', authenticateToken, async (req, res) => {
       });
     }
 
-    // Call Cashfree to cancel future AutoPay (if gateway subscription exists)
-    if (sub.gateway_subscription_id && sub.mandate_status === 'active') {
-      try {
-        const cfConfig = await getCashfreeConfigAsync();
-        if (cfConfig.isConfigured) {
-          const cancelUrl = `${cfConfig.baseUrl}/subscriptions/${encodeURIComponent(sub.gateway_subscription_id)}/cancel`;
-          const cfRes = await fetch(cancelUrl, {
+    // Call Cashfree to cancel future AutoPay (when real Cashfree subscription is active or bank_approval_pending)
+    if (sub.gateway === 'cashfree' && sub.gateway_subscription_id && ['active', 'bank_approval_pending'].includes(String(sub.mandate_status || '').toLowerCase())) {
+      const cfConfig = await getCashfreeConfigAsync();
+      if (cfConfig.isConfigured) {
+        const strictGatewayCancel =
+          cfConfig.environment === 'production' &&
+          !process.env.TEST_DATABASE_URL &&
+          process.env.NODE_ENV !== 'test';
+        const cancelUrl = `${cfConfig.baseUrl}/subscriptions/${encodeURIComponent(sub.gateway_subscription_id)}/cancel`;
+        let cfRes = null;
+        let cfData = {};
+        try {
+          cfRes = await fetch(cancelUrl, {
             method: 'POST',
             headers: {
               'x-api-version': cfConfig.apiVersion,
@@ -1341,11 +1592,38 @@ router.post('/cancel-mandate', authenticateToken, async (req, res) => {
               'Content-Type': 'application/json'
             }
           });
-          const cfData = await cfRes.json();
-          console.log('[Cancel] Cashfree cancel response:', { status: cfRes.status, sub_status: cfData.subscription_status });
+          cfData = await cfRes.json().catch(() => ({}));
+        } catch (cfErr) {
+          if (strictGatewayCancel) {
+            console.error('[Cancel] Cashfree cancel network error:', cfErr.message);
+            return res.status(502).json({ error: 'GATEWAY_CANCEL_FAILED', message: 'Unable to reach Cashfree to cancel AutoPay mandate. Please retry.' });
+          }
+          console.warn('[Cancel] Cashfree cancel network warning (proceeding locally):', cfErr.message);
+          await logPaymentAudit(targetRestoId, 'CASHFREE_CANCEL_SYNC_WARNING', {
+            subscription_id: sub.gateway_subscription_id,
+            reason: cfErr.message
+          });
         }
-      } catch (cfErr) {
-        console.warn('[Cancel] Cashfree cancel API error (continuing with local cancel):', cfErr.message);
+        if (cfRes) {
+          const cfStatusUpper = String(cfData.subscription_status || '').toUpperCase();
+          if (!cfRes.ok && cfStatusUpper !== 'CANCELLED' && cfRes.status !== 404) {
+            if (strictGatewayCancel) {
+              console.error('[Cancel] Cashfree cancel rejected:', { status: cfRes.status, cfData });
+              return res.status(502).json({
+                error: 'GATEWAY_CANCEL_FAILED',
+                message: cfData.message || 'Cashfree rejected the mandate cancellation request. Please retry or contact support.'
+              });
+            }
+            console.warn('[Cancel] Cashfree cancel rejected in non-prod/test (proceeding locally):', { status: cfRes.status, cfData });
+            await logPaymentAudit(targetRestoId, 'CASHFREE_CANCEL_SYNC_WARNING', {
+              subscription_id: sub.gateway_subscription_id,
+              status: cfRes.status,
+              gateway_message: cfData.message || null
+            });
+          } else {
+            console.log('[Cancel] Cashfree cancel response:', { status: cfRes.status, sub_status: cfData.subscription_status });
+          }
+        }
       }
     }
 
@@ -1362,7 +1640,7 @@ router.post('/cancel-mandate', authenticateToken, async (req, res) => {
 
     // Update restaurant: stop future auto-debit, but do NOT set active = 0
     await query(
-      "UPDATE restaurants SET auto_debit_enabled = 0, mandate_status = 'cancelled' WHERE id = $1",
+      "UPDATE restaurants SET auto_debit_enabled = 0, mandate_status = 'cancelled' WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')",
       [targetRestoId]
     );
 
@@ -1391,9 +1669,107 @@ router.post('/cancel-mandate', authenticateToken, async (req, res) => {
 });
 
 // ==========================================
+// 5B. REACTIVATE SCHEDULED CANCELLATION
+// ==========================================
+router.post('/reactivate', authenticateToken, requireAdminRole, async (req, res) => {
+  try {
+    const targetRestoId = req.user?.restaurant_id;
+    if (!targetRestoId) {
+      return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
+    }
+
+    const restoRows = await query('SELECT * FROM restaurants WHERE id = $1 LIMIT 1', [targetRestoId]);
+    const currentResto = restoRows[0];
+    if (!currentResto) {
+      return res.status(404).json({ error: 'Restaurant not found' });
+    }
+    if (isAuthoritativeComplimentaryTenant(currentResto)) {
+      return res.status(403).json({
+        error: 'COMPLIMENTARY_VIP_MANAGED',
+        message: 'Complimentary VIP accounts are managed by TouchQR Super Admin.'
+      });
+    }
+
+    const subRows = await query(
+      `SELECT * FROM subscriptions
+       WHERE restaurant_id = $1
+         AND COALESCE(gateway, 'cashfree') != 'admin_granted'
+         AND status IN ('active', 'trialing')
+         AND cancel_requested_at IS NOT NULL
+       ORDER BY id DESC LIMIT 1`,
+      [targetRestoId]
+    );
+    const sub = subRows[0];
+    if (!sub) {
+      return res.status(400).json({ error: 'NO_PENDING_CANCELLATION', message: 'No recoverable pending cancellation found. Please authorize a fresh AutoPay mandate.' });
+    }
+
+    const periodEnd = parseFlexibleDate(sub.current_period_end || sub.trial_end || currentResto.plan_expires_at || currentResto.trial_ends_at);
+    if (periodEnd && periodEnd.getTime() < Date.now()) {
+      return res.status(400).json({ error: 'PERIOD_EXPIRED', message: 'Your billing period has already expired. Please authorize a new subscription mandate.' });
+    }
+
+    // Verify live gateway mandate state so we never promote failed/pending/terminated mandates to active
+    let verifiedGatewayActive = false;
+    if (sub.gateway === 'cashfree' && sub.gateway_subscription_id) {
+      const cfConfig = await getCashfreeConfigAsync();
+      if (cfConfig.isConfigured) {
+        const cfStatus = await fetchCashfreeSubscriptionStatus(sub.gateway_subscription_id);
+        const cfState = String(cfStatus.subscription_status || '').toUpperCase();
+        if (!cfStatus.success) {
+          return res.status(502).json({
+            error: 'GATEWAY_STATUS_CHECK_FAILED',
+            message: 'Unable to verify Cashfree mandate status right now. Please retry.'
+          });
+        }
+        if (['CANCELLED', 'EXPIRED', 'VOID', 'FAILED', 'REJECTED'].includes(cfState)) {
+          return res.status(409).json({
+            error: 'GATEWAY_MANDATE_TERMINATED',
+            reauthorization_required: true,
+            message: 'Cashfree mandate is already terminated on the bank side. Please set up a fresh AutoPay mandate.'
+          });
+        }
+        if (!['ACTIVE', 'COMPLETED'].includes(cfState)) {
+          return res.status(409).json({
+            error: 'MANDATE_NOT_ACTIVE',
+            reauthorization_required: cfState === 'PAUSED',
+            message: `Cashfree mandate status is ${cfState || 'PENDING'} and cannot resume AutoPay until authorized.`
+          });
+        }
+        verifiedGatewayActive = true;
+      }
+    }
+
+    const nowISO = new Date().toISOString();
+    await query(
+      `UPDATE subscriptions SET cancel_requested_at = NULL, cancellation_reason = NULL, auto_renew = 1, updated_at = $1 WHERE id = $2`,
+      [nowISO, sub.id]
+    );
+    if (verifiedGatewayActive || String(currentResto.mandate_status || '').toLowerCase() === 'active') {
+      await query(
+        `UPDATE restaurants SET auto_debit_enabled = 1, mandate_status = 'active' WHERE id = $1`,
+        [targetRestoId]
+      );
+    }
+
+    await logPaymentAudit(targetRestoId, 'SUBSCRIPTION_REACTIVATED', { subscription_id: sub.gateway_subscription_id });
+    clearSubStatusCache(targetRestoId);
+
+    res.json({
+      success: true,
+      auto_renew: 1,
+      message: 'Auto-renew reactivated successfully.'
+    });
+  } catch (err) {
+    console.error('Reactivate subscription error:', err);
+    res.status(500).json({ error: 'Failed to reactivate subscription' });
+  }
+});
+
+// ==========================================
 // 6. CHANGE PLAN
 // ==========================================
-router.post('/change-plan', authenticateToken, async (req, res) => {
+router.post('/change-plan', authenticateToken, requireAdminRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) {
@@ -1412,13 +1788,20 @@ router.post('/change-plan', authenticateToken, async (req, res) => {
     const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = $1', [targetPlanKey]);
     const targetPlan = planRows[0];
 
-    if (!targetPlan) {
-      return res.status(400).json({ error: 'Invalid plan', message: `Plan '${targetPlanKey}' does not exist.` });
+    if (!targetPlan || targetPlan.is_active === 0 || targetPlan.is_active === false) {
+      return res.status(400).json({ error: 'Invalid plan', message: `Plan '${targetPlanKey}' does not exist or is inactive.` });
     }
 
-    // 🛡️ Industry Vertical Plan Hopping Protection
-    const restoIndustryRows = await query('SELECT business_type, service_model FROM restaurants WHERE id = $1', [targetRestoId]);
+    // 🛡️ Industry Vertical Plan Hopping & VIP Check
+    const restoIndustryRows = await query('SELECT * FROM restaurants WHERE id = $1', [targetRestoId]);
     const currentRestoForPlan = restoIndustryRows[0] || {};
+    if (isAuthoritativeComplimentaryTenant(currentRestoForPlan)) {
+      return res.status(403).json({
+        error: 'COMPLIMENTARY_VIP_MANAGED',
+        message: 'Complimentary VIP accounts cannot change paid SaaS plans self-serve.'
+      });
+    }
+
     const restoService = (currentRestoForPlan.service_model || '').toLowerCase();
     const restoBiz = (currentRestoForPlan.business_type || '').toLowerCase();
     const isHotel = restoService === 'hotel' || restoBiz === 'hotel_resort';
@@ -1433,12 +1816,15 @@ router.post('/change-plan', authenticateToken, async (req, res) => {
       });
     }
 
-    // Get current subscription
+    // Get current Cashfree/paid subscription (never target admin_granted VIP rows)
     const subRows = await query(
       `SELECT s.*, r.plan_tier, r.trial_ends_at, r.plan_expires_at
        FROM subscriptions s
        JOIN restaurants r ON r.id = s.restaurant_id
-       WHERE s.restaurant_id = $1 AND s.status IN ('trialing', 'active', 'pending')
+       WHERE s.restaurant_id = $1
+         AND COALESCE(s.gateway, 'cashfree') != 'admin_granted'
+         AND UPPER(COALESCE(s.subscription_type, 'PAID')) != 'ADMIN_GRANTED'
+         AND s.status IN ('trialing', 'active', 'pending')
        ORDER BY CASE
          WHEN s.status IN ('active', 'trialing') THEN 0
          WHEN s.status = 'pending' THEN 1
@@ -1452,9 +1838,24 @@ router.post('/change-plan', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'No active subscription', message: 'No active subscription found to change plan.' });
     }
 
-    // Reject same plan
+    // Allow cancelling a pending scheduled plan change by switching back to current plan
     const currentPlanKey = (sub.plan_tier || 'pro').toLowerCase();
     if (currentPlanKey === targetPlanKey) {
+      if (sub.scheduled_plan_key) {
+        const nowISO = new Date().toISOString();
+        await query(
+          `UPDATE subscriptions SET scheduled_plan_id = NULL, scheduled_plan_key = NULL, plan_change_effective_at = NULL, updated_at = $1 WHERE id = $2`,
+          [nowISO, sub.id]
+        );
+        clearSubStatusCache(targetRestoId);
+        return res.json({
+          success: true,
+          effective: 'cancelled_scheduled_change',
+          from_plan: currentPlanKey,
+          to_plan: targetPlanKey,
+          message: `Scheduled switch to ${sub.scheduled_plan_key} has been cancelled. You remain on ${targetPlan.name}.`
+        });
+      }
       return res.status(400).json({ error: 'Same plan', message: `You are already on the ${targetPlanKey} plan.` });
     }
 
@@ -1468,14 +1869,14 @@ router.post('/change-plan', authenticateToken, async (req, res) => {
     const currentPrice = Number(sub.amount || sub.plan_price || 0);
     const isHigherPrice = targetPrice > currentPrice;
 
-    // TRIAL: Immediate plan change (trial dates unchanged)
+    // TRIAL: Immediate plan change for same/lower price; higher price schedules pending Cashfree re-auth
     if (sub.status === 'trialing' || sub.status === 'pending') {
       if (isHigherPrice && sub.gateway === 'cashfree' && sub.gateway_subscription_id) {
-        // P0-03 FIX: Upgrading to a higher-priced plan during trial cannot simply override the mandate without customer re-authorization
+        const trialEffectiveDate = parseFlexibleDate(sub.trial_ends_at || sub.plan_expires_at)?.toISOString() || nowISO;
         await query(
           `UPDATE subscriptions SET scheduled_plan_id = $1, scheduled_plan_key = $2, plan_change_effective_at = $3, updated_at = $4
            WHERE id = $5`,
-          [targetPlan.id, targetPlanKey, sub.trial_ends_at || sub.plan_expires_at || nowISO, nowISO, sub.id]
+          [targetPlan.id, targetPlanKey, trialEffectiveDate, nowISO, sub.id]
         );
 
         await logPaymentAudit(targetRestoId, 'PLAN_UPGRADE_SCHEDULED_TRIAL', {
@@ -1534,7 +1935,9 @@ router.post('/change-plan', authenticateToken, async (req, res) => {
     }
 
     // ACTIVE SUBSCRIPTION: Schedule plan change at next billing boundary
-    const effectiveAt = sub.current_period_end || sub.plan_expires_at;
+    const rawEffectiveAt = sub.current_period_end || sub.plan_expires_at;
+    const effectiveDt = parseFlexibleDate(rawEffectiveAt);
+    const effectiveAt = effectiveDt ? effectiveDt.toISOString() : null;
 
     if (!effectiveAt) {
       return res.status(400).json({ error: 'No billing period end date found', message: 'Cannot determine when to switch plans.' });

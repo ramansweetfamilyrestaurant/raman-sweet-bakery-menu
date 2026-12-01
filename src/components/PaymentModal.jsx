@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { X, CreditCard, Sparkles, CheckCircle2, ShieldCheck, ArrowRight, AlertTriangle, ExternalLink } from 'lucide-react';
-import { createCashfreeSubscription, verifyCashfreeSubscription } from '../api/client';
+import React, { useState, useEffect } from 'react';
+import { X, CreditCard, Sparkles, CheckCircle2, ShieldCheck, AlertTriangle, ArrowRight } from 'lucide-react';
+import { createCashfreeSubscription, verifyCashfreeSubscription, fetchPublicPlans } from '../api/client';
 import { getPlanDetails } from '../config/plans';
 import { getCurrencySymbol } from '../utils/currencyHelper';
 
@@ -8,13 +8,36 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [livePlans, setLivePlans] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicPlans()
+      .then(list => {
+        if (active && Array.isArray(list)) setLivePlans(list);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const onEsc = (e) => {
+      if (e.key === 'Escape' && !loading && onClose) onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [loading, onClose]);
 
   const sym = getCurrencySymbol(currencySymbol || restoInfo?.currency_symbol || '₹');
+  const normTier = String(planTier || 'pro').toLowerCase().trim();
+  const liveDbPlan = livePlans.find(p => String(p.key || '').toLowerCase() === normTier) || null;
   const planDetails = getPlanDetails(planTier);
-  const resolvedPlanName = planDetails?.name || String(planTier || 'pro').toUpperCase();
+  const resolvedPlanName = liveDbPlan?.name || planDetails?.name || String(planTier || 'pro').toUpperCase();
   const resolvedPlanPrice = (planPrice !== undefined && planPrice !== null && !Number.isNaN(Number(planPrice)))
     ? Number(planPrice)
-    : (planDetails?.price ?? Number(restoInfo?.plan_price) ?? 999);
+    : (liveDbPlan?.price !== undefined && liveDbPlan?.price !== null
+      ? Number(liveDbPlan.price)
+      : (planDetails?.price ?? Number(restoInfo?.plan_price) ?? 999));
 
   const handleSetupSubscription = async () => {
     setLoading(true);
@@ -27,7 +50,7 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
         throw new Error('Admin session token missing. Please log in again.');
       }
 
-      const data = await createCashfreeSubscription(planTier, authToken, window.location.href);
+      const data = await createCashfreeSubscription(planTier, authToken);
 
       if (!data.configured) {
         setErrorMsg('⚠️ Cashfree payment gateway is not configured on the server. Please configure gateway credentials in Super Admin Settings.');
@@ -127,16 +150,25 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
   };
 
   return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 12000,
-      background: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-    }}>
-      <div style={{
-        background: '#FFFFFF', borderRadius: '24px', maxWidth: '480px', width: '100%',
-        maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box', boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
-        position: 'relative', animation: 'fadeIn 0.25s ease-out'
-      }}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="payment-modal-title"
+      onClick={() => { if (!loading && onClose) onClose(); }}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 12000,
+        background: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: '#FFFFFF', borderRadius: '24px', maxWidth: '480px', width: '100%',
+          maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box', boxShadow: '0 25px 60px rgba(0,0,0,0.5)',
+          position: 'relative', animation: 'fadeIn 0.25s ease-out'
+        }}
+      >
         {/* Header */}
         <div style={{
           background: 'linear-gradient(135deg, #0A2315 0%, #164E2A 100%)',
@@ -144,12 +176,15 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
           borderBottom: '3px solid #DFBA67', textAlign: 'center', position: 'relative'
         }}>
           <button
-            onClick={onClose}
+            type="button"
+            disabled={loading}
+            onClick={() => !loading && onClose()}
             aria-label="Close modal"
             style={{
               position: 'absolute', top: '12px', right: '12px',
               background: 'rgba(255,255,255,0.15)', border: 'none', color: '#FFF',
-              borderRadius: '50%', width: '38px', height: '38px', cursor: 'pointer',
+              borderRadius: '50%', width: '38px', height: '38px', cursor: loading ? 'not-allowed' : 'pointer',
+              opacity: loading ? 0.6 : 1,
               display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}
           >
@@ -159,8 +194,8 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
           <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#FFFFFF', color: '#0A2315', margin: '0 auto 8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <CreditCard size={24} />
           </div>
-          <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 900, color: '#DFBA67' }}>
-            Subscription & Billing
+          <h3 id="payment-modal-title" style={{ margin: 0, fontSize: '1.2rem', fontWeight: 900, color: '#DFBA67' }}>
+            Subscription &amp; Billing
           </h3>
           <span style={{ fontSize: '0.78rem', color: '#E2E8F0', overflowWrap: 'break-word' }}>
             {restoInfo?.name || 'Your Business'} — {resolvedPlanName}

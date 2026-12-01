@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
@@ -21,12 +22,11 @@ function getAppBaseUrl(req) {
   if (process.env.APP_BASE_URL && !process.env.APP_BASE_URL.includes('onrender.com')) {
     return process.env.APP_BASE_URL.replace(/\/$/, '');
   }
-  if (req && req.headers) {
-    const proto = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
-    const host = req.headers['x-forwarded-host'] || req.headers.host;
-    if (host && !host.includes('onrender.com')) {
-      return `${proto}://${host}`;
-    }
+  const host = String(req?.headers?.host || '').trim().toLowerCase();
+  const hostName = host.split(':')[0];
+  if (host && (hostName === 'localhost' || hostName === '127.0.0.1' || hostName === 'touchqr.in' || hostName.endsWith('.touchqr.in') || hostName.endsWith('.vercel.app'))) {
+    const proto = (hostName === 'localhost' || hostName === '127.0.0.1') ? 'http' : 'https';
+    return `${proto}://${host}`;
   }
   return 'https://touchqr.in';
 }
@@ -884,7 +884,7 @@ router.post('/checkout-business', authenticateToken, requireSuperAdmin, async (r
       ? new Date(Date.now() + trialDays * 86400 * 1000).toISOString()
       : new Date(Date.now() + 30 * 86400 * 1000).toISOString();
 
-    const regId = `reg_sa_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
+    const regId = `reg_sa_${Date.now()}_${crypto.randomBytes(8).toString('hex')}`;
     const baseUrl = getAppBaseUrl(req);
     const returnUrl = `${baseUrl}/api/payment/register-return?reg_id=${regId}`;
 
@@ -926,6 +926,7 @@ router.post('/checkout-business', authenticateToken, requireSuperAdmin, async (r
       plan_tier: dbPlan.key,
       plan_price: dbPlan.price,
       subscription_id: cfResult.subscription_id,
+      customer_id: cfResult.customer_id,
       onboarding_mode: isTrial ? 'trial' : 'active',
       subscription_type: isTrial ? 'TRIAL' : 'PAID',
       trial_days: trialDays,

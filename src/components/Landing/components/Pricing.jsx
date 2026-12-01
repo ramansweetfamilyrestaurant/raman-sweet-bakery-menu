@@ -120,8 +120,8 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
       industry: 'hotel',
       name: 'Hotel Enterprise (Resort & Multiplex)',
       price: 3499,
-      original_price: 6999,
-      discountTag: '50% OFF',
+      original_price: 5999,
+      discountTag: '42% OFF',
       badge: '🏰 RESORT SUITE',
       description: 'Full luxury hotel, resort, poolside & multi-restaurant suite.',
       features: [
@@ -177,8 +177,8 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
       industry: 'cinema',
       name: 'Cinema Enterprise (Multiplex Chain)',
       price: 4999,
-      original_price: 8999,
-      discountTag: '44% OFF',
+      original_price: 7999,
+      discountTag: '38% OFF',
       badge: '🌟 MULTIPLEX SUITE',
       description: 'Unlimited auditoriums, concession stands, and VIP recliner dining.',
       features: [

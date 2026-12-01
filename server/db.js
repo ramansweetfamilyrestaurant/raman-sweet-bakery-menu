@@ -867,6 +867,8 @@ async function createTables(options = {}) {
       `CREATE INDEX IF NOT EXISTS idx_subscriptions_restaurant ON subscriptions(restaurant_id);`,
       `CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions(status);`,
       `CREATE INDEX IF NOT EXISTS idx_subscriptions_next_billing ON subscriptions(next_billing_at);`,
+      `CREATE INDEX IF NOT EXISTS idx_subscriptions_gateway_sub_id ON subscriptions(gateway_subscription_id);`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_restaurants_phone_unique ON restaurants(phone) WHERE phone IS NOT NULL AND phone != '';`,
       // Phase 4: Subscription Lifecycle Management columns
       `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS cancel_requested_at TIMESTAMP;`,
       `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS auto_renew INT DEFAULT 1;`,
@@ -2045,6 +2047,7 @@ async function createTables(options = {}) {
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_restaurant ON subscriptions(restaurant_id)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions(status)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_next_billing ON subscriptions(next_billing_at)");
+      sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_gateway_sub_id ON subscriptions(gateway_subscription_id)");
       sqliteDb.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_restaurants_phone_unique ON restaurants(phone) WHERE phone IS NOT NULL AND phone != ''");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_support_tickets_resto_created ON support_tickets(restaurant_id, created_at DESC)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets(status)");

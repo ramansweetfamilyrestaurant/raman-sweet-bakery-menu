@@ -214,21 +214,24 @@ export default function RegisterPage({ onRegisterSuccess }) {
         const cashfree = cfInstance({ mode: data.environment || 'sandbox' });
         console.log('[Cashfree SDK] Opening subscription checkout for session:', sessionId);
 
+        let checkoutResult = null;
+        const checkoutPayload = {
+          subsSessionId: sessionId,
+          subscriptionSessionId: sessionId,
+          redirectTarget: '_self'
+        };
         if (typeof cashfree.subscriptionsCheckout === 'function') {
-          cashfree.subscriptionsCheckout({
-            subsSessionId: sessionId,
-            subscriptionSessionId: sessionId,
-            redirectTarget: '_self'
-          });
-          return;
+          checkoutResult = await cashfree.subscriptionsCheckout(checkoutPayload);
         } else if (typeof cashfree.checkout === 'function') {
-          cashfree.checkout({
-            subsSessionId: sessionId,
-            subscriptionSessionId: sessionId,
-            redirectTarget: '_self'
-          });
-          return;
+          checkoutResult = await cashfree.checkout(checkoutPayload);
+        } else {
+          throw new Error('Cashfree payment SDK method unavailable. Please refresh and try again.');
         }
+
+        if (checkoutResult?.error) {
+          throw new Error(checkoutResult.error.message || 'Cashfree authorization was cancelled or failed.');
+        }
+        return;
       }
 
       throw new Error('Cashfree payment SDK unavailable. Please refresh the page and try again.');
@@ -613,8 +616,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   const isSelected = (formData.business_type === cat.biz) ||
                     (cat.id === 'restaurant' && (!formData.business_type || formData.business_type === 'restaurant' || formData.business_type === 'cafe'));
                   return (
-                    <div
+                    <button
                       key={cat.id}
+                      type="button"
                       onClick={() => {
                         setFormData(prev => ({
                           ...prev,
@@ -636,7 +640,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                       }}
                     >
                       {cat.label}
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -678,8 +682,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 return (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(95px, 100%), 1fr))', gap: '6px' }}>
                     {plansToDisplay.map((p) => (
-                      <div
+                      <button
                         key={p.key}
+                        type="button"
                         onClick={() => {
                           setFormData({ ...formData, plan_tier: p.key });
                         }}
@@ -687,14 +692,14 @@ export default function RegisterPage({ onRegisterSuccess }) {
                           border: formData.plan_tier === p.key ? '2px solid #FFD700' : '1px solid rgba(255,255,255,0.15)',
                           background: formData.plan_tier === p.key ? 'rgba(255,215,0,0.15)' : 'rgba(255,255,255,0.03)',
                           borderRadius: '10px', padding: '8px 4px', cursor: 'pointer', textAlign: 'center',
-                          position: 'relative'
+                          position: 'relative', width: '100%'
                         }}
                       >
                         {p.popular && <span style={{ position: 'absolute', top: '-7px', right: '3px', background: '#DFBA67', color: '#000', fontSize: '0.5rem', fontWeight: 900, padding: '1px 4px', borderRadius: '4px' }}>POPULAR</span>}
                         <div style={{ fontSize: '0.78rem', fontWeight: 900, color: formData.plan_tier === p.key ? '#FFD700' : '#FFF' }}>{p.name}</div>
                         <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#34D399' }}>{p.price}</div>
                         {p.quota && <div style={{ fontSize: '0.62rem', color: '#94A3B8', marginTop: '2px' }}>{p.quota}</div>}
-                      </div>
+                      </button>
                     ))}
                   </div>
                 );

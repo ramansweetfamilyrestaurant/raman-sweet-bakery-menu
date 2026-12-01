@@ -17,7 +17,7 @@ async function handleResponse(res, fallbackErrorMsg = 'API request failed') {
     if (res.status === 401 || (res.status === 403 && (data.error === 'Invalid or expired token.' || (data.message && data.message.includes('expired token'))))) {
       err.isUnauthorized = true;
     }
-    if (res.status === 403 && (data.error === 'SUBSCRIPTION_EXPIRED' || (data.message && data.message.includes('expired')))) {
+    if (res.status === 403 && (data.subscription_expired === true || data.error === 'SUBSCRIPTION_EXPIRED' || data.error === 'Subscription Expired' || (data.message && data.message.toLowerCase().includes('expired')))) {
       err.isSubscriptionExpired = true;
       err.code = 'SUBSCRIPTION_EXPIRED';
     }
@@ -1101,6 +1101,17 @@ export async function cancelSubscription(token, reason) {
     body: JSON.stringify({ reason: reason || null }),
   });
   return handleResponse(res, 'Failed to cancel subscription');
+}
+
+export async function reactivateSubscription(token) {
+  const res = await fetch(`${API_BASE}/payment/reactivate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  return handleResponse(res, 'Failed to reactivate auto-renew');
 }
 
 export async function changePlan(planKey, token) {

@@ -21,6 +21,28 @@ export const SUBSCRIPTION_STATES = Object.freeze({
 });
 
 /**
+ * Parses timestamps from PostgreSQL Date objects, ISO strings, SQLite CURRENT_TIMESTAMP
+ * ('YYYY-MM-DD HH:MM:SS'), or bare YYYY-MM-DD strings (treated as end-of-day UTC).
+ */
+export function parseFlexibleDate(rawVal) {
+  if (!rawVal) return null;
+  if (rawVal instanceof Date) {
+    return isNaN(rawVal.getTime()) ? null : rawVal;
+  }
+  const str = String(rawVal).trim();
+  if (!str || str.toLowerCase() === 'lifetime') return null;
+
+  let normalized = str;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    normalized = `${str}T23:59:59Z`;
+  } else if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(str)) {
+    normalized = `${str.replace(' ', 'T')}Z`;
+  }
+  const parsed = new Date(normalized);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/**
  * Authoritatively determines if a restaurant tenant has complimentary VIP / Admin-granted access.
  * Derives strictly from trusted database records (restaurants table, subscriptions table).
  * Handles both canonical and legacy historical records safely.
@@ -68,8 +90,8 @@ export function isAuthoritativeComplimentaryTenant(resto, sub = null, now = new 
     : (isVipSub ? (sub.current_period_end || null) : null);
 
   if (rawExpiry && String(rawExpiry).toLowerCase() !== 'lifetime') {
-    const expDate = new Date(String(rawExpiry).includes('T') ? rawExpiry : `${rawExpiry}T23:59:59Z`);
-    if (!isNaN(expDate.getTime())) {
+    const expDate = parseFlexibleDate(rawExpiry);
+    if (expDate) {
       const refTime = now instanceof Date ? now.getTime() : new Date(now).getTime();
       if (expDate.getTime() < refTime) {
         // Finite VIP grant has expired! Must no longer be treated as active complimentary access.
@@ -148,8 +170,8 @@ export function resolveCanonicalSubscriptionState({ resto, sub, now = new Date()
   let isTrialing = false;
   let trialEnd = null;
   if (resto.trial_ends_at) {
-    const trialExp = new Date(String(resto.trial_ends_at).includes('T') ? resto.trial_ends_at : `${resto.trial_ends_at}T23:59:59Z`);
-    if (!isNaN(trialExp.getTime())) {
+    const trialExp = parseFlexibleDate(resto.trial_ends_at);
+    if (trialExp) {
       trialEnd = trialExp;
       if (trialExp >= now) {
         isTrialing = true;
@@ -161,8 +183,8 @@ export function resolveCanonicalSubscriptionState({ resto, sub, now = new Date()
   let isPlanActive = false;
   let planEnd = null;
   if (resto.plan_expires_at) {
-    const planExp = new Date(String(resto.plan_expires_at).includes('T') ? resto.plan_expires_at : `${resto.plan_expires_at}T23:59:59Z`);
-    if (!isNaN(planExp.getTime())) {
+    const planExp = parseFlexibleDate(resto.plan_expires_at);
+    if (planExp) {
       planEnd = planExp;
       if (planExp >= now) {
         isPlanActive = true;
@@ -193,10 +215,22 @@ export function resolveCanonicalSubscriptionState({ resto, sub, now = new Date()
     };
   }
 
-  // 5. Check Active Paid Subscription in subscriptions table
+  // 5. Explicitly handle Paused subscriptions (fail closed: paused mandates never grant active entitlement)
+  if (sub && sub.status === 'paused') {
+    return {
+      status: SUBSCRIPTION_STATES.PAUSED,
+      active: false,
+      isComplimentary: false,
+      inGracePeriod: false,
+      accessUntil: sub.current_period_end || resto.plan_expires_at || null,
+      badge: { label: 'Subscription Paused', color: '#EAB308', icon: '⏸️' }
+    };
+  }
+
+  // 5b. Check Active Paid Subscription in subscriptions table
   if (sub && sub.status === 'active') {
-    if (sub.cancel_requested_at && sub.current_period_end) {
-      const periodEnd = new Date(sub.current_period_end);
+    const periodEnd = parseFlexibleDate(sub.current_period_end);
+    if (sub.cancel_requested_at && periodEnd) {
       if (periodEnd >= now) {
         return {
           status: SUBSCRIPTION_STATES.CANCELLED,
@@ -208,27 +242,31 @@ export function resolveCanonicalSubscriptionState({ resto, sub, now = new Date()
         };
       }
     } else if (resto.mandate_status === 'active') {
-      return {
-        status: SUBSCRIPTION_STATES.ACTIVE,
-        active: true,
-        isComplimentary: false,
-        inGracePeriod: false,
-        accessUntil: sub.current_period_end || resto.plan_expires_at,
-        badge: { label: 'Subscription Active', color: '#22C55E', icon: '🟢' }
-      };
+      const hasValidPeriod = periodEnd ? (periodEnd >= now || isPlanActive) : (!resto.plan_expires_at || isPlanActive);
+      if (hasValidPeriod) {
+        return {
+          status: SUBSCRIPTION_STATES.ACTIVE,
+          active: true,
+          isComplimentary: false,
+          inGracePeriod: false,
+          accessUntil: sub.current_period_end || resto.plan_expires_at,
+          badge: { label: 'Subscription Active', color: '#22C55E', icon: '🟢' }
+        };
+      }
     }
   }
 
-  // 6. Payment Failed with Active Grace Period
-  if (sub && sub.status === 'payment_failed') {
-    // If period end or plan expires is still in future (e.g. grace window)
-    if (isPlanActive) {
+  // 6. Payment Failed or Explicit Grace Period with Active Grace Window
+  if (sub && (sub.status === 'payment_failed' || sub.status === 'grace_period')) {
+    const graceExp = parseFlexibleDate(resto.grace_period_expires_at || sub.grace_period_expires_at);
+    const hasGraceWindow = Boolean((graceExp && graceExp >= now) || isPlanActive || (sub.status === 'grace_period' && !graceExp));
+    if (hasGraceWindow) {
       return {
         status: SUBSCRIPTION_STATES.PAYMENT_FAILED,
         active: true,
         isComplimentary: false,
         inGracePeriod: true,
-        accessUntil: resto.plan_expires_at || (sub.current_period_end || null),
+        accessUntil: resto.grace_period_expires_at || sub.grace_period_expires_at || resto.plan_expires_at || (sub.current_period_end || null),
         badge: { label: 'Payment Failed (Grace Period Active)', color: '#EAB308', icon: '🟡' }
       };
     }
@@ -236,8 +274,8 @@ export function resolveCanonicalSubscriptionState({ resto, sub, now = new Date()
 
   // 7. Cancelled Subscription with remaining paid period
   if (sub && sub.cancel_requested_at && sub.current_period_end) {
-    const periodEnd = new Date(sub.current_period_end);
-    if (periodEnd >= now) {
+    const periodEnd = parseFlexibleDate(sub.current_period_end);
+    if (periodEnd && periodEnd >= now) {
       return {
         status: SUBSCRIPTION_STATES.CANCELLED,
         active: true,
@@ -728,10 +766,11 @@ export function formatTenantPlanDisplay(tenant, now = new Date()) {
  * @param {Object|null} resto - Restaurant tenant row
  * @returns {{ effectiveSub: Object|null, paidSub: Object|null, vipSub: Object|null }}
  */
-export function resolveTenantSubscriptions(tenantSubs = [], resto = null) {
+export function resolveTenantSubscriptions(tenantSubs = [], resto = null, now = new Date()) {
   if (!Array.isArray(tenantSubs) || tenantSubs.length === 0) {
     return { effectiveSub: null, paidSub: null, vipSub: null };
   }
+  const refNow = now instanceof Date ? now : new Date(now);
 
   // Sort by id DESC (newest first)
   const sorted = [...tenantSubs].sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
@@ -751,12 +790,15 @@ export function resolveTenantSubscriptions(tenantSubs = [], resto = null) {
     (s.subscription_type === 'PAID' || s.gateway === 'cashfree') &&
     s.status === 'active'
   );
-  const validCancelledPaidSub = sorted.find(s =>
-    (s.subscription_type === 'PAID' || s.gateway === 'cashfree') &&
-    (s.status === 'cancelled' || s.cancel_requested_at) &&
-    s.status !== 'pending' &&
-    s.current_period_end && new Date(s.current_period_end) >= new Date()
-  );
+  const validCancelledPaidSub = sorted.find(s => {
+    if (!((s.subscription_type === 'PAID' || s.gateway === 'cashfree') &&
+      (s.status === 'cancelled' || s.cancel_requested_at) &&
+      s.status !== 'pending')) {
+      return false;
+    }
+    const endDt = parseFlexibleDate(s.current_period_end);
+    return Boolean(endDt && endDt >= refNow);
+  });
   const anyNonPendingPaidSub = sorted.find(s =>
     (s.subscription_type === 'PAID' || s.gateway === 'cashfree') &&
     s.status !== 'pending'

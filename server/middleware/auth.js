@@ -7,12 +7,20 @@ import { resolveCanonicalSubscriptionState } from '../services/subscriptionState
 // Fast In-Memory Cache for Subscription Status (15s TTL)
 const subStatusCache = new Map();
 const SUB_CACHE_TTL_MS = 15000;
+let publicCacheInvalidator = null;
+
+export function registerPublicCacheInvalidator(fn) {
+  if (typeof fn === 'function') publicCacheInvalidator = fn;
+}
 
 export function clearSubStatusCache(restaurantId) {
   if (restaurantId) {
     subStatusCache.delete(Number(restaurantId));
   } else {
     subStatusCache.clear();
+  }
+  if (publicCacheInvalidator) {
+    try { publicCacheInvalidator(); } catch (_) { }
   }
 }
 
@@ -111,7 +119,7 @@ export function requireActiveSubscription(req, res, next) {
   }
 
   const status = req.subscriptionStatus || 'active';
-  const isActive = req.subscriptionActive !== false && !['expired', 'suspended', 'pending', 'bank_approval_pending'].includes(status);
+  const isActive = req.subscriptionActive !== false && !['expired', 'suspended', 'pending', 'bank_approval_pending', 'paused'].includes(status);
   if (!isActive) {
     return res.status(403).json({
       error: 'SUBSCRIPTION_EXPIRED',

@@ -250,20 +250,21 @@ export default function SetupView({
   dishes = [],
   categories = [],
   combos = [],
-  totalTablesCount = 0
+  totalTablesCount = 0,
+  billingRefreshSeq = 0
 }) {
   const resolvedCaps = capabilities || resolveTenantCapabilities(restaurantInfo, settingsForm);
   const isKdsPlanAllowed = resolvedCaps
     ? resolvedCaps.kds_enabled !== false
     : Boolean(
-        settingsForm?.kds_enabled === 1 ||
-        settingsForm?.kds_enabled === true ||
-        settingsForm?.kds_enabled === '1' ||
-        restaurantInfo?.kds_enabled === 1 ||
-        restaurantInfo?.kds_enabled === true ||
-        restaurantInfo?.kds_enabled === '1' ||
-        restaurantInfo?.permissions?.kds_enabled === true
-      );
+      settingsForm?.kds_enabled === 1 ||
+      settingsForm?.kds_enabled === true ||
+      settingsForm?.kds_enabled === '1' ||
+      restaurantInfo?.kds_enabled === 1 ||
+      restaurantInfo?.kds_enabled === true ||
+      restaurantInfo?.kds_enabled === '1' ||
+      restaurantInfo?.permissions?.kds_enabled === true
+    );
   const themeSaveSeqRef = useRef(0);
   const themeSavePendingRef = useRef(0);
   const themeSaveConfirmedSeqRef = useRef(0);
@@ -458,7 +459,7 @@ export default function SetupView({
       try {
         const secParam = new URLSearchParams(window.location.search).get('section');
         if (secParam && VALID_SETUP_SECTIONS.includes(secParam)) return secParam;
-      } catch {}
+      } catch { }
     }
     return null;
   });
@@ -1526,7 +1527,7 @@ export default function SetupView({
   useEffect(() => {
     return () => {
       if (gpsWatchIdRef.current !== null && navigator.geolocation) {
-        try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
+        try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch { }
         gpsWatchIdRef.current = null;
       }
       if (gpsMaxTimerRef.current) {
@@ -5963,6 +5964,7 @@ export default function SetupView({
           totalTablesCount={totalTablesCount}
           token={token}
           capabilities={capabilities}
+          refreshKey={billingRefreshSeq}
           currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
           onUpgrade={onUpgrade || (() => onNavigate && onNavigate('subscription'))}
           onOpenBillingModal={onOpenBillingModal}
@@ -8276,7 +8278,7 @@ export default function SetupView({
                   {onUpgrade && (
                     <button
                       type="button"
-                      onClick={onUpgrade}
+                      onClick={() => onUpgrade()}
                       style={{
                         padding: '6px 12px',
                         borderRadius: '8px',
@@ -8895,20 +8897,20 @@ export default function SetupView({
             aria-modal="true"
             aria-label={isKdsConfigured ? 'Update Kitchen KDS PIN' : 'Set Kitchen KDS PIN'}
             style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            width: '100vw',
-            height: '100vh',
-            background: 'rgba(15, 23, 42, 0.65)',
-            backdropFilter: 'blur(4px)',
-            zIndex: 9999,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-            boxSizing: 'border-box'
-          }}>
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              width: '100vw',
+              height: '100vh',
+              background: 'rgba(15, 23, 42, 0.65)',
+              backdropFilter: 'blur(4px)',
+              zIndex: 9999,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '16px',
+              boxSizing: 'border-box'
+            }}>
             <div style={{
               background: '#FFFFFF',
               borderRadius: '20px',
@@ -9851,7 +9853,7 @@ export default function SetupView({
   };
 
   return (
-    <div 
+    <div
       className={activeSubPage ? 'setup-view-wrapper setup-subpage-active' : 'setup-view-wrapper'}
       style={{
         display: 'flex',
@@ -10354,12 +10356,12 @@ export default function SetupView({
                     maxWidth: 'calc(100vw - 32px)',
                     boxSizing: 'border-box',
                     background: '#FFFFFF',
-                  borderRadius: '16px',
-                  border: '1px solid #EAE5DF',
-                  boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)',
-                  padding: '16px',
-                  zIndex: 100
-                }}>
+                    borderRadius: '16px',
+                    border: '1px solid #EAE5DF',
+                    boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)',
+                    padding: '16px',
+                    zIndex: 100
+                  }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                     <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>Setup Checklist</span>
                     <span style={{
@@ -11904,1867 +11906,1867 @@ export default function SetupView({
                     }}
                   />
                 ) : (
-              <div style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, #7C1D1D 0%, #450A0A 100%)',
-                color: '#F59E0B',
+                  <div style={{
+                    width: '56px',
+                    height: '56px',
+                    borderRadius: '12px',
+                    background: 'linear-gradient(135deg, #7C1D1D 0%, #450A0A 100%)',
+                    color: '#F59E0B',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 900,
+                    fontSize: '1.4rem',
+                    border: '2px solid #F59E0B',
+                    margin: '0 auto 8px auto',
+                    boxShadow: '0 4px 10px rgba(0,0,0,0.3)'
+                  }}>
+                    {(settingsForm.name || restaurantInfo?.name || 'Your Restaurant').charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </div>
+
+              {/* Body Content Area */}
+              <div style={{ padding: '0 16px 16px 16px', textAlign: 'center', background: '#FFFFFF' }}>
+                <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 900, display: 'block', marginBottom: '2px' }}>
+                  {settingsForm.name || 'Business Name'}
+                </strong>
+                <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block', marginBottom: '10px' }}>
+                  {settingsForm.tagline || 'Pure Veg Family Restaurant & Bakery'}
+                </span>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '14px' }}>
+                  <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#059669' }} /> Pure Veg
+                  </span>
+                  <span style={{ fontSize: '0.68rem', color: '#64748B' }}>•</span>
+                  <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#0F172A' }}>
+                    🕒 8:00 AM - 10:30 PM <span style={{ color: '#059669' }}>Open</span>
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  style={{
+                    width: '100%',
+                    height: '42px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: '#064E3B',
+                    color: '#FFFFFF',
+                    fontSize: '0.82rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    marginBottom: '14px'
+                  }}
+                >
+                  <span>View Digital Menu</span>
+                  <Printer size={14} />
+                </button>
+
+                {/* 4 Action Icons */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', borderTop: '1px solid #F1F5F9', paddingTop: '10px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+                    <Printer size={14} color="#64748B" />
+                    <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Scan QR</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+                    <Utensils size={14} color="#64748B" />
+                    <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>View Menu</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+                    <Store size={14} color="#64748B" />
+                    <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Place Order</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+                    <CreditCard size={14} color="#64748B" />
+                    <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Pay Bill</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Informational Tip Card */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '10px',
+              padding: '10px 12px',
+              background: '#FFFBEB',
+              borderRadius: '10px',
+              border: '1px solid #FEF3C7',
+              fontSize: '0.74rem',
+              color: '#92400E'
+            }}>
+              <span>💡</span>
+              <span>This is how your customers will see your digital menu and business information.</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => window.open(window.location.origin, '_blank')}
+              style={{
+                width: '100%',
+                padding: '9px 14px',
+                borderRadius: '10px',
+                border: '1px solid #E2E8F0',
+                background: '#FFFFFF',
+                color: '#0F172A',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontWeight: 900,
-                fontSize: '1.4rem',
-                border: '2px solid #F59E0B',
-                margin: '0 auto 8px auto',
-                boxShadow: '0 4px 10px rgba(0,0,0,0.3)'
-              }}>
-                {(settingsForm.name || restaurantInfo?.name || 'Your Restaurant').charAt(0).toUpperCase()}
-              </div>
-                )}
-            </div>
-
-            {/* Body Content Area */}
-            <div style={{ padding: '0 16px 16px 16px', textAlign: 'center', background: '#FFFFFF' }}>
-              <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 900, display: 'block', marginBottom: '2px' }}>
-                {settingsForm.name || 'Business Name'}
-              </strong>
-              <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block', marginBottom: '10px' }}>
-                {settingsForm.tagline || 'Pure Veg Family Restaurant & Bakery'}
-              </span>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '14px' }}>
-                <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#059669' }} /> Pure Veg
-                </span>
-                <span style={{ fontSize: '0.68rem', color: '#64748B' }}>•</span>
-                <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#0F172A' }}>
-                  🕒 8:00 AM - 10:30 PM <span style={{ color: '#059669' }}>Open</span>
-                </span>
-              </div>
-
-              <button
-                type="button"
-                style={{
-                  width: '100%',
-                  height: '42px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: '#064E3B',
-                  color: '#FFFFFF',
-                  fontSize: '0.82rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  marginBottom: '14px'
-                }}
-              >
-                <span>View Digital Menu</span>
-                <Printer size={14} />
-              </button>
-
-              {/* 4 Action Icons */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', borderTop: '1px solid #F1F5F9', paddingTop: '10px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-                  <Printer size={14} color="#64748B" />
-                  <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Scan QR</span>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-                  <Utensils size={14} color="#64748B" />
-                  <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>View Menu</span>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-                  <Store size={14} color="#64748B" />
-                  <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Place Order</span>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-                  <CreditCard size={14} color="#64748B" />
-                  <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Pay Bill</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Informational Tip Card */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '10px',
-            padding: '10px 12px',
-            background: '#FFFBEB',
-            borderRadius: '10px',
-            border: '1px solid #FEF3C7',
-            fontSize: '0.74rem',
-            color: '#92400E'
-          }}>
-            <span>💡</span>
-            <span>This is how your customers will see your digital menu and business information.</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => window.open(window.location.origin, '_blank')}
-            style={{
-              width: '100%',
-              padding: '9px 14px',
-              borderRadius: '10px',
-              border: '1px solid #E2E8F0',
-              background: '#FFFFFF',
-              color: '#0F172A',
-              fontSize: '0.78rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px'
-            }}
-          >
-            <span>Preview Full Menu</span>
-            <ArrowUpRight size={14} />
-          </button>
-        </div>
-
-        <div style={{ fontSize: '0.72rem', color: '#64748B', textAlign: 'center', padding: '4px 0' }}>
-          ℹ️ All changes are saved automatically.
-        </div>
-
-        {/* Custom Menu Domain (CNAME) - Only displayed if custom_domain_enabled on plan */}
-        {renderCustomDomainField()}
-      </form>
-    </AdminDrawer>
-
-      {/* Drawer 2: Orders & Devices */ }
-  <AdminDrawer
-    isOpen={openDrawer === 'devices'}
-    onClose={() => setOpenDrawer(null)}
-    title="🔔 Orders & Devices"
-    subtitle="Manage live order siren ringtones and thermal printer settings"
-    footer={(
-      <button
-        onClick={handleFormSave}
-        style={{
-          width: '100%',
-          padding: '12px',
-          borderRadius: '12px',
-          border: 'none',
-          background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
-          color: '#FFFFFF',
-          fontWeight: 900,
-          fontSize: '0.90rem',
-          cursor: 'pointer',
-          boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
-        }}
-      >
-        Save Device Settings
-      </button>
-    )}
-  >
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      {/* Card 1: Siren Audio Alert Box */}
-      <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-              🔊
-            </div>
-            <div>
-              <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Live Order Siren Ringtone</strong>
-              <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Swiggy/Zomato style order alert sound</span>
-            </div>
-          </div>
-          <input
-            type="checkbox"
-            checked={resolveOrderAlarmEnabled(settingsForm)}
-            onChange={(e) => setSettingsForm({ ...settingsForm, order_alarm_enabled: e.target.checked })}
-            style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
-          />
-        </div>
-        <p style={{ fontSize: '0.76rem', color: '#64748B', margin: '0 0 12px 0', lineHeight: 1.45, paddingLeft: '46px' }}>
-          Plays a loud ringing alarm automatically whenever a new customer order arrives.
-        </p>
-        <div style={{ display: 'flex', gap: '10px', paddingLeft: '46px' }}>
-          <button
-            type="button"
-            onClick={testAlarmSound}
-            style={{
-              flex: 1,
-              padding: '9px 12px',
-              borderRadius: '10px',
-              background: '#FFFBEB',
-              color: '#B45309',
-              border: '1px solid #FDE68A',
-              fontWeight: 800,
-              fontSize: '0.78rem',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <Volume2 size={15} /> Test Siren Sound
-          </button>
-          <button
-            type="button"
-            onClick={requestPushPermission}
-            style={{
-              flex: 1,
-              padding: '9px 12px',
-              borderRadius: '10px',
-              background: '#F1F5F9',
-              color: '#334155',
-              border: '1px solid #CBD5E1',
-              fontWeight: 800,
-              fontSize: '0.78rem',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            🔔 Push Notifications
-          </button>
-        </div>
-      </div>
-
-      {/* Card 2: Kitchen Display System (KDS) Screen Toggle */}
-      <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EDE9FE', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-              🍳
-            </div>
-            <div>
-              <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Kitchen Display System (KDS)</strong>
-              <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Dedicated kitchen tablet screen for chef prep</span>
-            </div>
-          </div>
-          {isKdsPlanAllowed ? (
-            <input
-              type="checkbox"
-              checked={settingsForm.kds_screen_enabled !== false && settingsForm.kds_screen_enabled !== 0}
-              onChange={(e) => setSettingsForm({ ...settingsForm, kds_screen_enabled: e.target.checked ? 1 : 0 })}
-              style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
-            />
-          ) : (
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#B45309', background: '#FEF3C7', border: '1px solid #F59E0B', padding: '3px 10px', borderRadius: '20px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              🔒 Enterprise Feature
-            </span>
-          )}
-        </div>
-        <p style={{ fontSize: '0.76rem', color: '#64748B', margin: 0, lineHeight: 1.45, paddingLeft: '46px' }}>
-          {isKdsPlanAllowed
-            ? 'Enables the fullscreen Kitchen Display Screen tab for chef order preparation and instant completed alerts.'
-            : 'Kitchen Display screen access is restricted to the Enterprise Plan tier. Contact SuperAdmin to upgrade.'}
-        </p>
-      </div>
-
-      {/* Card 3: Printer Setup Box */}
-      <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '14px', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-              🖨️
-            </div>
-            <div>
-              <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Thermal Receipt Printer & Routing</strong>
-              <span style={{ fontSize: '0.72rem', color: '#64748B' }}>58mm / 80mm ESC/POS, Bluetooth, USB & RawBT</span>
-            </div>
-          </div>
-          {(() => {
-            const isDualAllowed = Boolean(
-              resolvedCaps?.dual_printer_enabled ||
-              capabilities?.dual_printer_enabled ||
-              restaurantInfo?.permissions?.dual_printer_enabled ||
-              settingsForm?.dual_printer_enabled === 1 ||
-              settingsForm?.dual_printer_enabled === true ||
-              settingsForm?.dual_printer_enabled === '1'
-            );
-            return (
-              <span style={{
-                padding: '4px 10px',
-                borderRadius: '20px',
-                fontSize: '0.70rem',
-                fontWeight: 900,
-                background: isDualAllowed ? '#DCFCE7' : '#F1F5F9',
-                color: isDualAllowed ? '#15803D' : '#64748B',
-                border: `1px solid ${isDualAllowed ? '#86EFAC' : '#CBD5E1'}`
-              }}>
-                {isDualAllowed ? '⚡ DUAL PRINTER READY (VIP ULTRA)' : '🔒 SINGLE PRINTER MODE'}
-              </span>
-            );
-          })()}
-        </div>
-        <p style={{ fontSize: '0.76rem', color: '#64748B', margin: '0', lineHeight: 1.45, paddingLeft: '46px' }}>
-          Configure Kitchen Order Ticket (KOT) and Customer Bill thermal printing.
-        </p>
-
-        <div style={{ paddingLeft: '46px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {(() => {
-            const isDualAllowed = Boolean(
-              resolvedCaps?.dual_printer_enabled ||
-              capabilities?.dual_printer_enabled ||
-              restaurantInfo?.permissions?.dual_printer_enabled ||
-              settingsForm?.dual_printer_enabled === 1 ||
-              settingsForm?.dual_printer_enabled === true ||
-              settingsForm?.dual_printer_enabled === '1'
-            );
-
-            return (
-              <>
-                <div>
-                  <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Printer Routing Mode:
-                  </label>
-
-                  <select
-                    value={isDualAllowed ? (settingsForm.printer_mode || 'single') : 'single'}
-                    onChange={(e) => {
-                      if (!isDualAllowed) return;
-                      setSettingsForm({ ...settingsForm, printer_mode: e.target.value });
-                    }}
-                    disabled={!isDualAllowed}
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box' }}
-                  >
-                    <option value="single">🟢 Single Printer (Same Printer for KOT & Customer Bill)</option>
-                    {isDualAllowed && (
-                      <option value="dual">⚡ Dual Separate Printers (Kitchen KOT + Customer Bill)</option>
-                    )}
-                  </select>
-                </div>
-
-                {/* Single Mode Card */}
-                {(!isDualAllowed || settingsForm.printer_mode !== 'dual') && (
-                  <div style={{ padding: '14px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      🖨️ Main Receipt Printer (KOT & Billing)
-                    </strong>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: '8px' }}>
-                      <div style={{ minWidth: 0 }}>
-                        <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#64748B', display: 'block', marginBottom: '3px' }}>
-                          PAPER WIDTH:
-                        </label>
-                        <select
-                          value={settingsForm.printer_paper_width || '80mm'}
-                          onChange={(e) => setSettingsForm({ ...settingsForm, printer_paper_width: e.target.value })}
-                          style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box' }}
-                        >
-                          <option value="80mm">80mm (Standard 3-Inch)</option>
-                          <option value="58mm">58mm (Compact 2-Inch)</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#64748B', display: 'block', marginBottom: '3px' }}>
-                          CONNECTION:
-                        </label>
-                        <select
-                          value={settingsForm.connection_type || 'browser_dialog'}
-                          onChange={(e) => setSettingsForm({ ...settingsForm, connection_type: e.target.value })}
-                          style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box' }}
-                        >
-                          <option value="browser_dialog">Default OS / Browser Dialog</option>
-                          <option value="rawbt">Android RawBT Direct App</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={settingsForm.auto_print_kot === 1 || settingsForm.auto_print_kot === true}
-                          onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_kot: e.target.checked ? 1 : 0 })}
-                        />
-                        <span>Auto-prompt KOT print on new live orders</span>
-                      </label>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={settingsForm.auto_print_bill === 1 || settingsForm.auto_print_bill === true}
-                          onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_bill: e.target.checked ? 1 : 0 })}
-                        />
-                        <span>Auto-prompt Bill print on order settlement</span>
-                      </label>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={settingsForm.print_upi_qr !== 0}
-                          onChange={(e) => {
-                            const val = e.target.checked ? 1 : 0;
-                            setSettingsForm({ ...settingsForm, print_upi_qr: val });
-                            setDevicePrintUpiQr(Boolean(val !== 0));
-                          }}
-                        />
-                        <span>Print dynamic UPI payment QR on customer bills</span>
-                      </label>
-                      {settingsForm.print_upi_qr !== 0 && (
-                        <div style={{ marginTop: '8px', padding: '10px 12px', background: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                          <div>
-                            <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '2px' }}>
-                              UPI ID / VPA *
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="e.g. 9876543210@paytm or store@upi"
-                              value={settingsForm.upi_id || ''}
-                              onChange={(e) => {
-                                const val = e.target.value.trim();
-                                setSettingsForm({ ...settingsForm, upi_id: val });
-                                setDeviceUpiId(val);
-                              }}
-                              style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '0.80rem', fontWeight: 700, boxSizing: 'border-box' }}
-                            />
-                          </div>
-                          <div>
-                            <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '2px' }}>
-                              Payee / Business Name
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="e.g. Raman Sweets & Restro"
-                              value={settingsForm.upi_payee_name || ''}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setSettingsForm({ ...settingsForm, upi_payee_name: val });
-                                setDeviceUpiPayeeName(val);
-                              }}
-                              style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '0.80rem', fontWeight: 700, boxSizing: 'border-box' }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Dual Mode Cards */}
-                {isDualAllowed && settingsForm.printer_mode === 'dual' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    {/* Kitchen Printer Card */}
-                    <div style={{ padding: '14px', background: '#FEF3C7', borderRadius: '12px', border: '1px solid #FCD34D', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <strong style={{ fontSize: '0.86rem', color: '#92400E', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          🍳 KITCHEN PRINTER (KOT Receipts Only)
-                        </strong>
-                        <span style={{ fontSize: '0.70rem', background: '#F59E0B', color: '#FFF', padding: '2px 8px', borderRadius: '6px', fontWeight: 800 }}>KITCHEN</span>
-                      </div>
-                      <div>
-                        <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#78350F', display: 'block', marginBottom: '2px' }}>
-                          PRINTER NAME / TARGET:
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Kitchen_Thermal_KOT or 192.168.1.200"
-                          value={settingsForm.kot_printer_target || ''}
-                          onChange={(e) => setSettingsForm({ ...settingsForm, kot_printer_target: e.target.value })}
-                          style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #FDE68A', fontSize: '0.84rem', boxSizing: 'border-box' }}
-                        />
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: '#78350F', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={settingsForm.auto_print_kot === 1 || settingsForm.auto_print_kot === true}
-                            onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_kot: e.target.checked ? 1 : 0 })}
-                          />
-                          <span>Auto-print KOT on new round</span>
-                        </label>
-                      </div>
-                    </div>
-
-                    {/* Counter Billing Printer Card */}
-                    <div style={{ padding: '14px', background: '#E0F2FE', borderRadius: '12px', border: '1px solid #BAE6FD', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <strong style={{ fontSize: '0.86rem', color: '#0369A1', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          🧾 CUSTOMER BILL PRINTER (Customer Invoices Only)
-                        </strong>
-                        <span style={{ fontSize: '0.70rem', background: '#0284C7', color: '#FFF', padding: '2px 8px', borderRadius: '6px', fontWeight: 800 }}>BILLING</span>
-                      </div>
-                      <div>
-                        <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#075985', display: 'block', marginBottom: '2px' }}>
-                          PRINTER NAME / TARGET:
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Bill_Thermal_Printer or 192.168.1.201"
-                          value={settingsForm.bill_printer_target || ''}
-                          onChange={(e) => setSettingsForm({ ...settingsForm, bill_printer_target: e.target.value })}
-                          style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #BAE6FD', fontSize: '0.84rem', boxSizing: 'border-box' }}
-                        />
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: '#075985', cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={settingsForm.auto_print_bill === 1 || settingsForm.auto_print_bill === true}
-                            onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_bill: e.target.checked ? 1 : 0 })}
-                          />
-                          <span>Auto-print Bill on settlement</span>
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </>
-            );
-          })()}
-
-          <button
-            onClick={() => { setOpenDrawer(null); setShowPrinterModal(true); }}
-            style={{
-              width: '100%',
-              padding: '10px 14px',
-              borderRadius: '10px',
-              background: '#F1F5F9',
-              color: '#334155',
-              border: '1px solid #CBD5E1',
-              fontWeight: 800,
-              fontSize: '0.80rem',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px'
-            }}
-          >
-            <Printer size={15} /> Open Printer Pairing Guide & Test Suite
-          </button>
-        </div>
-      </div>
-    </div>
-  </AdminDrawer>
-
-  {/* Drawer 3: Menu Settings */ }
-  <AdminDrawer
-    isOpen={openDrawer === 'menu'}
-    onClose={() => setOpenDrawer(null)}
-    title="🍽 Menu & GST Settings"
-    subtitle="Configure cuisine type, tax rate, and dish badge visibility"
-    footer={(
-      <button
-        onClick={handleFormSave}
-        style={{
-          width: '100%',
-          padding: '12px',
-          borderRadius: '12px',
-          border: 'none',
-          background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
-          color: '#FFFFFF',
-          fontWeight: 900,
-          fontSize: '0.90rem',
-          cursor: 'pointer',
-          boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
-        }}
-      >
-        Save Menu & Tax Settings
-      </button>
-    )}
-  >
-    <form onSubmit={handleFormSave} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      {/* Card 1: Business Profile */}
-      {(() => {
-        const resolvedProfile = resolveBusinessProfile(settingsForm);
-        const currentBusinessType = settingsForm.business_type || resolvedProfile.business_type;
-        const currentFoodType = settingsForm.food_type || resolvedProfile.food_type;
-        const currentServiceModel = settingsForm.service_model || resolvedProfile.service_model;
-
-        const isLegacyBiz = settingsForm.business_type == null;
-        const isLegacyFood = settingsForm.food_type == null;
-
-        // Canonical category badge & service mode derivation
-        const serviceModelMeta = SERVICE_MODEL_METADATA[currentServiceModel] || SERVICE_MODEL_METADATA.dine_in;
-        const bannerBadgeText = resolveBannerBadge(settingsForm);
-
-        const serviceModeDescription = currentServiceModel === 'hotel'
-          ? '🏨 In-Room Guest Dining'
-          : currentServiceModel === 'cinema'
-            ? '🎬 Cinema Seat Ordering'
-            : '🍽️ Dine-In Table Ordering';
-
-        return (
-          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-              <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-                🏢
-              </div>
-              <div>
-                <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Business Profile</strong>
-                <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Configure business venue type, dietary profile and ordering mode</span>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingLeft: '46px' }}>
-              {/* Control A: Business Type (Verified & Locked) */}
-              <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <label htmlFor="admin-business-type" style={{ fontSize: '0.80rem', fontWeight: 800, color: '#1E293B' }}>
-                    Business Type & Industry
-                  </label>
-                  <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#065F46', background: '#D1FAE5', padding: '2px 8px', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    🔒 Verified Category
-                  </span>
-                </div>
-                <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block', marginBottom: '8px' }}>
-                  Business vertical is bound to your account and SaaS plan. To request an industry change, please contact SuperAdmin.
-                </span>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 14px',
-                  borderRadius: '8px',
-                  border: '1px solid #CBD5E1',
-                  background: '#F1F5F9',
-                  color: '#0F172A',
-                  fontWeight: 700,
-                  fontSize: '0.84rem'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span>{BUSINESS_TYPE_METADATA[currentBusinessType || 'restaurant']?.icon || '🏢'}</span>
-                    <span>{BUSINESS_TYPE_METADATA[currentBusinessType || 'restaurant']?.label || currentBusinessType}</span>
-                  </div>
-                  <Lock size={14} color="#64748B" />
-                </div>
-              </div>
-
-              {/* Control B: Food Type */}
-              <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <label htmlFor="admin-food-type" style={{ fontSize: '0.80rem', fontWeight: 800, color: '#1E293B' }}>
-                    Food Dietary Type
-                  </label>
-                  {isLegacyFood && (
-                    <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#64748B', background: '#E2E8F0', padding: '2px 6px', borderRadius: '8px' }}>
-                      Using legacy setting
-                    </span>
-                  )}
-                </div>
-                <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block', marginBottom: '8px' }}>
-                  Tell customers what dietary profile applies to this menu.
-                </span>
-                <select
-                  id="admin-food-type"
-                  value={currentFoodType || 'pure_veg'}
-                  onChange={(e) => {
-                    const newFood = e.target.value;
-                    const safeResto = (newFood === 'pure_veg' ? 'pure_veg' : newFood === 'non_veg' ? 'non_veg' : (currentBusinessType === 'bakery_confectionery' ? 'bakery' : 'veg_nonveg'));
-                    setSettingsForm({
-                      ...settingsForm,
-                      food_type: newFood,
-                      resto_type: safeResto
-                    });
-                  }}
-                  style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 700, background: '#FFFFFF', color: '#0F172A' }}
-                >
-                  {FOOD_TYPES.map(type => (
-                    <option key={type} value={type}>
-                      {FOOD_TYPE_METADATA[type]?.icon || '🥗'} {FOOD_TYPE_METADATA[type]?.label || type}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Premium Summary Card: Business Profile Preview */}
-              <div style={{
-                padding: '14px 16px',
-                background: 'linear-gradient(135deg, #F8FAFC 0%, #F1F5F9 100%)',
-                borderRadius: '12px',
-                border: '1px solid #E2E8F0',
-                boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.02)'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                  <span style={{ fontSize: '0.70rem', fontWeight: 900, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    ✨ Live Profile Preview
-                  </span>
-                  <span style={{
-                    fontSize: '0.72rem',
-                    fontWeight: 900,
-                    background: currentServiceModel === 'hotel' ? '#EFF6FF' : currentServiceModel === 'cinema' ? '#FDF2F8' : '#F0FDF4',
-                    color: currentServiceModel === 'hotel' ? '#1D4ED8' : currentServiceModel === 'cinema' ? '#BE185D' : '#15803D',
-                    border: `1px solid ${currentServiceModel === 'hotel' ? '#BFDBFE' : currentServiceModel === 'cinema' ? '#FBCFE8' : '#BBF7D0'}`,
-                    padding: '3px 9px',
-                    borderRadius: '20px',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px'
-                  }}>
-                    {serviceModelMeta.emoji} {currentServiceModel === 'hotel' ? 'HOTEL' : currentServiceModel === 'cinema' ? 'CINEMA' : 'DINE-IN'}
-                  </span>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
-                  <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                    <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Business</span>
-                    <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                      {BUSINESS_TYPE_METADATA[currentBusinessType]?.icon || '🏢'} {BUSINESS_TYPE_METADATA[currentBusinessType]?.label?.replace(/\s*\(.*\)/, '') || currentBusinessType}
-                    </strong>
-                  </div>
-
-                  <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                    <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Food Dietary</span>
-                    <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                      {FOOD_TYPE_METADATA[currentFoodType]?.icon || '🟢'} {FOOD_TYPE_METADATA[currentFoodType]?.label || currentFoodType}
-                    </strong>
-                  </div>
-
-                  <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                    <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Service Mode</span>
-                    <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                      {serviceModeDescription}
-                    </strong>
-                  </div>
-
-                  <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                    <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Menu Badge</span>
-                    <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                      🏷️ {bannerBadgeText}
-                    </strong>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Card 2: Currency Symbol */}
-      <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-            🪙
-          </div>
-          <div>
-            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Currency & Pricing Symbol</strong>
-            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Shown on customer QR menu and printed receipts</span>
-          </div>
-        </div>
-        <div style={{ paddingLeft: '46px' }}>
-          <select
-            value={settingsForm.currency_symbol != null ? settingsForm.currency_symbol : '₹'}
-            onChange={(e) => setSettingsForm({ ...settingsForm, currency_symbol: e.target.value })}
-            style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
-          >
-            <option value="₹">₹ — Indian Rupee (INR)</option>
-            <option value="$">$ — US Dollar (USD)</option>
-            <option value="€">€ — Euro (EUR)</option>
-            <option value="£">£ — British Pound (GBP)</option>
-            <option value="">None — No Currency Symbol</option>
-          </select>
-        </div>
-      </div>
-
-
-
-      {/* Card 3: GST Configuration */}
-      <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: settingsForm.gst_enabled ? '12px' : '0' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-              🏷️
-            </div>
-            <div>
-              <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>5% GST Tax Billing & Invoicing</strong>
-              <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Adds 5% GST tax automatically on customer orders</span>
-            </div>
-          </div>
-
-          {(settingsForm.gst_invoice_enabled !== false && settingsForm.gst_invoice_enabled !== 0) ? (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={Boolean(settingsForm.gst_enabled)}
-              aria-label="Toggle 5% GST Tax Billing"
-              onClick={() => setSettingsForm({ ...settingsForm, gst_enabled: !settingsForm.gst_enabled })}
-              style={{
-                width: '48px',
-                height: '28px',
-                minWidth: '48px',
-                minHeight: '28px',
-                padding: '2px',
-                borderRadius: '14px',
-                border: 'none',
-                background: settingsForm.gst_enabled ? '#059669' : '#CBD5E1',
-                cursor: 'pointer',
-                position: 'relative',
-                transition: 'background-color 0.2s ease',
-                display: 'inline-flex',
-                alignItems: 'center',
-                boxSizing: 'border-box'
+                gap: '6px'
               }}
             >
-              <span
-                style={{
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  background: '#FFFFFF',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                  transform: settingsForm.gst_enabled ? 'translateX(20px)' : 'translateX(0px)',
-                  transition: 'transform 0.2s ease',
-                  display: 'block'
-                }}
-              />
+              <span>Preview Full Menu</span>
+              <ArrowUpRight size={14} />
             </button>
-          ) : (
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#B45309', background: '#FEF3C7', border: '1px solid #F59E0B', padding: '3px 10px', borderRadius: '20px' }}>
-              🔒 Pro Feature
-            </span>
-          )}
-        </div>
-
-        {settingsForm.gst_enabled && (
-          <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px' }}>
-            <label htmlFor="admin-gstin-number" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              GSTIN Number:
-            </label>
-            <input
-              id="admin-gstin-number"
-              type="text"
-              placeholder="e.g. 10AAAAA0000A1Z5"
-              value={settingsForm.gstin_number || ''}
-              onChange={(e) => setSettingsForm({ ...settingsForm, gstin_number: e.target.value.toUpperCase() })}
-              style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-            />
-            <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Printed on all customer receipt printouts and tax reports.</span>
-          </div>
-        )}
-      </div>
-
-      {/* Card 3B: Direct Dynamic UPI Payment QR on Bills */}
-      <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: (settingsForm.print_upi_qr !== 0) ? '12px' : '0' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#DBEAFE', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-              📱
-            </div>
-            <div>
-              <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Dynamic UPI QR on Printed Bills</strong>
-              <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Prints QR code with auto-filled bill amount for GPay, PhonePe & Paytm (0% Fee)</span>
-            </div>
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={Boolean(settingsForm.print_upi_qr !== 0)}
-            aria-label="Toggle Dynamic UPI QR on Bills"
-            onClick={() => setSettingsForm({ ...settingsForm, print_upi_qr: (settingsForm.print_upi_qr !== 0) ? 0 : 1 })}
-            style={{
-              width: '48px',
-              height: '28px',
-              minWidth: '48px',
-              minHeight: '28px',
-              padding: '2px',
-              borderRadius: '14px',
-              border: 'none',
-              background: (settingsForm.print_upi_qr !== 0) ? '#2563EB' : '#CBD5E1',
-              cursor: 'pointer',
-              position: 'relative',
-              transition: 'background-color 0.2s ease',
-              display: 'inline-flex',
-              alignItems: 'center',
-              boxSizing: 'border-box'
-            }}
-          >
-            <span
-              style={{
-                width: '24px',
-                height: '24px',
-                borderRadius: '50%',
-                background: '#FFFFFF',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                transform: (settingsForm.print_upi_qr !== 0) ? 'translateX(20px)' : 'translateX(0px)',
-                transition: 'transform 0.2s ease',
-                display: 'block'
-              }}
-            />
-          </button>
-        </div>
-
-        {(settingsForm.print_upi_qr !== 0) && (
-          <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div>
-              <label htmlFor="admin-upi-id" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                UPI ID / VPA (e.g. 9876543210@paytm or store@upi) *:
-              </label>
-              <input
-                id="admin-upi-id"
-                type="text"
-                placeholder="e.g. 9876543210@paytm, store@okaxis"
-                value={settingsForm.upi_id || ''}
-                onChange={(e) => {
-                  const val = e.target.value.trim();
-                  setSettingsForm({ ...settingsForm, upi_id: val });
-                  setDeviceUpiId(val);
-                }}
-                style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-              />
-              <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Money goes straight to your bank account with 0% payment gateway deduction.</span>
-            </div>
-
-            <div>
-              <label htmlFor="admin-upi-payee-name" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Payee Name / Business Name on UPI:
-              </label>
-              <input
-                id="admin-upi-payee-name"
-                type="text"
-                placeholder="e.g. Raman Sweets & Restro"
-                value={settingsForm.upi_payee_name || ''}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setSettingsForm({ ...settingsForm, upi_payee_name: val });
-                  setDeviceUpiPayeeName(val);
-                }}
-                style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-              />
-              <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Displayed in GPay / PhonePe when customer scans the printed QR code.</span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Card 3C: Takeaway & Billing Counter QR Ordering */}
-      <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', opacity: resolvedCaps?.counter_ordering_enabled === false ? 0.75 : 1 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-              ⚡
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800 }}>Takeaway & Billing Counter QR Ordering</strong>
-                {resolvedCaps?.counter_ordering_enabled === false && (
-                  <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 8px', borderRadius: '6px', background: '#FEE2E2', color: '#DC2626', border: '1px solid rgba(220, 38, 38, 0.2)' }}>
-                    🔒 Locked by SaaS Plan
-                  </span>
-                )}
-              </div>
-              <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
-                {resolvedCaps?.counter_ordering_enabled === false 
-                  ? 'Counter POS & Takeaway Ordering is disabled in your SaaS subscription plan. Managed centrally by Super Admin.'
-                  : 'Enables customers to scan the counter standee QR to view menu and order takeaway / counter pickup'}
-              </span>
-            </div>
+          <div style={{ fontSize: '0.72rem', color: '#64748B', textAlign: 'center', padding: '4px 0' }}>
+            ℹ️ All changes are saved automatically.
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            disabled={resolvedCaps?.counter_ordering_enabled === false}
-            aria-checked={Boolean(resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0)}
-            aria-label="Toggle Counter QR Ordering"
-            onClick={() => {
-              if (resolvedCaps?.counter_ordering_enabled === false) return;
-              setSettingsForm({ ...settingsForm, counter_ordering_enabled: !(settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) });
-            }}
-            style={{
-              width: '48px',
-              height: '28px',
-              minWidth: '48px',
-              minHeight: '28px',
-              padding: '2px',
-              borderRadius: '14px',
-              border: 'none',
-              background: (resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) ? '#059669' : '#CBD5E1',
-              cursor: resolvedCaps?.counter_ordering_enabled === false ? 'not-allowed' : 'pointer',
-              position: 'relative',
-              transition: 'background-color 0.2s ease',
-              display: 'inline-flex',
-              alignItems: 'center',
-              boxSizing: 'border-box'
-            }}
-          >
-            <span
-              style={{
-                width: '24px',
-                height: '24px',
-                borderRadius: '50%',
-                background: '#FFFFFF',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                transform: (resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) ? 'translateX(20px)' : 'translateX(0px)',
-                transition: 'transform 0.2s ease',
-                display: 'block'
-              }}
-            />
-          </button>
-        </div>
-      </div>
+          {/* Custom Menu Domain (CNAME) - Only displayed if custom_domain_enabled on plan */}
+          {renderCustomDomainField()}
+        </form>
+      </AdminDrawer>
 
-      {/* Card 4: Dish Filter Visibility Toggles */}
-      <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EDE9FE', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-            👁️
-          </div>
-          <div>
-            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Customer Menu Badges & Filters</strong>
-            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Toggle badge visibility pills in the customer QR menu</span>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingLeft: '46px' }}>
-          {/* Filter 1 */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-            <div>
-              <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>⭐ "Must Try" Badge Filter</strong>
-              <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Highlights chef special recommended items</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={settingsForm.filters_visibility?.must_try !== false}
-              onChange={(e) => setSettingsForm({
-                ...settingsForm,
-                filters_visibility: { ...settingsForm.filters_visibility, must_try: e.target.checked }
-              })}
-              style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-            />
-          </div>
-
-          {/* Filter 2 */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-            <div>
-              <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>✨ "Today Special" Badge Filter</strong>
-              <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Highlights daily limited-time special dishes</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={settingsForm.filters_visibility?.special !== false}
-              onChange={(e) => setSettingsForm({
-                ...settingsForm,
-                filters_visibility: { ...settingsForm.filters_visibility, special: e.target.checked }
-              })}
-              style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-            />
-          </div>
-
-          {/* Filter 3 */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-            <div>
-              <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🍱 "Combos" Navigation Pill & Section</strong>
-              <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Displays dedicated Combo Deals section & category pill</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={settingsForm.filters_visibility?.combo !== false}
-              onChange={(e) => setSettingsForm({
-                ...settingsForm,
-                filters_visibility: { ...settingsForm.filters_visibility, combo: e.target.checked }
-              })}
-              style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-            />
-          </div>
-
-          {/* Filter 4: Under 100 Budget Pill */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-            <div>
-              <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>⚡ "Under ₹100" Budget Filter Pill</strong>
-              <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Allows customers to filter affordable pocket-friendly items</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={settingsForm.filters_visibility?.under100 !== false}
-              onChange={(e) => setSettingsForm({
-                ...settingsForm,
-                filters_visibility: { ...settingsForm.filters_visibility, under100: e.target.checked }
-              })}
-              style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-            />
-          </div>
-
-          {/* Filter 5: Pure Veg Pill */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-            <div>
-              <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🟢 "Pure Veg" Dietary Filter Pill</strong>
-              <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for 100% vegetarian dishes</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={settingsForm.filters_visibility?.veg !== false}
-              onChange={(e) => setSettingsForm({
-                ...settingsForm,
-                filters_visibility: { ...settingsForm.filters_visibility, veg: e.target.checked }
-              })}
-              style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-            />
-          </div>
-
-          {/* Filter 6: Non-Veg Pill */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-            <div>
-              <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🔴 "Non-Veg" Dietary Filter Pill</strong>
-              <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for non-vegetarian dishes</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={settingsForm.filters_visibility?.nonveg !== false}
-              onChange={(e) => setSettingsForm({
-                ...settingsForm,
-                filters_visibility: { ...settingsForm.filters_visibility, nonveg: e.target.checked }
-              })}
-              style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-            />
-          </div>
-
-          {/* Filter 7: Egg Pill */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-            <div>
-              <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🟡 "Egg" Dietary Filter Pill</strong>
-              <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for egg-containing items</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={settingsForm.filters_visibility?.egg !== false}
-              onChange={(e) => setSettingsForm({
-                ...settingsForm,
-                filters_visibility: { ...settingsForm.filters_visibility, egg: e.target.checked }
-              })}
-              style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-            />
-          </div>
-
-          {/* Filter 8: Customizable Badge */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-            <div>
-              <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>✨ "Customizable" Dish Badge</strong>
-              <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Shows pill on dishes with half/full portions or add-on modifiers</span>
-            </div>
-            <input
-              type="checkbox"
-              checked={settingsForm.filters_visibility?.customizable !== false}
-              onChange={(e) => setSettingsForm({
-                ...settingsForm,
-                filters_visibility: { ...settingsForm.filters_visibility, customizable: e.target.checked }
-              })}
-              style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-            />
-          </div>
-        </div>
-      </div>
-    </form>
-  </AdminDrawer>
-
-
-
-  {/* Drawer 7: Dedicated Cinema Management Drawer */ }
-  {
-    isCinema && (
+      {/* Drawer 2: Orders & Devices */}
       <AdminDrawer
-        isOpen={openDrawer === 'cinema'}
-        onClose={() => {
-          setOpenDrawer(null);
-          setSelectedScreenForSeats(null);
-        }}
-        title="🎬 Cinema Management"
-        subtitle="Configure auditorium screens, rows and seats for seat-based QR ordering"
+        isOpen={openDrawer === 'devices'}
+        onClose={() => setOpenDrawer(null)}
+        title="🔔 Orders & Devices"
+        subtitle="Manage live order siren ringtones and thermal printer settings"
+        footer={(
+          <button
+            onClick={handleFormSave}
+            style={{
+              width: '100%',
+              padding: '12px',
+              borderRadius: '12px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
+              color: '#FFFFFF',
+              fontWeight: 900,
+              fontSize: '0.90rem',
+              cursor: 'pointer',
+              boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
+            }}
+          >
+            Save Device Settings
+          </button>
+        )}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {/* Header Action Bar */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-            <div>
-              <strong style={{ fontSize: '0.98rem', color: '#0F172A', fontWeight: 900, display: 'block' }}>
-                Auditorium Screens & Seats
-              </strong>
-              <span style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
-                Manage screen layouts and generate unique cryptographic seat QR codes
-              </span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {/* Card 1: Siren Audio Alert Box */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                  🔊
+                </div>
+                <div>
+                  <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Live Order Siren Ringtone</strong>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Swiggy/Zomato style order alert sound</span>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={resolveOrderAlarmEnabled(settingsForm)}
+                onChange={(e) => setSettingsForm({ ...settingsForm, order_alarm_enabled: e.target.checked })}
+                style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
+              />
             </div>
-
-            {!selectedScreenForSeats && (
+            <p style={{ fontSize: '0.76rem', color: '#64748B', margin: '0 0 12px 0', lineHeight: 1.45, paddingLeft: '46px' }}>
+              Plays a loud ringing alarm automatically whenever a new customer order arrives.
+            </p>
+            <div style={{ display: 'flex', gap: '10px', paddingLeft: '46px' }}>
               <button
                 type="button"
-                onClick={handleOpenAddScreen}
-                className="adm-btn adm-btn-primary adm-btn-sm"
-                style={{ fontWeight: 800 }}
+                onClick={testAlarmSound}
+                style={{
+                  flex: 1,
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  background: '#FFFBEB',
+                  color: '#B45309',
+                  border: '1px solid #FDE68A',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  transition: 'all 0.15s ease'
+                }}
               >
-                <Plus size={15} /> Add Screen
+                <Volume2 size={15} /> Test Siren Sound
               </button>
+              <button
+                type="button"
+                onClick={requestPushPermission}
+                style={{
+                  flex: 1,
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  background: '#F1F5F9',
+                  color: '#334155',
+                  border: '1px solid #CBD5E1',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                🔔 Push Notifications
+              </button>
+            </div>
+          </div>
+
+          {/* Card 2: Kitchen Display System (KDS) Screen Toggle */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EDE9FE', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                  🍳
+                </div>
+                <div>
+                  <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Kitchen Display System (KDS)</strong>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Dedicated kitchen tablet screen for chef prep</span>
+                </div>
+              </div>
+              {isKdsPlanAllowed ? (
+                <input
+                  type="checkbox"
+                  checked={settingsForm.kds_screen_enabled !== false && settingsForm.kds_screen_enabled !== 0}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, kds_screen_enabled: e.target.checked ? 1 : 0 })}
+                  style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
+                />
+              ) : (
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#B45309', background: '#FEF3C7', border: '1px solid #F59E0B', padding: '3px 10px', borderRadius: '20px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  🔒 Enterprise Feature
+                </span>
+              )}
+            </div>
+            <p style={{ fontSize: '0.76rem', color: '#64748B', margin: 0, lineHeight: 1.45, paddingLeft: '46px' }}>
+              {isKdsPlanAllowed
+                ? 'Enables the fullscreen Kitchen Display Screen tab for chef order preparation and instant completed alerts.'
+                : 'Kitchen Display screen access is restricted to the Enterprise Plan tier. Contact SuperAdmin to upgrade.'}
+            </p>
+          </div>
+
+          {/* Card 3: Printer Setup Box */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '14px', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                  🖨️
+                </div>
+                <div>
+                  <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Thermal Receipt Printer & Routing</strong>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>58mm / 80mm ESC/POS, Bluetooth, USB & RawBT</span>
+                </div>
+              </div>
+              {(() => {
+                const isDualAllowed = Boolean(
+                  resolvedCaps?.dual_printer_enabled ||
+                  capabilities?.dual_printer_enabled ||
+                  restaurantInfo?.permissions?.dual_printer_enabled ||
+                  settingsForm?.dual_printer_enabled === 1 ||
+                  settingsForm?.dual_printer_enabled === true ||
+                  settingsForm?.dual_printer_enabled === '1'
+                );
+                return (
+                  <span style={{
+                    padding: '4px 10px',
+                    borderRadius: '20px',
+                    fontSize: '0.70rem',
+                    fontWeight: 900,
+                    background: isDualAllowed ? '#DCFCE7' : '#F1F5F9',
+                    color: isDualAllowed ? '#15803D' : '#64748B',
+                    border: `1px solid ${isDualAllowed ? '#86EFAC' : '#CBD5E1'}`
+                  }}>
+                    {isDualAllowed ? '⚡ DUAL PRINTER READY (VIP ULTRA)' : '🔒 SINGLE PRINTER MODE'}
+                  </span>
+                );
+              })()}
+            </div>
+            <p style={{ fontSize: '0.76rem', color: '#64748B', margin: '0', lineHeight: 1.45, paddingLeft: '46px' }}>
+              Configure Kitchen Order Ticket (KOT) and Customer Bill thermal printing.
+            </p>
+
+            <div style={{ paddingLeft: '46px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {(() => {
+                const isDualAllowed = Boolean(
+                  resolvedCaps?.dual_printer_enabled ||
+                  capabilities?.dual_printer_enabled ||
+                  restaurantInfo?.permissions?.dual_printer_enabled ||
+                  settingsForm?.dual_printer_enabled === 1 ||
+                  settingsForm?.dual_printer_enabled === true ||
+                  settingsForm?.dual_printer_enabled === '1'
+                );
+
+                return (
+                  <>
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        Printer Routing Mode:
+                      </label>
+
+                      <select
+                        value={isDualAllowed ? (settingsForm.printer_mode || 'single') : 'single'}
+                        onChange={(e) => {
+                          if (!isDualAllowed) return;
+                          setSettingsForm({ ...settingsForm, printer_mode: e.target.value });
+                        }}
+                        disabled={!isDualAllowed}
+                        style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box' }}
+                      >
+                        <option value="single">🟢 Single Printer (Same Printer for KOT & Customer Bill)</option>
+                        {isDualAllowed && (
+                          <option value="dual">⚡ Dual Separate Printers (Kitchen KOT + Customer Bill)</option>
+                        )}
+                      </select>
+                    </div>
+
+                    {/* Single Mode Card */}
+                    {(!isDualAllowed || settingsForm.printer_mode !== 'dual') && (
+                      <div style={{ padding: '14px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <strong style={{ fontSize: '0.84rem', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          🖨️ Main Receipt Printer (KOT & Billing)
+                        </strong>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: '8px' }}>
+                          <div style={{ minWidth: 0 }}>
+                            <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#64748B', display: 'block', marginBottom: '3px' }}>
+                              PAPER WIDTH:
+                            </label>
+                            <select
+                              value={settingsForm.printer_paper_width || '80mm'}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, printer_paper_width: e.target.value })}
+                              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box' }}
+                            >
+                              <option value="80mm">80mm (Standard 3-Inch)</option>
+                              <option value="58mm">58mm (Compact 2-Inch)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#64748B', display: 'block', marginBottom: '3px' }}>
+                              CONNECTION:
+                            </label>
+                            <select
+                              value={settingsForm.connection_type || 'browser_dialog'}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, connection_type: e.target.value })}
+                              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box' }}
+                            >
+                              <option value="browser_dialog">Default OS / Browser Dialog</option>
+                              <option value="rawbt">Android RawBT Direct App</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={settingsForm.auto_print_kot === 1 || settingsForm.auto_print_kot === true}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_kot: e.target.checked ? 1 : 0 })}
+                            />
+                            <span>Auto-prompt KOT print on new live orders</span>
+                          </label>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={settingsForm.auto_print_bill === 1 || settingsForm.auto_print_bill === true}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_bill: e.target.checked ? 1 : 0 })}
+                            />
+                            <span>Auto-prompt Bill print on order settlement</span>
+                          </label>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={settingsForm.print_upi_qr !== 0}
+                              onChange={(e) => {
+                                const val = e.target.checked ? 1 : 0;
+                                setSettingsForm({ ...settingsForm, print_upi_qr: val });
+                                setDevicePrintUpiQr(Boolean(val !== 0));
+                              }}
+                            />
+                            <span>Print dynamic UPI payment QR on customer bills</span>
+                          </label>
+                          {settingsForm.print_upi_qr !== 0 && (
+                            <div style={{ marginTop: '8px', padding: '10px 12px', background: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                              <div>
+                                <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '2px' }}>
+                                  UPI ID / VPA *
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. 9876543210@paytm or store@upi"
+                                  value={settingsForm.upi_id || ''}
+                                  onChange={(e) => {
+                                    const val = e.target.value.trim();
+                                    setSettingsForm({ ...settingsForm, upi_id: val });
+                                    setDeviceUpiId(val);
+                                  }}
+                                  style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '0.80rem', fontWeight: 700, boxSizing: 'border-box' }}
+                                />
+                              </div>
+                              <div>
+                                <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '2px' }}>
+                                  Payee / Business Name
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. Raman Sweets & Restro"
+                                  value={settingsForm.upi_payee_name || ''}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setSettingsForm({ ...settingsForm, upi_payee_name: val });
+                                    setDeviceUpiPayeeName(val);
+                                  }}
+                                  style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '0.80rem', fontWeight: 700, boxSizing: 'border-box' }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Dual Mode Cards */}
+                    {isDualAllowed && settingsForm.printer_mode === 'dual' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        {/* Kitchen Printer Card */}
+                        <div style={{ padding: '14px', background: '#FEF3C7', borderRadius: '12px', border: '1px solid #FCD34D', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <strong style={{ fontSize: '0.86rem', color: '#92400E', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              🍳 KITCHEN PRINTER (KOT Receipts Only)
+                            </strong>
+                            <span style={{ fontSize: '0.70rem', background: '#F59E0B', color: '#FFF', padding: '2px 8px', borderRadius: '6px', fontWeight: 800 }}>KITCHEN</span>
+                          </div>
+                          <div>
+                            <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#78350F', display: 'block', marginBottom: '2px' }}>
+                              PRINTER NAME / TARGET:
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Kitchen_Thermal_KOT or 192.168.1.200"
+                              value={settingsForm.kot_printer_target || ''}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, kot_printer_target: e.target.value })}
+                              style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #FDE68A', fontSize: '0.84rem', boxSizing: 'border-box' }}
+                            />
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: '#78350F', cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={settingsForm.auto_print_kot === 1 || settingsForm.auto_print_kot === true}
+                                onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_kot: e.target.checked ? 1 : 0 })}
+                              />
+                              <span>Auto-print KOT on new round</span>
+                            </label>
+                          </div>
+                        </div>
+
+                        {/* Counter Billing Printer Card */}
+                        <div style={{ padding: '14px', background: '#E0F2FE', borderRadius: '12px', border: '1px solid #BAE6FD', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <strong style={{ fontSize: '0.86rem', color: '#0369A1', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              🧾 CUSTOMER BILL PRINTER (Customer Invoices Only)
+                            </strong>
+                            <span style={{ fontSize: '0.70rem', background: '#0284C7', color: '#FFF', padding: '2px 8px', borderRadius: '6px', fontWeight: 800 }}>BILLING</span>
+                          </div>
+                          <div>
+                            <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#075985', display: 'block', marginBottom: '2px' }}>
+                              PRINTER NAME / TARGET:
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Bill_Thermal_Printer or 192.168.1.201"
+                              value={settingsForm.bill_printer_target || ''}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, bill_printer_target: e.target.value })}
+                              style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #BAE6FD', fontSize: '0.84rem', boxSizing: 'border-box' }}
+                            />
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: '#075985', cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={settingsForm.auto_print_bill === 1 || settingsForm.auto_print_bill === true}
+                                onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_bill: e.target.checked ? 1 : 0 })}
+                              />
+                              <span>Auto-print Bill on settlement</span>
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+
+              <button
+                onClick={() => { setOpenDrawer(null); setShowPrinterModal(true); }}
+                style={{
+                  width: '100%',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  background: '#F1F5F9',
+                  color: '#334155',
+                  border: '1px solid #CBD5E1',
+                  fontWeight: 800,
+                  fontSize: '0.80rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Printer size={15} /> Open Printer Pairing Guide & Test Suite
+              </button>
+            </div>
+          </div>
+        </div>
+      </AdminDrawer>
+
+      {/* Drawer 3: Menu Settings */}
+      <AdminDrawer
+        isOpen={openDrawer === 'menu'}
+        onClose={() => setOpenDrawer(null)}
+        title="🍽 Menu & GST Settings"
+        subtitle="Configure cuisine type, tax rate, and dish badge visibility"
+        footer={(
+          <button
+            onClick={handleFormSave}
+            style={{
+              width: '100%',
+              padding: '12px',
+              borderRadius: '12px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
+              color: '#FFFFFF',
+              fontWeight: 900,
+              fontSize: '0.90rem',
+              cursor: 'pointer',
+              boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
+            }}
+          >
+            Save Menu & Tax Settings
+          </button>
+        )}
+      >
+        <form onSubmit={handleFormSave} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {/* Card 1: Business Profile */}
+          {(() => {
+            const resolvedProfile = resolveBusinessProfile(settingsForm);
+            const currentBusinessType = settingsForm.business_type || resolvedProfile.business_type;
+            const currentFoodType = settingsForm.food_type || resolvedProfile.food_type;
+            const currentServiceModel = settingsForm.service_model || resolvedProfile.service_model;
+
+            const isLegacyBiz = settingsForm.business_type == null;
+            const isLegacyFood = settingsForm.food_type == null;
+
+            // Canonical category badge & service mode derivation
+            const serviceModelMeta = SERVICE_MODEL_METADATA[currentServiceModel] || SERVICE_MODEL_METADATA.dine_in;
+            const bannerBadgeText = resolveBannerBadge(settingsForm);
+
+            const serviceModeDescription = currentServiceModel === 'hotel'
+              ? '🏨 In-Room Guest Dining'
+              : currentServiceModel === 'cinema'
+                ? '🎬 Cinema Seat Ordering'
+                : '🍽️ Dine-In Table Ordering';
+
+            return (
+              <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                    🏢
+                  </div>
+                  <div>
+                    <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Business Profile</strong>
+                    <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Configure business venue type, dietary profile and ordering mode</span>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingLeft: '46px' }}>
+                  {/* Control A: Business Type (Verified & Locked) */}
+                  <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <label htmlFor="admin-business-type" style={{ fontSize: '0.80rem', fontWeight: 800, color: '#1E293B' }}>
+                        Business Type & Industry
+                      </label>
+                      <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#065F46', background: '#D1FAE5', padding: '2px 8px', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        🔒 Verified Category
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block', marginBottom: '8px' }}>
+                      Business vertical is bound to your account and SaaS plan. To request an industry change, please contact SuperAdmin.
+                    </span>
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '10px 14px',
+                      borderRadius: '8px',
+                      border: '1px solid #CBD5E1',
+                      background: '#F1F5F9',
+                      color: '#0F172A',
+                      fontWeight: 700,
+                      fontSize: '0.84rem'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span>{BUSINESS_TYPE_METADATA[currentBusinessType || 'restaurant']?.icon || '🏢'}</span>
+                        <span>{BUSINESS_TYPE_METADATA[currentBusinessType || 'restaurant']?.label || currentBusinessType}</span>
+                      </div>
+                      <Lock size={14} color="#64748B" />
+                    </div>
+                  </div>
+
+                  {/* Control B: Food Type */}
+                  <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <label htmlFor="admin-food-type" style={{ fontSize: '0.80rem', fontWeight: 800, color: '#1E293B' }}>
+                        Food Dietary Type
+                      </label>
+                      {isLegacyFood && (
+                        <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#64748B', background: '#E2E8F0', padding: '2px 6px', borderRadius: '8px' }}>
+                          Using legacy setting
+                        </span>
+                      )}
+                    </div>
+                    <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block', marginBottom: '8px' }}>
+                      Tell customers what dietary profile applies to this menu.
+                    </span>
+                    <select
+                      id="admin-food-type"
+                      value={currentFoodType || 'pure_veg'}
+                      onChange={(e) => {
+                        const newFood = e.target.value;
+                        const safeResto = (newFood === 'pure_veg' ? 'pure_veg' : newFood === 'non_veg' ? 'non_veg' : (currentBusinessType === 'bakery_confectionery' ? 'bakery' : 'veg_nonveg'));
+                        setSettingsForm({
+                          ...settingsForm,
+                          food_type: newFood,
+                          resto_type: safeResto
+                        });
+                      }}
+                      style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 700, background: '#FFFFFF', color: '#0F172A' }}
+                    >
+                      {FOOD_TYPES.map(type => (
+                        <option key={type} value={type}>
+                          {FOOD_TYPE_METADATA[type]?.icon || '🥗'} {FOOD_TYPE_METADATA[type]?.label || type}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Premium Summary Card: Business Profile Preview */}
+                  <div style={{
+                    padding: '14px 16px',
+                    background: 'linear-gradient(135deg, #F8FAFC 0%, #F1F5F9 100%)',
+                    borderRadius: '12px',
+                    border: '1px solid #E2E8F0',
+                    boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.02)'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+                      <span style={{ fontSize: '0.70rem', fontWeight: 900, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        ✨ Live Profile Preview
+                      </span>
+                      <span style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 900,
+                        background: currentServiceModel === 'hotel' ? '#EFF6FF' : currentServiceModel === 'cinema' ? '#FDF2F8' : '#F0FDF4',
+                        color: currentServiceModel === 'hotel' ? '#1D4ED8' : currentServiceModel === 'cinema' ? '#BE185D' : '#15803D',
+                        border: `1px solid ${currentServiceModel === 'hotel' ? '#BFDBFE' : currentServiceModel === 'cinema' ? '#FBCFE8' : '#BBF7D0'}`,
+                        padding: '3px 9px',
+                        borderRadius: '20px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        {serviceModelMeta.emoji} {currentServiceModel === 'hotel' ? 'HOTEL' : currentServiceModel === 'cinema' ? 'CINEMA' : 'DINE-IN'}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
+                      <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Business</span>
+                        <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                          {BUSINESS_TYPE_METADATA[currentBusinessType]?.icon || '🏢'} {BUSINESS_TYPE_METADATA[currentBusinessType]?.label?.replace(/\s*\(.*\)/, '') || currentBusinessType}
+                        </strong>
+                      </div>
+
+                      <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Food Dietary</span>
+                        <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                          {FOOD_TYPE_METADATA[currentFoodType]?.icon || '🟢'} {FOOD_TYPE_METADATA[currentFoodType]?.label || currentFoodType}
+                        </strong>
+                      </div>
+
+                      <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Service Mode</span>
+                        <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                          {serviceModeDescription}
+                        </strong>
+                      </div>
+
+                      <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Menu Badge</span>
+                        <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                          🏷️ {bannerBadgeText}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Card 2: Currency Symbol */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+              <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                🪙
+              </div>
+              <div>
+                <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Currency & Pricing Symbol</strong>
+                <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Shown on customer QR menu and printed receipts</span>
+              </div>
+            </div>
+            <div style={{ paddingLeft: '46px' }}>
+              <select
+                value={settingsForm.currency_symbol != null ? settingsForm.currency_symbol : '₹'}
+                onChange={(e) => setSettingsForm({ ...settingsForm, currency_symbol: e.target.value })}
+                style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
+              >
+                <option value="₹">₹ — Indian Rupee (INR)</option>
+                <option value="$">$ — US Dollar (USD)</option>
+                <option value="€">€ — Euro (EUR)</option>
+                <option value="£">£ — British Pound (GBP)</option>
+                <option value="">None — No Currency Symbol</option>
+              </select>
+            </div>
+          </div>
+
+
+
+          {/* Card 3: GST Configuration */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: settingsForm.gst_enabled ? '12px' : '0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                  🏷️
+                </div>
+                <div>
+                  <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>5% GST Tax Billing & Invoicing</strong>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Adds 5% GST tax automatically on customer orders</span>
+                </div>
+              </div>
+
+              {(settingsForm.gst_invoice_enabled !== false && settingsForm.gst_invoice_enabled !== 0) ? (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(settingsForm.gst_enabled)}
+                  aria-label="Toggle 5% GST Tax Billing"
+                  onClick={() => setSettingsForm({ ...settingsForm, gst_enabled: !settingsForm.gst_enabled })}
+                  style={{
+                    width: '48px',
+                    height: '28px',
+                    minWidth: '48px',
+                    minHeight: '28px',
+                    padding: '2px',
+                    borderRadius: '14px',
+                    border: 'none',
+                    background: settingsForm.gst_enabled ? '#059669' : '#CBD5E1',
+                    cursor: 'pointer',
+                    position: 'relative',
+                    transition: 'background-color 0.2s ease',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '50%',
+                      background: '#FFFFFF',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                      transform: settingsForm.gst_enabled ? 'translateX(20px)' : 'translateX(0px)',
+                      transition: 'transform 0.2s ease',
+                      display: 'block'
+                    }}
+                  />
+                </button>
+              ) : (
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#B45309', background: '#FEF3C7', border: '1px solid #F59E0B', padding: '3px 10px', borderRadius: '20px' }}>
+                  🔒 Pro Feature
+                </span>
+              )}
+            </div>
+
+            {settingsForm.gst_enabled && (
+              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px' }}>
+                <label htmlFor="admin-gstin-number" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  GSTIN Number:
+                </label>
+                <input
+                  id="admin-gstin-number"
+                  type="text"
+                  placeholder="e.g. 10AAAAA0000A1Z5"
+                  value={settingsForm.gstin_number || ''}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, gstin_number: e.target.value.toUpperCase() })}
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                />
+                <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Printed on all customer receipt printouts and tax reports.</span>
+              </div>
             )}
           </div>
 
-          {/* Feedback Message Banner */}
-          {cinemaMsg && (
-            <div style={{
-              padding: '10px 14px',
-              borderRadius: '10px',
-              fontSize: '0.82rem',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '8px',
-              background: cinemaMsg.type === 'success' ? '#F0FDF4' : '#FEF2F2',
-              border: `1px solid ${cinemaMsg.type === 'success' ? '#BBF7D0' : '#FECACA'}`,
-              color: cinemaMsg.type === 'success' ? '#166534' : '#991B1B'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                {cinemaMsg.type === 'success' ? <Check size={16} /> : <AlertTriangle size={16} />}
-                <span>{cinemaMsg.text}</span>
+          {/* Card 3B: Direct Dynamic UPI Payment QR on Bills */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: (settingsForm.print_upi_qr !== 0) ? '12px' : '0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#DBEAFE', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                  📱
+                </div>
+                <div>
+                  <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Dynamic UPI QR on Printed Bills</strong>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Prints QR code with auto-filled bill amount for GPay, PhonePe & Paytm (0% Fee)</span>
+                </div>
               </div>
+
               <button
                 type="button"
-                onClick={() => setCinemaMsg(null)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: '2px' }}
+                role="switch"
+                aria-checked={Boolean(settingsForm.print_upi_qr !== 0)}
+                aria-label="Toggle Dynamic UPI QR on Bills"
+                onClick={() => setSettingsForm({ ...settingsForm, print_upi_qr: (settingsForm.print_upi_qr !== 0) ? 0 : 1 })}
+                style={{
+                  width: '48px',
+                  height: '28px',
+                  minWidth: '48px',
+                  minHeight: '28px',
+                  padding: '2px',
+                  borderRadius: '14px',
+                  border: 'none',
+                  background: (settingsForm.print_upi_qr !== 0) ? '#2563EB' : '#CBD5E1',
+                  cursor: 'pointer',
+                  position: 'relative',
+                  transition: 'background-color 0.2s ease',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  boxSizing: 'border-box'
+                }}
               >
-                <X size={14} />
+                <span
+                  style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '50%',
+                    background: '#FFFFFF',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                    transform: (settingsForm.print_upi_qr !== 0) ? 'translateX(20px)' : 'translateX(0px)',
+                    transition: 'transform 0.2s ease',
+                    display: 'block'
+                  }}
+                />
               </button>
             </div>
-          )}
 
-          {/* Loading State */}
-          {loadingCinema && (
-            <div style={{ padding: '16px', textAlign: 'center', color: '#64748B', fontSize: '0.82rem', fontWeight: 700 }}>
-              ⏳ Loading configured auditorium screens & seats...
-            </div>
-          )}
+            {(settingsForm.print_upi_qr !== 0) && (
+              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div>
+                  <label htmlFor="admin-upi-id" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    UPI ID / VPA (e.g. 9876543210@paytm or store@upi) *:
+                  </label>
+                  <input
+                    id="admin-upi-id"
+                    type="text"
+                    placeholder="e.g. 9876543210@paytm, store@okaxis"
+                    value={settingsForm.upi_id || ''}
+                    onChange={(e) => {
+                      const val = e.target.value.trim();
+                      setSettingsForm({ ...settingsForm, upi_id: val });
+                      setDeviceUpiId(val);
+                    }}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                  <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Money goes straight to your bank account with 0% payment gateway deduction.</span>
+                </div>
 
-          {/* VIEW A: SCREENS LIST (Default View) */}
-          {!selectedScreenForSeats && !loadingCinema && (
-            <div>
-              {cinemaScreens.length === 0 ? (
-                <div style={{
-                  padding: '28px 20px',
-                  background: '#F8FAFC',
-                  borderRadius: '12px',
-                  border: '1.5px dashed #CBD5E1',
-                  textAlign: 'center',
-                  display: 'flex',
-                  flexDirection: 'column',
+                <div>
+                  <label htmlFor="admin-upi-payee-name" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Payee Name / Business Name on UPI:
+                  </label>
+                  <input
+                    id="admin-upi-payee-name"
+                    type="text"
+                    placeholder="e.g. Raman Sweets & Restro"
+                    value={settingsForm.upi_payee_name || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSettingsForm({ ...settingsForm, upi_payee_name: val });
+                      setDeviceUpiPayeeName(val);
+                    }}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                  <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Displayed in GPay / PhonePe when customer scans the printed QR code.</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Card 3C: Takeaway & Billing Counter QR Ordering */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', opacity: resolvedCaps?.counter_ordering_enabled === false ? 0.75 : 1 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                  ⚡
+                </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800 }}>Takeaway & Billing Counter QR Ordering</strong>
+                    {resolvedCaps?.counter_ordering_enabled === false && (
+                      <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 8px', borderRadius: '6px', background: '#FEE2E2', color: '#DC2626', border: '1px solid rgba(220, 38, 38, 0.2)' }}>
+                        🔒 Locked by SaaS Plan
+                      </span>
+                    )}
+                  </div>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
+                    {resolvedCaps?.counter_ordering_enabled === false
+                      ? 'Counter POS & Takeaway Ordering is disabled in your SaaS subscription plan. Managed centrally by Super Admin.'
+                      : 'Enables customers to scan the counter standee QR to view menu and order takeaway / counter pickup'}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                disabled={resolvedCaps?.counter_ordering_enabled === false}
+                aria-checked={Boolean(resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0)}
+                aria-label="Toggle Counter QR Ordering"
+                onClick={() => {
+                  if (resolvedCaps?.counter_ordering_enabled === false) return;
+                  setSettingsForm({ ...settingsForm, counter_ordering_enabled: !(settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) });
+                }}
+                style={{
+                  width: '48px',
+                  height: '28px',
+                  minWidth: '48px',
+                  minHeight: '28px',
+                  padding: '2px',
+                  borderRadius: '14px',
+                  border: 'none',
+                  background: (resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) ? '#059669' : '#CBD5E1',
+                  cursor: resolvedCaps?.counter_ordering_enabled === false ? 'not-allowed' : 'pointer',
+                  position: 'relative',
+                  transition: 'background-color 0.2s ease',
+                  display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '10px'
-                }}>
-                  <div style={{ fontSize: '2.2rem' }}>🎬</div>
-                  <strong style={{ fontSize: '1rem', color: '#0F172A' }}>No Cinema Screens Configured</strong>
-                  <p style={{ fontSize: '0.80rem', color: '#64748B', margin: 0, maxWidth: '360px' }}>
-                    Create your first auditorium screen and add rows/seats to enable seat QR ordering.
-                  </p>
+                  boxSizing: 'border-box'
+                }}
+              >
+                <span
+                  style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '50%',
+                    background: '#FFFFFF',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                    transform: (resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) ? 'translateX(20px)' : 'translateX(0px)',
+                    transition: 'transform 0.2s ease',
+                    display: 'block'
+                  }}
+                />
+              </button>
+            </div>
+          </div>
+
+          {/* Card 4: Dish Filter Visibility Toggles */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+              <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EDE9FE', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                👁️
+              </div>
+              <div>
+                <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Customer Menu Badges & Filters</strong>
+                <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Toggle badge visibility pills in the customer QR menu</span>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingLeft: '46px' }}>
+              {/* Filter 1 */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>⭐ "Must Try" Badge Filter</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Highlights chef special recommended items</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.must_try !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, must_try: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 2 */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>✨ "Today Special" Badge Filter</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Highlights daily limited-time special dishes</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.special !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, special: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 3 */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🍱 "Combos" Navigation Pill & Section</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Displays dedicated Combo Deals section & category pill</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.combo !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, combo: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 4: Under 100 Budget Pill */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>⚡ "Under ₹100" Budget Filter Pill</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Allows customers to filter affordable pocket-friendly items</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.under100 !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, under100: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 5: Pure Veg Pill */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🟢 "Pure Veg" Dietary Filter Pill</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for 100% vegetarian dishes</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.veg !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, veg: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 6: Non-Veg Pill */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🔴 "Non-Veg" Dietary Filter Pill</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for non-vegetarian dishes</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.nonveg !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, nonveg: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 7: Egg Pill */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🟡 "Egg" Dietary Filter Pill</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for egg-containing items</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.egg !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, egg: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 8: Customizable Badge */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>✨ "Customizable" Dish Badge</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Shows pill on dishes with half/full portions or add-on modifiers</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.customizable !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, customizable: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+            </div>
+          </div>
+        </form>
+      </AdminDrawer>
+
+
+
+      {/* Drawer 7: Dedicated Cinema Management Drawer */}
+      {
+        isCinema && (
+          <AdminDrawer
+            isOpen={openDrawer === 'cinema'}
+            onClose={() => {
+              setOpenDrawer(null);
+              setSelectedScreenForSeats(null);
+            }}
+            title="🎬 Cinema Management"
+            subtitle="Configure auditorium screens, rows and seats for seat-based QR ordering"
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {/* Header Action Bar */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                <div>
+                  <strong style={{ fontSize: '0.98rem', color: '#0F172A', fontWeight: 900, display: 'block' }}>
+                    Auditorium Screens & Seats
+                  </strong>
+                  <span style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
+                    Manage screen layouts and generate unique cryptographic seat QR codes
+                  </span>
+                </div>
+
+                {!selectedScreenForSeats && (
                   <button
                     type="button"
                     onClick={handleOpenAddScreen}
-                    className="adm-btn adm-btn-primary"
-                    style={{ marginTop: '8px', fontWeight: 800, padding: '10px 18px' }}
-                  >
-                    <Plus size={16} /> Add Screen
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {cinemaScreens.map(screen => {
-                    const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(screen.id) && st.active !== false);
-                    const seatCount = screenSeats.length;
-                    return (
-                      <div
-                        key={screen.id}
-                        style={{
-                          padding: '14px 16px',
-                          background: '#FFFFFF',
-                          borderRadius: '12px',
-                          border: '1px solid #E2E8F0',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          flexWrap: 'wrap',
-                          gap: '10px',
-                          boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          <div style={{
-                            width: '38px',
-                            height: '38px',
-                            borderRadius: '10px',
-                            background: screen.active !== false ? '#F1F5F9' : '#FEE2E2',
-                            color: screen.active !== false ? '#0F172A' : '#EF4444',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontWeight: 900,
-                            fontSize: '0.92rem'
-                          }}>
-                            S{screen.screen_number}
-                          </div>
-                          <div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800 }}>
-                                {screen.name || `Screen ${screen.screen_number}`}
-                              </strong>
-                              <span style={{
-                                fontSize: '0.7rem',
-                                fontWeight: 800,
-                                padding: '1px 6px',
-                                borderRadius: '10px',
-                                background: screen.active !== false ? '#DCFCE7' : '#F3F4F6',
-                                color: screen.active !== false ? '#15803D' : '#6B7280'
-                              }}>
-                                {screen.active !== false ? 'Active' : 'Inactive'}
-                              </span>
-                            </div>
-                            <span style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 600 }}>
-                              {seatCount} {seatCount === 1 ? 'Seat' : 'Seats'} Configured
-                            </span>
-                          </div>
-                        </div>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedScreenForSeats(screen);
-                              setBulkSeatForm({ row_label: 'A', seat_start: 1, seat_end: 20 });
-                              setCinemaMsg(null);
-                            }}
-                            className="adm-btn adm-btn-primary adm-btn-sm"
-                            style={{ fontWeight: 800, padding: '6px 12px', fontSize: '0.78rem' }}
-                          >
-                            💺 Manage Seats
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditScreen(screen)}
-                            className="adm-btn adm-btn-secondary adm-btn-sm"
-                            style={{ padding: '6px 10px', fontSize: '0.78rem' }}
-                            title="Edit Screen"
-                          >
-                            <Edit size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteScreen(screen)}
-                            className="adm-btn adm-btn-danger adm-btn-sm"
-                            style={{ padding: '6px 10px', fontSize: '0.78rem' }}
-                            title="Delete Screen"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* VIEW B: SEAT MANAGEMENT FOR SELECTED SCREEN */}
-          {selectedScreenForSeats && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {/* Top Bar with Back Button */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', borderBottom: '1px solid #E2E8F0', paddingBottom: '12px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedScreenForSeats(null)}
-                    className="adm-btn adm-btn-secondary adm-btn-sm"
+                    className="adm-btn adm-btn-primary adm-btn-sm"
                     style={{ fontWeight: 800 }}
                   >
-                    ← Back to Screens
+                    <Plus size={15} /> Add Screen
                   </button>
-                  <div>
-                    <strong style={{ fontSize: '0.95rem', color: '#0F172A' }}>
-                      Screen {selectedScreenForSeats.screen_number}: {selectedScreenForSeats.name}
-                    </strong>
-                    <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block' }}>
-                      Configure seat layout and manage row ranges
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Bulk Add Row / Seats Form */}
-              <div style={{ padding: '14px 16px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <strong style={{ fontSize: '0.84rem', color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  ➕ Add / Configure Seats by Row
-                </strong>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '10px' }}>
-                  <div>
-                    <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                      ROW LETTER:
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={2}
-                      placeholder="e.g. A"
-                      value={bulkSeatForm.row_label}
-                      onChange={(e) => setBulkSeatForm({ ...bulkSeatForm, row_label: e.target.value.toUpperCase() })}
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem', textTransform: 'uppercase' }}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                      START SEAT:
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={bulkSeatForm.seat_start}
-                      onChange={(e) => setBulkSeatForm({ ...bulkSeatForm, seat_start: parseInt(e.target.value, 10) || 1 })}
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem' }}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                      END SEAT:
-                    </label>
-                    <input
-                      type="number"
-                      min={bulkSeatForm.seat_start || 1}
-                      max={100}
-                      value={bulkSeatForm.seat_end}
-                      onChange={(e) => setBulkSeatForm({ ...bulkSeatForm, seat_end: parseInt(e.target.value, 10) || 1 })}
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem' }}
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-                    <button
-                      type="button"
-                      onClick={handleBatchCreateSeats}
-                      disabled={savingSeats}
-                      className="adm-btn adm-btn-primary"
-                      style={{ width: '100%', padding: '8px 14px', fontWeight: 800, fontSize: '0.82rem' }}
-                    >
-                      {savingSeats ? 'Creating...' : '+ Create Seats'}
-                    </button>
-                  </div>
-                </div>
-
-                {bulkSeatForm.row_label && (
-                  <div style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
-                    Preview: <strong>Row {bulkSeatForm.row_label.toUpperCase()}</strong> • Seats {bulkSeatForm.seat_start}–{bulkSeatForm.seat_end} ({Math.max(0, bulkSeatForm.seat_end - bulkSeatForm.seat_start + 1)} seats)
-                  </div>
                 )}
               </div>
 
-              {/* Configured Seats Grid Grouped by Row */}
-              <div>
-                <strong style={{ fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}>
-                  Configured Seats for Screen {selectedScreenForSeats.screen_number}:
-                </strong>
+              {/* Feedback Message Banner */}
+              {cinemaMsg && (
+                <div style={{
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                  background: cinemaMsg.type === 'success' ? '#F0FDF4' : '#FEF2F2',
+                  border: `1px solid ${cinemaMsg.type === 'success' ? '#BBF7D0' : '#FECACA'}`,
+                  color: cinemaMsg.type === 'success' ? '#166534' : '#991B1B'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {cinemaMsg.type === 'success' ? <Check size={16} /> : <AlertTriangle size={16} />}
+                    <span>{cinemaMsg.text}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCinemaMsg(null)}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: '2px' }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
 
-                {(() => {
-                  const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(selectedScreenForSeats.id) && st.active !== false);
-                  if (screenSeats.length === 0) {
-                    return (
-                      <div style={{ padding: '18px', background: '#F8FAFC', borderRadius: '10px', border: '1px dashed #CBD5E1', textAlign: 'center', fontSize: '0.8rem', color: '#64748B' }}>
-                        No seats configured yet for this screen. Use the builder above to add your first row of seats.
-                      </div>
-                    );
-                  }
+              {/* Loading State */}
+              {loadingCinema && (
+                <div style={{ padding: '16px', textAlign: 'center', color: '#64748B', fontSize: '0.82rem', fontWeight: 700 }}>
+                  ⏳ Loading configured auditorium screens & seats...
+                </div>
+              )}
 
-                  // Group by row_label
-                  const rowMap = {};
-                  screenSeats.forEach(st => {
-                    const r = st.row_label || 'A';
-                    if (!rowMap[r]) rowMap[r] = [];
-                    rowMap[r].push(st);
-                  });
-
-                  const sortedRows = Object.keys(rowMap).sort();
-
-                  return (
+              {/* VIEW A: SCREENS LIST (Default View) */}
+              {!selectedScreenForSeats && !loadingCinema && (
+                <div>
+                  {cinemaScreens.length === 0 ? (
+                    <div style={{
+                      padding: '28px 20px',
+                      background: '#F8FAFC',
+                      borderRadius: '12px',
+                      border: '1.5px dashed #CBD5E1',
+                      textAlign: 'center',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '10px'
+                    }}>
+                      <div style={{ fontSize: '2.2rem' }}>🎬</div>
+                      <strong style={{ fontSize: '1rem', color: '#0F172A' }}>No Cinema Screens Configured</strong>
+                      <p style={{ fontSize: '0.80rem', color: '#64748B', margin: 0, maxWidth: '360px' }}>
+                        Create your first auditorium screen and add rows/seats to enable seat QR ordering.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleOpenAddScreen}
+                        className="adm-btn adm-btn-primary"
+                        style={{ marginTop: '8px', fontWeight: 800, padding: '10px 18px' }}
+                      >
+                        <Plus size={16} /> Add Screen
+                      </button>
+                    </div>
+                  ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      {sortedRows.map(rowLetter => {
-                        const rowSeats = rowMap[rowLetter].sort((a, b) => Number(a.seat_number) - Number(b.seat_number));
+                      {cinemaScreens.map(screen => {
+                        const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(screen.id) && st.active !== false);
+                        const seatCount = screenSeats.length;
                         return (
                           <div
-                            key={rowLetter}
+                            key={screen.id}
                             style={{
-                              padding: '10px 14px',
+                              padding: '14px 16px',
                               background: '#FFFFFF',
-                              borderRadius: '10px',
+                              borderRadius: '12px',
                               border: '1px solid #E2E8F0',
                               display: 'flex',
                               alignItems: 'center',
-                              gap: '12px',
-                              flexWrap: 'wrap'
+                              justifyContent: 'space-between',
+                              flexWrap: 'wrap',
+                              gap: '10px',
+                              boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
                             }}
                           >
-                            <div style={{
-                              width: '32px',
-                              height: '32px',
-                              borderRadius: '6px',
-                              background: '#0A2315',
-                              color: '#D4AF37',
-                              fontWeight: 900,
-                              fontSize: '0.88rem',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0
-                            }}>
-                              {rowLetter}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                              <div style={{
+                                width: '38px',
+                                height: '38px',
+                                borderRadius: '10px',
+                                background: screen.active !== false ? '#F1F5F9' : '#FEE2E2',
+                                color: screen.active !== false ? '#0F172A' : '#EF4444',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontWeight: 900,
+                                fontSize: '0.92rem'
+                              }}>
+                                S{screen.screen_number}
+                              </div>
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                  <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800 }}>
+                                    {screen.name || `Screen ${screen.screen_number}`}
+                                  </strong>
+                                  <span style={{
+                                    fontSize: '0.7rem',
+                                    fontWeight: 800,
+                                    padding: '1px 6px',
+                                    borderRadius: '10px',
+                                    background: screen.active !== false ? '#DCFCE7' : '#F3F4F6',
+                                    color: screen.active !== false ? '#15803D' : '#6B7280'
+                                  }}>
+                                    {screen.active !== false ? 'Active' : 'Inactive'}
+                                  </span>
+                                </div>
+                                <span style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 600 }}>
+                                  {seatCount} {seatCount === 1 ? 'Seat' : 'Seats'} Configured
+                                </span>
+                              </div>
                             </div>
 
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', flex: 1 }}>
-                              {rowSeats.map(seat => (
-                                <span
-                                  key={seat.id}
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                    padding: '3px 8px',
-                                    borderRadius: '6px',
-                                    background: '#F1F5F9',
-                                    border: '1px solid #CBD5E1',
-                                    fontSize: '0.74rem',
-                                    fontWeight: 800,
-                                    color: '#0F172A'
-                                  }}
-                                >
-                                  <span>{seat.row_label}{seat.seat_number}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteSeat(seat)}
-                                    title={`Delete Seat ${seat.seat_code}`}
-                                    style={{
-                                      background: 'none',
-                                      border: 'none',
-                                      color: '#94A3B8',
-                                      cursor: 'pointer',
-                                      padding: 0,
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      marginLeft: '2px'
-                                    }}
-                                    onMouseEnter={(e) => { e.currentTarget.style.color = '#EF4444'; }}
-                                    onMouseLeave={(e) => { e.currentTarget.style.color = '#94A3B8'; }}
-                                  >
-                                    <X size={12} />
-                                  </button>
-                                </span>
-                              ))}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedScreenForSeats(screen);
+                                  setBulkSeatForm({ row_label: 'A', seat_start: 1, seat_end: 20 });
+                                  setCinemaMsg(null);
+                                }}
+                                className="adm-btn adm-btn-primary adm-btn-sm"
+                                style={{ fontWeight: 800, padding: '6px 12px', fontSize: '0.78rem' }}
+                              >
+                                💺 Manage Seats
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditScreen(screen)}
+                                className="adm-btn adm-btn-secondary adm-btn-sm"
+                                style={{ padding: '6px 10px', fontSize: '0.78rem' }}
+                                title="Edit Screen"
+                              >
+                                <Edit size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteScreen(screen)}
+                                className="adm-btn adm-btn-danger adm-btn-sm"
+                                style={{ padding: '6px 10px', fontSize: '0.78rem' }}
+                                title="Delete Screen"
+                              >
+                                <Trash2 size={14} />
+                              </button>
                             </div>
                           </div>
                         );
                       })}
                     </div>
-                  );
-                })()}
-              </div>
-            </div>
-          )}
-
-          {/* ADD / EDIT SCREEN MODAL */}
-          {showScreenModal && (
-            <div style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: 'rgba(0,0,0,0.5)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 99999,
-              padding: '16px'
-            }}>
-              <div style={{
-                background: '#FFFFFF',
-                borderRadius: '16px',
-                width: '100%',
-                maxWidth: '420px',
-                maxHeight: '90dvh',
-                overflowY: 'auto',
-                boxSizing: 'border-box',
-                padding: '24px',
-                boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '16px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <strong style={{ fontSize: '1.05rem', color: '#0F172A' }}>
-                    {editingScreen ? '✏️ Edit Cinema Screen' : '🎬 Add Cinema Screen'}
-                  </strong>
-                  <button
-                    type="button"
-                    onClick={() => setShowScreenModal(false)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
-                  >
-                    <X size={18} />
-                  </button>
+                  )}
                 </div>
+              )}
 
-                <form onSubmit={handleSaveScreen} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div>
-                    <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                      SCREEN NUMBER:
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={99}
-                      disabled={Boolean(editingScreen)}
-                      value={screenForm.screen_number}
-                      onChange={(e) => setScreenForm({ ...screenForm, screen_number: e.target.value })}
-                      style={{
-                        width: '100%',
-                        padding: '10px 12px',
-                        borderRadius: '8px',
-                        border: '1px solid #CBD5E1',
-                        fontWeight: 800,
-                        boxSizing: 'border-box',
-                        background: editingScreen ? '#F1F5F9' : '#FFFFFF'
-                      }}
-                      placeholder="e.g. 1"
-                    />
-                    {editingScreen && (
-                      <span style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '2px', display: 'block' }}>
-                        Screen number cannot be changed after creation.
-                      </span>
+              {/* VIEW B: SEAT MANAGEMENT FOR SELECTED SCREEN */}
+              {selectedScreenForSeats && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  {/* Top Bar with Back Button */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', borderBottom: '1px solid #E2E8F0', paddingBottom: '12px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedScreenForSeats(null)}
+                        className="adm-btn adm-btn-secondary adm-btn-sm"
+                        style={{ fontWeight: 800 }}
+                      >
+                        ← Back to Screens
+                      </button>
+                      <div>
+                        <strong style={{ fontSize: '0.95rem', color: '#0F172A' }}>
+                          Screen {selectedScreenForSeats.screen_number}: {selectedScreenForSeats.name}
+                        </strong>
+                        <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block' }}>
+                          Configure seat layout and manage row ranges
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bulk Add Row / Seats Form */}
+                  <div style={{ padding: '14px 16px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      ➕ Add / Configure Seats by Row
+                    </strong>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '10px' }}>
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          ROW LETTER:
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={2}
+                          placeholder="e.g. A"
+                          value={bulkSeatForm.row_label}
+                          onChange={(e) => setBulkSeatForm({ ...bulkSeatForm, row_label: e.target.value.toUpperCase() })}
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem', textTransform: 'uppercase' }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          START SEAT:
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={bulkSeatForm.seat_start}
+                          onChange={(e) => setBulkSeatForm({ ...bulkSeatForm, seat_start: parseInt(e.target.value, 10) || 1 })}
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem' }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          END SEAT:
+                        </label>
+                        <input
+                          type="number"
+                          min={bulkSeatForm.seat_start || 1}
+                          max={100}
+                          value={bulkSeatForm.seat_end}
+                          onChange={(e) => setBulkSeatForm({ ...bulkSeatForm, seat_end: parseInt(e.target.value, 10) || 1 })}
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem' }}
+                        />
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+                        <button
+                          type="button"
+                          onClick={handleBatchCreateSeats}
+                          disabled={savingSeats}
+                          className="adm-btn adm-btn-primary"
+                          style={{ width: '100%', padding: '8px 14px', fontWeight: 800, fontSize: '0.82rem' }}
+                        >
+                          {savingSeats ? 'Creating...' : '+ Create Seats'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {bulkSeatForm.row_label && (
+                      <div style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
+                        Preview: <strong>Row {bulkSeatForm.row_label.toUpperCase()}</strong> • Seats {bulkSeatForm.seat_start}–{bulkSeatForm.seat_end} ({Math.max(0, bulkSeatForm.seat_end - bulkSeatForm.seat_start + 1)} seats)
+                      </div>
                     )}
                   </div>
 
+                  {/* Configured Seats Grid Grouped by Row */}
                   <div>
-                    <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                      SCREEN NAME:
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={100}
-                      value={screenForm.name}
-                      onChange={(e) => setScreenForm({ ...screenForm, name: e.target.value })}
-                      style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, boxSizing: 'border-box' }}
-                      placeholder="e.g. Audi 1 - Dolby Atmos"
-                    />
-                  </div>
+                    <strong style={{ fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}>
+                      Configured Seats for Screen {selectedScreenForSeats.screen_number}:
+                    </strong>
 
-                  {editingScreen && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
-                      <input
-                        type="checkbox"
-                        id="screenActiveCheckbox"
-                        checked={screenForm.active}
-                        onChange={(e) => setScreenForm({ ...screenForm, active: e.target.checked })}
-                      />
-                      <label htmlFor="screenActiveCheckbox" style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A', cursor: 'pointer' }}>
-                        Screen is active and accepting QR orders
-                      </label>
+                    {(() => {
+                      const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(selectedScreenForSeats.id) && st.active !== false);
+                      if (screenSeats.length === 0) {
+                        return (
+                          <div style={{ padding: '18px', background: '#F8FAFC', borderRadius: '10px', border: '1px dashed #CBD5E1', textAlign: 'center', fontSize: '0.8rem', color: '#64748B' }}>
+                            No seats configured yet for this screen. Use the builder above to add your first row of seats.
+                          </div>
+                        );
+                      }
+
+                      // Group by row_label
+                      const rowMap = {};
+                      screenSeats.forEach(st => {
+                        const r = st.row_label || 'A';
+                        if (!rowMap[r]) rowMap[r] = [];
+                        rowMap[r].push(st);
+                      });
+
+                      const sortedRows = Object.keys(rowMap).sort();
+
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                          {sortedRows.map(rowLetter => {
+                            const rowSeats = rowMap[rowLetter].sort((a, b) => Number(a.seat_number) - Number(b.seat_number));
+                            return (
+                              <div
+                                key={rowLetter}
+                                style={{
+                                  padding: '10px 14px',
+                                  background: '#FFFFFF',
+                                  borderRadius: '10px',
+                                  border: '1px solid #E2E8F0',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '12px',
+                                  flexWrap: 'wrap'
+                                }}
+                              >
+                                <div style={{
+                                  width: '32px',
+                                  height: '32px',
+                                  borderRadius: '6px',
+                                  background: '#0A2315',
+                                  color: '#D4AF37',
+                                  fontWeight: 900,
+                                  fontSize: '0.88rem',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  flexShrink: 0
+                                }}>
+                                  {rowLetter}
+                                </div>
+
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', flex: 1 }}>
+                                  {rowSeats.map(seat => (
+                                    <span
+                                      key={seat.id}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '3px 8px',
+                                        borderRadius: '6px',
+                                        background: '#F1F5F9',
+                                        border: '1px solid #CBD5E1',
+                                        fontSize: '0.74rem',
+                                        fontWeight: 800,
+                                        color: '#0F172A'
+                                      }}
+                                    >
+                                      <span>{seat.row_label}{seat.seat_number}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteSeat(seat)}
+                                        title={`Delete Seat ${seat.seat_code}`}
+                                        style={{
+                                          background: 'none',
+                                          border: 'none',
+                                          color: '#94A3B8',
+                                          cursor: 'pointer',
+                                          padding: 0,
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          marginLeft: '2px'
+                                        }}
+                                        onMouseEnter={(e) => { e.currentTarget.style.color = '#EF4444'; }}
+                                        onMouseLeave={(e) => { e.currentTarget.style.color = '#94A3B8'; }}
+                                      >
+                                        <X size={12} />
+                                      </button>
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              )}
+
+              {/* ADD / EDIT SCREEN MODAL */}
+              {showScreenModal && (
+                <div style={{
+                  position: 'fixed',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  background: 'rgba(0,0,0,0.5)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  zIndex: 99999,
+                  padding: '16px'
+                }}>
+                  <div style={{
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    width: '100%',
+                    maxWidth: '420px',
+                    maxHeight: '90dvh',
+                    overflowY: 'auto',
+                    boxSizing: 'border-box',
+                    padding: '24px',
+                    boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '16px'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <strong style={{ fontSize: '1.05rem', color: '#0F172A' }}>
+                        {editingScreen ? '✏️ Edit Cinema Screen' : '🎬 Add Cinema Screen'}
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => setShowScreenModal(false)}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
+                      >
+                        <X size={18} />
+                      </button>
                     </div>
-                  )}
 
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
-                    <button
-                      type="button"
-                      onClick={() => setShowScreenModal(false)}
-                      className="adm-btn adm-btn-secondary"
-                      style={{ fontWeight: 800 }}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={savingScreen}
-                      className="adm-btn adm-btn-primary"
-                      style={{ fontWeight: 800 }}
-                    >
-                      {savingScreen ? 'Saving...' : (editingScreen ? 'Save Changes' : 'Create Screen')}
-                    </button>
+                    <form onSubmit={handleSaveScreen} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div>
+                        <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          SCREEN NUMBER:
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={99}
+                          disabled={Boolean(editingScreen)}
+                          value={screenForm.screen_number}
+                          onChange={(e) => setScreenForm({ ...screenForm, screen_number: e.target.value })}
+                          style={{
+                            width: '100%',
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            border: '1px solid #CBD5E1',
+                            fontWeight: 800,
+                            boxSizing: 'border-box',
+                            background: editingScreen ? '#F1F5F9' : '#FFFFFF'
+                          }}
+                          placeholder="e.g. 1"
+                        />
+                        {editingScreen && (
+                          <span style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '2px', display: 'block' }}>
+                            Screen number cannot be changed after creation.
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          SCREEN NAME:
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={100}
+                          value={screenForm.name}
+                          onChange={(e) => setScreenForm({ ...screenForm, name: e.target.value })}
+                          style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, boxSizing: 'border-box' }}
+                          placeholder="e.g. Audi 1 - Dolby Atmos"
+                        />
+                      </div>
+
+                      {editingScreen && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                          <input
+                            type="checkbox"
+                            id="screenActiveCheckbox"
+                            checked={screenForm.active}
+                            onChange={(e) => setScreenForm({ ...screenForm, active: e.target.checked })}
+                          />
+                          <label htmlFor="screenActiveCheckbox" style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A', cursor: 'pointer' }}>
+                            Screen is active and accepting QR orders
+                          </label>
+                        </div>
+                      )}
+
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setShowScreenModal(false)}
+                          className="adm-btn adm-btn-secondary"
+                          style={{ fontWeight: 800 }}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingScreen}
+                          className="adm-btn adm-btn-primary"
+                          style={{ fontWeight: 800 }}
+                        >
+                          {savingScreen ? 'Saving...' : (editingScreen ? 'Save Changes' : 'Create Screen')}
+                        </button>
+                      </div>
+                    </form>
                   </div>
-                </form>
+                </div>
+              )}
+            </div>
+          </AdminDrawer>
+        )
+      }
+
+      {/* Modal: Confirm Cancel Auto-Renew */}
+      {
+        showCancelModal && (
+          <div style={{
+            position: 'fixed', inset: 0, zIndex: 11000,
+            background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+          }}>
+            <div style={{
+              background: '#FFFFFF', borderRadius: '20px', maxWidth: '440px', width: '100%', maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
+              padding: '24px', boxShadow: '0 20px 40px rgba(0,0,0,0.25)', animation: 'fadeIn 0.2s ease-out'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
+                <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <AlertTriangle size={22} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 900, color: '#0F172A' }}>Turn off auto-renew?</h3>
+                  <span style={{ fontSize: '0.76rem', color: '#64748B' }}>Your current billing period remains active</span>
+                </div>
+              </div>
+
+              <p style={{ fontSize: '0.82rem', color: '#475569', lineHeight: 1.5, margin: '0 0 18px' }}>
+                Your service will remain fully active until the current billing period ends. After that, your account will switch to the free view-only plan without recurring charges.
+              </p>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => setShowCancelModal(false)}
+                  style={{
+                    padding: '11px',
+                    borderRadius: '10px',
+                    border: '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    color: '#334155',
+                    fontWeight: 800,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Keep Auto-Renew
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={handleCancelAutoRenew}
+                  style={{
+                    padding: '11px',
+                    borderRadius: '10px',
+                    border: '1px solid #FECACA',
+                    background: '#FEF2F2',
+                    color: '#DC2626',
+                    fontWeight: 800,
+                    fontSize: '0.84rem',
+                    cursor: actionLoading ? 'not-allowed' : 'pointer',
+                    opacity: actionLoading ? 0.7 : 1,
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  {actionLoading ? 'Cancelling...' : 'Turn Off'}
+                </button>
               </div>
             </div>
-          )}
-        </div>
-      </AdminDrawer>
-    )
-  }
-
-  {/* Modal: Confirm Cancel Auto-Renew */ }
-  {
-    showCancelModal && (
-      <div style={{
-        position: 'fixed', inset: 0, zIndex: 11000,
-        background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-      }}>
-        <div style={{
-          background: '#FFFFFF', borderRadius: '20px', maxWidth: '440px', width: '100%', maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
-          padding: '24px', boxShadow: '0 20px 40px rgba(0,0,0,0.25)', animation: 'fadeIn 0.2s ease-out'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
-            <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <AlertTriangle size={22} />
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 900, color: '#0F172A' }}>Turn off auto-renew?</h3>
-              <span style={{ fontSize: '0.76rem', color: '#64748B' }}>Your current billing period remains active</span>
-            </div>
           </div>
+        )
+      }
 
-          <p style={{ fontSize: '0.82rem', color: '#475569', lineHeight: 1.5, margin: '0 0 18px' }}>
-            Your service will remain fully active until the current billing period ends. After that, your account will switch to the free view-only plan without recurring charges.
-          </p>
+      {/* Modal: Confirm Plan Change (Upgrade / Downgrade) */}
+      {
+        planToChange && (
+          <div style={{
+            position: 'fixed', inset: 0, zIndex: 11000,
+            background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(4px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+          }}>
+            <div style={{
+              background: '#FFFFFF', borderRadius: '18px', border: '1px solid #EAE5DF', maxWidth: '460px', width: '100%',
+              padding: '24px', boxShadow: '0 20px 40px rgba(0,0,0,0.15)', animation: 'fadeIn 0.2s ease-out'
+            }}>
+              {(() => {
+                const currentPlanPrice = subData?.plan_price || restaurantInfo?.plan_price || 999;
+                const isUpgrade = Number(planToChange.price) > Number(currentPlanPrice);
+                const isTrial = (subData?.status || restaurantInfo?.subscription_status) === 'trialing';
+                const rawDate = subData?.current_period_end || subData?.trial_ends_at || restaurantInfo?.access_until;
+                const formattedDate = rawDate ? new Date(rawDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
-            <button
-              type="button"
-              disabled={actionLoading}
-              onClick={() => setShowCancelModal(false)}
-              style={{
-                padding: '11px',
-                borderRadius: '10px',
-                border: '1px solid #CBD5E1',
-                background: '#FFFFFF',
-                color: '#334155',
-                fontWeight: 800,
-                fontSize: '0.84rem',
-                cursor: 'pointer'
-              }}
-            >
-              Keep Auto-Renew
-            </button>
-            <button
-              type="button"
-              disabled={actionLoading}
-              onClick={handleCancelAutoRenew}
-              style={{
-                padding: '11px',
-                borderRadius: '10px',
-                border: '1px solid #FECACA',
-                background: '#FEF2F2',
-                color: '#DC2626',
-                fontWeight: 800,
-                fontSize: '0.84rem',
-                cursor: actionLoading ? 'not-allowed' : 'pointer',
-                opacity: actionLoading ? 0.7 : 1,
-                transition: 'all 0.15s ease'
-              }}
-            >
-              {actionLoading ? 'Cancelling...' : 'Turn Off'}
-            </button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  {/* Modal: Confirm Plan Change (Upgrade / Downgrade) */ }
-  {
-    planToChange && (
-      <div style={{
-        position: 'fixed', inset: 0, zIndex: 11000,
-        background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(4px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-      }}>
-        <div style={{
-          background: '#FFFFFF', borderRadius: '18px', border: '1px solid #EAE5DF', maxWidth: '460px', width: '100%',
-          padding: '24px', boxShadow: '0 20px 40px rgba(0,0,0,0.15)', animation: 'fadeIn 0.2s ease-out'
-        }}>
-          {(() => {
-            const currentPlanPrice = subData?.plan_price || restaurantInfo?.plan_price || 999;
-            const isUpgrade = Number(planToChange.price) > Number(currentPlanPrice);
-            const isTrial = (subData?.status || restaurantInfo?.subscription_status) === 'trialing';
-            const rawDate = subData?.current_period_end || subData?.trial_ends_at || restaurantInfo?.access_until;
-            const formattedDate = rawDate ? new Date(rawDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
-
-            return (
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
-                  <div style={{
-                    width: '42px', height: '42px', borderRadius: '12px',
-                    background: isUpgrade ? '#ECFDF5' : '#FFFBEB',
-                    color: isUpgrade ? '#064E3B' : '#D97706',
-                    border: `1px solid ${isUpgrade ? '#A7F3D0' : '#FDE68A'}`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
-                  }}>
-                    {isUpgrade ? <Zap size={22} /> : <ArrowDownRight size={22} />}
-                  </div>
+                return (
                   <div>
-                    <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 900, color: '#0F172A' }}>
-                      Confirm {isUpgrade ? 'Upgrade' : 'Plan Switch'}
-                    </h3>
-                    <span style={{ fontSize: '0.78rem', color: '#64748B' }}>
-                      Switching to {planToChange.name} (₹{planToChange.price}/mo)
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ background: '#FAF8F5', padding: '14px', borderRadius: '12px', border: '1px solid #EAE5DF', marginBottom: '14px', fontSize: '0.80rem', color: '#334155', lineHeight: 1.5 }}>
-                  {isTrial ? (
-                    <div>
-                      🚀 <strong>Immediate Trial Switch:</strong> Your trial continues unchanged until <strong>{formattedDate || 'trial end'}</strong>. Your new plan price of ₹{planToChange.price}/month will apply starting on your first billing cycle.
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
+                      <div style={{
+                        width: '42px', height: '42px', borderRadius: '12px',
+                        background: isUpgrade ? '#ECFDF5' : '#FFFBEB',
+                        color: isUpgrade ? '#064E3B' : '#D97706',
+                        border: `1px solid ${isUpgrade ? '#A7F3D0' : '#FDE68A'}`,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
+                      }}>
+                        {isUpgrade ? <Zap size={22} /> : <ArrowDownRight size={22} />}
+                      </div>
+                      <div>
+                        <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 900, color: '#0F172A' }}>
+                          Confirm {isUpgrade ? 'Upgrade' : 'Plan Switch'}
+                        </h3>
+                        <span style={{ fontSize: '0.78rem', color: '#64748B' }}>
+                          Switching to {planToChange.name} (₹{planToChange.price}/mo)
+                        </span>
+                      </div>
                     </div>
-                  ) : (
-                    <div>
-                      🕒 <strong>Scheduled Plan Change:</strong> Your current plan continues until <strong>{formattedDate || 'your next billing date'}</strong>. <strong>{planToChange.name}</strong> (₹{planToChange.price}/month) will activate from your next billing cycle.
+
+                    <div style={{ background: '#FAF8F5', padding: '14px', borderRadius: '12px', border: '1px solid #EAE5DF', marginBottom: '14px', fontSize: '0.80rem', color: '#334155', lineHeight: 1.5 }}>
+                      {isTrial ? (
+                        <div>
+                          🚀 <strong>Immediate Trial Switch:</strong> Your trial continues unchanged until <strong>{formattedDate || 'trial end'}</strong>. Your new plan price of ₹{planToChange.price}/month will apply starting on your first billing cycle.
+                        </div>
+                      ) : (
+                        <div>
+                          🕒 <strong>Scheduled Plan Change:</strong> Your current plan continues until <strong>{formattedDate || 'your next billing date'}</strong>. <strong>{planToChange.name}</strong> (₹{planToChange.price}/month) will activate from your next billing cycle.
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
 
-                {!isUpgrade && (
-                  <div style={{
-                    background: '#FFFBEB',
-                    border: '1px solid #FDE68A',
-                    borderRadius: '12px',
-                    padding: '12px 14px',
-                    marginBottom: '18px',
-                    fontSize: '0.76rem',
-                    color: '#92400E',
-                    lineHeight: 1.4
-                  }}>
-                    ⚠️ <strong>Data Safety:</strong> Lower limits will apply to future space and menu additions. Your existing tables, dishes, categories, and custom domain configuration remain <strong>100% preserved</strong>.
+                    {!isUpgrade && (
+                      <div style={{
+                        background: '#FFFBEB',
+                        border: '1px solid #FDE68A',
+                        borderRadius: '12px',
+                        padding: '12px 14px',
+                        marginBottom: '18px',
+                        fontSize: '0.76rem',
+                        color: '#92400E',
+                        lineHeight: 1.4
+                      }}>
+                        ⚠️ <strong>Data Safety:</strong> Lower limits will apply to future space and menu additions. Your existing tables, dishes, categories, and custom domain configuration remain <strong>100% preserved</strong>.
+                      </div>
+                    )}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => setPlanToChange(null)}
+                        style={{
+                          padding: '11px',
+                          borderRadius: '10px',
+                          border: '1px solid #CBD5E1',
+                          background: '#FFFFFF',
+                          color: '#475569',
+                          fontWeight: 800,
+                          fontSize: '0.84rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={handleConfirmPlanChange}
+                        style={{
+                          padding: '11px',
+                          borderRadius: '10px',
+                          border: 'none',
+                          background: '#064E3B',
+                          color: '#FFFFFF',
+                          fontWeight: 900,
+                          fontSize: '0.84rem',
+                          cursor: actionLoading ? 'not-allowed' : 'pointer',
+                          opacity: actionLoading ? 0.7 : 1,
+                          boxShadow: '0 2px 8px rgba(6, 78, 59, 0.25)'
+                        }}
+                      >
+                        {actionLoading ? 'Processing...' : `Confirm ${isUpgrade ? 'Upgrade' : 'Switch'}`}
+                      </button>
+                    </div>
                   </div>
-                )}
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
-                  <button
-                    type="button"
-                    disabled={actionLoading}
-                    onClick={() => setPlanToChange(null)}
-                    style={{
-                      padding: '11px',
-                      borderRadius: '10px',
-                      border: '1px solid #CBD5E1',
-                      background: '#FFFFFF',
-                      color: '#475569',
-                      fontWeight: 800,
-                      fontSize: '0.84rem',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={actionLoading}
-                    onClick={handleConfirmPlanChange}
-                    style={{
-                      padding: '11px',
-                      borderRadius: '10px',
-                      border: 'none',
-                      background: '#064E3B',
-                      color: '#FFFFFF',
-                      fontWeight: 900,
-                      fontSize: '0.84rem',
-                      cursor: actionLoading ? 'not-allowed' : 'pointer',
-                      opacity: actionLoading ? 0.7 : 1,
-                      boxShadow: '0 2px 8px rgba(6, 78, 59, 0.25)'
-                    }}
-                  >
-                    {actionLoading ? 'Processing...' : `Confirm ${isUpgrade ? 'Upgrade' : 'Switch'}`}
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
-      </div>
-    )
-  }
+                );
+              })()}
+            </div>
+          </div>
+        )
+      }
 
       {/* Root-Level Subpage Modals (e.g. Google Reviews link) */}
       {renderBpModal()}

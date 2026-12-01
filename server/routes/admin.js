@@ -9,8 +9,8 @@ import net from 'node:net';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { query, runAutoDataSummarization, saveImageToDb, saveR2ImageToDb, getImageRecordFromDb, deleteImageRecordFromDb, withTransaction, logAudit, getDbType } from '../db.js';
 import { isR2Active, uploadImageToR2, deleteImageFromR2, getR2Diagnostics, purgeOrphanedR2Objects } from '../services/r2ImageService.js';
-import { authenticateToken, requireAdminRole, requireActiveSubscription, checkSubscriptionStatus } from '../middleware/auth.js';
-import { isAuthoritativeComplimentaryTenant } from '../services/subscriptionState.js';
+import { authenticateToken, requireAdminRole, requireActiveSubscription, checkSubscriptionStatus, clearSubStatusCache } from '../middleware/auth.js';
+import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { adminLoginRateLimiter, supportTicketCreateRateLimiter, supportTicketReplyRateLimiter, aiReviewReplyRateLimiter } from '../middleware/rateLimiters.js';
 import { generateTicketReference, validateTicketInput, validateReplyInput, VALID_CATEGORIES, VALID_PRIORITIES, VALID_STATUSES } from '../services/supportTicketService.js';
@@ -651,16 +651,19 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
     const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = $1', [tierKey]);
     const saasPlan = planRows[0] || {};
 
-    const planPrice = Number(r.plan_price || saasPlan.price || (tierKey === 'enterprise' ? 1999 : tierKey === 'basic' ? 499 : 999));
+    const planPrice = (r.plan_price !== undefined && r.plan_price !== null)
+      ? Number(r.plan_price)
+      : Number(saasPlan.price ?? (tierKey === 'enterprise' ? 1999 : tierKey === 'basic' ? 499 : 999));
     const isValTrue = (val, def = true) => {
       if (val === undefined || val === null) return def;
       return val === 1 || val === true || val === '1' || String(val).trim().toLowerCase() === 'true';
     };
 
+    const isExplicitlySuspended = r.active === false || r.active === 0 || r.active === '0' || r.active === 'false' || subInfo.status === 'suspended';
     const mandateStatus = (r.mandate_status || (r.mandate_id ? 'active' : 'pending')).toLowerCase();
-    const isComplimentary = Boolean(subInfo.isComplimentary || isAuthoritativeComplimentaryTenant(r, sub));
+    const isComplimentary = !isExplicitlySuspended && Boolean(subInfo.isComplimentary || isAuthoritativeComplimentaryTenant(r, sub));
 
-    const isUnlimitedPlan = tierKey === 'enterprise' || tierKey === 'vip_ultra' || tierKey === 'vip_ultra_plan' || tierKey === 'vip';
+    const isUnlimitedPlan = isComplimentary || tierKey.includes('enterprise') || tierKey === 'vip_ultra' || tierKey === 'vip_ultra_plan' || tierKey === 'vip';
     const matrixPermissions = {
       max_dishes: (r.max_dishes !== undefined && r.max_dishes !== null) ? Number(r.max_dishes) : ((saasPlan.max_dishes !== undefined && saasPlan.max_dishes !== null) ? Number(saasPlan.max_dishes) : (isUnlimitedPlan ? 9999 : ((saasPlan.dish_limit !== undefined && saasPlan.dish_limit !== null) ? Number(saasPlan.dish_limit) : (tierKey === 'basic' ? 50 : 500)))),
       max_categories: (r.max_categories !== undefined && r.max_categories !== null) ? Number(r.max_categories) : ((saasPlan.max_categories !== undefined && saasPlan.max_categories !== null) ? Number(saasPlan.max_categories) : (isUnlimitedPlan ? 9999 : ((saasPlan.category_limit !== undefined && saasPlan.category_limit !== null) ? Number(saasPlan.category_limit) : (tierKey === 'basic' ? 10 : 50)))),
@@ -681,6 +684,7 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       whatsapp_enabled: isValTrue(saasPlan.whatsapp_ordering_enabled ?? saasPlan.whatsapp_enabled, tierKey !== 'basic'),
       direct_ordering_enabled: isValTrue(saasPlan.direct_ordering_enabled, isUnlimitedPlan),
       counter_ordering_enabled: (() => {
+        if (isComplimentary) return true;
         const isPlanAllowed = (saasPlan.counter_ordering_enabled !== undefined && saasPlan.counter_ordering_enabled !== null)
           ? isValTrue(saasPlan.counter_ordering_enabled, tierKey !== 'basic' || isUnlimitedPlan)
           : (tierKey !== 'basic' || isUnlimitedPlan);
@@ -712,65 +716,53 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       allowed_themes: (saasPlan.allowed_themes || (tierKey === 'basic' ? 'gold' : tierKey === 'pro' ? 'gold,emerald,crimson,navy' : 'ALL'))
     };
 
-    const parseDate = (val) => {
-      if (!val) return null;
-      if (val instanceof Date) return val;
-      const str = String(val);
-      return new Date(str.includes('T') ? str : `${str}T23:59:59Z`);
-    };
-
     const now = new Date();
-    let isTrialActive = false;
-    const expDate = parseDate(r.trial_ends_at || r.plan_expires_at || sub?.trial_end || sub?.current_period_end);
-    if (expDate && !isNaN(expDate.getTime()) && expDate >= now) {
-      isTrialActive = true;
-    }
+    const expDate = parseFlexibleDate(r.trial_ends_at || sub?.trial_end || (subInfo.status === 'trialing' ? r.plan_expires_at : null));
+    const isTrialActive = Boolean(
+      !isExplicitlySuspended &&
+      (subInfo.status === 'trialing' || sub?.status === 'trialing') &&
+      expDate &&
+      expDate >= now
+    );
 
-    let isGracePeriodActive = false;
-    const graceDate = parseDate(r.grace_period_expires_at || sub?.grace_period_expires_at);
-    if (graceDate && !isNaN(graceDate.getTime()) && graceDate >= now) {
-      isGracePeriodActive = true;
-    }
+    const graceDate = parseFlexibleDate(r.grace_period_expires_at || sub?.grace_period_expires_at);
+    const subStatus = isExplicitlySuspended
+      ? 'suspended'
+      : (subInfo.status && subInfo.status !== 'unknown'
+        ? subInfo.status
+        : (sub?.status || (isTrialActive ? 'trialing' : (r.active ? 'trialing' : 'expired'))));
 
-    const subStatus = sub?.status || subInfo.status || (isTrialActive ? 'trialing' : (r.active ? 'trialing' : 'expired'));
+    const isGracePeriodActive = Boolean(
+      subInfo.inGracePeriod ||
+      (graceDate && graceDate >= now && (subStatus === 'payment_failed' || subStatus === 'grace_period'))
+    );
 
-    // 1. REQUIRED ADMIN ACCESS RULES:
-    // A) subscription.status === "trialing" AND mandate_status === "active"
-    // B) subscription.status === "active"
-    // C) subscription.status === "payment_failed" AND grace period active
-    // D) subscription.status === "grace_period"
-    // E) Existing active restaurant (active === 1 and not expired)
-    // F) Super Admin Granted Complimentary VIP Access
-    const isRuleA = (subStatus === 'trialing' || isTrialActive) && mandateStatus === 'active';
-    const isRuleB = subStatus === 'active';
-    const isRuleC = subStatus === 'payment_failed' && isGracePeriodActive;
-    const isRuleD = subStatus === 'grace_period';
-    const isRuleE = (r.active === 1 || r.active === true) && (mandateStatus === 'active' || !r.trial_started_at || isTrialActive);
-    const isRuleF = isComplimentary;
+    const cancelPeriodEnd = parseFlexibleDate(sub?.current_period_end || sub?.trial_end || r.trial_ends_at || r.plan_expires_at);
+    const hasCancelRequestedButActive = Boolean(sub?.cancel_requested_at && cancelPeriodEnd && cancelPeriodEnd >= now);
+    const isCancelledPeriodActive = subStatus === 'cancelled' && (hasCancelRequestedButActive || subInfo.active === true);
 
-    const isAllowed = Boolean(isRuleA || isRuleB || isRuleC || isRuleD || isRuleE || isRuleF);
+    // Authoritative alignment with checkSubscriptionStatus() & requireActiveSubscription():
+    // Never grant active=true / billing_required=false to suspended, expired, failed, paused, or pending tenants.
+    const isAllowed = Boolean(
+      !isExplicitlySuspended &&
+      (isComplimentary || subInfo.active === true || isGracePeriodActive || isCancelledPeriodActive)
+    );
 
-    // 2. BILLING REDIRECT CONDITIONS:
-    // Redirect ONLY when access is not allowed or trial/subscription has expired:
-    // - subscription.status === "expired" (trial and grace period ended)
-    // - subscription.status === "cancelled" and trial ended
-    const isExpired = subStatus === 'expired' && !isTrialActive && !isGracePeriodActive;
-    // cancel_requested but period still active → NOT billing required
-    const hasCancelRequestedButActive = sub?.cancel_requested_at && (isTrialActive || (sub?.current_period_end && new Date(sub.current_period_end) >= now));
-    const isCancelled = subStatus === 'cancelled' && !isTrialActive && !hasCancelRequestedButActive;
+    const isExpired = isExplicitlySuspended || (subStatus === 'expired' && !isTrialActive && !isGracePeriodActive && !subInfo.active);
+    const isCancelled = subStatus === 'cancelled' && !isCancelledPeriodActive && !subInfo.active;
 
-    const billingRequired = !isComplimentary && (!isAllowed || isExpired || isCancelled);
+    const billingRequired = isExplicitlySuspended || (!isComplimentary && (!isAllowed || isExpired || isCancelled));
 
     const sysRows = await query("SELECT value FROM system_settings WHERE key = 'default_trial_days'");
     const defaultTrialDays = parseInt(sysRows[0]?.value || '16', 10);
 
     res.json({
-      status: isComplimentary ? 'active' : subStatus,
+      status: isExplicitlySuspended ? 'suspended' : (isComplimentary ? 'active' : subStatus),
       active: !billingRequired,
       is_allowed: !billingRequired,
       billing_required: billingRequired,
-      billing_setup: isComplimentary || mandateStatus === 'active' ? 'complete' : 'incomplete',
-      grace_period_active: isGracePeriodActive,
+      billing_setup: isExplicitlySuspended ? 'suspended' : (isComplimentary || mandateStatus === 'active' ? 'complete' : 'incomplete'),
+      grace_period_active: !isExplicitlySuspended && (Boolean(subInfo.inGracePeriod) || isGracePeriodActive),
       plan_tier: r.plan_tier || 'pro',
       industry: saasPlan.industry || (tierKey.startsWith('hotel_') ? 'hotel' : tierKey.startsWith('cinema_') ? 'cinema' : 'restaurant'),
       plan_name: isComplimentary ? (tierKey === 'enterprise' ? 'Enterprise VIP Access' : (saasPlan.name ? (saasPlan.name.includes('VIP') ? saasPlan.name : `${saasPlan.name} (VIP Access)`) : (tierKey === 'basic' ? 'Basic Plan (VIP Access)' : 'Pro Plan (VIP Access)'))) : (saasPlan.name || (tierKey === 'enterprise' ? 'Enterprise Plan' : tierKey === 'basic' ? 'Basic Plan' : 'Pro Plan')),
@@ -882,7 +874,7 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
   }
 
   const entityType = req.query?.entityType || req.body?.entityType || 'dishes';
-  const isSuperAdminUpload = req.user?.role === 'superadmin' || entityType === 'superadmin' || entityType === 'branding';
+  const isSuperAdminUpload = req.user?.role === 'superadmin' && (entityType === 'superadmin' || entityType === 'branding' || !req.user?.restaurant_id);
   const restaurantId = isSuperAdminUpload ? null : (req.user ? req.user.restaurant_id : null);
   if (!isSuperAdminUpload && !restaurantId) {
     if (req.file.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
@@ -2402,13 +2394,16 @@ const handleUpdateSettings = async (req, res) => {
 
     let finalCounterOrdering = cleanCounterOrdering;
     if (finalCounterOrdering === 1 && req.user?.role !== 'superadmin') {
-      const restoPlanCheck = await query('SELECT plan_tier FROM restaurants WHERE id = $1', [targetId]);
-      const currentTier = String(restoPlanCheck?.[0]?.plan_tier || 'pro').toLowerCase();
-      const planCheck = await query('SELECT counter_ordering_enabled FROM saas_plans WHERE LOWER(key) = $1', [currentTier]);
-      const planPos = planCheck?.[0]?.counter_ordering_enabled;
-      const isPlanAllowed = planPos === 1 || planPos === true || planPos === '1' || planPos === 'true' || (planPos === null && currentTier !== 'basic');
-      if (!isPlanAllowed) {
-        finalCounterOrdering = 0;
+      const restoPlanCheck = await query('SELECT * FROM restaurants WHERE id = $1', [targetId]);
+      const currentRestoRow = restoPlanCheck?.[0] || {};
+      if (!isAuthoritativeComplimentaryTenant(currentRestoRow)) {
+        const currentTier = String(currentRestoRow.plan_tier || 'pro').toLowerCase();
+        const planCheck = await query('SELECT counter_ordering_enabled FROM saas_plans WHERE LOWER(key) = $1', [currentTier]);
+        const planPos = planCheck?.[0]?.counter_ordering_enabled;
+        const isPlanAllowed = planPos === 1 || planPos === true || planPos === '1' || planPos === 'true' || (planPos === null && currentTier !== 'basic');
+        if (!isPlanAllowed) {
+          finalCounterOrdering = 0;
+        }
       }
     }
 
@@ -2991,6 +2986,7 @@ const handleUpdateSettings = async (req, res) => {
       });
     }
 
+    clearSubStatusCache(targetId);
     clearRestoResolveCache();
     try {
       const slugRows = await query('SELECT slug FROM restaurants WHERE id = $1', [targetId]);
@@ -3166,6 +3162,7 @@ router.post('/qr/rotate-secret', authenticateToken, requireActiveSubscription, a
     } catch (colErr) {
       await query('UPDATE restaurants SET qr_secret = $1 WHERE id = $2', [newSecret, targetId]);
     }
+    clearSubStatusCache(targetId);
     clearRestoResolveCache();
 
     await logAudit(
@@ -3684,6 +3681,7 @@ const handleSavePrinters = async (req, res) => {
       );
     } catch (_) { }
 
+    clearSubStatusCache(targetId);
     clearRestoResolveCache();
 
     res.json({

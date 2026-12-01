@@ -203,6 +203,22 @@ export default function AdminDashboard({
         url.searchParams.set('tab', activeTab);
         changed = true;
       }
+      if (url.searchParams.has('verified') || url.searchParams.has('status')) {
+        const verifiedVal = url.searchParams.get('verified');
+        const statusVal = url.searchParams.get('status');
+        url.searchParams.delete('verified');
+        url.searchParams.delete('status');
+        changed = true;
+        if (verifiedVal === 'true') {
+          setToastMessage(statusVal === 'active'
+            ? '🎉 Cashfree Mandate Authorized Successfully! AutoPay is now active.'
+            : '⏳ Mandate received and pending bank approval.');
+          setTimeout(() => setToastMessage(''), 5000);
+        } else if (verifiedVal === 'false') {
+          setToastMessage(`⚠️ Mandate verification incomplete (${statusVal || 'cancelled'}). Please retry from Billing.`);
+          setTimeout(() => setToastMessage(''), 5000);
+        }
+      }
       if (changed) {
         window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
       }
@@ -392,7 +408,6 @@ export default function AdminDashboard({
   const [showPrinterModal, setShowPrinterModal] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
-  const [billingModal, setBillingModal] = useState(null);
   const [subscriptionStatus, setSubscriptionStatus] = useState(() => getInitialAdminState('subscription_status', null));
 
   // Settings Accordion Folders State
@@ -552,9 +567,6 @@ export default function AdminDashboard({
       return false;
     }
   });
-
-  const daysLeft = getDaysRemaining(restaurantInfo?.plan_expires_at);
-  const isExpired = (daysLeft !== null && daysLeft <= 0) || (restaurantInfo?.active === false || restaurantInfo?.active === 0);
 
   useEffect(() => {
     // 🔔 1. Inspect Browser Push Notification Permission & register Service Worker
@@ -4174,6 +4186,33 @@ export default function AdminDashboard({
   const serviceNeededCount = tableGrid.filter(t => t.status === 'service_needed').length;
 
   const tenantCaps = resolveTenantCapabilities(restaurantInfo, settingsForm, subscriptionStatus);
+  const isSuspended = Boolean(
+    restaurantInfo?.active === false ||
+    restaurantInfo?.active === 0 ||
+    restaurantInfo?.active === '0' ||
+    restaurantInfo?.active === 'false' ||
+    String(subscriptionStatus?.status || '').toLowerCase() === 'suspended'
+  );
+  const isComplimentaryActive = Boolean(
+    subscriptionStatus
+      ? (subscriptionStatus.is_complimentary || subscriptionStatus.is_vip) && !isSuspended
+      : tenantCaps?.is_complimentary && !isSuspended
+  );
+  const effectiveSubStatusStr = String(subscriptionStatus?.status || restaurantInfo?.subscription_status || '').toLowerCase();
+  const isTrial = Boolean(
+    !isComplimentaryActive &&
+    (effectiveSubStatusStr === 'trialing' ||
+      String(subscriptionStatus?.subscription_type || restaurantInfo?.subscription_type || '').toUpperCase() === 'TRIAL')
+  );
+  const effectiveExpiryStr = (subscriptionStatus?.access_until && subscriptionStatus.access_until !== 'Lifetime')
+    ? subscriptionStatus.access_until
+    : (subscriptionStatus?.current_period_end || subscriptionStatus?.trial_ends_at || restaurantInfo?.plan_expires_at);
+  const daysLeft = getDaysRemaining(effectiveExpiryStr);
+  const isExpired = isSuspended || (
+    subscriptionStatus && subscriptionStatus.billing_required !== undefined
+      ? Boolean(subscriptionStatus.billing_required)
+      : (!isComplimentaryActive && daysLeft !== null && daysLeft <= 0)
+  );
   const isAnalyticsEnabled = true;
   const hasLiveOrders = Array.isArray(orders) && orders.length > 0;
   const isDirectOrderingRestoActive = (
@@ -4208,95 +4247,113 @@ export default function AdminDashboard({
       `}</style>
 
 
-      {/* 🔒 SUBSCRIPTION EXPIRED / TRIAL LOCKED OVERLAY */}
+      {/* 🔒 SUBSCRIPTION EXPIRED / ACCOUNT SUSPENDED LOCKOUT OVERLAY */}
       {isExpired && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 10000,
-          background: 'rgba(10, 15, 25, 0.96)', backdropFilter: 'blur(12px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
-        }}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="adm-lockout-title"
+          style={{
+            position: 'fixed', inset: 0, zIndex: 10000,
+            background: 'rgba(10, 15, 25, 0.96)', backdropFilter: 'blur(12px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
+          }}
+        >
           <div style={{
-            background: '#111827', border: '2px solid #DFBA67', borderRadius: '24px',
+            background: '#111827', border: `2px solid ${isSuspended ? '#EF4444' : '#DFBA67'}`, borderRadius: '24px',
             padding: '28px 20px', maxWidth: '500px', width: '100%', maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box', textAlign: 'center', color: '#FFFFFF',
             boxShadow: '0 25px 60px rgba(0,0,0,0.8)'
           }}>
-            <div style={{ fontSize: '3.5rem', marginBottom: '14px' }}>🔒</div>
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 900, color: '#DFBA67', margin: '0 0 8px 0' }}>
-              Subscription Plan Expired!
+            <div style={{ fontSize: '3.5rem', marginBottom: '14px' }}>{isSuspended ? '⛔' : '🔒'}</div>
+            <h2 id="adm-lockout-title" style={{ fontSize: '1.4rem', fontWeight: 900, color: isSuspended ? '#F87171' : '#DFBA67', margin: '0 0 8px 0' }}>
+              {isSuspended ? 'Account Suspended' : 'Subscription Plan Expired!'}
             </h2>
             <p style={{ color: '#9CA3AF', fontSize: '0.88rem', lineHeight: 1.5, margin: '0 0 24px 0' }}>
-              The free trial or subscription plan for <strong>'{restaurantInfo?.name || 'your business'}'</strong> has ended.
-              Renew your plan to reactivate your Digital Menu & QR Orders.
+              {isSuspended ? (
+                <>
+                  Your account for <strong>'{restaurantInfo?.name || 'your business'}'</strong> has been temporarily suspended by TouchQR Platform Support.
+                  Please contact Super Admin to review and restore access.
+                </>
+              ) : (
+                <>
+                  The free trial or subscription plan for <strong>'{restaurantInfo?.name || 'your business'}'</strong> has ended.
+                  Renew your plan to reactivate your Digital Menu & QR Orders.
+                </>
+              )}
             </p>
 
-            {/* Plan Upgrade Options */}
-            <div style={{
-              background: 'rgba(223,186,103,0.08)', border: '1px solid rgba(223,186,103,0.25)',
-              borderRadius: '16px', padding: '16px', marginBottom: '24px', textAlign: 'left'
-            }}>
-              <div style={{ color: '#DFBA67', fontWeight: 800, fontSize: '0.85rem', marginBottom: '10px' }}>
-                💳 Select Renewal Plan &amp; Pay Online:
+            {/* Plan Upgrade Options (Only for expired / inactive billing, never for admin-suspended accounts) */}
+            {!isSuspended && (
+              <div style={{
+                background: 'rgba(223,186,103,0.08)', border: '1px solid rgba(223,186,103,0.25)',
+                borderRadius: '16px', padding: '16px', marginBottom: '24px', textAlign: 'left'
+              }}>
+                <div style={{ color: '#DFBA67', fontWeight: 800, fontSize: '0.85rem', marginBottom: '10px' }}>
+                  💳 Select Renewal Plan &amp; Pay Online:
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.82rem' }}>
+                  {(() => {
+                    const expiredIndustryPlans = getPlansForIndustry(restaurantInfo?.business_category || restaurantInfo?.business_type || 'restaurant');
+                    const activeSelectedPlan = (paymentModalPlan || restaurantInfo?.plan_tier || expiredIndustryPlans[1]?.key || 'pro').toLowerCase();
+                    return expiredIndustryPlans.map((plan, idx) => {
+                      const isPicked = plan.key.toLowerCase() === activeSelectedPlan;
+                      return (
+                        <button
+                          key={plan.key}
+                          type="button"
+                          onClick={() => setPaymentModalPlan(plan.key)}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '8px',
+                            width: '100%',
+                            textAlign: 'left',
+                            background: isPicked ? 'rgba(223,186,103,0.16)' : 'transparent',
+                            border: isPicked ? '1px solid rgba(223,186,103,0.55)' : '1px solid transparent',
+                            borderBottom: !isPicked && idx < expiredIndustryPlans.length - 1 ? '1px solid rgba(255,255,255,0.08)' : (isPicked ? '1px solid rgba(223,186,103,0.55)' : '1px solid transparent'),
+                            borderRadius: '10px',
+                            padding: '8px 10px',
+                            color: '#FFFFFF',
+                            cursor: 'pointer',
+                            fontSize: '0.82rem'
+                          }}
+                        >
+                          <span>
+                            <strong>{plan.name}</strong>{plan.description ? ` — ${plan.description}` : ''}
+                          </span>
+                          <strong style={{ color: '#DFBA67', flexShrink: 0 }}>₹{formatPriceNumber(plan.price)}/mo</strong>
+                        </button>
+                      );
+                    });
+                  })()}
+                </div>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.82rem' }}>
-                {(() => {
-                  const expiredIndustryPlans = getPlansForIndustry(restaurantInfo?.business_category || restaurantInfo?.business_type || 'restaurant');
-                  const activeSelectedPlan = (paymentModalPlan || restaurantInfo?.plan_tier || expiredIndustryPlans[1]?.key || 'pro').toLowerCase();
-                  return expiredIndustryPlans.map((plan, idx) => {
-                    const isPicked = plan.key.toLowerCase() === activeSelectedPlan;
-                    return (
-                      <button
-                        key={plan.key}
-                        type="button"
-                        onClick={() => setPaymentModalPlan(plan.key)}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: '8px',
-                          width: '100%',
-                          textAlign: 'left',
-                          background: isPicked ? 'rgba(223,186,103,0.16)' : 'transparent',
-                          border: isPicked ? '1px solid rgba(223,186,103,0.55)' : '1px solid transparent',
-                          borderBottom: !isPicked && idx < expiredIndustryPlans.length - 1 ? '1px solid rgba(255,255,255,0.08)' : (isPicked ? '1px solid rgba(223,186,103,0.55)' : '1px solid transparent'),
-                          borderRadius: '10px',
-                          padding: '8px 10px',
-                          color: '#FFFFFF',
-                          cursor: 'pointer',
-                          fontSize: '0.82rem'
-                        }}
-                      >
-                        <span>
-                          <strong>{plan.name}</strong>{plan.description ? ` — ${plan.description}` : ''}
-                        </span>
-                        <strong style={{ color: '#DFBA67', flexShrink: 0 }}>₹{formatPriceNumber(plan.price)}/mo</strong>
-                      </button>
-                    );
-                  });
-                })()}
-              </div>
-            </div>
+            )}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <button
-                onClick={() => {
-                  const expiredIndustryPlans = getPlansForIndustry(restaurantInfo?.business_category || restaurantInfo?.business_type || 'restaurant');
-                  const currentKey = (restaurantInfo?.plan_tier || '').toLowerCase();
-                  const fallbackKey = expiredIndustryPlans.some(p => p.key.toLowerCase() === currentKey)
-                    ? currentKey
-                    : (expiredIndustryPlans[1]?.key || expiredIndustryPlans[0]?.key || 'pro');
-                  setPaymentModalPlan(paymentModalPlan || fallbackKey);
-                  setShowPaymentModal(true);
-                }}
-                style={{
-                  width: '100%', padding: '14px', borderRadius: '14px', border: 'none',
-                  background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)', color: '#FFFFFF',
-                  fontWeight: 900, fontSize: '0.95rem', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                  boxShadow: '0 4px 16px rgba(16,185,129,0.4)'
-                }}
-              >
-                💳 Pay & Reactivate Instant (UPI / Gateway)
-              </button>
+              {!isSuspended && (
+                <button
+                  onClick={() => {
+                    const expiredIndustryPlans = getPlansForIndustry(restaurantInfo?.business_category || restaurantInfo?.business_type || 'restaurant');
+                    const currentKey = (restaurantInfo?.plan_tier || '').toLowerCase();
+                    const fallbackKey = expiredIndustryPlans.some(p => p.key.toLowerCase() === currentKey)
+                      ? currentKey
+                      : (expiredIndustryPlans[1]?.key || expiredIndustryPlans[0]?.key || 'pro');
+                    setPaymentModalPlan(paymentModalPlan || fallbackKey);
+                    setShowPaymentModal(true);
+                  }}
+                  style={{
+                    width: '100%', padding: '14px', borderRadius: '14px', border: 'none',
+                    background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)', color: '#FFFFFF',
+                    fontWeight: 900, fontSize: '0.95rem', cursor: 'pointer',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+                    boxShadow: '0 4px 16px rgba(16,185,129,0.4)'
+                  }}
+                >
+                  💳 Pay &amp; Reactivate Instant (UPI / Gateway)
+                </button>
+              )}
 
               <a
                 href={`https://wa.me/${(masterSupportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello Super Admin, my business subscription for '${restaurantInfo?.name || username}' has expired. Please renew my plan.`)}`}
@@ -4384,7 +4441,12 @@ export default function AdminDashboard({
       )}
 
       {/* Complete Responsive Dashboard Shell */}
-      <div className="adm-dashboard-shell" style={{ display: 'flex', width: '100%', minHeight: '100vh' }}>
+      <div
+        className="adm-dashboard-shell"
+        inert={isExpired ? '' : undefined}
+        aria-hidden={isExpired ? 'true' : undefined}
+        style={{ display: 'flex', width: '100%', minHeight: '100vh', pointerEvents: isExpired ? 'none' : undefined }}
+      >
         {/* Desktop Left Sidebar */}
         <div className="adm-desktop-sidebar">
           <AdminSidebar
@@ -4688,8 +4750,8 @@ export default function AdminDashboard({
             </div>
           )}
 
-          {/* ⏳ Trial Expiry Warning Banner (3 Days Remaining) */}
-          {daysLeft !== null && daysLeft <= 3 && daysLeft > 0 && (
+          {/* ⏳ Trial Expiry Warning Banner (only shown for active trials without an authorized AutoPay mandate) */}
+          {isTrial && !isComplimentaryActive && String(subscriptionStatus?.mandate_status || restaurantInfo?.mandate_status || '').toLowerCase() !== 'active' && daysLeft !== null && daysLeft <= 3 && daysLeft > 0 && (
             <div style={{
               background: 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)',
               borderBottom: '2px solid #F59E0B',
@@ -4704,18 +4766,21 @@ export default function AdminDashboard({
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span style={{ fontSize: '20px' }}>⏳</span>
                 <span style={{ fontSize: '0.82rem', fontWeight: 700 }}>
-                  Your Free Pro Trial expires in <strong style={{ color: '#B45309', fontSize: '0.88rem' }}>{daysLeft} day{daysLeft > 1 ? 's' : ''}</strong>! Renew now to prevent menu interruption.
+                  Your Free Trial ends in <strong style={{ color: '#B45309', fontSize: '0.88rem' }}>{daysLeft} day{daysLeft > 1 ? 's' : ''}</strong>! Authorize AutoPay now to prevent menu interruption.
                 </span>
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button
-                  onClick={() => setShowPaymentModal(true)}
+                  onClick={() => {
+                    setPaymentModalPlan(restaurantInfo?.plan_tier || 'pro');
+                    setShowPaymentModal(true);
+                  }}
                   style={{
                     background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)', color: '#FFFFFF', padding: '6px 14px', borderRadius: '10px',
                     border: 'none', fontWeight: 900, fontSize: '0.78rem', cursor: 'pointer', boxShadow: '0 2px 8px rgba(16,185,129,0.4)', whiteSpace: 'nowrap'
                   }}
                 >
-                  💳 Pay & Renew Instant
+                  💳 Pay &amp; Renew Instant
                 </button>
                 <a
                   href={`https://wa.me/${(masterSupportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello Super Admin, I want to renew/upgrade my business subscription plan for '${restaurantInfo?.name || 'my business'}'.`)}`}
@@ -5160,7 +5225,9 @@ export default function AdminDashboard({
                   categories={safeCategories}
                   combos={combos}
                   totalTablesCount={totalTablesCount}
-                  onUpgrade={() => {
+                  billingRefreshSeq={billingRefreshSeq}
+                  onUpgrade={(planKey) => {
+                    if (typeof planKey === 'string' && planKey.trim()) setPaymentModalPlan(planKey.trim());
                     setActiveTab('billing');
                   }}
                   settingsForm={settingsForm}
@@ -5174,7 +5241,10 @@ export default function AdminDashboard({
                   uploadImage={uploadImage}
                   setShowPrinterModal={setShowPrinterModal}
                   setShowHelpModal={setShowHelpModal}
-                  onOpenBillingModal={() => setShowPaymentModal(true)}
+                  onOpenBillingModal={(planKey) => {
+                    if (planKey) setPaymentModalPlan(planKey);
+                    setShowPaymentModal(true);
+                  }}
                   onRefreshInfo={loadData}
                   supportPhone={masterSupportPhone}
                   onOptimizeDatabase={async () => {
@@ -5307,8 +5377,8 @@ export default function AdminDashboard({
             }}>
               <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#FFD700', marginBottom: '6px' }}>👑 Upgrade your SaaS Plan to unlock:</div>
               <div style={{ fontSize: '0.78rem', color: '#D1D5DB', lineHeight: 1.5 }}>
-                • <strong>Pro Plan:</strong> Up to 10 Combo Deals<br />
-                • <strong>Enterprise Plan:</strong> Unlimited Combos & Direct Table Ordering
+                • <strong>Higher Tier Plans:</strong> Expanded Combo Deal quotas<br />
+                • <strong>Enterprise / VIP Tiers:</strong> Unlimited Combos &amp; Full Automation
               </div>
             </div>
             <div style={{ display: 'flex', gap: '10px' }}>
@@ -5317,13 +5387,13 @@ export default function AdminDashboard({
                 background: 'transparent', color: '#CCCCCC', fontWeight: 700, cursor: 'pointer'
               }}>Close</button>
               <button onClick={() => {
-                alert('Please contact SaaS Master Super Admin to upgrade your subscription plan!');
                 setComboLimitModalInfo(null);
+                setActiveTab('billing');
               }} style={{
                 flex: 1, padding: '12px', borderRadius: '12px', border: 'none',
                 background: 'linear-gradient(135deg, #FFD700, #F59E0B)', color: '#0A0A0A',
                 fontWeight: 900, cursor: 'pointer', boxShadow: '0 4px 14px rgba(245,158,11,0.4)'
-              }}>🚀 Upgrade Plan</button>
+              }}>🚀 View Upgrade Plans</button>
             </div>
           </div>
         </div>
@@ -6164,8 +6234,10 @@ export default function AdminDashboard({
       {/* 💳 Payment Checkout Modal */}
       {showPaymentModal && (() => {
         const modalPlanTier = paymentModalPlan || restaurantInfo?.plan_tier || 'pro';
-        const modalPlanDetails = getPlanDetails(modalPlanTier);
-        const modalPlanPrice = modalPlanDetails?.price ?? restaurantInfo?.plan_price ?? 999;
+        const isCurrentPlan = modalPlanTier.toLowerCase() === String(restaurantInfo?.plan_tier || '').toLowerCase();
+        const modalPlanPrice = (isCurrentPlan && restaurantInfo?.plan_price !== undefined && restaurantInfo?.plan_price !== null && Number(restaurantInfo.plan_price) > 0)
+          ? Number(restaurantInfo.plan_price)
+          : null;
         return (
           <PaymentModal
             restoInfo={restaurantInfo}

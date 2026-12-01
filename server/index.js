@@ -11,7 +11,7 @@ import { validateEnvironment } from './config/envValidator.js';
 import apiRoutes from './routes/api.js';
 import adminRoutes from './routes/admin.js';
 import superadminRoutes from './routes/superadmin.js';
-import paymentRoutes from './routes/payment.js';
+import paymentRoutes, { handleCashfreeWebhook } from './routes/payment.js';
 
 dotenv.config();
 validateEnvironment();
@@ -418,7 +418,7 @@ app.get('/health', (req, res) => {
 app.use(['/api/superadmin', '/superadmin'], superadminRoutes);
 app.use(['/api/admin', '/admin'], adminRoutes);
 app.use(['/api/payment', '/payment'], paymentRoutes);
-app.use(['/api/webhooks', '/webhooks'], paymentRoutes);
+app.post(['/api/webhooks/cashfree', '/webhooks/cashfree'], handleCashfreeWebhook);
 app.use(['/api', '/'], apiRoutes);
 
 // API 404 Handler (Guarantees JSON error instead of index.html fallback)

@@ -34,6 +34,7 @@ import {
   fetchPaymentHistory, 
   fetchPublicPlans, 
   cancelSubscription, 
+  reactivateSubscription,
   changePlan, 
   createCashfreeSubscription,
   verifyCashfreeSubscription,
@@ -89,9 +90,23 @@ export default function BillingView({
   // Auto-Renew Confirmation Modal State
   const [showAutoRenewModal, setShowAutoRenewModal] = useState(false);
   const [cancellingAutoRenew, setCancellingAutoRenew] = useState(false);
+  const [autoRenewError, setAutoRenewError] = useState('');
+  const [reactivatingAutoRenew, setReactivatingAutoRenew] = useState(false);
 
   // Selected Invoice Modal for Viewing / Printing
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+
+  useEffect(() => {
+    const onEsc = (e) => {
+      if (e.key !== 'Escape') return;
+      if (selectedInvoice) setSelectedInvoice(null);
+      else if (showAutoRenewModal && !cancellingAutoRenew) setShowAutoRenewModal(false);
+    };
+    if (selectedInvoice || showAutoRenewModal) {
+      window.addEventListener('keydown', onEsc);
+      return () => window.removeEventListener('keydown', onEsc);
+    }
+  }, [selectedInvoice, showAutoRenewModal, cancellingAutoRenew]);
 
   // Plan Change In-Progress State
   const [changingPlanKey, setChangingPlanKey] = useState(null);
@@ -149,7 +164,18 @@ export default function BillingView({
     'pro'
   ).toLowerCase();
 
-  const isComplimentary = Boolean(
+  // Parse lifecycle dates
+  const parseSafeDate = (d) => {
+    if (!d) return null;
+    if (d instanceof Date) return isNaN(d.getTime()) ? null : d;
+    const raw = String(d).trim();
+    if (!raw || raw.toLowerCase() === 'lifetime') return null;
+    const str = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T23:59:59Z` : raw.replace(' ', 'T');
+    const parsed = new Date(str);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  };
+
+  const hasVipMarkers = Boolean(
     restaurantInfo?.subscription_type === 'ADMIN_GRANTED' ||
     restaurantInfo?.mandate_status === 'admin_granted' ||
     restaurantInfo?.is_complimentary ||
@@ -162,6 +188,11 @@ export default function BillingView({
     currentPlanTier === 'vip_ultra' ||
     currentPlanTier === 'vip_ultra_plan'
   );
+  const vipExpiryCheck = parseSafeDate(subData?.access_until || restaurantInfo?.plan_expires_at || subData?.plan_expires_at);
+  const isVipExpired = Boolean(vipExpiryCheck && vipExpiryCheck.getTime() < Date.now());
+  const isComplimentary = subData && subData.is_complimentary !== undefined
+    ? Boolean(subData.is_complimentary)
+    : Boolean(hasVipMarkers && !isVipExpired && resolvedCaps?.is_complimentary !== false);
 
   const currentPlanPrice = isComplimentary
     ? 0
@@ -171,15 +202,6 @@ export default function BillingView({
         getPlanDetails(currentPlanTier)?.price ??
         999
       );
-
-  // Parse lifecycle dates
-  const parseSafeDate = (d) => {
-    if (!d) return null;
-    if (d instanceof Date) return isNaN(d.getTime()) ? null : d;
-    const str = String(d).trim().replace(' ', 'T');
-    const parsed = new Date(str);
-    return isNaN(parsed.getTime()) ? null : parsed;
-  };
 
   const nextBillingDateObj = parseSafeDate(
     subData?.subscription?.current_period_end ||
@@ -204,6 +226,8 @@ export default function BillingView({
     isMandateActive &&
     subData &&
     subData.auto_renew !== 0 &&
+    subData.auto_renew !== false &&
+    subData.auto_renew !== '0' &&
     !subData.cancel_requested_at
   );
   const scheduledPlanKey = (subData?.scheduled_plan_key || '').toLowerCase();
@@ -339,9 +363,10 @@ export default function BillingView({
   const primarySpaceIcon = isHotel ? '🏨' : isCinema ? '🎬' : '🪑';
   const primarySpaceLabel = isHotel ? (terminology.spacePlural || 'Guest Rooms') : isCinema ? 'Auditorium Seats' : (terminology.spacePlural || 'Tables & Counters');
 
-  // Auto-renew toggle handler
+  // Auto-renew toggle handlers
   const handleConfirmCancelAutoRenew = async () => {
     setCancellingAutoRenew(true);
+    setAutoRenewError('');
     try {
       const res = await cancelSubscription(token, 'Owner disabled auto-renew from dashboard');
       if (res && res.success) {
@@ -351,12 +376,34 @@ export default function BillingView({
         if (onRefreshInfo) onRefreshInfo();
         setTimeout(() => setActionSuccessMsg(''), 5000);
       } else {
-        alert(res?.error || 'Failed to update auto-renew settings');
+        setAutoRenewError(res?.error || res?.message || 'Failed to update auto-renew settings');
       }
     } catch (err) {
-      alert(err.message || 'Failed to update auto-renew');
+      setAutoRenewError(err.message || 'Failed to update auto-renew settings');
     } finally {
       setCancellingAutoRenew(false);
+    }
+  };
+
+  const handleReactivateAutoRenew = async () => {
+    setReactivatingAutoRenew(true);
+    setErrorMsg('');
+    try {
+      const res = await reactivateSubscription(token);
+      if (res && res.success) {
+        setActionSuccessMsg('✓ Auto-renew has been reactivated successfully.');
+        await loadBillingData(true);
+        if (onRefreshInfo) onRefreshInfo();
+        setTimeout(() => setActionSuccessMsg(''), 5000);
+      }
+    } catch (err) {
+      if ((err.reauthorization_required || err.data?.reauthorization_required) && typeof onOpenBillingModal === 'function') {
+        onOpenBillingModal(currentPlanTier);
+      } else {
+        setErrorMsg(err.message || 'Failed to reactivate auto-renew.');
+      }
+    } finally {
+      setReactivatingAutoRenew(false);
     }
   };
 
@@ -376,12 +423,12 @@ export default function BillingView({
     setChangingPlanKey(targetPlan.key);
 
     const openCheckoutModal = (planKey) => {
-      if (typeof onUpgrade === 'function') {
-        onUpgrade(planKey);
-        return true;
-      }
       if (typeof onOpenBillingModal === 'function') {
         onOpenBillingModal(planKey);
+        return true;
+      }
+      if (typeof onUpgrade === 'function') {
+        onUpgrade(planKey);
         return true;
       }
       return false;
@@ -441,13 +488,13 @@ export default function BillingView({
     const bizPhone = escapeHtml(restaurantInfo?.phone || '');
     const bizGst = escapeHtml(restaurantInfo?.gstin_number || '');
     const bizAddress = escapeHtml(restaurantInfo?.address || '');
-    const planName = escapeHtml(currentPlanTier.toUpperCase());
+    const planName = escapeHtml(invoice.plan_name || (invoice.plan_key || currentPlanTier).toUpperCase());
     const formattedAmount = escapeHtml(formatPriceNumber(invoice.amount));
     const safeSym = escapeHtml(sym);
 
     const printWindow = window.open('', '_blank', 'width=700,height=800');
     if (!printWindow) {
-      window.print();
+      setErrorMsg('Popup blocked by browser. Please allow popups for this site to print the invoice.');
       return;
     }
     const html = `<!DOCTYPE html>
@@ -575,9 +622,32 @@ export default function BillingView({
     ];
   }, [resolvedCaps, isHotel, isCinema]);
 
-  // Master Plans Catalog dynamically filtered to current tenant's industry
+  // Master Plans Catalog dynamically filtered to current tenant's industry & normalized for both API + fallback shapes
   const masterPlans = useMemo(() => {
-    const raw = plansCatalog.length > 0 ? plansCatalog : Object.values(SAAS_PLANS);
+    const normalizePlanEntry = (p) => {
+      const k = String(p.key || '').toLowerCase();
+      const feats = p.features || {};
+      const isEnterprise = k.includes('enterprise');
+      const isBasic = k === 'basic' || k.endsWith('_basic') || k.endsWith('basic');
+      const whatsappEnabled = p.whatsapp_ordering_enabled ?? p.whatsapp_enabled ?? feats.whatsapp_ordering ?? !isBasic;
+      const counterEnabled = p.counter_ordering_enabled ?? feats.counter_ordering ?? !isBasic;
+      const directEnabled = p.direct_ordering_enabled ?? feats.direct_ordering ?? isEnterprise;
+      const kdsEnabled = p.kds_enabled ?? feats.kds ?? !isBasic;
+      return {
+        ...p,
+        max_tables: p.max_tables ?? p.maxTables ?? 9999,
+        max_combos: p.max_combos ?? p.maxCombos ?? (isBasic ? 3 : 10),
+        max_rooms: p.max_rooms ?? p.maxRooms ?? 9999,
+        max_screens: p.max_screens ?? p.maxScreens ?? 9999,
+        max_seats: p.max_seats ?? p.maxSeats ?? 9999,
+        whatsapp_ordering_enabled: Boolean(whatsappEnabled),
+        whatsapp_enabled: Boolean(whatsappEnabled),
+        counter_ordering_enabled: Boolean(counterEnabled),
+        direct_ordering_enabled: Boolean(directEnabled),
+        kds_enabled: Boolean(kdsEnabled)
+      };
+    };
+    const raw = (plansCatalog.length > 0 ? plansCatalog : Object.values(SAAS_PLANS)).map(normalizePlanEntry);
     const filtered = raw.filter(p => (p.industry || 'restaurant').toLowerCase() === targetIndustry || p.key.startsWith(targetIndustry));
     return filtered.length > 0 ? filtered : raw.filter(p => ['basic', 'pro', 'enterprise'].includes(p.key));
   }, [plansCatalog, targetIndustry]);
@@ -911,15 +981,15 @@ export default function BillingView({
                   <span style={{
                     fontSize: '0.68rem',
                     fontWeight: 900,
-                    color: currentPlanTier === 'enterprise' ? '#7E22CE' : (currentPlanTier === 'basic' ? '#0284C7' : '#B45309'),
-                    background: currentPlanTier === 'enterprise' ? '#FAF5FF' : (currentPlanTier === 'basic' ? '#F0F9FF' : '#FEF3C7'),
-                    border: `1px solid ${currentPlanTier === 'enterprise' ? '#E9D5FF' : (currentPlanTier === 'basic' ? '#BAE6FD' : '#FDE68A')}`,
+                    color: currentPlanTier.includes('enterprise') ? '#7E22CE' : (currentPlanTier.includes('basic') ? '#0284C7' : '#B45309'),
+                    background: currentPlanTier.includes('enterprise') ? '#FAF5FF' : (currentPlanTier.includes('basic') ? '#F0F9FF' : '#FEF3C7'),
+                    border: `1px solid ${currentPlanTier.includes('enterprise') ? '#E9D5FF' : (currentPlanTier.includes('basic') ? '#BAE6FD' : '#FDE68A')}`,
                     padding: '3px 10px',
                     borderRadius: '20px',
                     textTransform: 'uppercase',
                     letterSpacing: '0.04em'
                   }}>
-                    {currentPlanTier === 'enterprise' ? '🚀 ENTERPRISE' : currentPlanTier === 'basic' ? '⚡ BASIC STARTER' : '👑 PRO LUXURY'}
+                    {currentPlanTier.includes('enterprise') ? '🚀 ENTERPRISE' : currentPlanTier.includes('basic') ? '⚡ BASIC STARTER' : '👑 PRO LUXURY'}
                   </span>
                   <div style={{
                     background: statusConfig.bg,
@@ -939,7 +1009,7 @@ export default function BillingView({
                 </div>
 
                 <h2 style={{ fontSize: '1.65rem', fontWeight: 900, color: '#0F172A', margin: '0 0 6px 0', letterSpacing: '-0.02em' }}>
-                  {subData?.plan_name || (currentPlanTier === 'enterprise' ? 'Enterprise VIP Plan' : currentPlanTier === 'basic' ? (isComplimentary ? 'Basic Starter Plan (VIP)' : 'Basic Starter Plan') : (isComplimentary ? 'Pro Luxury Plan (VIP)' : 'Pro Luxury Plan'))}
+                  {subData?.plan_name || getPlanDetails(currentPlanTier)?.name || 'SaaS Subscription Plan'}
                 </h2>
                 <p style={{ fontSize: '0.80rem', color: '#64748B', margin: 0 }}>
                   {isComplimentary
@@ -955,7 +1025,7 @@ export default function BillingView({
                   {!isComplimentary && <span style={{ fontSize: '0.80rem', fontWeight: 600, color: '#64748B' }}> / month</span>}
                 </div>
                 <span style={{ fontSize: '0.70rem', color: isComplimentary ? '#7E22CE' : '#64748B', display: 'block', marginTop: '4px', fontWeight: isComplimentary ? 800 : 600 }}>
-                  {isComplimentary ? '🛡️ Super Admin Sponsored' : '+ 18% GST (Tax Invoice Included)'}
+                  {isComplimentary ? '🛡️ Super Admin Sponsored' : 'All-Inclusive (Tax Invoice Included)'}
                 </span>
               </div>
             </div>
@@ -1064,7 +1134,7 @@ export default function BillingView({
                 {autoRenewEnabled && !isComplimentary && (
                   <button
                     type="button"
-                    onClick={() => setShowAutoRenewModal(true)}
+                    onClick={() => { setAutoRenewError(''); setShowAutoRenewModal(true); }}
                     style={{
                       padding: '10px 16px',
                       borderRadius: '10px',
@@ -1078,6 +1148,45 @@ export default function BillingView({
                     }}
                   >
                     Manage Auto-Renew
+                  </button>
+                )}
+
+                {!autoRenewEnabled && !isComplimentary && subData?.cancel_requested_at && rawStatus !== 'cancelled' && rawStatus !== 'expired' && (
+                  <button
+                    type="button"
+                    disabled={reactivatingAutoRenew}
+                    onClick={handleReactivateAutoRenew}
+                    style={{
+                      padding: '10px 16px',
+                      borderRadius: '10px',
+                      border: '1.5px solid #059669',
+                      background: '#ECFDF5',
+                      color: '#065F46',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: reactivatingAutoRenew ? 'not-allowed' : 'pointer'
+                    }}
+                  >
+                    {reactivatingAutoRenew ? 'Reactivating...' : 'Resume Auto-Renew'}
+                  </button>
+                )}
+
+                {!isMandateActive && !isComplimentary && typeof onOpenBillingModal === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenBillingModal(currentPlanTier)}
+                    style={{
+                      padding: '10px 16px',
+                      borderRadius: '10px',
+                      border: '1.5px solid #0284C7',
+                      background: '#F0F9FF',
+                      color: '#0369A1',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {resolvedMandateStatus === 'bank_approval_pending' ? 'Verify Mandate Status' : 'Authorize AutoPay'}
                   </button>
                 )}
               </div>
@@ -1279,7 +1388,7 @@ export default function BillingView({
 
             {/* When Expanded: Full Grid */}
             {showAllFeatures && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '10px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: '10px' }}>
                 {planFeaturesList.map((f, i) => (
                   <div
                     key={i}
@@ -1466,7 +1575,7 @@ export default function BillingView({
               const isScheduledTarget = Boolean(scheduledPlanKey && planKeyNorm === scheduledPlanKey);
               const isEnterpriseTier = planKeyNorm.includes('enterprise');
               const isBasicTier = planKeyNorm.includes('basic');
-              const currentTierPrice = masterPlans.find(p => (p.key || '').toLowerCase() === currentPlanTier)?.price || Number(restaurantInfo?.plan_price) || Number(subData?.amount) || getPlanDetails(currentPlanTier)?.price || 0;
+              const currentTierPrice = masterPlans.find(p => (p.key || '').toLowerCase() === currentPlanTier)?.price || Number(restaurantInfo?.plan_price) || Number(subData?.subscription?.amount) || getPlanDetails(currentPlanTier)?.price || 0;
               const isUpgrade = !isCurrent && Number(plan.price) > Number(currentTierPrice);
 
               return (
@@ -1616,7 +1725,30 @@ export default function BillingView({
 
                   {/* Action CTA */}
                   <div style={{ marginTop: '16px' }}>
-                    {isCurrent ? (
+                    {isCurrent && !isMandateActive && !isComplimentary && typeof onOpenBillingModal === 'function' ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenBillingModal(plan.key)}
+                        style={{
+                          width: '100%',
+                          minHeight: '44px',
+                          borderRadius: '10px',
+                          border: '1.5px solid #0284C7',
+                          background: '#F0F9FF',
+                          color: '#0369A1',
+                          fontSize: '0.78rem',
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px'
+                        }}
+                      >
+                        <CreditCard size={15} />
+                        <span>Authorize AutoPay for Current Plan</span>
+                      </button>
+                    ) : isCurrent ? (
                       <button
                         type="button"
                         disabled
@@ -1778,7 +1910,7 @@ export default function BillingView({
                       <div>
                         <strong style={{ fontSize: '0.84rem', color: '#0F172A' }}>Tax Invoice #INV-{pay.id}</strong>
                         <div style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '1px' }}>
-                          Issued on {payDate ? payDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'} • {currentPlanTier.toUpperCase()} Plan
+                          Issued on {payDate ? payDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'} • {(pay.plan_name || pay.plan_key || currentPlanTier).toUpperCase()}
                         </div>
                       </div>
                     </div>
@@ -1820,21 +1952,27 @@ export default function BillingView({
           7. MODAL: AUTO-RENEW TURN OFF CONFIRMATION
          ========================================================================= */}
       {showAutoRenewModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(9, 12, 10, 0.6)',
-          backdropFilter: 'blur(2px)',
-          zIndex: 9999,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '16px'
-        }}>
-          <div className="billing-modal-card" style={{
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="autorenew-modal-title"
+          onClick={() => { if (!cancellingAutoRenew) setShowAutoRenewModal(false); }}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(9, 12, 10, 0.6)',
+            backdropFilter: 'blur(2px)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div className="billing-modal-card" onClick={(e) => e.stopPropagation()} style={{
             background: '#FFFFFF',
             borderRadius: '16px',
             maxWidth: '440px',
@@ -1852,7 +1990,7 @@ export default function BillingView({
               <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 <AlertTriangle size={22} />
               </div>
-              <h3 style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
+              <h3 id="autorenew-modal-title" style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
                 Turn off auto-renew?
               </h3>
             </div>
@@ -1860,6 +1998,12 @@ export default function BillingView({
             <p style={{ fontSize: '0.78rem', color: '#475569', margin: 0, lineHeight: 1.5 }}>
               Your current {currentPlanTier.toUpperCase()} plan will remain <strong>fully active until {formattedRenewalDate}</strong>. After this date, your subscription will not renew automatically.
             </p>
+
+            {autoRenewError && (
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', borderRadius: '10px', padding: '10px 12px', fontSize: '0.76rem', fontWeight: 700 }}>
+                {autoRenewError}
+              </div>
+            )}
 
             <div className="billing-modal-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '10px', marginTop: '10px' }}>
               <button
@@ -1906,21 +2050,27 @@ export default function BillingView({
           8. MODAL: INVOICE VIEWER & PRINT DIALOG
          ========================================================================= */}
       {selectedInvoice && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(9, 12, 10, 0.6)',
-          backdropFilter: 'blur(2px)',
-          zIndex: 9999,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '16px'
-        }}>
-          <div className="billing-modal-card" style={{
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="invoice-modal-title"
+          onClick={() => setSelectedInvoice(null)}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(9, 12, 10, 0.6)',
+            backdropFilter: 'blur(2px)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div className="billing-modal-card" onClick={(e) => e.stopPropagation()} style={{
             background: '#FFFFFF',
             borderRadius: '16px',
             maxWidth: '540px',
@@ -1940,14 +2090,15 @@ export default function BillingView({
                 <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#059669', textTransform: 'uppercase' }}>
                   TouchQR Official Tax Invoice
                 </span>
-                <h3 style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0F172A', margin: '2px 0 0 0' }}>
+                <h3 id="invoice-modal-title" style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0F172A', margin: '2px 0 0 0' }}>
                   Invoice #INV-{selectedInvoice.id}
                 </h3>
               </div>
               <button
                 type="button"
+                aria-label="Close invoice dialog"
                 onClick={() => setSelectedInvoice(null)}
-                style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', flexShrink: 0 }}
+                style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', flexShrink: 0, minWidth: '36px', minHeight: '36px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: '8px' }}
               >
                 <X size={18} />
               </button>
@@ -1976,10 +2127,17 @@ export default function BillingView({
                 <span>Amount</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', fontSize: '0.74rem', color: '#334155' }}>
-                <span style={{ minWidth: 0 }}>TouchQR {currentPlanTier.toUpperCase()} SaaS Monthly Subscription</span>
+                <span style={{ minWidth: 0 }}>TouchQR {(selectedInvoice.plan_name || selectedInvoice.plan_key || currentPlanTier).toUpperCase()} SaaS Monthly Subscription</span>
                 <strong style={{ color: '#064E3B', flexShrink: 0 }}>{sym}{formatPriceNumber(selectedInvoice.amount)}</strong>
               </div>
             </div>
+
+            {errorMsg && (
+              <div role="alert" style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '10px 12px', borderRadius: '10px', fontSize: '0.74rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                <span>{errorMsg}</span>
+              </div>
+            )}
 
             {/* Print & Close Buttons */}
             <div className="billing-modal-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '10px', marginTop: '10px' }}>

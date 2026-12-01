@@ -28,11 +28,7 @@ export function getCashfreeConfig() {
  * Async Cashfree Config Loader: Reads from process.env first, and falls back to system_settings DB table (configured via Super Admin)
  */
 export async function getCashfreeConfigAsync() {
-  let syncConfig = getCashfreeConfig();
-  if (syncConfig.isConfigured) {
-    return syncConfig;
-  }
-
+  const syncConfig = getCashfreeConfig();
   try {
     const rows = await query(`
       SELECT key, value FROM system_settings 
@@ -42,9 +38,13 @@ export async function getCashfreeConfigAsync() {
     const map = {};
     (rows || []).forEach(r => { map[r.key] = (r.value || '').trim(); });
 
-    const clientId = map.cashfree_app_id || map.cashfree_client_id || '';
-    const clientSecret = map.cashfree_secret_key || map.cashfree_client_secret || '';
-    const environment = (map.cashfree_environment || map.cashfree_env || 'sandbox').toLowerCase();
+    const clientId = syncConfig.clientId || map.cashfree_app_id || map.cashfree_client_id || '';
+    const clientSecret = syncConfig.clientSecret || map.cashfree_secret_key || map.cashfree_client_secret || '';
+    const hasExplicitEnvVar = Boolean(process.env.CASHFREE_ENVIRONMENT && process.env.CASHFREE_ENVIRONMENT.trim());
+    const environment = (hasExplicitEnvVar
+      ? syncConfig.environment
+      : (map.cashfree_environment || map.cashfree_env || syncConfig.environment || 'sandbox')
+    ).toLowerCase().trim();
     const isSandbox = environment !== 'production';
 
     const baseUrl = isSandbox 
@@ -199,7 +199,7 @@ export async function createCashfreeSubscriptionSession({
     authorization_details: {
       authorization_amount: 1,
       authorization_amount_refund: true,
-      return_url: returnUrl || null,
+      return_url: effectiveReturnUrl || null,
       payment_methods: ['upi', 'enach', 'card']
     }
   };

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ShieldCheck, Sparkles, ArrowRight, CheckCircle2, AlertCircle, LogOut, Check, Zap, Crown, Rocket } from 'lucide-react';
-import { createCashfreeSubscription, verifyCashfreeSubscription } from '../api/client';
+import { createCashfreeSubscription, verifyCashfreeSubscription, fetchPublicPlans } from '../api/client';
 import { SAAS_PLANS } from '../config/plans';
 
 const resolveFeatureStrings = (plan) => {
@@ -31,7 +31,10 @@ const resolveFeatureStrings = (plan) => {
 export default function SubscriptionBillingPage({ restoInfo, token, onProceedToDashboard }) {
   const [currentResto, setCurrentResto] = useState(restoInfo || null);
   const [planKey, setPlanKey] = useState('pro');
-  const [trialSettingDays, setTrialSettingDays] = useState(null);
+  const [trialSettingDays, setTrialSettingDays] = useState(16);
+  const [livePlans, setLivePlans] = useState([]);
+  const verifiedSubRef = useRef(new Set());
+  const redirectTimerRef = useRef(null);
 
   const [logoUrl, setLogoUrl] = useState(() => {
     let cached = '';
@@ -47,6 +50,17 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   const [pendingMsg, setPendingMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [mandateActive, setMandateActive] = useState(false);
+
+  // Fetch live DB plans catalog alongside settings
+  useEffect(() => {
+    let mounted = true;
+    fetchPublicPlans()
+      .then(list => {
+        if (mounted && Array.isArray(list)) setLivePlans(list);
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
 
   // Fetch dynamic system_settings default_trial_days & platform_logo_url on mount
   useEffect(() => {
@@ -134,7 +148,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
     
     // Authoritative Tier Resolution: URL ?plan -> DB activeResto.plan_tier -> localStorage -> fallback 'pro'
     const targetTier = (urlPlan || activeResto?.plan_tier || savedPlan || 'pro').toLowerCase().trim();
-    if (SAAS_PLANS[targetTier]) {
+    if (SAAS_PLANS[targetTier] || livePlans.some(p => String(p.key || '').toLowerCase() === targetTier)) {
       setPlanKey(targetTier);
     }
 
@@ -142,15 +156,17 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
     if (activeResto?.mandate_status === 'active') {
       setMandateActive(true);
     }
-  }, [currentResto, restoInfo]);
+  }, [currentResto, restoInfo, livePlans]);
 
-  // 3. Active 3-second Subscription Status Polling: Detects live Cashfree payment/mandate authorization automatically
+  // 3. Active 3-second Subscription Status Polling: ONLY redirects when Cashfree AutoPay mandate actually activates!
   useEffect(() => {
     if (mandateActive) {
-      const timer = setTimeout(() => {
+      redirectTimerRef.current = setTimeout(() => {
         if (onProceedToDashboard) onProceedToDashboard();
       }, 1000);
-      return () => clearTimeout(timer);
+      return () => {
+        if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+      };
     }
 
     const authToken = token || localStorage.getItem('touchqr_admin_token') || localStorage.getItem('adminToken');
@@ -163,16 +179,16 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         });
         if (res.ok) {
           const data = await res.json();
-          if (data && (data.mandate_status === 'active' || data.status === 'trialing' || data.status === 'active')) {
+          const isRealPaidMandateActive = data && data.mandate_status === 'active';
+          if (isRealPaidMandateActive) {
             setMandateActive(true);
             setErrorMsg('');
             setPendingMsg('');
-            setStatusMsg('✅ Cashfree Mandate Authorized Successfully! Free Trial Active. Redirecting...');
+            setStatusMsg('✅ Cashfree Mandate Authorized Successfully! AutoPay Active. Redirecting...');
             try {
               window.history.replaceState({}, document.title, window.location.pathname);
             } catch (e) {}
             clearInterval(pollInterval);
-            if (onProceedToDashboard) onProceedToDashboard();
           }
         }
       } catch (e) {
@@ -191,7 +207,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   // Calculate dynamic trial days: from DB trial dates if present, else dynamic trialSettingDays
   const calcDays = (activeResto?.trial_started_at && activeResto?.trial_ends_at) 
     ? Math.max(1, Math.round((new Date(activeResto.trial_ends_at) - new Date(activeResto.trial_started_at)) / (86400 * 1000)))
-    : trialSettingDays;
+    : (trialSettingDays || 16);
 
   const trialStart = activeResto?.trial_started_at ? new Date(activeResto.trial_started_at) : now;
   const trialEnd = activeResto?.trial_ends_at 
@@ -248,15 +264,17 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         setPendingMsg('');
         setErrorMsg(`⚠️ Subscription authorization failed or cancelled. Status: ${statusParam}`);
       }
-    } else if (subIdParam) {
+    } else if (subIdParam && !verifiedSubRef.current.has(subIdParam)) {
+      verifiedSubRef.current.add(subIdParam);
       handleVerifySubscription(subIdParam);
     }
-  }, [calcDays, onProceedToDashboard]);
+  }, [calcDays]);
 
   // Initiate Cashfree Subscription Mandate Checkout
   const handleStartFreeTrialMandate = async () => {
     setAuthorizing(true);
     setErrorMsg('');
+    setPendingMsg('');
     setStatusMsg('');
     localStorage.removeItem('pending_subscription_id');
 
@@ -269,64 +287,70 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
       console.log('[Cashfree Checkout] Initiating subscription for plan_tier:', planKey);
       const subRes = await createCashfreeSubscription(planKey, authToken);
 
-      if (!subRes || (!subRes.subscription_id && !subRes.payment_session_id)) {
+      if (!subRes || subRes.success === false || (!subRes.subscription_id && !subRes.payment_session_id)) {
         throw new Error(subRes?.error || subRes?.message || 'Failed to generate Cashfree subscription session');
       }
 
       const subscriptionId = subRes.subscription_id;
-
       if (subscriptionId) {
         localStorage.setItem('pending_subscription_id', subscriptionId);
       }
 
       setStatusMsg('🚀 Session generated! Opening Cashfree UPI AutoPay Checkout...');
 
-      // Mode A: Direct redirect if Cashfree returned an auth_link / auth_url / payment_link
+      // Mode A: Direct redirect if Cashfree returned an auth_link
       const checkoutUrl = subRes.auth_link || subRes.auth_url || subRes.payment_link;
       if (checkoutUrl) {
-        console.log('[Cashfree Checkout] Redirecting browser to Cashfree Checkout URL:', checkoutUrl);
         setStatusMsg('🚀 Redirecting to Cashfree Official UPI AutoPay Checkout...');
         window.location.href = checkoutUrl;
         return;
       }
 
-      // Mode B: Launch Cashfree JS SDK v3 Subscriptions Checkout (subsSessionId)
+      // Mode B: Launch Cashfree JS SDK v3 Subscriptions Checkout (ensure SDK script is loaded)
       const sessionId = subRes.subscription_session_id || subRes.payment_session_id;
+      if (!window.Cashfree) {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+          script.onload = resolve;
+          script.onerror = () => reject(new Error('Failed to load Cashfree checkout SDK'));
+          document.body.appendChild(script);
+        });
+      }
+
       const isSandboxMode = subRes.is_sandbox !== false && subRes.environment !== 'production';
       const sdkMode = subRes.environment || (isSandboxMode ? 'sandbox' : 'production');
       if (sessionId && typeof window.Cashfree === 'function') {
         const cashfree = window.Cashfree({ mode: sdkMode });
-        console.log('[Cashfree SDK] Launching subscription checkout for session:', sessionId);
-        
+        const checkoutPayload = {
+          subsSessionId: sessionId,
+          subscriptionSessionId: sessionId,
+          redirectTarget: '_modal'
+        };
+        let checkoutResult = null;
         if (typeof cashfree.subscriptionsCheckout === 'function') {
-          cashfree.subscriptionsCheckout({
-            subsSessionId: sessionId,
-            subscriptionSessionId: sessionId,
-            redirectTarget: '_self'
-          });
-          return;
+          checkoutResult = await cashfree.subscriptionsCheckout(checkoutPayload);
         } else if (typeof cashfree.checkout === 'function') {
-          cashfree.checkout({
-            subsSessionId: sessionId,
-            subscriptionSessionId: sessionId,
-            redirectTarget: '_self'
-          });
-          return;
+          checkoutResult = await cashfree.checkout(checkoutPayload);
+        } else {
+          throw new Error('Cashfree JS checkout method unavailable.');
         }
-      }
 
-      // Mode C: Fallback Direct URL Redirect for Cashfree Subscriptions
-      if (sessionId) {
-        const domain = isSandboxMode ? 'sandbox.cashfree.com' : 'api.cashfree.com';
-        const directSubUrl = subRes.auth_link || `https://${domain}/subscriptions/auth?sub_session_id=${encodeURIComponent(sessionId)}`;
-        console.log('[Cashfree Checkout] Redirecting to direct subscription URL:', directSubUrl);
-        window.location.href = directSubUrl;
+        if (checkoutResult?.error) {
+          throw new Error(checkoutResult.error.message || 'Cashfree authorization was cancelled or failed.');
+        }
+
+        if (subscriptionId) {
+          await handleVerifySubscription(subscriptionId);
+        }
+        setAuthorizing(false);
         return;
       }
 
       throw new Error(subRes.message || 'Failed to initialize Cashfree Payment Checkout. Please try again.');
     } catch (err) {
       console.error('[Cashfree Subscription Error]', err);
+      setStatusMsg('');
       setErrorMsg(err.message || 'Failed to start Cashfree checkout. Please try again.');
       setAuthorizing(false);
     }
@@ -335,23 +359,36 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   const handleVerifySubscription = async (subId) => {
     if (!subId) return;
     setVerifying(true);
+    setErrorMsg('');
     try {
       const authToken = token || localStorage.getItem('touchqr_admin_token') || localStorage.getItem('adminToken');
       const res = await verifyCashfreeSubscription(subId, authToken);
 
-      if (res.authorized === true || res.subscription_status === 'ACTIVE') {
-        setMandateActive(true);
-        setStatusMsg(`✅ Cashfree Mandate Authorized Successfully! ${calcDays}-Day Free Trial is Active.`);
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('subscription_id');
+        cleanUrl.searchParams.delete('sub_id');
+        window.history.replaceState({}, document.title, `${cleanUrl.pathname}${cleanUrl.search}`);
+      } catch (_) {}
+
+      const st = String(res?.subscription_status || res?.mandate_status || '').toUpperCase();
+      if (res?.authorized === true || st === 'ACTIVE' || st === 'COMPLETED') {
+        setPendingMsg('');
+        setMandateActive(res.mandate_status === 'active' || st === 'ACTIVE' || st === 'COMPLETED');
+        setStatusMsg(res.mandate_status === 'bank_approval_pending'
+          ? '🟡 Mandate authorized and pending bank approval.'
+          : `✅ Cashfree Mandate Authorized Successfully! ${calcDays}-Day Free Trial is Active.`);
+      } else if (res?.mandate_status === 'failed' || ['FAILED', 'REJECTED', 'CANCELLED'].includes(st)) {
+        setMandateActive(false);
+        setStatusMsg('');
+        setErrorMsg(`⚠️ Subscription authorization failed or cancelled (${st || 'FAILED'}). Please try again.`);
       } else {
         setMandateActive(false);
-        if (res.subscription_status === 'INITIALIZED') {
-          setStatusMsg('⏳ Subscription mandate created. Please complete UPI AutoPay authorization to activate.');
-        } else {
-          setStatusMsg(`⏳ Subscription Status: ${res.subscription_status || 'PENDING'}`);
-        }
+        setPendingMsg('⏳ Subscription mandate created. Please complete UPI AutoPay authorization to activate.');
       }
     } catch (err) {
       console.warn('Verification error:', err);
+      setErrorMsg(err.message || 'Could not verify subscription status with gateway.');
     } finally {
       setVerifying(false);
     }
@@ -372,13 +409,30 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   const targetIndustry = isHotel ? 'hotel' : (isCinema ? 'cinema' : 'restaurant');
 
   const visiblePlans = useMemo(() => {
-    const list = Object.values(SAAS_PLANS).filter(p => (p.industry || 'restaurant') === targetIndustry || p.key.startsWith(targetIndustry));
-    return list.length > 0 ? list : Object.values(SAAS_PLANS).filter(p => ['basic', 'pro', 'enterprise'].includes(p.key));
-  }, [targetIndustry]);
+    const source = livePlans.length > 0 ? livePlans : Object.values(SAAS_PLANS);
+    const list = source.filter(p => (p.industry || 'restaurant').toLowerCase() === targetIndustry || String(p.key || '').toLowerCase().startsWith(targetIndustry));
+    return list.length > 0 ? list : source.filter(p => ['basic', 'pro', 'enterprise'].includes(String(p.key || '').toLowerCase()));
+  }, [livePlans, targetIndustry]);
 
-  const currentPlan = visiblePlans.find(p => p.key === planKey) || SAAS_PLANS[planKey] || visiblePlans[0] || SAAS_PLANS.pro;
-  const monthlyPrice = currentPlan.price;
+  const currentPlan = visiblePlans.find(p => String(p.key || '').toLowerCase() === planKey)
+    || livePlans.find(p => String(p.key || '').toLowerCase() === planKey)
+    || SAAS_PLANS[planKey]
+    || visiblePlans[0]
+    || SAAS_PLANS.pro;
+  const monthlyPrice = Number(currentPlan.price ?? 999);
   const planFeatureStrings = useMemo(() => resolveFeatureStrings(currentPlan), [currentPlan]);
+  const hasVipFlags = Boolean(
+    activeResto?.subscription_type === 'ADMIN_GRANTED' ||
+    activeResto?.mandate_status === 'admin_granted' ||
+    activeResto?.is_complimentary ||
+    activeResto?.is_vip
+  );
+  const rawVipExp = activeResto?.plan_expires_at ? String(activeResto.plan_expires_at).trim() : '';
+  const vipExp = rawVipExp
+    ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(rawVipExp) ? `${rawVipExp}T23:59:59Z` : rawVipExp)
+    : null;
+  const isVipStillValid = hasVipFlags && (!vipExp || isNaN(vipExp.getTime()) || vipExp.getTime() >= Date.now());
+  const isVipLifetime = Boolean(vipExp && !isNaN(vipExp.getTime()) && vipExp.getFullYear() > 2030);
 
   return (
     <div style={{
@@ -749,7 +803,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         )}
 
         {/* Action Buttons */}
-        {activeResto?.subscription_type === 'ADMIN_GRANTED' || activeResto?.mandate_status === 'admin_granted' || activeResto?.is_complimentary || activeResto?.is_vip ? (
+        {isVipStillValid ? (
           <div>
             <div style={{
               background: 'rgba(59, 130, 246, 0.2)',
@@ -768,7 +822,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               </div>
               <div>Plan: <strong>{activeResto?.plan_name ? activeResto.plan_name.toUpperCase() : 'ENTERPRISE VIP ACCESS'}</strong></div>
               <div>Current Charge: <strong>₹0 / month (Free Access)</strong></div>
-              <div>Valid Until: <strong>{activeResto?.plan_expires_at ? (new Date(activeResto.plan_expires_at).getFullYear() >= 2099 ? '♾️ Lifetime Access' : new Date(activeResto.plan_expires_at).toLocaleDateString('en-IN')) : '♾️ Lifetime Access'}</strong></div>
+              <div>Valid Until: <strong>{(!vipExp || isNaN(vipExp.getTime()) || isVipLifetime) ? '♾️ Lifetime Access' : vipExp.toLocaleDateString('en-IN')}</strong></div>
               <div style={{ fontSize: '0.75rem', marginTop: '6px', color: '#CBD5E1' }}>
                 🛡️ Your account has been provided free of charge by TouchQR Super Admin. No Cashfree payment required.
               </div>

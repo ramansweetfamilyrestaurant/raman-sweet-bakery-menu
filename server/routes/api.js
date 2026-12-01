@@ -15,7 +15,8 @@ import {
   kdsPinRateLimiter
 } from '../middleware/rateLimiters.js';
 import { JWT_SECRET } from '../config/jwt.js';
-import { isAuthoritativeComplimentaryTenant } from '../services/subscriptionState.js';
+import { registerPublicCacheInvalidator } from '../middleware/auth.js';
+import { isAuthoritativeComplimentaryTenant, resolveCanonicalSubscriptionState } from '../services/subscriptionState.js';
 import { resolvePlanAllowedThemes } from '../config/themes.js';
 import { exchangeAuthCode } from '../services/authCodeService.js';
 import { calculateOfferPrice, roundOfferCurrency } from '../../src/utils/offerPricing.js';
@@ -136,6 +137,55 @@ function isSpacePaused(inactiveSpacesStr, spaceType, spaceNum) {
     })
     .filter(Boolean);
   return entries.includes(targetKey) || entries.includes(bareNum);
+}
+
+function isRestoSuspended(resto) {
+  return Boolean(resto && (resto.active === 0 || resto.active === false || resto.active === '0' || resto.active === 'false'));
+}
+
+async function isPublicSubscriptionBlocked(resto, queryFn = query) {
+  if (!resto || !resto.id) return false;
+  if (isRestoSuspended(resto)) return true;
+
+  const subType = String(resto.subscription_type || '').toUpperCase().trim();
+  const mandate = String(resto.mandate_status || '').toLowerCase().trim();
+  const hasExplicitExpiry = Boolean(resto.trial_ends_at || resto.plan_expires_at);
+  const hasExplicitSubMarkers = Boolean(
+    subType === 'ADMIN_GRANTED' ||
+    mandate === 'admin_granted' ||
+    mandate === 'cancelled' ||
+    mandate === 'failed' ||
+    mandate === 'expired'
+  );
+
+  let sub = null;
+  try {
+    const subRows = await queryFn(
+      `SELECT * FROM subscriptions
+       WHERE restaurant_id = $1
+       ORDER BY CASE
+         WHEN status IN ('active', 'trialing', 'awaiting_charge') THEN 0
+         WHEN status IN ('paused', 'payment_failed') THEN 1
+         WHEN status = 'pending' THEN 2
+         ELSE 3
+       END ASC, id DESC LIMIT 1`,
+      [resto.id]
+    );
+    sub = subRows?.[0] || null;
+  } catch (_) {
+    return false;
+  }
+
+  // Minimal fixture restaurants without explicit trial/plan expiry, VIP marker, or terminal sub remain accessible
+  if (!hasExplicitExpiry && !sub && !hasExplicitSubMarkers) {
+    return false;
+  }
+  if (!hasExplicitExpiry && sub && !sub.current_period_end && !sub.trial_end && ['pending', 'trialing', 'active', 'awaiting_charge'].includes(String(sub.status || '').toLowerCase()) && !hasExplicitSubMarkers) {
+    return false;
+  }
+
+  const canonical = resolveCanonicalSubscriptionState({ resto, sub, now: new Date() });
+  return canonical.active === false;
 }
 
 function normalizeObserverTableKey(tableNumber) {
@@ -334,16 +384,19 @@ router.get('/keys', async (req, res) => {
 router.get('/plans', async (req, res) => {
   try {
     const { industry } = req.query;
-    let querySql = 'SELECT * FROM saas_plans';
+    let querySql = "SELECT * FROM saas_plans WHERE (is_active IS NULL OR LOWER(CAST(is_active AS TEXT)) IN ('1', 'true', 't'))";
     const params = [];
     if (industry && typeof industry === 'string' && industry.trim() !== '' && industry !== 'all') {
-      querySql += ' WHERE LOWER(COALESCE(industry, \'restaurant\')) = $1';
+      querySql += " AND LOWER(COALESCE(industry, 'restaurant')) = $1";
       params.push(industry.trim().toLowerCase());
     }
     querySql += ' ORDER BY price ASC';
 
     const plans = await query(querySql, params);
-    const isValTrue = (val, def = true) => val !== undefined && val !== null ? (val === 1 || val === true || val === '1') : def;
+    const isValTrue = (val, def = true) => {
+      if (val === undefined || val === null) return def;
+      return val === 1 || val === true || val === '1' || String(val).trim().toLowerCase() === 'true';
+    };
     const result = (plans || []).map(p => ({
       id: p.id,
       key: p.key,
@@ -361,9 +414,19 @@ router.get('/plans', async (req, res) => {
       max_dishes: p.max_dishes !== undefined && p.max_dishes !== null ? Number(p.max_dishes) : 9999,
       max_categories: p.max_categories !== undefined && p.max_categories !== null ? Number(p.max_categories) : 9999,
       max_combos: p.max_combos !== undefined && p.max_combos !== null ? Number(p.max_combos) : 10,
+      max_cabins: p.max_cabins !== undefined && p.max_cabins !== null ? Number(p.max_cabins) : 0,
+      max_vip: p.max_vip !== undefined && p.max_vip !== null ? Number(p.max_vip) : 0,
       max_staff_accounts: p.max_staff_accounts !== undefined && p.max_staff_accounts !== null ? Number(p.max_staff_accounts) : 9999,
       order_retention_days: p.order_retention_days !== undefined && p.order_retention_days !== null ? Number(p.order_retention_days) : 365,
+      tables_enabled: isValTrue(p.tables_enabled, true),
+      cabins_enabled: isValTrue(p.cabins_enabled, false),
+      vip_enabled: isValTrue(p.vip_enabled, false),
+      rooms_enabled: isValTrue(p.rooms_enabled, true),
+      screens_enabled: isValTrue(p.screens_enabled, true),
+      seats_enabled: isValTrue(p.seats_enabled, true),
+      counter_ordering_enabled: isValTrue(p.counter_ordering_enabled, String(p.key || '').toLowerCase() !== 'basic'),
       whatsapp_enabled: isValTrue(p.whatsapp_ordering_enabled ?? p.whatsapp_enabled, true),
+      whatsapp_ordering_enabled: isValTrue(p.whatsapp_ordering_enabled ?? p.whatsapp_enabled, true),
       direct_ordering_enabled: isValTrue(p.direct_ordering_enabled, false),
       google_reviews_enabled: isValTrue(p.google_reviews_enabled, true),
       kds_enabled: isValTrue(p.kds_enabled, false),
@@ -380,7 +443,8 @@ router.get('/plans', async (req, res) => {
       analytics_export_enabled: isValTrue(p.analytics_export_enabled, true),
       amenities_booking_enabled: isValTrue(p.amenities_booking_enabled, true),
       seat_runner_dispatch_enabled: isValTrue(p.seat_runner_dispatch_enabled, true),
-      interval_rush_mode_enabled: isValTrue(p.interval_rush_mode_enabled, true)
+      interval_rush_mode_enabled: isValTrue(p.interval_rush_mode_enabled, true),
+      allowed_themes: resolvePlanAllowedThemes(p, p.key)
     }));
     res.json(result);
   } catch (err) {
@@ -599,6 +663,11 @@ export function clearMenuBundleCache(targetSlug) {
     menuBundleGlobalGen += 1;
   }
 }
+
+registerPublicCacheInvalidator(() => {
+  clearRestoResolveCache();
+  clearMenuBundleCache();
+});
 
 // 🏷️ Authoritative GST & Financial Calculation Utility (5% Total = 2.5% CGST + 2.5% SGST)
 export function calculateOrderTax(subtotal, gstEnabled) {
@@ -905,10 +974,18 @@ router.get('/menu-bundle', async (req, res) => {
     }
 
     const isActive = resto.active === 1 || resto.active === true || resto.active === '1' || resto.active === undefined || resto.active === null;
-    if (!isActive || resto.active === false || resto.active === 0 || resto.active === 'false') {
+    if (!isActive || isRestoSuspended(resto)) {
       return res.status(403).json({
         error: 'Restaurant Suspended',
         suspended: true,
+        name: resto.name,
+        slug: resto.slug
+      });
+    }
+    if (await isPublicSubscriptionBlocked(resto)) {
+      return res.status(403).json({
+        error: 'Subscription Expired',
+        subscription_expired: true,
         name: resto.name,
         slug: resto.slug
       });
@@ -1096,6 +1173,11 @@ router.get('/menu-bundle', async (req, res) => {
       total_seats: resto.total_seats !== undefined && resto.total_seats !== null ? Number(resto.total_seats) : 0,
       table_prefix: resto.table_prefix || 'table',
       counter_ordering_enabled: (() => {
+        if (isComplimentary) {
+          return resto.counter_ordering_enabled === undefined || resto.counter_ordering_enabled === null
+            ? true
+            : (resto.counter_ordering_enabled === 1 || resto.counter_ordering_enabled === true || resto.counter_ordering_enabled === '1' || resto.counter_ordering_enabled === 'true');
+        }
         const isPlanPos = (saasP.counter_ordering_enabled !== undefined && saasP.counter_ordering_enabled !== null)
           ? (saasP.counter_ordering_enabled === 1 || saasP.counter_ordering_enabled === true || saasP.counter_ordering_enabled === '1' || saasP.counter_ordering_enabled === 'true')
           : (planTierKey !== 'basic');
@@ -1183,6 +1265,13 @@ router.get('/info', async (req, res) => {
           slug: resto.slug
         });
       }
+    } else if (!isAuthorizedAdminForResto && (await isPublicSubscriptionBlocked(resto))) {
+      return res.status(403).json({
+        error: 'Subscription Expired',
+        subscription_expired: true,
+        name: resto.name,
+        slug: resto.slug
+      });
     }
 
     // Parse filters_visibility if stored as JSON string or object
@@ -1474,6 +1563,9 @@ router.get('/categories', async (req, res) => {
       if (isSuspended) {
         return res.status(403).json({ error: 'Restaurant Suspended', suspended: true });
       }
+      if (await isPublicSubscriptionBlocked(resto)) {
+        return res.status(403).json({ error: 'Subscription Expired', subscription_expired: true, name: resto.name, slug: resto.slug });
+      }
 
       targetId = resto.id;
     }
@@ -1529,6 +1621,9 @@ router.get('/dishes', async (req, res) => {
       const isSuspended = resto.active === 0 || resto.active === false || resto.active === '0' || resto.active === 'false';
       if (isSuspended) {
         return res.status(403).json({ error: 'Restaurant Suspended', suspended: true });
+      }
+      if (await isPublicSubscriptionBlocked(resto)) {
+        return res.status(403).json({ error: 'Subscription Expired', subscription_expired: true, name: resto.name, slug: resto.slug });
       }
 
       targetId = resto.id;
@@ -1630,6 +1725,9 @@ router.get('/combos', async (req, res) => {
     if (isSuspended) {
       return res.status(403).json({ error: 'Restaurant Suspended', suspended: true });
     }
+    if (await isPublicSubscriptionBlocked(resto)) {
+      return res.status(403).json({ error: 'Subscription Expired', subscription_expired: true, name: resto.name, slug: resto.slug });
+    }
 
     let combos = await query('SELECT * FROM combos WHERE restaurant_id = $1 AND (available = true OR available IS NOT FALSE) ORDER BY sort_order ASC, id DESC', [resto.id]);
     let allDishes = await query(
@@ -1670,7 +1768,7 @@ router.get('/orders/presence-policy', async (req, res) => {
       return res.status(404).json({ error: 'restaurant_not_found', message: 'Restaurant not found' });
     }
 
-    if (resto.active === 0 || resto.active === false || resto.active === 'false') {
+    if (isRestoSuspended(resto) || (await isPublicSubscriptionBlocked(resto))) {
       return res.status(403).json({ error: 'restaurant_inactive', message: 'Restaurant is currently inactive' });
     }
 
@@ -1728,7 +1826,11 @@ router.get('/orders/presence-status/:verificationToken', async (req, res) => {
     }
 
     const rows = await query(
-      'SELECT v.*, r.slug, r.qr_secret, r.active AS resto_active, r.direct_ordering_enabled FROM table_location_verifications v JOIN restaurants r ON v.restaurant_id = r.id WHERE v.verification_token = $1',
+      `SELECT v.*, r.slug, r.qr_secret, r.active AS resto_active, r.direct_ordering_enabled,
+              r.subscription_type, r.mandate_status, r.trial_ends_at, r.plan_expires_at, r.grace_period_expires_at
+       FROM table_location_verifications v
+       JOIN restaurants r ON v.restaurant_id = r.id
+       WHERE v.verification_token = $1`,
       [rawToken]
     );
 
@@ -1739,6 +1841,18 @@ router.get('/orders/presence-status/:verificationToken', async (req, res) => {
     const record = rows[0];
     if (record.resto_active === 0 || record.resto_active === false || record.resto_active === '0' || record.resto_active === 'false') {
       return res.status(403).json({ error: 'restaurant_inactive', message: 'Restaurant is currently inactive' });
+    }
+    const blockedBySub = await isPublicSubscriptionBlocked({
+      id: record.restaurant_id,
+      active: record.resto_active,
+      subscription_type: record.subscription_type,
+      mandate_status: record.mandate_status,
+      trial_ends_at: record.trial_ends_at,
+      plan_expires_at: record.plan_expires_at,
+      grace_period_expires_at: record.grace_period_expires_at
+    });
+    if (blockedBySub) {
+      return res.status(403).json({ error: 'subscription_expired', subscription_expired: true, message: 'Subscription expired for this restaurant' });
     }
     if (!isFlagEnabled(record.direct_ordering_enabled, true)) {
       return res.status(403).json({ error: 'ordering_disabled', message: 'Ordering is disabled for this restaurant' });
@@ -1868,7 +1982,7 @@ router.post('/orders/verify-location', locationVerifyRateLimiter, async (req, re
     }
 
     // Step 3: Validate Restaurant is Active
-    if (resto.active === 0 || resto.active === false || resto.active === 'false') {
+    if (isRestoSuspended(resto) || (await isPublicSubscriptionBlocked(resto))) {
       return res.status(403).json({ error: 'restaurant_inactive', message: 'Restaurant is currently inactive' });
     }
 
@@ -2169,7 +2283,7 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
     }
 
     // 2. Validate Restaurant is Active
-    if (resto.active === 0 || resto.active === false || resto.active === 'false') {
+    if (isRestoSuspended(resto) || (await isPublicSubscriptionBlocked(resto))) {
       return res.status(403).json({ error: 'restaurant_inactive', message: 'Restaurant is currently inactive' });
     }
 
@@ -2493,7 +2607,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     }
 
     // Step 3: Validate Restaurant is Active & Subscribed
-    if (resto.active === 0 || resto.active === false || resto.active === 'false') {
+    if (isRestoSuspended(resto) || (await isPublicSubscriptionBlocked(resto))) {
       return res.status(403).json({
         error: 'restaurant_inactive',
         message: 'This restaurant is currently closed / offline.'
@@ -3756,7 +3870,7 @@ router.get('/orders/active-table', async (req, res) => {
     if (!table_number) return res.json(null);
     const resto = await resolveRestaurant(req, slug);
     if (!resto) return res.status(404).json({ error: 'Restaurant not found' });
-    if (resto.active === 0 || resto.active === false || resto.active === 'false') {
+    if (isRestoSuspended(resto) || (await isPublicSubscriptionBlocked(resto))) {
       return res.status(403).json({ error: 'restaurant_inactive', message: 'Restaurant is currently inactive' });
     }
     const targetId = resto.id;
@@ -4098,8 +4212,11 @@ router.get('/orders/live-stream', async (req, res) => {
     if (!resto) {
       return res.status(404).json({ error: 'Restaurant not found' });
     }
-    if (resto.active === 0 || resto.active === false || resto.active === '0' || resto.active === 'false') {
+    if (isRestoSuspended(resto)) {
       return res.status(403).json({ error: 'restaurant_inactive' });
+    }
+    if (await isPublicSubscriptionBlocked(resto)) {
+      return res.status(403).json({ error: 'subscription_expired', subscription_expired: true });
     }
 
     const targetId = resto.id;
@@ -4266,7 +4383,7 @@ router.post('/service-requests', serviceRequestRateLimiter, async (req, res) => 
     if (!resto) {
       return res.status(404).json({ error: 'Restaurant not found' });
     }
-    if (resto.active === 0 || resto.active === false || resto.active === 'false') {
+    if (isRestoSuspended(resto) || (await isPublicSubscriptionBlocked(resto))) {
       return res.status(403).json({ error: 'restaurant_inactive', message: 'Restaurant is currently inactive' });
     }
 
@@ -4484,16 +4601,18 @@ export async function verifyKdsTenantAndEntitlement(restoOrSlug, queryFn = query
     return { authorized: false, status: 404, error: 'restaurant_not_found', message: 'Restaurant not found' };
   }
 
-  // 2. Check authoritative restaurant suspension
-  const isSuspended = resto.active === false || resto.active === 0 || resto.active === '0' || resto.active === 'false';
-  if (isSuspended) {
+  // 2. Check authoritative restaurant suspension & subscription validity
+  if (isRestoSuspended(resto)) {
     // 3. Reject suspended restaurants with HTTP 403 and RESTAURANT_SUSPENDED
     return { authorized: false, status: 403, error: 'RESTAURANT_SUSPENDED', message: 'Restaurant account is suspended.' };
+  }
+  if (await isPublicSubscriptionBlocked(resto, queryFn)) {
+    return { authorized: false, status: 403, error: 'SUBSCRIPTION_EXPIRED', message: 'Subscription has expired or is inactive.' };
   }
 
   // 4. For complimentary/VIP, check if their granted plan includes KDS
   const planTierKey = resto.plan_tier ? String(resto.plan_tier).trim().toLowerCase() : '';
-  const isEnterpriseOrVipUltra = (planTierKey === 'enterprise' || planTierKey === 'vip_ultra' || planTierKey === 'vip_ultra_plan' || planTierKey === 'vip');
+  const isEnterpriseOrVipUltra = (planTierKey.includes('enterprise') || planTierKey === 'vip_ultra' || planTierKey === 'vip_ultra_plan' || planTierKey === 'vip');
   const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
   if (isComplimentary && isEnterpriseOrVipUltra) {
     return { authorized: true, resto };

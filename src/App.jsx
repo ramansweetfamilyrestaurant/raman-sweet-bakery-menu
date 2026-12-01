@@ -2360,6 +2360,15 @@ export default function App() {
               console.log('[PUBLIC TENANT] resolved restaurant id:', infoData.id);
               console.log('[PUBLIC TENANT] resolved restaurant name:', infoData.name);
             }
+          } else if (bundleRes.status === 403) {
+            const errPayload = await bundleRes.json().catch(() => ({}));
+            if (errPayload?.suspended || errPayload?.subscription_expired) {
+              setRestaurantStatus('suspended');
+              if (errPayload.name) setInfo(prev => ({ ...(prev || {}), name: errPayload.name, slug: errPayload.slug || slug, suspended: true }));
+              setLoading(false);
+              return;
+            }
+            console.warn('[MENU] menu-bundle HTTP status:', bundleRes.status);
           } else {
             console.warn('[MENU] menu-bundle HTTP status:', bundleRes.status);
           }
@@ -2448,10 +2457,10 @@ export default function App() {
     } catch (err) {
       console.error('Error loading digital menu data:', err);
       const errMsg = String(err.message || '');
-      if (errMsg.includes('404') || errMsg.toLowerCase().includes('not found')) {
-        setRestaurantStatus('not_found');
-      } else if (errMsg.includes('403') || errMsg.toLowerCase().includes('suspended')) {
+      if (err.isSubscriptionExpired || errMsg.includes('403') || errMsg.toLowerCase().includes('suspended') || errMsg.toLowerCase().includes('subscription expired')) {
         setRestaurantStatus('suspended');
+      } else if (errMsg.includes('404') || errMsg.toLowerCase().includes('not found')) {
+        setRestaurantStatus('not_found');
       }
     } finally {
       setLoading(false);

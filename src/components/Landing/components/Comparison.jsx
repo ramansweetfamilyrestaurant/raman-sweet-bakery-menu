@@ -7,6 +7,25 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
   const setSelectedIndustry = propSetIndustry || setInternalIndustry;
 
   const [activeMobileTab, setActiveMobileTab] = useState('pro');
+  const [livePlanPrices, setLivePlanPrices] = useState({});
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/plans')
+      .then(res => (res.ok ? res.json() : []))
+      .then(list => {
+        if (!active || !Array.isArray(list)) return;
+        const priceMap = {};
+        list.forEach(p => {
+          if (p && p.key && p.price !== undefined && p.price !== null) {
+            priceMap[String(p.key).toLowerCase()] = Number(p.price);
+          }
+        });
+        setLivePlanPrices(priceMap);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (selectedIndustry === 'hotel') {
@@ -28,15 +47,15 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
       rows: [
         { feature: 'Dining Tables Capacity', basic: 'Up to 20 Tables', pro: 'Up to 100 Tables', enterprise: 'Unlimited Tables' },
         { feature: 'Digital QR Menus, Catalogs & Luxury Themes', basic: true, pro: true, enterprise: true },
-        { feature: 'Menu Items & Categories Limit', basic: 'Up to 50 Items', pro: 'Unlimited', enterprise: 'Unlimited' },
+        { feature: 'Menu Items & Categories Limit', basic: 'Up to 50 Items', pro: 'Up to 500 Items', enterprise: 'Unlimited' },
         { feature: 'Smart AI Google Reviews Booster', basic: false, pro: true, enterprise: true },
         { feature: 'WhatsApp Order Confirmations', basic: false, pro: true, enterprise: true },
         { feature: 'Direct Customer Table QR Ordering', basic: false, pro: false, enterprise: true },
-        { feature: 'Live Kitchen Siren & KOT Tickets', basic: false, pro: false, enterprise: true },
+        { feature: 'Live Kitchen Siren & KOT Tickets', basic: false, pro: true, enterprise: true },
         { feature: 'Thermal Printer Invoicing', basic: false, pro: 'Single KOT', enterprise: 'Dual KOT (Kitchen+Counter)' },
         { feature: 'Table Floor Map & Occupancy Layout', basic: false, pro: false, enterprise: true },
         { feature: 'Staff Call Bell System', basic: false, pro: false, enterprise: true },
-        { feature: '5% GST Invoicing & Tax Management', basic: false, pro: true, enterprise: true },
+        { feature: '5% GST Invoicing & Tax Management', basic: true, pro: true, enterprise: true },
         { feature: 'Thali & Combo Deals Limit', basic: 'Up to 3', pro: 'Up to 10', enterprise: 'Unlimited' },
         { feature: 'Dedicated VIP 24/7 Account Manager', basic: false, pro: false, enterprise: true }
       ]
@@ -50,13 +69,13 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
       rows: [
         { feature: 'Guest Rooms Capacity', basic: 'Up to 20 Rooms', pro: 'Up to 60 Rooms', enterprise: 'Unlimited Rooms & Villas' },
         { feature: 'In-Room Digital QR Directory & Services', basic: true, pro: true, enterprise: true },
-        { feature: 'Menu & Amenities Items Limit', basic: 'Up to 50 Items', pro: 'Unlimited', enterprise: 'Unlimited' },
+        { feature: 'Menu & Amenities Items Limit', basic: 'Up to 50 Items', pro: 'Up to 500 Items', enterprise: 'Unlimited' },
         { feature: 'Direct In-Room Food & Drink Ordering', basic: false, pro: true, enterprise: true },
         { feature: 'Room Service Call & Butler System', basic: false, pro: true, enterprise: true },
-        { feature: 'Hotel Room Bill & Folio Invoicing', basic: false, pro: true, enterprise: true },
+        { feature: 'Hotel Room Bill & Folio Invoicing', basic: true, pro: true, enterprise: true },
         { feature: 'TripAdvisor & Google AI Reviews Booster', basic: false, pro: true, enterprise: true },
         { feature: 'Multi-Language International Guests', basic: true, pro: true, enterprise: true },
-        { feature: 'Live Kitchen & Service KDS Screen', basic: false, pro: false, enterprise: true },
+        { feature: 'Live Kitchen & Service KDS Screen', basic: false, pro: true, enterprise: true },
         { feature: 'Thermal Printer Routing', basic: false, pro: 'Single Room KOT', enterprise: 'Dual (Front Desk + Kitchen)' },
         { feature: 'Multi-Floor & Room Map Layout', basic: false, pro: false, enterprise: true },
         { feature: 'WhatsApp Guest Order Updates', basic: false, pro: true, enterprise: true },
@@ -72,7 +91,7 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
       rows: [
         { feature: 'Audi Screens & Seats Capacity', basic: '1 Screen (200 Seats)', pro: 'Up to 3 Screens (800 Seats)', enterprise: 'Unlimited Screens & Seats' },
         { feature: 'Concessions & Canteen Digital QR Menu', basic: true, pro: true, enterprise: true },
-        { feature: 'Snacks & Popcorn Catalog Limit', basic: 'Up to 30 Items', pro: 'Unlimited', enterprise: 'Unlimited' },
+        { feature: 'Snacks & Popcorn Catalog Limit', basic: 'Up to 50 Items', pro: 'Up to 500 Items', enterprise: 'Unlimited' },
         { feature: 'In-Seat Direct Delivery (Row + Seat QR)', basic: false, pro: true, enterprise: true },
         { feature: 'Live Concessions KDS Display Screen', basic: false, pro: true, enterprise: true },
         { feature: 'Interval Rush Fast Checkout Mode', basic: false, pro: true, enterprise: true },
@@ -87,7 +106,13 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
   };
 
   const currentData = industryData[selectedIndustry] || industryData.restaurant;
-  const { planTabs, rows: comparisonRows } = currentData;
+  const planTabs = currentData.planTabs.map(tab => {
+    const livePrice = livePlanPrices[String(tab.key || '').toLowerCase()];
+    return Number.isFinite(livePrice)
+      ? { ...tab, price: `₹${livePrice.toLocaleString('en-IN')}` }
+      : tab;
+  });
+  const comparisonRows = currentData.rows;
 
   const handleSelectPlanCTA = (planKey) => {
     window.history.pushState({}, '', `/register?plan=${planKey}`);

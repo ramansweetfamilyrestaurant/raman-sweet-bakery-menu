@@ -1,18 +1,29 @@
 import { query } from './db.js';
+import { clearSubStatusCache } from './middleware/auth.js';
+import { parseFlexibleDate } from './services/subscriptionState.js';
+
+let isSubscriptionCronRunning = false;
 
 export async function checkExpiredSubscriptions() {
+  if (isSubscriptionCronRunning) {
+    return;
+  }
+  isSubscriptionCronRunning = true;
   try {
-    const nowISO = new Date().toISOString();
+    const now = new Date();
+    const nowISO = now.toISOString();
     // Resolve dynamic grace period days from system_settings DB (default: 7 days)
     const graceSettingRows = await query("SELECT value FROM system_settings WHERE key = 'grace_period_days'");
     const graceDays = Math.max(0, parseInt(graceSettingRows[0]?.value || '7', 10));
-    const graceThresholdISO = new Date(Date.now() - graceDays * 86400 * 1000).toISOString();
-    
+    const graceThresholdMs = Date.now() - graceDays * 86400 * 1000;
+    const graceThresholdISO = new Date(graceThresholdMs).toISOString();
+
     // === 1. Handle cancel-requested subscriptions whose period has ended ===
     try {
       const cancelledSubs = await query(`
         SELECT s.id, s.restaurant_id, s.current_period_end, s.trial_end, s.status,
-               r.trial_ends_at, r.plan_expires_at, r.name
+               r.trial_ends_at, r.plan_expires_at, r.name,
+               r.mandate_status, r.subscription_type
         FROM subscriptions s
         JOIN restaurants r ON r.id = s.restaurant_id
         WHERE s.cancel_requested_at IS NOT NULL
@@ -22,9 +33,19 @@ export async function checkExpiredSubscriptions() {
 
       for (const sub of (cancelledSubs || [])) {
         const periodEnd = sub.current_period_end || sub.trial_end || sub.trial_ends_at || sub.plan_expires_at;
-        if (periodEnd && new Date(periodEnd) < new Date()) {
+        const parsedEnd = parseFlexibleDate(periodEnd);
+        if (parsedEnd && parsedEnd < now) {
           await query("UPDATE subscriptions SET status = 'cancelled', cancelled_at = COALESCE(cancelled_at, CURRENT_TIMESTAMP) WHERE id = $1", [sub.id]);
-          await query('UPDATE restaurants SET active = false WHERE id = $1', [sub.restaurant_id]);
+          const isComplimentaryVip = String(sub.subscription_type || '').toUpperCase() === 'ADMIN_GRANTED' ||
+            String(sub.mandate_status || '').toLowerCase() === 'admin_granted';
+          const otherActiveSubs = await query(
+            "SELECT 1 FROM subscriptions WHERE restaurant_id = $1 AND id != $2 AND status IN ('active', 'trialing') LIMIT 1",
+            [sub.restaurant_id, sub.id]
+          );
+          if (!isComplimentaryVip && (!otherActiveSubs || otherActiveSubs.length === 0)) {
+            await query('UPDATE restaurants SET active = $1 WHERE id = $2', [false, sub.restaurant_id]);
+          }
+          clearSubStatusCache(sub.restaurant_id);
           console.log(`🔒 Cancel-requested subscription expired for: ${sub.name} (ID: ${sub.restaurant_id})`);
         }
       }
@@ -38,11 +59,13 @@ export async function checkExpiredSubscriptions() {
         JOIN restaurants r ON r.id = s.restaurant_id
         WHERE s.scheduled_plan_key IS NOT NULL
           AND s.plan_change_effective_at IS NOT NULL
-          AND s.plan_change_effective_at <= $1
           AND s.status IN ('active', 'trialing')
-      `, [nowISO]);
+      `);
 
       for (const sub of (scheduledChanges || [])) {
+        const effectiveDate = parseFlexibleDate(sub.plan_change_effective_at);
+        if (!effectiveDate || effectiveDate > now) continue;
+
         const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = $1', [sub.scheduled_plan_key.toLowerCase()]);
         const newPlan = planRows[0];
         if (newPlan) {
@@ -68,53 +91,110 @@ export async function checkExpiredSubscriptions() {
             `UPDATE restaurants SET plan_tier = $1, plan_price = $2 WHERE id = $3`,
             [newPlan.key, Number(newPlan.price), sub.restaurant_id]
           );
+          clearSubStatusCache(sub.restaurant_id);
           console.log(`📋 Scheduled plan change (downgrade/lateral) activated: ${sub.name} (ID: ${sub.restaurant_id}) → ${newPlan.key} (₹${newPlan.price})`);
         }
       }
     } catch (e) { console.warn('Cron scheduled plan change error:', e.message); }
 
     // === 3. Expire subscriptions beyond grace period ===
-    const expiredRestos = await query(`
-      SELECT r.id, r.name, r.slug, r.plan_expires_at, r.trial_ends_at
+    const candidateRestos = await query(`
+      SELECT r.id, r.name, r.slug, r.plan_expires_at, r.trial_ends_at, r.grace_period_expires_at
       FROM restaurants r
-      WHERE r.active IS TRUE
+      WHERE LOWER(CAST(r.active AS TEXT)) IN ('1', 'true', 't')
         AND (r.mandate_status IS NULL OR r.mandate_status != 'admin_granted')
         AND (r.subscription_type IS NULL OR r.subscription_type != 'ADMIN_GRANTED')
-        AND (r.trial_ends_at IS NULL OR r.trial_ends_at < $1)
-        AND (r.plan_expires_at IS NULL OR r.plan_expires_at < $1)
-        AND NOT EXISTS (
-          SELECT 1 FROM subscriptions s
-          WHERE s.restaurant_id = r.id
-            AND (
-              (s.status = 'active' AND (s.current_period_end IS NULL OR s.current_period_end >= $2))
-              OR (s.cancel_requested_at IS NOT NULL AND s.current_period_end IS NOT NULL AND s.current_period_end >= $2)
-              OR (s.status = 'trialing' AND s.trial_end IS NOT NULL AND s.trial_end >= $2)
-            )
-        )
-    `, [graceThresholdISO, nowISO]);
+    `);
 
-    if (expiredRestos && expiredRestos.length > 0) {
+    const expiredRestos = [];
+    for (const resto of (candidateRestos || [])) {
+      const trialExp = parseFlexibleDate(resto.trial_ends_at);
+      const planExp = parseFlexibleDate(resto.plan_expires_at);
+      const graceExp = parseFlexibleDate(resto.grace_period_expires_at);
+      if (trialExp && trialExp.getTime() >= graceThresholdMs) continue;
+      if (planExp && planExp.getTime() >= graceThresholdMs) continue;
+      if (graceExp && graceExp.getTime() >= now.getTime()) continue;
+
+      const activeSubs = await query(
+        `SELECT status, current_period_end, trial_end, cancel_requested_at
+         FROM subscriptions WHERE restaurant_id = $1`,
+        [resto.id]
+      );
+      const hasValidSub = (activeSubs || []).some(s => {
+        const periodEnd = parseFlexibleDate(s.current_period_end);
+        const trialEnd = parseFlexibleDate(s.trial_end);
+        if (s.status === 'active' && periodEnd && periodEnd >= now) return true;
+        if (s.cancel_requested_at && periodEnd && periodEnd >= now) return true;
+        if (s.status === 'trialing' && trialEnd && trialEnd >= now) return true;
+        return false;
+      });
+      if (hasValidSub) continue;
+
+      const hasExpiredTimestamp = Boolean(
+        (trialExp && trialExp.getTime() < graceThresholdMs) ||
+        (planExp && planExp.getTime() < graceThresholdMs) ||
+        (graceExp && graceExp.getTime() < now.getTime()) ||
+        (activeSubs || []).some(s => {
+          const periodEnd = parseFlexibleDate(s.current_period_end);
+          const trialEnd = parseFlexibleDate(s.trial_end);
+          return Boolean((periodEnd && periodEnd < now) || (trialEnd && trialEnd < now));
+        })
+      );
+      if (hasExpiredTimestamp) {
+        expiredRestos.push(resto);
+      }
+    }
+
+    if (expiredRestos.length > 0) {
       console.log(`⏰ Found ${expiredRestos.length} expired restaurant subscription(s) beyond grace period. Updating status to expired...`);
 
       for (const resto of expiredRestos) {
-        await query('UPDATE restaurants SET active = false WHERE id = $1', [resto.id]);
-        await query("UPDATE subscriptions SET status = 'expired' WHERE restaurant_id = $1 AND status IN ('trialing', 'active', 'payment_failed')", [resto.id]);
+        await query('UPDATE restaurants SET active = $1 WHERE id = $2', [false, resto.id]);
+        await query("UPDATE subscriptions SET status = 'expired' WHERE restaurant_id = $1 AND status IN ('trialing', 'active', 'payment_failed', 'awaiting_charge', 'grace_period')", [resto.id]);
+        clearSubStatusCache(resto.id);
         console.log(`🔒 Subscription expired & status updated to expired for restaurant: ${resto.name} (ID: ${resto.id})`);
       }
     }
 
+    // Mark expired finite VIP admin_granted subscription rows accurately without locking out preserved paid subs
+    try {
+      const vipSubs = await query(`
+        SELECT s.id, s.restaurant_id, s.current_period_end, r.plan_expires_at
+        FROM subscriptions s
+        JOIN restaurants r ON r.id = s.restaurant_id
+        WHERE (s.subscription_type = 'ADMIN_GRANTED' OR s.gateway = 'admin_granted')
+          AND s.status = 'active'
+      `);
+      for (const vs of (vipSubs || [])) {
+        const exp = parseFlexibleDate(vs.plan_expires_at || vs.current_period_end);
+        if (exp && exp < now) {
+          await query("UPDATE subscriptions SET status = 'expired' WHERE id = $1", [vs.id]);
+          clearSubStatusCache(vs.restaurant_id);
+        }
+      }
+    } catch (e) { console.warn('Cron finite VIP cleanup error:', e.message); }
+
     // === 4. Status-based cleanup for abandoned pending registrations > 24 hours old ===
     try {
-      const dayAgoISO = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-      await query(`
-        UPDATE pending_registrations
-        SET status = 'expired', updated_at = CURRENT_TIMESTAMP
+      const dayAgo = new Date(Date.now() - 24 * 3600 * 1000);
+      const pendingRows = await query(`
+        SELECT id, created_at FROM pending_registrations
         WHERE status IN ('pending', 'checkout_started', 'authorization_pending')
-          AND created_at < $1
-      `, [dayAgoISO]);
+      `);
+      for (const pr of (pendingRows || [])) {
+        const createdDt = parseFlexibleDate(pr.created_at);
+        if (createdDt && createdDt < dayAgo) {
+          await query(
+            "UPDATE pending_registrations SET status = 'expired', updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+            [pr.id]
+          );
+        }
+      }
     } catch (e) { console.warn('Cron pending registrations cleanup notice:', e.message); }
   } catch (err) {
     console.error('Subscription cron error:', err.message);
+  } finally {
+    isSubscriptionCronRunning = false;
   }
 }
 
