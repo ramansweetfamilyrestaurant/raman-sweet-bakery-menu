@@ -21,7 +21,7 @@ import {
   X
 } from 'lucide-react';
 import { normalizeSpaceType, normalizeSpaceNumber, isValidHmacTokenFormat } from '../../../utils/qrSecurity';
-import { fetchCinemaScreens, fetchCinemaSeats, generateQrTokensApi, updateTenantSettings } from '../../../api/client';
+import { fetchCinemaScreens, fetchCinemaSeats, generateQrTokensApi, rotateQrSecretApi, updateTenantSettings } from '../../../api/client';
 import { 
   STANDEE_THEMES, 
   STANDEE_FRAMES, 
@@ -51,6 +51,32 @@ export default function QrGeneratorView({
   const restaurantId = settingsForm?.id || restaurantInfo?.id || '';
   const currentName = settingsForm?.name || restaurantInfo?.name || 'Digital Menu';
   const liveOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+  const resolveQrOrigin = useCallback(() => {
+    const customDomainAllowed = Boolean(
+      settingsForm?.custom_domain_enabled === 1 ||
+      settingsForm?.custom_domain_enabled === true ||
+      settingsForm?.custom_domain_enabled === '1' ||
+      restaurantInfo?.custom_domain_enabled === 1 ||
+      restaurantInfo?.custom_domain_enabled === true ||
+      restaurantInfo?.custom_domain_enabled === '1' ||
+      capabilities?.custom_domain_enabled === true
+    );
+    const rawDomain = settingsForm?.custom_domain || restaurantInfo?.custom_domain || '';
+    const cleanDomain = customDomainAllowed && rawDomain
+      ? String(rawDomain).trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '')
+      : '';
+    if (cleanDomain && typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+      return `https://${cleanDomain}`;
+    }
+    return liveOrigin;
+  }, [
+    liveOrigin,
+    settingsForm?.custom_domain,
+    settingsForm?.custom_domain_enabled,
+    restaurantInfo?.custom_domain,
+    restaurantInfo?.custom_domain_enabled,
+    capabilities?.custom_domain_enabled
+  ]);
 
   // Business Vertical & Cinema Detection
   const profile = resolveBusinessProfile(settingsForm || restaurantInfo || {});
@@ -107,17 +133,14 @@ export default function QrGeneratorView({
     } catch (_) {}
   };
 
-  // Sync default theme and frame if vertical changes or resolves asynchronously (only if not already chosen by user)
+  // Sync theme, frame & QR color cleanly when vertical or tenant/server settings resolve
   useEffect(() => {
-    if (!savedTheme) {
-      if (isCinema) setSelectedTheme('cinema_amber');
-      else if (isHotel) setSelectedTheme('hotel_sapphire');
-    }
-    if (!savedFrame) {
-      if (isCinema) setSelectedFrame('sticker');
-      else if (isHotel) setSelectedFrame('tent_card');
-    }
-  }, [isCinema, isHotel, savedTheme, savedFrame]);
+    const fallbackTheme = isCinema ? 'cinema_amber' : isHotel ? 'hotel_sapphire' : 'emerald';
+    const fallbackFrame = isCinema ? 'sticker' : isHotel ? 'tent_card' : 'acrylic';
+    setSelectedTheme(savedTheme || fallbackTheme);
+    setSelectedFrame(savedFrame || fallbackFrame);
+    setQrColor(savedQrColor || '#000000');
+  }, [activeSlug, restaurantId, isCinema, isHotel, savedTheme, savedFrame, savedQrColor]);
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
@@ -147,7 +170,9 @@ export default function QrGeneratorView({
 
   // Cryptographic Token Cache (In-memory only, keyed by canonical space key)
   const [tokenMap, setTokenMap] = useState({});
+  const tokenMapRef = useRef({});
   const [loadingTokens, setLoadingTokens] = useState(false);
+  const [rotatingSecret, setRotatingSecret] = useState(false);
   const [tokenError, setTokenError] = useState(null);
 
   // Selection & Active Preview State
@@ -195,11 +220,14 @@ export default function QrGeneratorView({
     const count = Math.max(1, parseInt(newCount, 10) || 1);
     setSavingQuick(true);
     try {
+      let ok = true;
       if (onAddTable) {
-        await onAddTable(count, isHotel ? 'room' : 'table');
+        ok = await onAddTable(count, isHotel ? 'room' : 'table');
       }
-      showToast(`✓ Configured ${count} ${isHotel ? 'guest rooms' : 'dining tables'}! Generating QR codes...`);
-      setShowCountModal(false);
+      if (ok !== false) {
+        showToast(`✓ Configured ${count} ${isHotel ? 'guest rooms' : 'dining tables'}! Generating QR codes...`);
+        setShowCountModal(false);
+      }
     } catch (err) {
       console.error('Failed to update space count:', err);
       alert('Failed to set count: ' + (err.message || 'Error'));
@@ -226,8 +254,15 @@ export default function QrGeneratorView({
         fetchCinemaScreens(token).catch(() => ({ success: false, screens: [] })),
         fetchCinemaSeats(token).catch(() => ({ success: false, seats: [] }))
       ]).then(([screensRes, seatsRes]) => {
-        const screensList = (screensRes?.screens || []).filter(s => s.active !== false);
-        const seatsList = (seatsRes?.seats || []).filter(st => st.active !== false);
+        const isRowActive = (v) => v !== false && v !== 0 && v !== '0' && v !== 'false';
+        const screensList = (screensRes?.screens || []).filter(s => isRowActive(s.active));
+        const activeScreenIds = new Set(screensList.map(s => Number(s.id)));
+        const seatsList = (seatsRes?.seats || []).filter(st => {
+          if (!isRowActive(st.active)) return false;
+          if (!isRowActive(st.screen_active)) return false;
+          if (screensList.length > 0 && st.screen_id && !activeScreenIds.has(Number(st.screen_id))) return false;
+          return true;
+        });
         setCinemaScreens(screensList);
         setCinemaSeats(seatsList);
       }).catch(err => {
@@ -249,7 +284,7 @@ export default function QrGeneratorView({
       // Cinema Seats: Authoritative DB Records Only
       if (Array.isArray(cinemaSeats) && cinemaSeats.length > 0) {
         cinemaSeats.forEach(seat => {
-          if (seat.active === false) return;
+          if (seat.active === false || seat.active === 0 || seat.active === '0' || seat.screen_active === false || seat.screen_active === 0) return;
           const sNum = seat.screen_number || '1';
           const rLabel = (seat.row_label || 'A').toUpperCase();
           const stNum = seat.seat_number || '1';
@@ -338,17 +373,27 @@ export default function QrGeneratorView({
         });
       }
 
-      // Billing / Takeaway Counter (Available for Restaurants, Cafes, Bakeries & Food businesses)
-      const isCounterEnabled = Boolean(
+      // Billing / Takeaway Counter (Respect explicit plan & restaurant entitlement flags)
+      const isCounterDisabledExplicitly = (
+        capabilities?.counter_ordering_enabled === false ||
+        capabilities?.counter_ordering_enabled === 0 ||
+        settingsForm?.counter_ordering_enabled === 0 ||
+        settingsForm?.counter_ordering_enabled === false ||
+        settingsForm?.counter_ordering_enabled === '0' ||
+        settingsForm?.counter_ordering_enabled === 'false' ||
+        restaurantInfo?.counter_ordering_enabled === 0 ||
+        restaurantInfo?.counter_ordering_enabled === false ||
+        restaurantInfo?.counter_ordering_enabled === '0' ||
+        restaurantInfo?.counter_ordering_enabled === 'false'
+      );
+      const isCounterEnabled = !isCounterDisabledExplicitly && Boolean(
         settingsForm?.counter_ordering_enabled === 1 ||
         settingsForm?.counter_ordering_enabled === true ||
         settingsForm?.counter_ordering_enabled === '1' ||
         restaurantInfo?.counter_ordering_enabled === 1 ||
         restaurantInfo?.counter_ordering_enabled === true ||
         restaurantInfo?.counter_ordering_enabled === '1' ||
-        !isCinema && !isHotel || // All restaurants, cafes, bakeries & food venues have a billing/takeaway counter
-        ['restaurant', 'family_restaurant', 'fine_dining', 'cafe', 'bakery_confectionery', 'sweet_shop', 'fast_food_qsr', 'cloud_kitchen', 'food_truck', 'ice_cream_dessert', 'juice_beverage'].includes(effectiveBiz) ||
-        (tablesCount === 0 && cabinsCount === 0 && vipCount === 0)
+        capabilities?.counter_ordering_enabled === true
       );
 
       if (isCounterEnabled) {
@@ -373,6 +418,7 @@ export default function QrGeneratorView({
     totalTablesCount,
     effectiveBiz,
     cinemaSeats, 
+    capabilities?.counter_ordering_enabled,
     settingsForm?.total_tables, 
     settingsForm?.total_cabins, 
     settingsForm?.total_rooms, 
@@ -408,6 +454,7 @@ export default function QrGeneratorView({
     };
 
     // Immediately purge token cache and selection upon tenant change
+    tokenMapRef.current = {};
     setTokenMap({});
     setSelectedSpaceKeys(new Set());
     setTokenError(null);
@@ -416,7 +463,7 @@ export default function QrGeneratorView({
   // --------------------------------------------------------------------------
   // 3. CRYPTOGRAPHIC TOKEN PREFETCH & VALIDATION (PHASE 4)
   // --------------------------------------------------------------------------
-  const prefetchTokens = useCallback(async () => {
+  const prefetchTokens = useCallback(async (forceRefresh = false) => {
     if (!token || !activeSlug || configuredSpaces.length === 0) return;
 
     const currentReqId = tenantContextRef.current.reqId;
@@ -424,9 +471,10 @@ export default function QrGeneratorView({
     setTokenError(null);
 
     try {
+      const currentMap = forceRefresh ? {} : tokenMapRef.current;
       // Find spaces that need tokens
       const missingSpaces = configuredSpaces.filter(sp => {
-        const existing = tokenMap[sp.key];
+        const existing = currentMap[sp.key];
         return !existing || !isValidHmacTokenFormat(existing);
       });
 
@@ -438,6 +486,7 @@ export default function QrGeneratorView({
       // Batch requests in chunks of 50
       const chunkSize = 50;
       const newTokenEntries = {};
+      let hadPartialFailure = false;
 
       for (let i = 0; i < missingSpaces.length; i += chunkSize) {
         if (tenantContextRef.current.reqId !== currentReqId) return; // Tenant changed
@@ -450,34 +499,51 @@ export default function QrGeneratorView({
           }))
         };
 
-        const res = await generateQrTokensApi(token, payload);
-        if (tenantContextRef.current.reqId !== currentReqId) return;
+        try {
+          const res = await generateQrTokensApi(token, payload);
+          if (tenantContextRef.current.reqId !== currentReqId) return;
 
-        if (res?.items && Array.isArray(res.items)) {
-          res.items.forEach(item => {
-            if (item.canonical_space_type && item.canonical_space_number && item.token) {
-              if (isValidHmacTokenFormat(item.token)) {
-                const spaceKey = `${item.canonical_space_type}:${item.canonical_space_number}`;
-                newTokenEntries[spaceKey] = item.token;
+          if (res?.items && Array.isArray(res.items)) {
+            res.items.forEach(item => {
+              if (item.canonical_space_type && item.canonical_space_number && item.token) {
+                if (isValidHmacTokenFormat(item.token)) {
+                  const spaceKey = `${item.canonical_space_type}:${item.canonical_space_number}`;
+                  newTokenEntries[spaceKey] = item.token;
+                }
               }
-            }
-          });
+            });
+          } else {
+            hadPartialFailure = true;
+          }
+        } catch (chunkErr) {
+          console.warn('QR token chunk error:', chunkErr);
+          hadPartialFailure = true;
         }
       }
 
-      setTokenMap(prev => ({ ...prev, ...newTokenEntries }));
+      if (tenantContextRef.current.reqId !== currentReqId) return;
+      const mergedMap = forceRefresh
+        ? newTokenEntries
+        : { ...tokenMapRef.current, ...newTokenEntries };
+      tokenMapRef.current = mergedMap;
+      setTokenMap(mergedMap);
+      if (hadPartialFailure || Object.keys(newTokenEntries).length < missingSpaces.length) {
+        setTokenError('Some secure QR tokens failed to load. Please click Sync Tokens.');
+      }
     } catch (err) {
       console.warn('QR token prefetch error:', err);
-      setTokenError('Some secure QR tokens failed to load. Please click Refresh Tokens.');
+      if (tenantContextRef.current.reqId === currentReqId) {
+        setTokenError('Some secure QR tokens failed to load. Please click Sync Tokens.');
+      }
     } finally {
       if (tenantContextRef.current.reqId === currentReqId) {
         setLoadingTokens(false);
       }
     }
-  }, [token, activeSlug, configuredSpaces, tokenMap]);
+  }, [token, activeSlug, configuredSpaces]);
 
   useEffect(() => {
-    prefetchTokens();
+    prefetchTokens(false);
   }, [prefetchTokens]);
 
   // --------------------------------------------------------------------------
@@ -510,7 +576,9 @@ export default function QrGeneratorView({
   }, [
     isCinema,
     isHotel,
-    configuredSpaces.length,
+    configuredSpaces,
+    capabilities?.cabins_enabled,
+    capabilities?.vip_enabled,
     settingsForm?.total_tables,
     settingsForm?.total_cabins,
     settingsForm?.total_vip,
@@ -576,8 +644,8 @@ export default function QrGeneratorView({
 
   const activeTargetUrl = useMemo(() => {
     if (!activeSpace || !isActiveTokenReady) return '';
-    return `${liveOrigin}/${activeSlug}?${activeSpace.paramName}=${encodeURIComponent(activeSpace.spaceNumber)}&tkn=${encodeURIComponent(activeToken)}`;
-  }, [liveOrigin, activeSlug, activeSpace, activeToken, isActiveTokenReady]);
+    return `${resolveQrOrigin()}/${activeSlug}?${activeSpace.paramName}=${encodeURIComponent(activeSpace.spaceNumber)}&tkn=${encodeURIComponent(activeToken)}`;
+  }, [resolveQrOrigin, activeSlug, activeSpace, activeToken, isActiveTokenReady]);
 
   const [activeQrDataUrl, setActiveQrDataUrl] = useState('');
 
@@ -605,9 +673,40 @@ export default function QrGeneratorView({
   // --------------------------------------------------------------------------
   // 6. SINGLE STANDEE PRINT & PNG EXPORT (PHASES 5 & 6)
   // --------------------------------------------------------------------------
+  const toastTimerRef = useRef(null);
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const showToast = (msg) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleRotateQrSecret = async () => {
+    if (!token || rotatingSecret) return;
+    if (!window.confirm('Rotate cryptographic QR secret?\n\nExisting physical QR standees stay valid for a 24-hour grace period while new standees use the rotated signature. Continue?')) {
+      return;
+    }
+    setRotatingSecret(true);
+    try {
+      const res = await rotateQrSecretApi(token);
+      if (res?.success) {
+        tokenMapRef.current = {};
+        setTokenMap({});
+        await prefetchTokens(true);
+        showToast('🔐 QR signing secret rotated! Re-signing standees...');
+      } else {
+        alert(res?.message || res?.error || 'Failed to rotate QR signing secret');
+      }
+    } catch (err) {
+      alert(err?.message || 'Network error rotating QR signing secret');
+    } finally {
+      setRotatingSecret(false);
+    }
   };
 
   const handlePrintSingleStandee = async () => {
@@ -698,7 +797,7 @@ export default function QrGeneratorView({
         const batch = spacesToPrint.slice(i, i + batchSize);
         const batchResults = await Promise.all(batch.map(async (sp) => {
           const sig = tokenMap[sp.key];
-          const targetUrl = `${liveOrigin}/${activeSlug}?${sp.paramName}=${encodeURIComponent(sp.spaceNumber)}&tkn=${encodeURIComponent(sig)}`;
+          const targetUrl = `${resolveQrOrigin()}/${activeSlug}?${sp.paramName}=${encodeURIComponent(sp.spaceNumber)}&tkn=${encodeURIComponent(sig)}`;
           const qrDataUrl = await QRCode.toDataURL(targetUrl, {
             width: 600,
             margin: 1,
@@ -750,13 +849,19 @@ export default function QrGeneratorView({
     document.body.appendChild(iframe);
 
     // 2. Guaranteed single-flight guard: print dialog is opened at most once
+    const contentWin = iframe.contentWindow;
+    if (!contentWin || !contentWin.document) {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      return;
+    }
+
     let hasPrinted = false;
     const triggerSinglePrint = () => {
       if (hasPrinted) return;
       hasPrinted = true;
       try {
-        iframe.contentWindow.focus();
-        iframe.contentWindow.print();
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
       } catch (e) {
         console.error('Print trigger failed:', e);
       } finally {
@@ -766,7 +871,7 @@ export default function QrGeneratorView({
       }
     };
 
-    const doc = iframe.contentWindow.document;
+    const doc = contentWin.document;
     doc.open();
     doc.write(htmlContent);
     doc.close();
@@ -897,10 +1002,10 @@ export default function QrGeneratorView({
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={prefetchTokens}
+            onClick={() => prefetchTokens(true)}
             disabled={loadingTokens}
             style={{
               display: 'flex',
@@ -919,6 +1024,29 @@ export default function QrGeneratorView({
           >
             <RefreshCw size={13} className={loadingTokens ? 'animate-spin' : ''} />
             <span>{loadingTokens ? 'Signing...' : 'Sync Tokens'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRotateQrSecret}
+            disabled={rotatingSecret}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 12px',
+              borderRadius: '8px',
+              border: '1px solid #FDE68A',
+              background: '#FFFBEB',
+              color: '#92400E',
+              fontSize: '0.80rem',
+              fontWeight: 700,
+              cursor: rotatingSecret ? 'wait' : 'pointer'
+            }}
+            title="Rotate cryptographic QR signing key with 24-hour grace period"
+          >
+            <ShieldCheck size={13} />
+            <span>{rotatingSecret ? 'Rotating...' : 'Rotate Secret'}</span>
           </button>
 
           {isCinema && onBackToSetup && (
@@ -964,7 +1092,7 @@ export default function QrGeneratorView({
           <span>{tokenError}</span>
           <button
             type="button"
-            onClick={prefetchTokens}
+            onClick={() => prefetchTokens(true)}
             style={{
               marginLeft: 'auto',
               background: 'transparent',
@@ -1501,7 +1629,8 @@ export default function QrGeneratorView({
                         max="500"
                         value={quickCount}
                         onChange={(e) => setQuickCount(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                        style={{ width: '64px', minHeight: '36px', height: '36px', padding: '6px 8px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.92rem', textAlign: 'center', boxSizing: 'border-box' }}
+                        aria-label={isHotel ? 'Total Rooms' : 'Total Tables'}
+                        style={{ width: '64px', minHeight: '36px', height: '36px', padding: '6px 8px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '16px', textAlign: 'center', boxSizing: 'border-box' }}
                       />
                       <button
                         type="button"
@@ -2385,7 +2514,11 @@ export default function QrGeneratorView({
       {/* ================================================================= */}
       {spaceToDelete && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm physical space deletion"
           onClick={() => !deletingSpace && setSpaceToDelete(null)}
+          onKeyDown={(e) => { if (e.key === 'Escape' && !deletingSpace) setSpaceToDelete(null); }}
           style={{
             position: 'fixed',
             inset: 0,

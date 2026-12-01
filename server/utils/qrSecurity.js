@@ -106,8 +106,8 @@ export function normalizeSpaceNumber(num) {
 
   if (s.toLowerCase() === 'counter') return 'COUNTER';
 
-  // Standardize cinema seat pattern: Screen 1 - Row A - Seat 12, S1-A-12, Screen 1, Row A, Seat 12
-  const cinemaMatch = s.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z]+)[\-_:](\d+))/i);
+  // Standardize cinema seat pattern: Screen 1 - Row A - Seat 12, S1-A-12, Screen 1, Row A, Seat 12 (supports alphanumeric rows like A1)
+  const cinemaMatch = s.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z0-9]+)[\-_:](\d+))/i);
   if (cinemaMatch) {
     const screen = String(parseInt(cinemaMatch[1] || cinemaMatch[4], 10));
     const row = (cinemaMatch[2] || cinemaMatch[5]).toUpperCase();
@@ -115,15 +115,16 @@ export function normalizeSpaceNumber(num) {
     return `S${screen}-${row}-${seat}`;
   }
 
-  // Strip common label prefixes
-  const cleaned = s.replace(/^(?:table|cabin|room|vip|counter|tbl|seat(?:[\s#.\-:]+|(?=\d|$))|#(?=\d)|🍽️|🛋️|🏨|👑|🎬|🧾|\s)+/i, '').trim();
+  // Strip common label prefixes at word/delimiter boundaries (avoids corrupting names like "Seattle")
+  const cleaned = s.replace(/^(?:(?:table|cabin|room|vip|counter|tbl|seat)(?:[\s#.\-:]+|(?=\d|$))|#(?=\d)|🍽️|🛋️|🏨|👑|🎬|🧾|\s)+/i, '').trim();
+  if (!cleaned) return '';
 
   // If numeric, strip leading zeroes (e.g. "05" -> "5")
   if (/^\d+$/.test(cleaned)) {
     return String(parseInt(cleaned, 10));
   }
 
-  return cleaned || s;
+  return cleaned;
 }
 
 function normalizeSpaceNumberLegacy(num) {
@@ -131,18 +132,19 @@ function normalizeSpaceNumberLegacy(num) {
   const s = String(num).trim();
   if (!s) return '';
   if (s.toLowerCase() === 'counter') return 'COUNTER';
-  const cinemaMatch = s.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z]+)[\-_:](\d+))/i);
+  const cinemaMatch = s.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z0-9]+)[\-_:](\d+))/i);
   if (cinemaMatch) {
     const screen = String(parseInt(cinemaMatch[1] || cinemaMatch[4], 10));
     const row = (cinemaMatch[2] || cinemaMatch[5]).toUpperCase();
     const seat = String(parseInt(cinemaMatch[3] || cinemaMatch[6], 10));
     return `S${screen}-${row}-${seat}`;
   }
-  const cleaned = s.replace(/^(?:table|cabin|room|vip|counter|tbl|seat\s*|🍽️|🛋️|🏨|👑|🎬|🧾|\s)+/i, '').trim();
+  const cleaned = s.replace(/^(?:(?:table|cabin|room|vip|counter|tbl|seat)(?:[\s#.\-:]+|(?=\d|$))|#(?=\d)|🍽️|🛋️|🏨|👑|🎬|🧾|\s)+/i, '').trim();
+  if (!cleaned) return '';
   if (/^\d+$/.test(cleaned)) {
     return String(parseInt(cleaned, 10));
   }
-  return cleaned || s;
+  return cleaned;
 }
 
 /**
@@ -201,12 +203,35 @@ export function verifyQrToken(slug, type, num, secret, token, options = {}) {
     // 4. Primary: HMAC-SHA256 Verification (64 hex characters)
     if (tokenStr.length === 64) {
       const bufToken = Buffer.from(tokenStr.toLowerCase(), 'hex');
-      for (const candidateNum of verificationCandidates) {
-        const payload = `${cleanSlug}:${cleanType}:${candidateNum}`;
-        const expectedToken = crypto.createHmac('sha256', cleanSecret).update(payload, 'utf8').digest('hex');
-        const bufExpected = Buffer.from(expectedToken.toLowerCase(), 'hex');
-        if (bufToken.length === bufExpected.length && crypto.timingSafeEqual(bufToken, bufExpected)) {
-          return { valid: true, reason: null, legacy: false };
+      const matchesWithSecret = (secretCandidate) => {
+        if (!secretCandidate) return false;
+        for (const candidateNum of verificationCandidates) {
+          const payload = `${cleanSlug}:${cleanType}:${candidateNum}`;
+          const expectedToken = crypto.createHmac('sha256', String(secretCandidate).trim()).update(payload, 'utf8').digest('hex');
+          const bufExpected = Buffer.from(expectedToken.toLowerCase(), 'hex');
+          if (bufToken.length === bufExpected.length && crypto.timingSafeEqual(bufToken, bufExpected)) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      if (matchesWithSecret(cleanSecret)) {
+        return { valid: true, reason: null, legacy: false };
+      }
+
+      const prevSecret = options?.previousSecret ? String(options.previousSecret).trim() : '';
+      if (prevSecret) {
+        const graceHours = Number(options?.gracePeriodHours) > 0 ? Number(options.gracePeriodHours) : 24;
+        let withinGrace = true;
+        if (options?.secretRotatedAt) {
+          const rotatedMs = new Date(options.secretRotatedAt).getTime();
+          if (Number.isFinite(rotatedMs)) {
+            withinGrace = (Date.now() - rotatedMs) <= (graceHours * 3600 * 1000);
+          }
+        }
+        if (withinGrace && matchesWithSecret(prevSecret)) {
+          return { valid: true, reason: null, legacy: false, gracePeriod: true };
         }
       }
 
@@ -313,7 +338,7 @@ export async function validateSpaceCapacity(resto, resolvedSpaceType, resolvedSp
 
   // 1. Cinema Seat Validation: Authoritative database check against configured screens & seats
   if (resolvedSpaceType === 'cinema_seat') {
-    const cMatch = String(resolvedSpaceNum).match(/^S?(\d+)-([A-Za-z]+)-(\d+)$/i);
+    const cMatch = String(resolvedSpaceNum).match(/^S?(\d+)-([A-Za-z0-9]+)-(\d+)$/i);
     if (!cMatch) {
       return {
         valid: false,
@@ -381,6 +406,13 @@ export async function validateSpaceCapacity(resto, resolvedSpaceType, resolvedSp
     };
   }
 
+  if (!/^\d+$/.test(String(resolvedSpaceNum))) {
+    return {
+      valid: false,
+      error: 'invalid_table_number',
+      message: `${resolvedSpaceType} #${resolvedSpaceNum} is not registered for this restaurant.`
+    };
+  }
   const spaceNum = parseInt(resolvedSpaceNum, 10);
   if (isNaN(spaceNum) || spaceNum < 1 || spaceNum > maxAllowed) {
     return {

@@ -38,6 +38,13 @@ import CustomersView from './views/CustomersView';
 import BillingView from './views/BillingView';
 import PosBillingView from './views/PosBillingView';
 
+const escapeHtml = (val) => String(val ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
 const safeParseItems = (rawItems) => {
   if (!rawItems) return [];
   if (Array.isArray(rawItems)) return rawItems;
@@ -113,7 +120,8 @@ export default function AdminDashboard({
   impersonatedRestoName: propImpersonatedRestoName = '',
   onExitImpersonation,
   onLogout,
-  onReturnToMenu
+  onReturnToMenu,
+  onTokenUpdated
 }) {
   const isImpersonating = propIsImpersonating || localStorage.getItem('touchqr_superadmin_impersonating') === 'true';
   const impersonatedRestoName = propImpersonatedRestoName || localStorage.getItem('touchqr_impersonated_resto_name') || '';
@@ -293,6 +301,9 @@ export default function AdminDashboard({
         total_cabins: infoData.total_cabins !== undefined && infoData.total_cabins !== null ? Number(infoData.total_cabins) : 0,
         total_rooms: infoData.total_rooms !== undefined && infoData.total_rooms !== null ? Number(infoData.total_rooms) : 0,
         total_vip: infoData.total_vip !== undefined && infoData.total_vip !== null ? Number(infoData.total_vip) : 0,
+        total_screens: infoData.total_screens !== undefined && infoData.total_screens !== null ? Number(infoData.total_screens) : 0,
+        total_seats: infoData.total_seats !== undefined && infoData.total_seats !== null ? Number(infoData.total_seats) : 0,
+        inactive_spaces: infoData.inactive_spaces || '',
         table_prefix: infoData.table_prefix || 'table',
         counter_ordering_enabled: Boolean(infoData.counter_ordering_enabled === 1 || infoData.counter_ordering_enabled === true || infoData.counter_ordering_enabled === '1'),
         order_retention_days: infoData.order_retention_days || (String(infoData.plan_tier || '').toLowerCase() === 'basic' ? 30 : 90),
@@ -2569,7 +2580,7 @@ export default function AdminDashboard({
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify(updatedForm)
+        body: JSON.stringify({ [field]: newCount, table_prefix: prefix })
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -2587,10 +2598,14 @@ export default function AdminDashboard({
           }
         }
         alert(errData.message || errData.error || 'Cannot update space count. Plan limit reached or feature locked.');
-        return;
+        return false;
       }
+      return true;
     } catch (err) {
       console.error('Failed to add space unit:', err);
+      setSettingsForm(prev => ({ ...prev, [field]: currentCount }));
+      setRestaurantInfo(prev => prev ? ({ ...prev, [field]: currentCount }) : prev);
+      return false;
     }
   };
 
@@ -2663,17 +2678,26 @@ export default function AdminDashboard({
     }
 
     try {
-      await fetch('/api/admin/settings', {
+      const res = await fetch('/api/admin/settings', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify(updatedForm)
+        body: JSON.stringify({ [field]: newCount, table_prefix: prefix, inactive_spaces: nextInactive })
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setSettingsForm(prev => ({ ...prev, [field]: currentCount, inactive_spaces: settingsForm.inactive_spaces || '' }));
+        setRestaurantInfo(prev => prev ? ({ ...prev, [field]: currentCount, inactive_spaces: settingsForm.inactive_spaces || '' }) : prev);
+        alert(errData.message || errData.error || 'Cannot remove space while active orders exist or server rejected request.');
+        return false;
+      }
       return true;
     } catch (err) {
       console.error('Failed to delete space unit:', err);
+      setSettingsForm(prev => ({ ...prev, [field]: currentCount, inactive_spaces: settingsForm.inactive_spaces || '' }));
+      setRestaurantInfo(prev => prev ? ({ ...prev, [field]: currentCount, inactive_spaces: settingsForm.inactive_spaces || '' }) : prev);
       return false;
     }
   };
@@ -2681,7 +2705,8 @@ export default function AdminDashboard({
   // ⏸️ / 🟢 Toggle Space Active / Paused State
   const handleToggleSpaceActive = async (spaceKey) => {
     if (!spaceKey) return;
-    const currentInactive = String(settingsForm.inactive_spaces || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    const prevInactiveStr = settingsForm.inactive_spaces || '';
+    const currentInactive = String(prevInactiveStr).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
     const keyLower = String(spaceKey).trim().toLowerCase();
     let nextInactiveList;
     let isNowActive;
@@ -2695,8 +2720,7 @@ export default function AdminDashboard({
     }
 
     const nextInactiveStr = nextInactiveList.join(',');
-    const updatedForm = { ...settingsForm, inactive_spaces: nextInactiveStr };
-    setSettingsForm(updatedForm);
+    setSettingsForm(prev => ({ ...prev, inactive_spaces: nextInactiveStr }));
     setRestaurantInfo(prev => prev ? ({ ...prev, inactive_spaces: nextInactiveStr }) : prev);
 
     showToast(isNowActive ? `🟢 ${spaceKey} is now Active (Online)` : `⏸️ ${spaceKey} is now Paused (Offline)`, 2500);
@@ -2714,16 +2738,23 @@ export default function AdminDashboard({
     }
 
     try {
-      await fetch('/api/admin/settings', {
+      const res = await fetch('/api/admin/settings', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify(updatedForm)
+        body: JSON.stringify({ inactive_spaces: nextInactiveStr })
       });
+      if (!res.ok) {
+        setSettingsForm(prev => ({ ...prev, inactive_spaces: prevInactiveStr }));
+        setRestaurantInfo(prev => prev ? ({ ...prev, inactive_spaces: prevInactiveStr }) : prev);
+        showToast('❌ Failed to update space status on server.', 2500);
+      }
     } catch (err) {
       console.error('Failed to toggle space status:', err);
+      setSettingsForm(prev => ({ ...prev, inactive_spaces: prevInactiveStr }));
+      setRestaurantInfo(prev => prev ? ({ ...prev, inactive_spaces: prevInactiveStr }) : prev);
     }
   };
 
@@ -2848,6 +2879,9 @@ export default function AdminDashboard({
           total_cabins: infoData.total_cabins !== undefined && infoData.total_cabins !== null ? Number(infoData.total_cabins) : 0,
           total_rooms: infoData.total_rooms !== undefined && infoData.total_rooms !== null ? Number(infoData.total_rooms) : 0,
           total_vip: infoData.total_vip !== undefined && infoData.total_vip !== null ? Number(infoData.total_vip) : 0,
+          total_screens: infoData.total_screens !== undefined && infoData.total_screens !== null ? Number(infoData.total_screens) : 0,
+          total_seats: infoData.total_seats !== undefined && infoData.total_seats !== null ? Number(infoData.total_seats) : 0,
+          inactive_spaces: infoData.inactive_spaces || '',
           table_prefix: (currentSlug && localStorage.getItem(`touchqr_table_prefix_${currentSlug}`)) || infoData.table_prefix || 'table',
           counter_ordering_enabled: Boolean(infoData.counter_ordering_enabled === 1 || infoData.counter_ordering_enabled === true || infoData.counter_ordering_enabled === '1'),
           order_retention_days: infoData.order_retention_days || (String(infoData.plan_tier || '').toLowerCase() === 'basic' ? 30 : 90),
@@ -2887,8 +2921,6 @@ export default function AdminDashboard({
           menu_preferences: infoData.menu_preferences || {},
           filters_visibility: { ...defaultVis, ...infoData.filters_visibility }
         });
-      } else {
-        setSettingsForm({});
       }
     } catch (err) {
       console.error('Error loading admin dashboard data:', err);
@@ -3319,27 +3351,32 @@ export default function AdminDashboard({
     if (isNaN(num) || num <= 0) return;
     const currentCount = (settingsForm.total_tables !== undefined && settingsForm.total_tables !== null) ? Number(settingsForm.total_tables) : 0;
     if (num > currentCount) {
-      const updatedForm = { ...settingsForm, total_tables: num };
-      setSettingsForm(updatedForm);
-      setToastMessage(`✨ Table ${num} automatically created!`);
+      setSettingsForm(prev => ({ ...prev, total_tables: num }));
 
       try {
-        await fetch('/api/admin/settings', {
+        const res = await fetch('/api/admin/settings', {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${token}`
           },
-          body: JSON.stringify(updatedForm)
+          body: JSON.stringify({ total_tables: num })
         });
-        loadData();
+        if (!res.ok) {
+          setSettingsForm(prev => ({ ...prev, total_tables: currentCount }));
+          return;
+        }
+        setToastMessage(`✨ Table ${num} automatically created!`);
+        loadData(true);
       } catch (err) {
         console.error('Failed to auto-create table:', err);
+        setSettingsForm(prev => ({ ...prev, total_tables: currentCount }));
       }
     }
   };
 
   const handleUpdateSpaceType = async (newType) => {
+    const prevType = settingsForm.table_prefix || restaurantInfo?.table_prefix || 'table';
     const currentSlug = propSlug || localStorage.getItem('touchqr_admin_slug') || (restaurantInfo && restaurantInfo.slug) || '';
     if (currentSlug) {
       localStorage.setItem(`touchqr_table_prefix_${currentSlug}`, newType);
@@ -3353,21 +3390,27 @@ export default function AdminDashboard({
       }
     }
 
-    const updatedForm = { ...settingsForm, table_prefix: newType };
-    setSettingsForm(updatedForm);
+    setSettingsForm(prev => ({ ...prev, table_prefix: newType }));
     setRestaurantInfo(prev => prev ? ({ ...prev, table_prefix: newType }) : prev);
     const spaceInfo = getSpaceConfig(newType);
     showToast(`✅ Switched to ${spaceInfo.singular}!`, 2000);
 
     try {
-      await fetch('/api/admin/settings', {
+      const res = await fetch('/api/admin/settings', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify(updatedForm)
+        body: JSON.stringify({ table_prefix: newType })
       });
+      if (!res.ok) {
+        setSettingsForm(prev => ({ ...prev, table_prefix: prevType }));
+        setRestaurantInfo(prev => prev ? ({ ...prev, table_prefix: prevType }) : prev);
+        if (currentSlug) {
+          localStorage.setItem(`touchqr_table_prefix_${currentSlug}`, prevType);
+        }
+      }
     } catch (err) {
       console.error('Failed to update space type:', err);
     }
@@ -3420,6 +3463,16 @@ export default function AdminDashboard({
     setTimeout(triggerPrint, 350);
   };
 
+  const resolveQrBaseOrigin = () => {
+    const cleanDomain = (settingsForm.custom_domain_enabled && settingsForm.custom_domain)
+      ? String(settingsForm.custom_domain).trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '')
+      : '';
+    if (cleanDomain && typeof window !== 'undefined' && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+      return `https://${cleanDomain}`;
+    }
+    return window.location.origin;
+  };
+
   const handlePrintQR = async (overrideNum, targetPrefix = null) => {
     const activeTableNum = overrideNum || tableNumber || '1';
     const prefix = targetPrefix || settingsForm.table_prefix || restaurantInfo?.table_prefix || 'table';
@@ -3430,15 +3483,15 @@ export default function AdminDashboard({
     }
 
     const spaceConfig = getSpaceConfig(prefix);
-    const paramName = isCinema ? 'cinema' : (prefix === 'cabin' ? 'cabin' : prefix === 'room' ? 'room' : prefix === 'vip' ? 'vip' : 'table');
-    const liveOrigin = window.location.origin;
+    const paramName = prefix === 'counter' ? 'counter' : (isCinema ? 'cinema' : (prefix === 'cabin' ? 'cabin' : prefix === 'room' ? 'room' : prefix === 'vip' ? 'vip' : 'table'));
+    const liveOrigin = resolveQrBaseOrigin();
     const activeSlug = settingsForm.slug || restaurantInfo?.slug || '';
 
     let targetUrl = '';
     try {
       const res = await generateQrTokensApi(token, {
-        space_type: isCinema ? 'cinema_seat' : paramName,
-        space_number: activeTableNum
+        space_type: prefix === 'counter' ? 'counter' : (isCinema ? 'cinema_seat' : paramName),
+        space_number: prefix === 'counter' ? 'COUNTER' : activeTableNum
       });
       if (res?.token) {
         targetUrl = `${liveOrigin}${res.relative_url}`;
@@ -3465,26 +3518,29 @@ export default function AdminDashboard({
       return;
     }
 
-    const currentName = settingsForm.name || 'Digital Menu';
-    const currentTagline = settingsForm.tagline || (isCinema ? 'In-Seat Food Ordering' : 'Scan QR Code for Digital Menu');
+    const currentName = escapeHtml(settingsForm.name || 'Digital Menu');
+    const currentTagline = escapeHtml(settingsForm.tagline || (isCinema ? 'In-Seat Food Ordering' : 'Scan QR Code for Digital Menu'));
+    const safeAddress = escapeHtml(settingsForm.address || restaurantInfo?.address || '');
+    const safePhone = escapeHtml(settingsForm.phone || restaurantInfo?.phone || '');
 
     let badgeText = '';
     if (prefix === 'counter') {
       badgeText = 'BILLING COUNTER';
     } else if (isCinema) {
-      const match = String(activeTableNum).match(/^S(\d+)-([A-Za-z]+)-(\d+)$/i);
+      const match = String(activeTableNum).match(/^S(\d+)-([A-Za-z0-9]+)-(\d+)$/i);
       badgeText = match ? `SCREEN ${match[1]} • ROW ${match[2].toUpperCase()} • SEAT ${match[3]}` : `CINEMA SEAT ${activeTableNum}`;
     } else {
       const rawType = prefix.toUpperCase();
       const typeWord = rawType === 'CABIN' ? 'CABIN' : rawType === 'VIP' ? 'VIP LOUNGE' : rawType === 'ROOM' ? 'ROOM' : 'TABLE';
       badgeText = `${typeWord} NO. ${activeTableNum}`;
     }
+    const safeBadgeText = escapeHtml(badgeText);
 
     const htmlContent = `
       <!DOCTYPE html>
       <html>
         <head>
-          <title>${currentName} - ${badgeText} QR Standee</title>
+          <title>${currentName} - ${safeBadgeText} QR Standee</title>
           <style>
             @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
             @page {
@@ -3640,21 +3696,21 @@ export default function AdminDashboard({
         <body>
           <div class="standee-card">
             <div class="inner-frame"></div>
-            <div class="table-badge">✦ ${badgeText} ✦</div>
+            <div class="table-badge">✦ ${safeBadgeText} ✦</div>
             <h1 class="logo-title">${currentName}</h1>
             <div class="gold-divider">── ◆ ──</div>
             <div class="subtitle">${currentTagline}</div>
             <div class="qr-box">
               <div class="scan-pill">${isCinema ? '📷 SCAN FOR FOOD' : '📷 SCAN TO ORDER'}</div>
-              <img src="${qrImgUrl}" alt="${badgeText} QR Code" />
+              <img src="${qrImgUrl}" alt="${safeBadgeText} QR Code" />
             </div>
             <div class="instruction-en">📱 POINT CAMERA AT QR TO ORDER</div>
             <div class="instruction-hi">कैमरे से स्कैन करें और खाना ऑर्डर करें</div>
             <div class="steps-bar">① Open Camera &nbsp;➔&nbsp; ② Scan QR &nbsp;➔&nbsp; ③ Order Food</div>
             <div class="reassurance">✓ No App Required • Fast & Direct Contactless Dining</div>
             <div class="footer-info">
-              ${settingsForm.address || restaurantInfo?.address ? `<div>📍 ${settingsForm.address || restaurantInfo?.address}</div>` : ''}
-              ${settingsForm.phone || restaurantInfo?.phone ? `<div style="font-weight: 700; color: #0A2315;">📞 Phone: ${settingsForm.phone || restaurantInfo?.phone}</div>` : ''}
+              ${safeAddress ? `<div>📍 ${safeAddress}</div>` : ''}
+              ${safePhone ? `<div style="font-weight: 700; color: #0A2315;">📞 Phone: ${safePhone}</div>` : ''}
               ${!settingsForm.watermark_removal_enabled ? '<div style="margin-top: 3px; font-size: 0.62rem; color: #15803D; font-weight: 800;">⚡ Powered by TouchQR</div>' : ''}
             </div>
           </div>
@@ -3669,9 +3725,11 @@ export default function AdminDashboard({
     const prefix = targetPrefix || settingsForm.table_prefix || restaurantInfo?.table_prefix || 'table';
     const isCinema = prefix === 'cinema_seat' || prefix === 'cinema';
 
-    const liveOrigin = window.location.origin;
-    const currentName = settingsForm.name || 'Digital Menu';
-    const currentTagline = settingsForm.tagline || (isCinema ? 'In-Seat Food Ordering' : 'Scan QR Code for Digital Menu');
+    const liveOrigin = resolveQrBaseOrigin();
+    const currentName = escapeHtml(settingsForm.name || 'Digital Menu');
+    const currentTagline = escapeHtml(settingsForm.tagline || (isCinema ? 'In-Seat Food Ordering' : 'Scan QR Code for Digital Menu'));
+    const safeAddr = escapeHtml(settingsForm.address || '');
+    const safeTel = escapeHtml(settingsForm.phone || '');
     const activeSlug = settingsForm.slug || restaurantInfo?.slug || '';
 
     if (isCinema) {
@@ -3739,18 +3797,18 @@ export default function AdminDashboard({
         cardsHtml += `
           <div class="standee-card">
             <div class="inner-frame"></div>
-            <div class="table-badge">✦ SCREEN ${sNum} • ROW ${rLabel} • SEAT ${stNum} ✦</div>
+            <div class="table-badge">✦ SCREEN ${escapeHtml(sNum)} • ROW ${escapeHtml(rLabel)} • SEAT ${escapeHtml(stNum)} ✦</div>
             <h2 class="logo-title">${currentName}</h2>
             <div class="gold-divider">── ◆ ──</div>
             <div class="subtitle">${currentTagline}</div>
             <div class="qr-box">
-              <img src="${qrImgUrl}" alt="Cinema Seat ${seatCode} QR Code" />
+              <img src="${qrImgUrl}" alt="Cinema Seat ${escapeHtml(seatCode)} QR Code" />
             </div>
             <div class="instruction-en">📱 POINT CAMERA AT QR TO ORDER</div>
             <div class="instruction-hi">स्कैन करें और सीट पर खाना मंगाएं</div>
             <div class="steps-bar">① Open Camera &nbsp;➔&nbsp; ② Scan QR &nbsp;➔&nbsp; ③ Order Food</div>
             <div class="footer-info">
-              ${settingsForm.address || ''}${settingsForm.phone ? ' • Phone: ' + settingsForm.phone : ''}
+              ${safeAddr}${safeTel ? ' • Phone: ' + safeTel : ''}
               ${!settingsForm.watermark_removal_enabled ? '<div style="margin-top: 4px; font-size: 0.65rem; color: #15803D; font-weight: 800;">⚡ Powered by TouchQR</div>' : ''}
             </div>
           </div>
@@ -3841,18 +3899,18 @@ export default function AdminDashboard({
       cardsHtml += `
         <div class="standee-card">
           <div class="inner-frame"></div>
-          <div class="table-badge">✦ ${spaceConfig.badge} ${tNum} ✦</div>
+          <div class="table-badge">✦ ${escapeHtml(spaceConfig.badge)} ${escapeHtml(tNum)} ✦</div>
           <h2 class="logo-title">${currentName}</h2>
           <div class="gold-divider">── ◆ ──</div>
           <div class="subtitle">${currentTagline}</div>
           <div class="qr-box">
-            <img src="${qrImgUrl}" alt="${spaceConfig.singular} ${tNum} QR Code" />
+            <img src="${qrImgUrl}" alt="${escapeHtml(spaceConfig.singular)} ${escapeHtml(tNum)} QR Code" />
           </div>
           <div class="instruction-en">📱 POINT CAMERA AT QR TO ORDER</div>
           <div class="instruction-hi">कैमरे से स्कैन करें और खाना ऑर्डर करें</div>
           <div class="steps-bar">① Open Camera &nbsp;➔&nbsp; ② Scan QR &nbsp;➔&nbsp; ③ Order Food</div>
           <div class="footer-info">
-            ${settingsForm.address || ''}${settingsForm.phone ? ' • Phone: ' + settingsForm.phone : ''}
+            ${safeAddr}${safeTel ? ' • Phone: ' + safeTel : ''}
             ${!settingsForm.watermark_removal_enabled ? '<div style="margin-top: 4px; font-size: 0.65rem; color: #15803D; font-weight: 800;">⚡ Powered by TouchQR</div>' : ''}
           </div>
         </div>
@@ -4030,10 +4088,17 @@ export default function AdminDashboard({
         return;
       }
 
-      // Update token in localStorage if returned
+      // Update token in localStorage and active dashboard state if returned
       if (data.token) {
+        localStorage.setItem('touchqr_admin_token', data.token);
         localStorage.setItem('admin_token', data.token);
-        localStorage.setItem('admin_username', data.username);
+        if (data.username) {
+          localStorage.setItem('touchqr_admin_user', data.username);
+          localStorage.setItem('admin_username', data.username);
+        }
+        if (onTokenUpdated) {
+          onTokenUpdated(data.token, data.username);
+        }
       }
 
       setCredMsg({ text: '✅ Credentials updated! Use new login next time.', type: 'success' });
@@ -6115,10 +6180,7 @@ export default function AdminDashboard({
             onSuccess={() => {
               setToastMessage('🎉 Cashfree Subscription Authorized! Mandate registered for automatic billing.');
               setTimeout(() => setToastMessage(''), 4000);
-              const activeSlug = propSlug || localStorage.getItem('touchqr_admin_slug') || (restaurantInfo && restaurantInfo.slug) || '';
-              fetchRestaurantInfo({ token, slug: activeSlug }).then(data => {
-                if (data) setRestaurantInfo(data);
-              });
+              loadData(true);
               setBillingRefreshSeq(seq => seq + 1);
               setShowPaymentModal(false);
               setPaymentModalPlan(null);

@@ -207,6 +207,9 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
     })(),
     counter_ordering_enabled: (() => {
       // 1. Authoritative SaaS plan permission from Super Admin (via permissions or matrixPermissions)
+      if (isComplimentary && actualResto?.counter_ordering_enabled !== undefined && actualResto?.counter_ordering_enabled !== null) {
+        return isBoolTrue(actualResto.counter_ordering_enabled, true);
+      }
       if (perms?.counter_ordering_enabled !== undefined && perms?.counter_ordering_enabled !== null) {
         return isBoolTrue(perms.counter_ordering_enabled, false);
       }
@@ -250,7 +253,7 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
     ai_review_enabled: isBoolTrue(actualResto?.ai_review_enabled ?? perms?.ai_review_enabled, true),
     watermark_removal_enabled: isBoolTrue(actualResto?.watermark_removal_enabled ?? perms?.watermark_removal_enabled, true),
     presence_verification_enabled: isBoolTrue(actualResto?.presence_verification_enabled ?? perms?.presence_verification_enabled, true),
-    allowed_themes: actualResto?.allowed_themes || perms?.allowed_themes || (isBasic ? 'gold' : !isUnlimitedPlan ? 'gold,emerald,crimson,navy' : 'ALL'),
+    allowed_themes: isComplimentary ? 'ALL' : (actualResto?.allowed_themes || perms?.allowed_themes || (isBasic ? 'gold' : !isUnlimitedPlan ? 'gold,emerald,crimson,navy' : 'ALL')),
 
     // Space Type Activation Toggles (Super-Admin Authoritative)
     tables_enabled: isBoolTrue(actualResto?.tables_enabled ?? perms?.tables_enabled, true),

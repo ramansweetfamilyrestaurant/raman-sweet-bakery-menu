@@ -82,13 +82,16 @@ const StandaloneKdsPage = lazyWithRetry(() => import('./components/Admin/views/S
 // Pure URL helper functions declared at module level
 export const getSlugFromUrl = () => {
   const path = window.location.pathname;
+  const querySlug = typeof window !== 'undefined'
+    ? (new URLSearchParams(window.location.search).get('slug') || '').trim()
+    : '';
   if (!path || path === '/' || path === '/admin' || path === '/super-admin' || path === '/superadmin' || path === '/register' || path === '/billing') {
-    return '';
+    return (!path || path === '/') ? querySlug : '';
   }
 
   if (path.startsWith('/r/')) {
     const parts = path.split('/r/')[1].split('/');
-    return parts[0] || '';
+    return parts[0] || querySlug || '';
   }
 
   const cleanPath = path.startsWith('/') ? path.slice(1) : path;
@@ -96,10 +99,10 @@ export const getSlugFromUrl = () => {
   const candidate = parts[0];
 
   if (['menu', 'admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'kitchen', 'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'security', 'contact'].includes(candidate.toLowerCase())) {
-    return '';
+    return candidate.toLowerCase() === 'menu' ? querySlug : '';
   }
 
-  return candidate || '';
+  return candidate || querySlug || '';
 };
 
 export const isSlugKitchenPath = (rawPath) => {
@@ -131,7 +134,7 @@ export default function App() {
     let badge = '';
     if (isScanned) {
       if (type === 'cinema_seat') {
-        const cMatch = String(num).match(/^(?:screen\s*(\d+)[\s\-_•|]+row\s*([a-zA-Z]+)[\s\-_•|]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z]+)[\-_:](\d+))/i);
+        const cMatch = String(num).match(/^(?:screen\s*(\d+)[\s\-_•|]+row\s*([a-zA-Z0-9]+)[\s\-_•|]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z0-9]+)[\-_:](\d+))/i);
         if (cMatch) {
           const sc = cMatch[1] || cMatch[4];
           const rw = (cMatch[2] || cMatch[5]).toUpperCase();
@@ -257,12 +260,25 @@ export default function App() {
   // Check if Scanned Space is Paused / Inactive by Admin
   const isCurrentSpacePaused = useMemo(() => {
     if (!info?.inactive_spaces) return false;
-    const targetType = currentSpaceType || initialSpaceInfo.type || 'table';
-    const targetNum = effectiveTableNum || currentTableNum || initialSpaceInfo.num || '';
+    const targetType = normalizeSpaceType(currentSpaceType || initialSpaceInfo.type || 'table');
+    const targetNum = normalizeSpaceNumber(effectiveTableNum || currentTableNum || initialSpaceInfo.num || '');
     if (!targetNum) return false;
     const key = `${targetType}:${targetNum}`.toLowerCase();
-    const inactiveList = String(info.inactive_spaces).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-    return inactiveList.includes(key);
+    const inactiveList = String(info.inactive_spaces)
+      .split(',')
+      .map(s => {
+        const raw = s.trim();
+        if (!raw) return '';
+        const idx = raw.indexOf(':');
+        if (idx > 0) {
+          const st = normalizeSpaceType(raw.slice(0, idx));
+          const sn = normalizeSpaceNumber(raw.slice(idx + 1));
+          return sn ? `${st}:${sn}`.toLowerCase() : '';
+        }
+        return normalizeSpaceNumber(raw).toLowerCase();
+      })
+      .filter(Boolean);
+    return inactiveList.includes(key) || inactiveList.includes(targetNum.toLowerCase());
   }, [info?.inactive_spaces, currentSpaceType, initialSpaceInfo, effectiveTableNum, currentTableNum]);
 
   // Direct Table Ordering is active ONLY when:
@@ -3749,6 +3765,10 @@ export default function App() {
           impersonatedRestoName={impersonatedRestoName}
           onExitImpersonation={handleExitImpersonation}
           onLogout={handleAdminLogout}
+          onTokenUpdated={(newToken, newUser) => {
+            if (newToken) setAdminToken(newToken);
+            if (newUser) setAdminUsername(newUser);
+          }}
           onReturnToMenu={(tenantSlug) => {
             const targetSlug = tenantSlug || activeAdminSlug || (info && info.slug) || getSlugFromUrl() || '';
             setView('menu');

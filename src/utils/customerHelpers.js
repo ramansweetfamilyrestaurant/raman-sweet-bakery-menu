@@ -48,28 +48,28 @@ export function parseCustomerSpaceFromLocation(searchStr = '', pathnameStr = '')
     const screen = urlParams.get('screen').trim();
     const row = urlParams.get('row').trim().toUpperCase();
     const seat = (urlParams.get('seatno') || urlParams.get('seat_num') || urlParams.get('seat') || '1').trim();
-    num = `S${screen}-${row}-${seat}`;
+    num = normalizeSpaceNumber(`S${screen}-${row}-${seat}`) || `S${screen}-${row}-${seat}`;
   } else if (urlParams.get('cinema') || urlParams.get('seat')) {
     type = 'cinema_seat';
-    num = (urlParams.get('cinema') || urlParams.get('seat')).trim();
-  } else if (urlParams.get('counter') || urlParams.get('takeaway') || explicitSpaceType === 'counter') {
+    num = normalizeSpaceNumber(urlParams.get('cinema') || urlParams.get('seat'));
+  } else if (urlParams.has('counter') || urlParams.has('takeaway') || explicitSpaceType === 'counter') {
     type = 'counter';
     num = 'COUNTER';
   } else if (urlParams.get('cabin')) {
     type = 'cabin';
-    num = urlParams.get('cabin').trim();
+    num = normalizeSpaceNumber(urlParams.get('cabin'));
   } else if (urlParams.get('room')) {
     type = 'room';
-    num = urlParams.get('room').trim();
+    num = normalizeSpaceNumber(urlParams.get('room'));
   } else if (urlParams.get('vip')) {
     type = 'vip';
-    num = urlParams.get('vip').trim();
+    num = normalizeSpaceNumber(urlParams.get('vip'));
   } else if (urlParams.get('table') || urlParams.get('t') || urlParams.get('tableno') || urlParams.get('tbl')) {
     type = explicitSpaceType || 'table';
-    num = (urlParams.get('table') || urlParams.get('t') || urlParams.get('tableno') || urlParams.get('tbl')).trim();
+    num = normalizeSpaceNumber(urlParams.get('table') || urlParams.get('t') || urlParams.get('tableno') || urlParams.get('tbl'));
   } else if (explicitSpaceType && explicitTableNum) {
     type = explicitSpaceType;
-    num = explicitTableNum;
+    num = normalizeSpaceNumber(explicitTableNum);
   } else {
     const parts = String(pathnameStr || '').split('/').filter(Boolean);
     if (parts.length >= 2) {
@@ -120,7 +120,7 @@ export function isCustomerSpaceValid({ currentTableNum, currentSpaceType, hasVal
   }
 
   if (activeType === 'cinema_seat') {
-    const cMatch = String(currentTableNum).match(/^(?:screen\s*(\d+)[\s\-_•|]+row\s*([a-zA-Z]+)[\s\-_•|]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z]+)[\-_:](\d+))/i);
+    const cMatch = String(currentTableNum).match(/^(?:screen\s*(\d+)[\s\-_•|]+row\s*([a-zA-Z0-9]+)[\s\-_•|]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z0-9]+)[\-_:](\d+))/i);
     return Boolean(cMatch || String(currentTableNum).trim().length > 0);
   }
 

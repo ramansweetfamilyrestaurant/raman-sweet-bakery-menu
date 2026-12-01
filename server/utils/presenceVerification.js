@@ -139,7 +139,41 @@ export function resolveEffectiveVerificationPolicy({
     };
   }
 
+  const configuredMode = normalizeVerificationMode(resto?.table_verification_mode);
   const hasGps = hasRestaurantConfiguredGps(resto);
+
+  if (configuredMode === VERIFICATION_MODES.QR_ONLY) {
+    return {
+      enabled: true,
+      mode: VERIFICATION_MODES.QR_ONLY,
+      allowedModes: [VERIFICATION_MODES.QR_ONLY],
+      allowedMethods: ['QR'],
+      staffFallbackAllowed: false,
+      staffTimeoutSeconds: boundedTimeout,
+      source: {
+        applied: 'configured_qr_only',
+        directOrderingEnabled: true,
+        hasGps
+      }
+    };
+  }
+
+  if (configuredMode === VERIFICATION_MODES.STAFF_ONLY) {
+    return {
+      enabled: true,
+      mode: VERIFICATION_MODES.STAFF_ONLY,
+      allowedModes: [VERIFICATION_MODES.STAFF_ONLY],
+      allowedMethods: ['STAFF'],
+      staffFallbackAllowed: true,
+      staffTimeoutSeconds: boundedTimeout,
+      source: {
+        applied: 'configured_staff_only',
+        directOrderingEnabled: true,
+        hasGps
+      }
+    };
+  }
+
   if (!hasGps) {
     return {
       enabled: true,
@@ -152,6 +186,22 @@ export function resolveEffectiveVerificationPolicy({
         applied: 'restaurant_gps_unconfigured',
         directOrderingEnabled: true,
         hasGps: false
+      }
+    };
+  }
+
+  if (configuredMode === VERIFICATION_MODES.GPS_ONLY) {
+    return {
+      enabled: true,
+      mode: VERIFICATION_MODES.GPS_ONLY,
+      allowedModes: [VERIFICATION_MODES.GPS_ONLY],
+      allowedMethods: ['GPS'],
+      staffFallbackAllowed: false,
+      staffTimeoutSeconds: boundedTimeout,
+      source: {
+        applied: 'configured_gps_only',
+        directOrderingEnabled: true,
+        hasGps: true
       }
     };
   }

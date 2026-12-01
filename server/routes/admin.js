@@ -5,6 +5,8 @@ import ExcelJS from 'exceljs';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import net from 'node:net';
+import { lookup as dnsLookup } from 'node:dns/promises';
 import { query, runAutoDataSummarization, saveImageToDb, saveR2ImageToDb, getImageRecordFromDb, deleteImageRecordFromDb, withTransaction, logAudit, getDbType } from '../db.js';
 import { isR2Active, uploadImageToR2, deleteImageFromR2, getR2Diagnostics, purgeOrphanedR2Objects } from '../services/r2ImageService.js';
 import { authenticateToken, requireAdminRole, requireActiveSubscription, checkSubscriptionStatus } from '../middleware/auth.js';
@@ -15,6 +17,7 @@ import { generateTicketReference, validateTicketInput, validateReplyInput, VALID
 import {
   clearRestoResolveCache,
   clearMenuBundleCache,
+  parseDbTimestampUtcMs,
   calculateOrderTax,
   enrichItemsWithActiveOffers,
   fetchActiveOffersSnapshot,
@@ -188,40 +191,165 @@ async function isImageKeyInUse(imageUrl, r2Key) {
   }
 }
 
-async function cleanupImage(imageUrl) {
+const MAX_EXTERNAL_IMAGE_BYTES = 5 * 1024 * 1024;
+
+function isPrivateOrBlockedIp(ipRaw) {
+  const ip = String(ipRaw || '').trim().toLowerCase();
+  if (!ip) return true;
+  if (ip === '::1' || ip === '::') return true;
+  if (ip.startsWith('::ffff:')) {
+    return isPrivateOrBlockedIp(ip.slice(7));
+  }
+  if (ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80:') || ip.startsWith('ff')) {
+    return true;
+  }
+  if (net.isIPv4(ip)) {
+    const parts = ip.split('.').map(Number);
+    if (parts.length !== 4 || parts.some(Number.isNaN)) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  return !net.isIPv6(ip);
+}
+
+async function validatePublicExternalImageUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return { ok: false, error: 'Image URL must be a string' };
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 2000 || /[\r\n\0]/.test(trimmed)) {
+    return { ok: false, error: 'Invalid external image URL' };
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'Malformed external image URL' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, error: 'Only http:// and https:// image URLs are allowed' };
+  }
+  const hostname = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+  if (
+    !hostname ||
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal') ||
+    hostname === 'metadata.google.internal'
+  ) {
+    return { ok: false, error: 'Private or internal hostnames are not allowed for image URLs' };
+  }
+  if (net.isIP(hostname)) {
+    return isPrivateOrBlockedIp(hostname)
+      ? { ok: false, error: 'Private or loopback IP addresses are not allowed for image URLs' }
+      : { ok: true, url: parsed.toString() };
+  }
+  try {
+    const resolved = await dnsLookup(hostname, { all: true });
+    if (!Array.isArray(resolved) || resolved.length === 0 || resolved.some(r => isPrivateOrBlockedIp(r.address))) {
+      return { ok: false, error: 'Resolved image host points to a blocked internal IP address' };
+    }
+    return { ok: true, url: parsed.toString() };
+  } catch {
+    return { ok: false, error: 'Unable to resolve external image hostname' };
+  }
+}
+
+async function fetchBoundedExternalImageBuffer(rawUrl, maxBytes = MAX_EXTERNAL_IMAGE_BYTES) {
+  const ssrfCheck = await validatePublicExternalImageUrl(rawUrl);
+  if (!ssrfCheck.ok) {
+    const err = new Error(ssrfCheck.error);
+    err.statusCode = 400;
+    err.isSsrfBlocked = true;
+    throw err;
+  }
+  const fetchRes = await fetch(ssrfCheck.url, {
+    redirect: 'error',
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+    },
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!fetchRes.ok) return null;
+  const contentLength = Number(fetchRes.headers.get('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw new Error(`External image exceeds ${Math.round(maxBytes / (1024 * 1024))}MB size limit`);
+  }
+  if (!fetchRes.body || typeof fetchRes.body.getReader !== 'function') {
+    const buf = Buffer.from(await fetchRes.arrayBuffer());
+    if (buf.length > maxBytes) throw new Error('External image exceeds size limit');
+    return buf;
+  }
+  const reader = fetchRes.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          try { await reader.cancel(); } catch (_) {}
+          throw new Error('External image exceeds size limit');
+        }
+        chunks.push(Buffer.from(value));
+      }
+    }
+  } finally {
+    try { reader.releaseLock(); } catch (_) {}
+  }
+  return Buffer.concat(chunks, totalBytes);
+}
+
+async function cleanupImage(imageUrl, ownerRestaurantId = null) {
   if (!imageUrl || typeof imageUrl !== 'string') return;
   try {
-    const r2Match = imageUrl.match(/restaurants\/[^\s'"]+/);
+    const trimmedUrl = imageUrl.trim();
+    const r2Match = trimmedUrl.match(/restaurants\/[^\s'"?#]+/);
     const r2Key = r2Match ? r2Match[0] : null;
+    if (ownerRestaurantId !== null && ownerRestaurantId !== undefined && r2Key && !r2Key.startsWith(`restaurants/${ownerRestaurantId}/`)) {
+      console.warn('🚫 [CLEANUP BLOCKED] Refused cross-tenant R2 cleanup attempt');
+      return;
+    }
 
     // Safety check: do not delete R2 object if it is still referenced elsewhere in DB
-    const inUse = await isImageKeyInUse(imageUrl, r2Key);
+    const inUse = await isImageKeyInUse(trimmedUrl, r2Key);
     if (inUse) {
-      console.log('ℹ️ [CLEANUP NOTICE] Image key is still referenced by another active DB record. Skipping R2 object deletion:', r2Key || imageUrl);
+      console.log('ℹ️ [CLEANUP NOTICE] Image key is still referenced by another active DB record. Skipping R2 object deletion:', r2Key || trimmedUrl);
       return;
     }
 
     if (r2Key) {
       console.log('🗑️ Deleting R2 object key directly:', r2Key);
       await deleteImageFromR2(r2Key);
-      await deleteImageRecordFromDb(r2Key);
+      await deleteImageRecordFromDb(r2Key, ownerRestaurantId);
     }
 
-    const filename = path.basename(imageUrl);
+    const filename = path.basename(trimmedUrl);
     if (filename) {
       const imgRecord = await getImageRecordFromDb(filename);
       if (imgRecord) {
+        if (ownerRestaurantId !== null && ownerRestaurantId !== undefined && imgRecord.restaurant_id && Number(imgRecord.restaurant_id) !== Number(ownerRestaurantId)) {
+          console.warn('🚫 [CLEANUP BLOCKED] Refused cross-tenant DB/R2 image deletion');
+          return;
+        }
         if (imgRecord.image_key && (!r2Match || imgRecord.image_key !== r2Match[0])) {
           const keyInUse = await isImageKeyInUse(imgRecord.image_key, imgRecord.image_key);
           if (!keyInUse) {
             await deleteImageFromR2(imgRecord.image_key);
           }
         }
-        await deleteImageRecordFromDb(imgRecord.image_key || filename);
+        await deleteImageRecordFromDb(imgRecord.image_key || filename, ownerRestaurantId);
       }
-      await deleteImageRecordFromDb(filename);
+      await deleteImageRecordFromDb(filename, ownerRestaurantId);
     }
-    await deleteImageRecordFromDb(imageUrl);
+    await deleteImageRecordFromDb(trimmedUrl, ownerRestaurantId);
   } catch (err) {
     console.warn('⚠️ Cleanup image notice:', err.message);
   }
@@ -230,37 +358,28 @@ async function cleanupImage(imageUrl) {
 async function processExternalImageUrl(imageUrl, restaurantId, entityType = 'dishes') {
   if (!imageUrl || typeof imageUrl !== 'string' || (!restaurantId && entityType !== 'superadmin' && entityType !== 'branding')) return imageUrl;
 
-  if (imageUrl.startsWith('/api/r2-proxy/') || imageUrl === '/uploads/logo.jpg') {
-    return imageUrl;
+  const trimmedUrl = imageUrl.trim();
+  if (trimmedUrl.startsWith('/api/r2-proxy/') || trimmedUrl === '/uploads/logo.jpg' || trimmedUrl.startsWith('/uploads/') || trimmedUrl.startsWith('/images/')) {
+    return trimmedUrl;
   }
 
-  if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
-    if (imageUrl.includes('.r2.dev/restaurants/')) {
-      const idx = imageUrl.indexOf('restaurants/');
-      return `/api/r2-proxy/${imageUrl.substring(idx)}`;
+  if (trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://')) {
+    if (trimmedUrl.includes('.r2.dev/restaurants/')) {
+      const idx = trimmedUrl.indexOf('restaurants/');
+      return `/api/r2-proxy/${trimmedUrl.substring(idx)}`;
     }
 
     try {
-      console.log(`🌐 [AUTO R2 PIPELINE] Intercepted external URL: ${imageUrl}`);
-      const fetchRes = await fetch(imageUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-        },
-        signal: AbortSignal.timeout(15000)
-      });
-
-      if (!fetchRes.ok) return imageUrl;
-
-      const arrayBuf = await fetchRes.arrayBuffer();
-      const inputBuffer = Buffer.from(arrayBuf);
-      if (!inputBuffer || inputBuffer.length === 0) return imageUrl;
+      console.log(`🌐 [AUTO R2 PIPELINE] Intercepted external URL: ${trimmedUrl}`);
+      const inputBuffer = await fetchBoundedExternalImageBuffer(trimmedUrl);
+      if (!inputBuffer || inputBuffer.length === 0) return trimmedUrl;
 
       const sharp = await getSharp();
-      if (!sharp) return imageUrl;
+      if (!sharp) return trimmedUrl;
 
       const imagePipeline = sharp(inputBuffer);
       const meta = await imagePipeline.metadata();
-      if (!meta || !meta.format) return imageUrl;
+      if (!meta || !meta.format) return trimmedUrl;
 
       let transformer = sharp(inputBuffer);
       if (meta.width && meta.width > 1200) {
@@ -275,7 +394,7 @@ async function processExternalImageUrl(imageUrl, restaurantId, entityType = 'dis
         entityType
       });
 
-      if (!r2Result || !r2Result.objectKey) return imageUrl;
+      if (!r2Result || !r2Result.objectKey) return trimmedUrl;
 
       const proxyUrl = `/api/r2-proxy/${r2Result.objectKey}`;
       const finalUrl = r2Result.publicUrl || proxyUrl;
@@ -286,12 +405,15 @@ async function processExternalImageUrl(imageUrl, restaurantId, entityType = 'dis
       console.log(`✅ [AUTO R2 PIPELINE COMPLETE] Returning R2 Proxy URL: ${proxyUrl}`);
       return proxyUrl;
     } catch (err) {
+      if (err?.isSsrfBlocked) {
+        throw err;
+      }
       console.warn(`⚠️ External image auto-R2 pipeline notice:`, err.message);
-      return imageUrl;
+      return trimmedUrl;
     }
   }
 
-  return imageUrl;
+  return trimmedUrl;
 }
 
 const storage = multer.memoryStorage();
@@ -410,7 +532,7 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
       JWT_SECRET,
       { expiresIn: '30d' }
     );
-    const { qr_secret, ...safeLoginResto } = (resto || {});
+    const { qr_secret, previous_qr_secret, qr_secret_rotated_at, kds_pin_hash, ...safeLoginResto } = (resto || {});
 
     await logAudit(
       admin.restaurant_id,
@@ -468,7 +590,7 @@ router.get('/me', authenticateToken, async (req, res) => {
     const isComplimentaryResto = restos[0] ? isAuthoritativeComplimentaryTenant(restos[0]) : false;
     const allowedThemes = isComplimentaryResto ? 'ALL' : resolvePlanAllowedThemes(saasPlan, tierKey);
 
-    const { kds_pin_hash, qr_secret, ...safeRestoObj } = (restos[0] || {});
+    const { kds_pin_hash, qr_secret, previous_qr_secret, qr_secret_rotated_at, ...safeRestoObj } = (restos[0] || {});
     const resto = restos[0] ? {
       ...safeRestoObj,
       kds_pin_configured: Boolean(kds_pin_hash),
@@ -851,13 +973,14 @@ router.post('/upload/delete', authenticateToken, requireActiveSubscription, asyn
       return res.json({ success: true });
     }
     const isSuperAdmin = req.user?.role === 'superadmin';
+    const tenantId = !isSuperAdmin ? req.user?.restaurant_id : null;
     if (!isSuperAdmin) {
-      const tenantId = req.user?.restaurant_id;
       if (!tenantId) {
         return res.status(403).json({ error: 'Not authorized to delete this image' });
       }
       const cleanUrl = imageUrl.trim();
-      const ownsR2Prefix = cleanUrl.includes(`restaurants/${tenantId}/`);
+      const r2KeyMatch = cleanUrl.match(/^(?:https?:\/\/[^/?#]+)?\/?(?:api\/r2-proxy\/)?(restaurants\/(\d+)\/[^?#]+)/i);
+      const ownsR2Prefix = Boolean(r2KeyMatch && !r2KeyMatch[1].includes('..') && Number(r2KeyMatch[2]) === Number(tenantId));
       const ownsLocalOrDb = await (async () => {
         const match = cleanUrl.match(/\/api\/images\/([^\s/?#'"]+)/);
         const filename = match ? match[1] : cleanUrl.replace(/^\/+/, '');
@@ -868,7 +991,7 @@ router.post('/upload/delete', authenticateToken, requireActiveSubscription, asyn
         return res.status(403).json({ error: 'Cannot delete images belonging to another restaurant' });
       }
     }
-    await cleanupImage(imageUrl);
+    await cleanupImage(imageUrl, isSuperAdmin ? null : tenantId);
     return res.json({ success: true });
   } catch (err) {
     return res.status(500).json({ error: 'Failed to delete image' });
@@ -1068,8 +1191,7 @@ router.post('/r2/mirror-external', authenticateToken, requireActiveSubscription,
           const localPath = path.resolve('public', r.logo.replace(/^\//, ''));
           if (fs.existsSync(localPath)) inputBuffer = fs.readFileSync(localPath);
         } else if (r.logo.startsWith('http')) {
-          const fetchRes = await fetch(r.logo, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }, signal: AbortSignal.timeout(15000) });
-          if (fetchRes.ok) inputBuffer = Buffer.from(await fetchRes.arrayBuffer());
+          inputBuffer = await fetchBoundedExternalImageBuffer(r.logo);
         }
 
         if (inputBuffer && inputBuffer.length > 0) {
@@ -1096,8 +1218,7 @@ router.post('/r2/mirror-external', authenticateToken, requireActiveSubscription,
           const localPath = path.resolve('public', cat.image.replace(/^\//, ''));
           if (fs.existsSync(localPath)) inputBuffer = fs.readFileSync(localPath);
         } else if (cat.image.startsWith('http')) {
-          const fetchRes = await fetch(cat.image, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }, signal: AbortSignal.timeout(15000) });
-          if (fetchRes.ok) inputBuffer = Buffer.from(await fetchRes.arrayBuffer());
+          inputBuffer = await fetchBoundedExternalImageBuffer(cat.image);
         }
 
         if (inputBuffer && inputBuffer.length > 0 && cat.restaurant_id) {
@@ -1124,8 +1245,7 @@ router.post('/r2/mirror-external', authenticateToken, requireActiveSubscription,
           const localPath = path.resolve('public', dish.image.replace(/^\//, ''));
           if (fs.existsSync(localPath)) inputBuffer = fs.readFileSync(localPath);
         } else if (dish.image.startsWith('http')) {
-          const fetchRes = await fetch(dish.image, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }, signal: AbortSignal.timeout(15000) });
-          if (fetchRes.ok) inputBuffer = Buffer.from(await fetchRes.arrayBuffer());
+          inputBuffer = await fetchBoundedExternalImageBuffer(dish.image);
         }
 
         if (inputBuffer && inputBuffer.length > 0 && dish.restaurant_id) {
@@ -1924,6 +2044,85 @@ const handleUpdateSettings = async (req, res) => {
         ? (CURRENCY_CODE_TO_SYMBOL[String(req.body.currency).trim()] || String(req.body.currency).trim().slice(0, 10))
         : undefined);
 
+    const resolvedOpeningHours = openingHours !== undefined ? openingHours : req.body.opening_hours;
+
+    let cleanTablePrefix = undefined;
+    if (table_prefix !== undefined) {
+      if (table_prefix === null || String(table_prefix).trim() === '') {
+        cleanTablePrefix = 'table';
+      } else {
+        const trimmedPrefix = String(table_prefix).trim();
+        if (trimmedPrefix.length > 50 || /[\r\n\0<>]/.test(trimmedPrefix)) {
+          return res.status(400).json({ error: 'Table prefix must be 50 characters or fewer and contain no invalid characters.' });
+        }
+        cleanTablePrefix = trimmedPrefix;
+      }
+    }
+
+    const parseOptionalCoord = (rawVal, min, max, label) => {
+      if (rawVal === undefined) return { provided: false, value: null };
+      if (rawVal === null || String(rawVal).trim() === '') return { provided: true, value: null };
+      if (typeof rawVal === 'boolean') return { error: `Invalid ${label}` };
+      const n = Number(rawVal);
+      if (!Number.isFinite(n) || n < min || n > max) {
+        return { error: `${label} must be a valid number between ${min} and ${max}.` };
+      }
+      return { provided: true, value: n };
+    };
+    const latCheck = parseOptionalCoord(latitude, -90, 90, 'Latitude');
+    if (latCheck.error) return res.status(400).json({ error: latCheck.error });
+    const lngCheck = parseOptionalCoord(longitude, -180, 180, 'Longitude');
+    if (lngCheck.error) return res.status(400).json({ error: lngCheck.error });
+    if (latCheck.provided && lngCheck.provided && latCheck.value === 0 && lngCheck.value === 0) {
+      return res.status(400).json({ error: 'Latitude and Longitude cannot both be 0.' });
+    }
+
+    let cleanMaxDistance = undefined;
+    if (max_distance_meters !== undefined) {
+      if (max_distance_meters === null || String(max_distance_meters).trim() === '' || typeof max_distance_meters === 'boolean') {
+        return res.status(400).json({ error: 'Allowed verification radius must be between 10 and 50000 meters.' });
+      }
+      const distNum = Number(max_distance_meters);
+      if (!Number.isFinite(distNum) || distNum < 10 || distNum > 50000) {
+        return res.status(400).json({ error: 'Allowed verification radius must be between 10 and 50000 meters.' });
+      }
+      cleanMaxDistance = Math.round(distNum);
+    }
+
+    let cleanOrderRetentionDays = undefined;
+    if (order_retention_days !== undefined) {
+      if (order_retention_days === null || String(order_retention_days).trim() === '' || typeof order_retention_days === 'boolean') {
+        return res.status(400).json({ error: 'Order retention days must be an integer between 1 and 365.' });
+      }
+      const retNum = Number(order_retention_days);
+      if (!Number.isInteger(retNum) || retNum < 1 || retNum > 365) {
+        return res.status(400).json({ error: 'Order retention days must be an integer between 1 and 365.' });
+      }
+      if (req.user?.role !== 'superadmin') {
+        const retRestoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+        const retResto = retRestoRows?.[0] || {};
+        const isCompRet = isAuthoritativeComplimentaryTenant(retResto);
+        const retTier = String(retResto.plan_tier || 'basic').toLowerCase();
+        const isUnlRet = retTier === 'enterprise' || retTier === 'vip_ultra' || retTier === 'vip_ultra_plan' || retTier === 'vip';
+        if (!isCompRet && !isUnlRet) {
+          const planRetRows = await query('SELECT order_retention_days FROM saas_plans WHERE LOWER(key) = $1', [retTier]);
+          const planRetVal = planRetRows?.[0]?.order_retention_days;
+          const maxPlanRet = (planRetVal !== undefined && planRetVal !== null && Number(planRetVal) > 0)
+            ? Number(planRetVal)
+            : (retTier === 'basic' ? 30 : 90);
+          if (retNum > maxPlanRet) {
+            return res.status(403).json({
+              error: 'plan_limit_reached',
+              feature: 'order_retention_days',
+              limit: maxPlanRet,
+              message: `Your current SaaS plan limits order history retention to ${maxPlanRet} days.`
+            });
+          }
+        }
+      }
+      cleanOrderRetentionDays = retNum;
+    }
+
     const MENU_PREF_KEYS = [
       'currency', 'tax_rate', 'price_display', 'language',
       'show_sold_out', 'show_out_of_stock', 'show_dish_images', 'allow_search',
@@ -1934,7 +2133,8 @@ const handleUpdateSettings = async (req, res) => {
       'show_dietary_filters', 'show_waiter_call',
       'seo_rich_snippets', 'social_share_cards',
       'require_location_verification', 'verify_before_table_ordering',
-      'allow_outside_geofence', 'show_permission_explanation', 'outside_geofence_action'
+      'allow_outside_geofence', 'show_permission_explanation', 'outside_geofence_action',
+      'standee_theme', 'standee_frame', 'standee_qr_color'
     ];
     const hasMenuPrefMutation = menu_preferences !== undefined || MENU_PREF_KEYS.some(k => req.body[k] !== undefined);
     let cleanMenuPrefsJson = undefined;
@@ -1992,9 +2192,16 @@ const handleUpdateSettings = async (req, res) => {
       ? (gst_enabled === true || gst_enabled === 1 || gst_enabled === 'true' || gst_enabled === '1' ? 1 : 0)
       : (req.body.is_gst_registered !== undefined ? (req.body.is_gst_registered ? 1 : 0) : undefined);
 
-    const resolvedGstinNumber = gstin_number !== undefined
-      ? (gstin_number ? String(gstin_number).trim().toUpperCase() : null)
-      : (req.body.gst_number !== undefined ? (req.body.gst_number ? String(req.body.gst_number).trim().toUpperCase() : null) : (req.body.gstin !== undefined ? (req.body.gstin ? String(req.body.gstin).trim().toUpperCase() : null) : undefined));
+    const rawGstinInput = gstin_number !== undefined ? gstin_number : (req.body.gst_number !== undefined ? req.body.gst_number : req.body.gstin);
+    const hasGstinField = gstin_number !== undefined || req.body.gst_number !== undefined || req.body.gstin !== undefined;
+    let resolvedGstinNumber = undefined;
+    if (hasGstinField) {
+      const cleanedGstin = rawGstinInput ? String(rawGstinInput).trim().toUpperCase() : '';
+      if (cleanedGstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(cleanedGstin)) {
+        return res.status(400).json({ error: 'Please enter a valid 15-character GSTIN number (e.g. 22AAAAA0000A1Z5).' });
+      }
+      resolvedGstinNumber = cleanedGstin || null;
+    }
 
     let cleanUpiId = undefined;
     if (upi_id !== undefined) {
@@ -2005,7 +2212,7 @@ const handleUpdateSettings = async (req, res) => {
         if (trimmed.length > 100) {
           return res.status(400).json({ error: 'UPI ID cannot exceed 100 characters!' });
         }
-        if (trimmed && !trimmed.includes('@')) {
+        if (trimmed && !/^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$/.test(trimmed)) {
           return res.status(400).json({ error: 'Please enter a valid UPI ID / VPA (e.g. merchant@upi or 9876543210@paytm)!' });
         }
         cleanUpiId = trimmed || null;
@@ -2024,12 +2231,24 @@ const handleUpdateSettings = async (req, res) => {
 
     let cleanInactiveSpaces = undefined;
     if (inactive_spaces !== undefined) {
-      if (Array.isArray(inactive_spaces)) {
-        cleanInactiveSpaces = inactive_spaces.filter(Boolean).map(s => String(s).trim().toLowerCase()).join(',');
-      } else if (typeof inactive_spaces === 'string') {
-        cleanInactiveSpaces = inactive_spaces.trim().toLowerCase();
-      } else if (inactive_spaces === null) {
+      const normalizeInactiveEntry = (entry) => {
+        const raw = String(entry || '').trim();
+        if (!raw) return '';
+        const colonIdx = raw.indexOf(':');
+        if (colonIdx > 0) {
+          const sType = normalizeSpaceType(raw.slice(0, colonIdx));
+          const sNum = normalizeSpaceNumber(raw.slice(colonIdx + 1));
+          return sNum ? `${sType}:${sNum}`.toLowerCase() : '';
+        }
+        return normalizeSpaceNumber(raw).toLowerCase();
+      };
+      const rawEntries = Array.isArray(inactive_spaces)
+        ? inactive_spaces
+        : (typeof inactive_spaces === 'string' ? inactive_spaces.split(',') : []);
+      if (inactive_spaces === null) {
         cleanInactiveSpaces = '';
+      } else {
+        cleanInactiveSpaces = Array.from(new Set(rawEntries.map(normalizeInactiveEntry).filter(Boolean))).join(',');
       }
     }
 
@@ -2083,6 +2302,13 @@ const handleUpdateSettings = async (req, res) => {
         // Plan is OFF: ignore empty domain mutations to preserve existing configured domain
         cleanDomain = null;
       } else if (cleanDomain) {
+        cleanDomain = cleanDomain.replace(/\.+$/, '');
+        const blockedDomainRoots = ['touchqr.in', 'touchqr.com', 'touchqr.app', 'localhost', '127.0.0.1', 'onrender.com', 'vercel.app'];
+        const fqdnRegex = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+        const isBlockedPlatformDomain = blockedDomainRoots.some(root => cleanDomain === root || cleanDomain.endsWith(`.${root}`));
+        if (!fqdnRegex.test(cleanDomain) || isBlockedPlatformDomain) {
+          return res.status(400).json({ error: 'Please enter a valid external custom domain (e.g. menu.yourrestaurant.com).' });
+        }
         const domainCheck = await query('SELECT id FROM restaurants WHERE (LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2) AND id != $3', [cleanDomain, `www.${cleanDomain}`, targetId]);
         if (domainCheck && domainCheck.length > 0) {
           return res.status(400).json({ error: `Domain '${cleanDomain}' is already mapped to another restaurant!` });
@@ -2135,24 +2361,35 @@ const handleUpdateSettings = async (req, res) => {
 
     const visJson = typeof filters_visibility === 'object' ? JSON.stringify(filters_visibility) : filters_visibility;
 
-    const processedLogo = logo !== undefined ? await processExternalImageUrl(logo, targetId, 'logos') : null;
+    let processedLogo = null;
+    if (logo !== undefined) {
+      try {
+        processedLogo = await processExternalImageUrl(logo, targetId, 'logos');
+      } catch (imgErr) {
+        if (imgErr?.isSsrfBlocked) {
+          return res.status(400).json({ error: imgErr.message || 'Blocked external logo URL' });
+        }
+        throw imgErr;
+      }
+    }
 
-    // Fetch old restaurant logo to clean up if replaced or removed
+    // Record old restaurant logo before UPDATE; delete it only after UPDATE succeeds
+    let pendingOldLogoToCleanup = null;
     if (logo !== undefined) {
       try {
         const oldRestoRows = await query('SELECT logo FROM restaurants WHERE id = $1', [targetId]);
         const oldLogo = oldRestoRows && oldRestoRows.length > 0 ? oldRestoRows[0].logo : null;
         if (oldLogo && oldLogo !== processedLogo && oldLogo !== '/uploads/logo.jpg' && oldLogo !== '/images/default-logo.webp') {
-          await cleanupImage(oldLogo);
+          pendingOldLogoToCleanup = oldLogo;
         }
       } catch (cleanErr) {
-        console.warn('Notice cleaning up replaced restaurant logo:', cleanErr.message);
+        console.warn('Notice checking replaced restaurant logo:', cleanErr.message);
       }
     }
 
     const locBool = location_initialized !== undefined
       ? (location_initialized === true || location_initialized === 1 || location_initialized === 'true' ? true : false)
-      : (latitude && longitude && Number(latitude) !== 0 && Number(longitude) !== 0 ? true : null);
+      : (latCheck.provided && lngCheck.provided && latCheck.value !== null && lngCheck.value !== null && (latCheck.value !== 0 || lngCheck.value !== 0) ? true : null);
 
     const cleanVerifMode = table_verification_mode !== undefined ? normalizeVerificationMode(table_verification_mode) : null;
     const cleanStaffTimeout = staff_verification_timeout_seconds !== undefined
@@ -2415,6 +2652,49 @@ const handleUpdateSettings = async (req, res) => {
           });
         }
       }
+
+      // Guard against reducing space capacity below spaces with currently active/unsettled orders
+      const capacityReductions = [
+        { type: 'table', next: reqTables, prev: Number(currentResto.total_tables) || 0 },
+        { type: 'cabin', next: reqCabins, prev: Number(currentResto.total_cabins) || 0 },
+        { type: 'room', next: reqRooms, prev: Number(currentResto.total_rooms) || 0 },
+        { type: 'vip', next: reqVip, prev: Number(currentResto.total_vip) || 0 }
+      ].filter(c => c.next < c.prev);
+
+      if (capacityReductions.length > 0) {
+        const activeOrders = await query(
+          `SELECT table_number
+           FROM orders
+           WHERE restaurant_id = $1
+             AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled')
+             AND COALESCE(is_settled, 0) = 0`,
+          [targetId]
+        );
+        const activeSpaceTypes = [
+          (Number(currentResto.total_tables) || 0) > 0 ? 'table' : null,
+          (Number(currentResto.total_cabins) || 0) > 0 ? 'cabin' : null,
+          (Number(currentResto.total_rooms) || 0) > 0 ? 'room' : null,
+          (Number(currentResto.total_vip) || 0) > 0 ? 'vip' : null
+        ].filter(Boolean);
+        const soleActiveNumericType = activeSpaceTypes.length === 1 ? activeSpaceTypes[0] : null;
+        for (const ord of (activeOrders || [])) {
+          const rawOrdTable = String(ord.table_number || '').trim();
+          const hasExplicitType = /(?:table|cabin|room|vip|cinema|seat|counter)/i.test(rawOrdTable);
+          const ordType = (!hasExplicitType && soleActiveNumericType)
+            ? soleActiveNumericType
+            : normalizeSpaceType(rawOrdTable || 'table');
+          const ordNum = parseInt(normalizeSpaceNumber(rawOrdTable), 10);
+          const conflict = capacityReductions.find(c => c.type === ordType && Number.isInteger(ordNum) && ordNum > c.next);
+          if (conflict) {
+            return res.status(409).json({
+              error: 'active_orders_exist',
+              space_type: ordType,
+              table_number: ord.table_number,
+              message: `Cannot reduce ${ordType} count to ${conflict.next} while active unsettled order exists on ${ord.table_number || ordNum}.`
+            });
+          }
+        }
+      }
     }
 
     // 🖨️ AUTHORITATIVE SAAS PLAN DUAL PRINTER ENFORCEMENT
@@ -2490,29 +2770,40 @@ const handleUpdateSettings = async (req, res) => {
       }
     }
 
-    // 🛡️ KDS PIN Configuration & Invalidation Handler
+    // 🛡️ AUTHORITATIVE SAAS PLAN KDS & KDS PIN VALIDATION (BEFORE ANY DB MUTATION)
     const { kds_pin } = req.body;
+    let hasKdsPinUpdate = false;
+    let cleanKdsPinHash = null;
+    let kdsAuditAction = null;
+
+    const wantsKdsActive = cleanKdsScreenEnabled === 1 || (kds_pin !== undefined && kds_pin !== '' && kds_pin !== null);
+    if (wantsKdsActive && req.user?.role !== 'superadmin') {
+      const kdsRestoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+      const kdsResto = kdsRestoRows[0] || {};
+      const isCompKds = isAuthoritativeComplimentaryTenant(kdsResto);
+      if (!isCompKds) {
+        const kdsTier = (kdsResto.plan_tier || 'basic').toLowerCase();
+        const kdsPlanRows = await query('SELECT kds_enabled FROM saas_plans WHERE LOWER(key) = $1', [kdsTier]);
+        const isUnlKds = kdsTier === 'enterprise' || kdsTier === 'vip_ultra' || kdsTier === 'vip_ultra_plan' || kdsTier === 'vip';
+        const kdsPlanVal = kdsPlanRows?.[0]?.kds_enabled;
+        const isKdsAllowed = (kdsPlanVal !== undefined && kdsPlanVal !== null)
+          ? (kdsPlanVal === 1 || kdsPlanVal === true || kdsPlanVal === '1' || kdsPlanVal === 'true')
+          : isUnlKds;
+        if (!isKdsAllowed) {
+          return res.status(403).json({
+            error: 'feature_locked',
+            feature: 'kds_enabled',
+            message: 'Kitchen Display System (KDS) is not included in your current SaaS plan. Please upgrade your plan to unlock KDS.'
+          });
+        }
+      }
+    }
+
     if (kds_pin !== undefined) {
       if (kds_pin === '' || kds_pin === null) {
-        // Reset KDS PIN and increment token version to invalidate existing KDS tokens
-        await query(`
-          UPDATE restaurants 
-          SET kds_pin_hash = NULL,
-              kds_auth_version = COALESCE(kds_auth_version, 1) + 1 
-          WHERE id = $1
-        `, [targetId]);
-        query(
-          'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
-          [
-            targetId,
-            req.user?.role || 'restaurant_admin',
-            'KDS_PIN_CLEARED',
-            JSON.stringify({
-              updated_by: req.user?.username || req.user?.id || 'admin',
-              timestamp: new Date().toISOString()
-            })
-          ]
-        ).catch(() => { });
+        hasKdsPinUpdate = true;
+        cleanKdsPinHash = null;
+        kdsAuditAction = 'KDS_PIN_CLEARED';
       } else {
         const cleanPin = String(kds_pin).trim();
         if (!/^\d{4}$/.test(cleanPin)) {
@@ -2521,128 +2812,124 @@ const handleUpdateSettings = async (req, res) => {
             message: 'Kitchen Display (KDS) PIN must be exactly 4 numeric digits (e.g. 1234)'
           });
         }
-        const pinHash = await bcrypt.hash(cleanPin, 10);
-        await query(`
-          UPDATE restaurants 
-          SET kds_pin_hash = $1,
-              kds_auth_version = COALESCE(kds_auth_version, 1) + 1 
-          WHERE id = $2
-        `, [pinHash, targetId]);
-        query(
-          'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
-          [
-            targetId,
-            req.user?.role || 'restaurant_admin',
-            'KDS_PIN_UPDATED',
-            JSON.stringify({
-              updated_by: req.user?.username || req.user?.id || 'admin',
-              timestamp: new Date().toISOString()
-            })
-          ]
-        ).catch(() => { });
+        hasKdsPinUpdate = true;
+        cleanKdsPinHash = await bcrypt.hash(cleanPin, 10);
+        kdsAuditAction = 'KDS_PIN_UPDATED';
       }
     }
 
+    const updateParams = [
+      name !== undefined ? name : null,
+      tagline !== undefined ? tagline : null,
+      processedLogo !== null ? processedLogo : (logo !== undefined ? '' : null),
+      phone !== undefined ? phone : null,
+      address !== undefined ? address : null,
+      resolvedOpeningHours !== undefined ? resolvedOpeningHours : null,
+      cleanReviewUrlRes.provided ? cleanReviewUrlRes.value : null,
+      visJson !== undefined ? visJson : null,
+      resolvedCurrencySymbol !== undefined ? resolvedCurrencySymbol : null,
+      fssai_lic_no !== undefined ? fssai_lic_no : null,
+      resto_type !== undefined ? resto_type : null,
+      whatsapp_number !== undefined ? whatsapp_number : null,
+      whatsapp_enabled !== undefined ? (whatsapp_enabled !== false && whatsapp_enabled !== 0 ? 1 : 0) : null,
+      cleanTheme !== undefined ? cleanTheme : null,
+      latCheck.provided ? latCheck.value : null,
+      lngCheck.provided ? lngCheck.value : null,
+      cleanMaxDistance !== undefined ? cleanMaxDistance : null,
+      resolvedGstEnabled !== undefined ? resolvedGstEnabled : null,
+      hasGstinField,
+      resolvedGstinNumber !== undefined ? resolvedGstinNumber : null,
+      total_tables !== undefined && total_tables !== null ? Number(total_tables) : null,
+      total_cabins !== undefined && total_cabins !== null ? Number(total_cabins) : null,
+      total_rooms !== undefined && total_rooms !== null ? Number(total_rooms) : null,
+      total_vip !== undefined && total_vip !== null ? Number(total_vip) : null,
+      cleanTablePrefix !== undefined ? cleanTablePrefix : null,
+      cleanOrderRetentionDays !== undefined ? cleanOrderRetentionDays : null,
+      cleanGoogleReviewsEnabled,
+      cleanDomain !== null ? cleanDomain : (custom_domain !== undefined && isCustomDomainAllowed ? '' : null),
+      locBool,
+      owner_name !== undefined ? owner_name : null,
+      city !== undefined ? city : null,
+      state !== undefined ? state : null,
+      pincode !== undefined ? pincode : null,
+      cleanVerifMode,
+      cleanStaffTimeout,
+      printer_mode !== undefined ? (printer_mode === 'dual' ? 'dual' : 'single') : null,
+      auto_print_kot !== undefined ? (auto_print_kot ? 1 : 0) : null,
+      auto_print_bill !== undefined ? (auto_print_bill ? 1 : 0) : null,
+      printer_paper_width !== undefined ? (printer_paper_width === '58mm' ? '58mm' : '80mm') : null,
+      cleanBusinessType,
+      cleanFoodType,
+      cleanServiceModel,
+      cleanOwnerEmail !== undefined,
+      cleanOwnerEmail !== undefined ? cleanOwnerEmail : null,
+      cleanBusinessCategory,
+      finalCounterOrdering,
+      total_screens !== undefined && total_screens !== null ? Number(total_screens) : null,
+      total_seats !== undefined && total_seats !== null ? Number(total_seats) : null,
+      cleanInactiveSpaces !== undefined,
+      cleanInactiveSpaces !== undefined ? cleanInactiveSpaces : '',
+      cleanUpiId !== undefined,
+      cleanUpiId !== undefined ? cleanUpiId : null,
+      cleanUpiPayeeName !== undefined,
+      cleanUpiPayeeName !== undefined ? cleanUpiPayeeName : null,
+      cleanPrintUpiQr !== undefined ? cleanPrintUpiQr : null,
+      cleanAiTone,
+      cleanAiLanguage,
+      ai_brand_instructions !== undefined,
+      cleanAiBrandInstructions,
+      cleanAiAutoReplies,
+      cleanAiRequireApproval,
+      cleanMapsUrlRes.provided ? cleanMapsUrlRes.value : null,
+      cleanOrderAlarmEnabled,
+      cleanKdsScreenEnabled,
+      cleanMenuPrefsJson !== undefined,
+      cleanMenuPrefsJson !== undefined ? cleanMenuPrefsJson : null,
+      hasKdsPinUpdate,
+      cleanKdsPinHash,
+      targetId
+    ];
+
+    const settingsUpdateSql = `
+      UPDATE restaurants
+      SET name = COALESCE($1, name), tagline = COALESCE($2, tagline), logo = CASE WHEN $3::text IS NOT NULL THEN $3 ELSE logo END, phone = COALESCE($4, phone), address = COALESCE($5, address), opening_hours = COALESCE($6, opening_hours), google_review_url = COALESCE($7, google_review_url), filters_visibility = COALESCE($8, filters_visibility), currency_symbol = COALESCE($9, currency_symbol), fssai_lic_no = COALESCE($10, fssai_lic_no), resto_type = COALESCE($11, resto_type), whatsapp_number = COALESCE($12, whatsapp_number), whatsapp_enabled = COALESCE($13, whatsapp_enabled), theme_color = COALESCE($14, theme_color), latitude = COALESCE($15, latitude), longitude = COALESCE($16, longitude), max_distance_meters = COALESCE($17, max_distance_meters), gst_enabled = COALESCE($18, gst_enabled), gstin_number = CASE WHEN $19::boolean THEN $20 ELSE gstin_number END, total_tables = COALESCE($21, total_tables), total_cabins = COALESCE($22, total_cabins), total_rooms = COALESCE($23, total_rooms), total_vip = COALESCE($24, total_vip), table_prefix = COALESCE($25, table_prefix), order_retention_days = COALESCE($26, order_retention_days), google_reviews_enabled = COALESCE($27, google_reviews_enabled), custom_domain = CASE WHEN $28::text IS NOT NULL THEN $28 ELSE custom_domain END, location_initialized = COALESCE($29, location_initialized), owner_name = COALESCE($30, owner_name), city = COALESCE($31, city), state = COALESCE($32, state), pincode = COALESCE($33, pincode), table_verification_mode = COALESCE($34, table_verification_mode), staff_verification_timeout_seconds = COALESCE($35, staff_verification_timeout_seconds),
+          printer_mode = COALESCE($36, printer_mode), auto_print_kot = COALESCE($37, auto_print_kot), auto_print_bill = COALESCE($38, auto_print_bill), printer_paper_width = COALESCE($39, printer_paper_width),
+          business_type = COALESCE($40, business_type), food_type = COALESCE($41, food_type), service_model = COALESCE($42, service_model),
+          owner_email = CASE WHEN $43::boolean THEN $44 ELSE owner_email END,
+          business_category = COALESCE($45, business_category),
+          counter_ordering_enabled = COALESCE($46, counter_ordering_enabled),
+          total_screens = COALESCE($47, total_screens),
+          total_seats = COALESCE($48, total_seats),
+          inactive_spaces = CASE WHEN $49::boolean THEN $50 ELSE inactive_spaces END,
+          upi_id = CASE WHEN $51::boolean THEN $52 ELSE upi_id END,
+          upi_payee_name = CASE WHEN $53::boolean THEN $54 ELSE upi_payee_name END,
+          print_upi_qr = COALESCE($55, print_upi_qr),
+          ai_review_tone = COALESCE($56, ai_review_tone),
+          ai_review_language = COALESCE($57, ai_review_language),
+          ai_brand_instructions = CASE WHEN $58::boolean THEN $59 ELSE ai_brand_instructions END,
+          ai_auto_replies = COALESCE($60, ai_auto_replies),
+          ai_require_approval = COALESCE($61, ai_require_approval),
+          google_maps_url = COALESCE($62, google_maps_url),
+          order_alarm_enabled = COALESCE($63, order_alarm_enabled),
+          kds_screen_enabled = COALESCE($64, kds_screen_enabled),
+          menu_preferences = CASE WHEN $65::boolean THEN $66 ELSE menu_preferences END,
+          kds_pin_hash = CASE WHEN $67::boolean THEN $68 ELSE kds_pin_hash END,
+          kds_auth_version = CASE WHEN $67::boolean THEN COALESCE(kds_auth_version, 1) + 1 ELSE kds_auth_version END
+      WHERE id = $69
+    `;
+
     try {
-      await query(`
-        UPDATE restaurants 
-        SET name = COALESCE($1, name), tagline = COALESCE($2, tagline), logo = CASE WHEN $3::text IS NOT NULL THEN $3 ELSE logo END, phone = COALESCE($4, phone), address = COALESCE($5, address), opening_hours = COALESCE($6, opening_hours), google_review_url = COALESCE($7, google_review_url), filters_visibility = COALESCE($8, filters_visibility), currency_symbol = COALESCE($9, currency_symbol), fssai_lic_no = COALESCE($10, fssai_lic_no), resto_type = COALESCE($11, resto_type), whatsapp_number = COALESCE($12, whatsapp_number), whatsapp_enabled = COALESCE($13, whatsapp_enabled), theme_color = COALESCE($14, theme_color), latitude = COALESCE($15, latitude), longitude = COALESCE($16, longitude), max_distance_meters = COALESCE($17, max_distance_meters), gst_enabled = COALESCE($18, gst_enabled), gstin_number = COALESCE($19, gstin_number), total_tables = COALESCE($20, total_tables), total_cabins = COALESCE($21, total_cabins), total_rooms = COALESCE($22, total_rooms), total_vip = COALESCE($23, total_vip), table_prefix = COALESCE($24, table_prefix), order_retention_days = COALESCE($25, order_retention_days), google_reviews_enabled = COALESCE($26, google_reviews_enabled), custom_domain = CASE WHEN $27::text IS NOT NULL THEN $27 ELSE custom_domain END, location_initialized = COALESCE($28, location_initialized), owner_name = COALESCE($29, owner_name), city = COALESCE($30, city), state = COALESCE($31, state), pincode = COALESCE($32, pincode), table_verification_mode = COALESCE($33, table_verification_mode), staff_verification_timeout_seconds = COALESCE($34, staff_verification_timeout_seconds),
-            printer_mode = COALESCE($35, printer_mode), auto_print_kot = COALESCE($36, auto_print_kot), auto_print_bill = COALESCE($37, auto_print_bill), printer_paper_width = COALESCE($38, printer_paper_width),
-            business_type = COALESCE($39, business_type), food_type = COALESCE($40, food_type), service_model = COALESCE($41, service_model),
-            owner_email = CASE WHEN $42::boolean THEN $43 ELSE owner_email END,
-            business_category = COALESCE($44, business_category),
-            counter_ordering_enabled = COALESCE($45, counter_ordering_enabled),
-            total_screens = COALESCE($46, total_screens),
-            total_seats = COALESCE($47, total_seats),
-            inactive_spaces = CASE WHEN $48::boolean THEN $49 ELSE inactive_spaces END,
-            upi_id = CASE WHEN $50::boolean THEN $51 ELSE upi_id END,
-            upi_payee_name = CASE WHEN $52::boolean THEN $53 ELSE upi_payee_name END,
-            print_upi_qr = COALESCE($54, print_upi_qr),
-            ai_review_tone = COALESCE($55, ai_review_tone),
-            ai_review_language = COALESCE($56, ai_review_language),
-            ai_brand_instructions = CASE WHEN $57::boolean THEN $58 ELSE ai_brand_instructions END,
-            ai_auto_replies = COALESCE($59, ai_auto_replies),
-            ai_require_approval = COALESCE($60, ai_require_approval),
-            google_maps_url = COALESCE($61, google_maps_url),
-            order_alarm_enabled = COALESCE($62, order_alarm_enabled),
-            kds_screen_enabled = COALESCE($63, kds_screen_enabled),
-            menu_preferences = CASE WHEN $64::boolean THEN $65 ELSE menu_preferences END
-        WHERE id = $66
-      `, [
-        name !== undefined ? name : null,
-        tagline !== undefined ? tagline : null,
-        processedLogo !== null ? processedLogo : (logo !== undefined ? '' : null),
-        phone !== undefined ? phone : null,
-        address !== undefined ? address : null,
-        openingHours !== undefined ? openingHours : null,
-        cleanReviewUrlRes.provided ? cleanReviewUrlRes.value : null,
-        visJson !== undefined ? visJson : null,
-        resolvedCurrencySymbol !== undefined ? resolvedCurrencySymbol : null,
-        fssai_lic_no !== undefined ? fssai_lic_no : null,
-        resto_type !== undefined ? resto_type : null,
-        whatsapp_number !== undefined ? whatsapp_number : null,
-        whatsapp_enabled !== undefined ? (whatsapp_enabled !== false && whatsapp_enabled !== 0 ? 1 : 0) : null,
-        cleanTheme !== undefined ? cleanTheme : null,
-        latitude !== undefined && latitude !== null ? Number(latitude) : null,
-        longitude !== undefined && longitude !== null ? Number(longitude) : null,
-        max_distance_meters !== undefined ? Number(max_distance_meters) : null,
-        resolvedGstEnabled !== undefined ? resolvedGstEnabled : null,
-        resolvedGstinNumber !== undefined ? resolvedGstinNumber : null,
-        total_tables !== undefined && total_tables !== null ? Number(total_tables) : null,
-        total_cabins !== undefined && total_cabins !== null ? Number(total_cabins) : null,
-        total_rooms !== undefined && total_rooms !== null ? Number(total_rooms) : null,
-        total_vip !== undefined && total_vip !== null ? Number(total_vip) : null,
-        table_prefix !== undefined ? table_prefix : null,
-        order_retention_days !== undefined ? Number(order_retention_days) : null,
-        cleanGoogleReviewsEnabled,
-        cleanDomain !== null ? cleanDomain : (custom_domain !== undefined && isCustomDomainAllowed ? '' : null),
-        locBool,
-        owner_name !== undefined ? owner_name : null,
-        city !== undefined ? city : null,
-        state !== undefined ? state : null,
-        pincode !== undefined ? pincode : null,
-        cleanVerifMode,
-        cleanStaffTimeout,
-        printer_mode !== undefined ? (printer_mode === 'dual' ? 'dual' : 'single') : null,
-        auto_print_kot !== undefined ? (auto_print_kot ? 1 : 0) : null,
-        auto_print_bill !== undefined ? (auto_print_bill ? 1 : 0) : null,
-        printer_paper_width !== undefined ? (printer_paper_width === '58mm' ? '58mm' : '80mm') : null,
-        cleanBusinessType,
-        cleanFoodType,
-        cleanServiceModel,
-        cleanOwnerEmail !== undefined,
-        cleanOwnerEmail !== undefined ? cleanOwnerEmail : null,
-        cleanBusinessCategory,
-        finalCounterOrdering,
-        total_screens !== undefined && total_screens !== null ? Number(total_screens) : null,
-        total_seats !== undefined && total_seats !== null ? Number(total_seats) : null,
-        cleanInactiveSpaces !== undefined,
-        cleanInactiveSpaces !== undefined ? cleanInactiveSpaces : '',
-        cleanUpiId !== undefined,
-        cleanUpiId !== undefined ? cleanUpiId : null,
-        cleanUpiPayeeName !== undefined,
-        cleanUpiPayeeName !== undefined ? cleanUpiPayeeName : null,
-        cleanPrintUpiQr !== undefined ? cleanPrintUpiQr : null,
-        cleanAiTone,
-        cleanAiLanguage,
-        ai_brand_instructions !== undefined,
-        cleanAiBrandInstructions,
-        cleanAiAutoReplies,
-        cleanAiRequireApproval,
-        cleanMapsUrlRes.provided ? cleanMapsUrlRes.value : null,
-        cleanOrderAlarmEnabled,
-        cleanKdsScreenEnabled,
-        cleanMenuPrefsJson !== undefined,
-        cleanMenuPrefsJson !== undefined ? cleanMenuPrefsJson : null,
-        targetId
-      ]);
+      await query(settingsUpdateSql, updateParams);
     } catch (sqlErr) {
-      if (sqlErr.message && (sqlErr.message.includes('total_') || sqlErr.message.includes('table_prefix') || sqlErr.message.includes('column') || sqlErr.message.includes('verification') || sqlErr.message.includes('print') || sqlErr.message.includes('business_type') || sqlErr.message.includes('food_type') || sqlErr.message.includes('service_model') || sqlErr.message.includes('owner_email') || sqlErr.message.includes('business_category') || sqlErr.message.includes('upi_') || sqlErr.message.includes('ai_') || sqlErr.message.includes('menu_preferences') || sqlErr.message.includes('order_alarm_enabled') || sqlErr.message.includes('kds_screen_enabled') || sqlErr.message.includes('google_maps_url'))) {
+      if (sqlErr.message && (sqlErr.message.includes('total_') || sqlErr.message.includes('table_prefix') || sqlErr.message.includes('column') || sqlErr.message.includes('verification') || sqlErr.message.includes('print') || sqlErr.message.includes('business_type') || sqlErr.message.includes('food_type') || sqlErr.message.includes('service_model') || sqlErr.message.includes('owner_email') || sqlErr.message.includes('business_category') || sqlErr.message.includes('upi_') || sqlErr.message.includes('ai_') || sqlErr.message.includes('menu_preferences') || sqlErr.message.includes('order_alarm_enabled') || sqlErr.message.includes('kds_') || sqlErr.message.includes('google_maps_url') || sqlErr.message.includes('inactive_spaces'))) {
         if (getDbType() === 'postgres') {
           try {
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS total_cabins INT DEFAULT 0");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS total_rooms INT DEFAULT 0");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS total_vip INT DEFAULT 0");
+            await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS total_screens INT DEFAULT 0");
+            await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS total_seats INT DEFAULT 0");
+            await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS inactive_spaces TEXT DEFAULT ''");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS table_prefix VARCHAR(50) DEFAULT 'table'");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS table_verification_mode VARCHAR(50) DEFAULT 'GPS_WITH_STAFF_FALLBACK'");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS staff_verification_timeout_seconds INT DEFAULT 120");
@@ -2667,92 +2954,10 @@ const handleUpdateSettings = async (req, res) => {
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS google_maps_url VARCHAR(1000)");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS order_alarm_enabled INT DEFAULT 1");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS kds_screen_enabled INT DEFAULT 1");
+            await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS kds_pin_hash VARCHAR(255) DEFAULT NULL");
+            await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS kds_auth_version INT DEFAULT 1");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS menu_preferences TEXT DEFAULT NULL");
-            await query(`
-              UPDATE restaurants 
-              SET name = COALESCE($1, name), tagline = COALESCE($2, tagline), logo = CASE WHEN $3::text IS NOT NULL THEN $3 ELSE logo END, phone = COALESCE($4, phone), address = COALESCE($5, address), opening_hours = COALESCE($6, opening_hours), google_review_url = COALESCE($7, google_review_url), filters_visibility = COALESCE($8, filters_visibility), currency_symbol = COALESCE($9, currency_symbol), fssai_lic_no = COALESCE($10, fssai_lic_no), resto_type = COALESCE($11, resto_type), whatsapp_number = COALESCE($12, whatsapp_number), whatsapp_enabled = COALESCE($13, whatsapp_enabled), theme_color = COALESCE($14, theme_color), latitude = COALESCE($15, latitude), longitude = COALESCE($16, longitude), max_distance_meters = COALESCE($17, max_distance_meters), gst_enabled = COALESCE($18, gst_enabled), gstin_number = COALESCE($19, gstin_number), total_tables = COALESCE($20, total_tables), total_cabins = COALESCE($21, total_cabins), total_rooms = COALESCE($22, total_rooms), total_vip = COALESCE($23, total_vip), table_prefix = COALESCE($24, table_prefix), order_retention_days = COALESCE($25, order_retention_days), google_reviews_enabled = COALESCE($26, google_reviews_enabled), custom_domain = CASE WHEN $27::text IS NOT NULL THEN $27 ELSE custom_domain END, location_initialized = COALESCE($28, location_initialized), owner_name = COALESCE($29, owner_name), city = COALESCE($30, city), state = COALESCE($31, state), pincode = COALESCE($32, pincode), table_verification_mode = COALESCE($33, table_verification_mode), staff_verification_timeout_seconds = COALESCE($34, staff_verification_timeout_seconds),
-                  printer_mode = COALESCE($35, printer_mode), auto_print_kot = COALESCE($36, auto_print_kot), auto_print_bill = COALESCE($37, auto_print_bill), printer_paper_width = COALESCE($38, printer_paper_width),
-                  business_type = COALESCE($39, business_type), food_type = COALESCE($40, food_type), service_model = COALESCE($41, service_model),
-                  owner_email = CASE WHEN $42::boolean THEN $43 ELSE owner_email END,
-                  business_category = COALESCE($44, business_category),
-                  counter_ordering_enabled = COALESCE($45, counter_ordering_enabled),
-                  upi_id = CASE WHEN $46::boolean THEN $47 ELSE upi_id END,
-                  upi_payee_name = CASE WHEN $48::boolean THEN $49 ELSE upi_payee_name END,
-                  print_upi_qr = COALESCE($50, print_upi_qr),
-                  ai_review_tone = COALESCE($51, ai_review_tone),
-                  ai_review_language = COALESCE($52, ai_review_language),
-                  ai_brand_instructions = CASE WHEN $53::boolean THEN $54 ELSE ai_brand_instructions END,
-                  ai_auto_replies = COALESCE($55, ai_auto_replies),
-                  ai_require_approval = COALESCE($56, ai_require_approval),
-                  google_maps_url = COALESCE($57, google_maps_url),
-                  order_alarm_enabled = COALESCE($58, order_alarm_enabled),
-                  kds_screen_enabled = COALESCE($59, kds_screen_enabled),
-                  menu_preferences = CASE WHEN $60::boolean THEN $61 ELSE menu_preferences END
-              WHERE id = $62
-            `, [
-              name !== undefined ? name : null,
-              tagline !== undefined ? tagline : null,
-              processedLogo !== null ? processedLogo : (logo !== undefined ? '' : null),
-              phone !== undefined ? phone : null,
-              address !== undefined ? address : null,
-              openingHours !== undefined ? openingHours : null,
-              cleanReviewUrlRes.provided ? cleanReviewUrlRes.value : null,
-              visJson !== undefined ? visJson : null,
-              resolvedCurrencySymbol !== undefined ? resolvedCurrencySymbol : null,
-              fssai_lic_no !== undefined ? fssai_lic_no : null,
-              resto_type !== undefined ? resto_type : null,
-              whatsapp_number !== undefined ? whatsapp_number : null,
-              whatsapp_enabled !== undefined ? (whatsapp_enabled !== false && whatsapp_enabled !== 0 ? 1 : 0) : null,
-              cleanTheme !== undefined ? cleanTheme : null,
-              latitude !== undefined && latitude !== null ? Number(latitude) : null,
-              longitude !== undefined && longitude !== null ? Number(longitude) : null,
-              max_distance_meters !== undefined ? Number(max_distance_meters) : null,
-              resolvedGstEnabled !== undefined ? resolvedGstEnabled : null,
-              resolvedGstinNumber !== undefined ? resolvedGstinNumber : null,
-              total_tables !== undefined && total_tables !== null ? Number(total_tables) : null,
-              total_cabins !== undefined && total_cabins !== null ? Number(total_cabins) : null,
-              total_rooms !== undefined && total_rooms !== null ? Number(total_rooms) : null,
-              total_vip !== undefined && total_vip !== null ? Number(total_vip) : null,
-              table_prefix !== undefined ? table_prefix : null,
-              order_retention_days !== undefined ? Number(order_retention_days) : null,
-              cleanGoogleReviewsEnabled,
-              cleanDomain !== null ? cleanDomain : (custom_domain !== undefined && isCustomDomainAllowed ? '' : null),
-              locBool,
-              owner_name !== undefined ? owner_name : null,
-              city !== undefined ? city : null,
-              state !== undefined ? state : null,
-              pincode !== undefined ? pincode : null,
-              cleanVerifMode,
-              cleanStaffTimeout,
-              printer_mode !== undefined ? (printer_mode === 'dual' ? 'dual' : 'single') : null,
-              auto_print_kot !== undefined ? (auto_print_kot ? 1 : 0) : null,
-              auto_print_bill !== undefined ? (auto_print_bill ? 1 : 0) : null,
-              printer_paper_width !== undefined ? (printer_paper_width === '58mm' ? '58mm' : '80mm') : null,
-              cleanBusinessType,
-              cleanFoodType,
-              cleanServiceModel,
-              cleanOwnerEmail !== undefined,
-              cleanOwnerEmail !== undefined ? cleanOwnerEmail : null,
-              cleanBusinessCategory,
-              finalCounterOrdering,
-              cleanUpiId !== undefined,
-              cleanUpiId !== undefined ? cleanUpiId : null,
-              cleanUpiPayeeName !== undefined,
-              cleanUpiPayeeName !== undefined ? cleanUpiPayeeName : null,
-              cleanPrintUpiQr !== undefined ? cleanPrintUpiQr : null,
-              cleanAiTone,
-              cleanAiLanguage,
-              ai_brand_instructions !== undefined,
-              cleanAiBrandInstructions,
-              cleanAiAutoReplies,
-              cleanAiRequireApproval,
-              cleanMapsUrlRes.provided ? cleanMapsUrlRes.value : null,
-              cleanOrderAlarmEnabled,
-              cleanKdsScreenEnabled,
-              cleanMenuPrefsJson !== undefined,
-              cleanMenuPrefsJson !== undefined ? cleanMenuPrefsJson : null,
-              targetId
-            ]);
+            await query(settingsUpdateSql, updateParams);
           } catch (innerErr) {
             console.error('Failed auto-adding presence/printer/upi/ai columns:', innerErr);
             throw sqlErr;
@@ -2760,7 +2965,30 @@ const handleUpdateSettings = async (req, res) => {
         } else {
           throw sqlErr;
         }
+      } else {
+        throw sqlErr;
       }
+    }
+
+    if (kdsAuditAction) {
+      query(
+        'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
+        [
+          targetId,
+          req.user?.role || 'restaurant_admin',
+          kdsAuditAction,
+          JSON.stringify({
+            updated_by: req.user?.username || req.user?.id || 'admin',
+            timestamp: new Date().toISOString()
+          })
+        ]
+      ).catch(() => { });
+    }
+
+    if (pendingOldLogoToCleanup) {
+      cleanupImage(pendingOldLogoToCleanup, targetId).catch(cleanErr => {
+        console.warn('Notice cleaning up replaced restaurant logo:', cleanErr.message);
+      });
     }
 
     clearRestoResolveCache();
@@ -2772,13 +3000,14 @@ const handleUpdateSettings = async (req, res) => {
     } catch (cErr) { }
 
     const ALLOWED_SETTING_FIELDS = [
-      'name', 'tagline', 'logo', 'phone', 'address', 'openingHours',
+      'name', 'tagline', 'logo', 'phone', 'address', 'openingHours', 'opening_hours',
       'google_review_url', 'google_maps_url', 'google_reviews_enabled', 'filters_visibility',
       'currency_symbol', 'fssai_lic_no', 'resto_type', 'business_type',
       'food_type', 'service_model', 'business_category', 'whatsapp_number',
       'whatsapp_enabled', 'theme_color', 'latitude', 'longitude',
       'max_distance_meters', 'gst_enabled', 'gstin_number', 'total_tables',
-      'total_cabins', 'total_rooms', 'total_vip', 'table_prefix',
+      'total_cabins', 'total_rooms', 'total_vip', 'total_screens', 'total_seats',
+      'inactive_spaces', 'table_prefix',
       'order_retention_days', 'custom_domain', 'location_initialized',
       'owner_name', 'owner_email', 'city', 'state', 'pincode',
       'table_verification_mode', 'staff_verification_timeout_seconds',
@@ -2827,7 +3056,7 @@ router.get(['/settings', '/info'], authenticateToken, async (req, res) => {
     if (!targetId) return res.status(401).json({ error: 'Restaurant identity is missing' });
     const rows = await query('SELECT * FROM restaurants WHERE id = $1', [targetId]);
     if (!rows || rows.length === 0) return res.status(404).json({ error: 'Restaurant not found' });
-    const { qr_secret, kds_pin_hash, ...safeSettings } = (rows[0] || {});
+    const { qr_secret, previous_qr_secret, qr_secret_rotated_at, kds_pin_hash, ...safeSettings } = (rows[0] || {});
     res.json(safeSettings);
   } catch (err) {
     console.error('Fetch settings error:', err);
@@ -2844,7 +3073,7 @@ router.post('/info', authenticateToken, requireActiveSubscription, handleUpdateS
 // ======================================================================
 
 // POST /api/admin/qr/generate - Authoritative HMAC-SHA256 token generation
-router.post('/qr/generate', authenticateToken, async (req, res) => {
+router.post('/qr/generate', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) return res.status(401).json({ error: 'Restaurant identity missing from authentication context' });
@@ -2886,6 +3115,9 @@ router.post('/qr/generate', authenticateToken, async (req, res) => {
     const { space_type, space_number, spaces } = req.body;
 
     if (Array.isArray(spaces) && spaces.length > 0) {
+      if (spaces.length > 200) {
+        return res.status(400).json({ error: 'Cannot generate more than 200 QR tokens in a single batch.' });
+      }
       const results = spaces.map(sp => {
         const item = generateSingle(sp.space_type || sp.spaceType, sp.space_number || sp.spaceNumber || sp.identifier);
         return {
@@ -2914,20 +3146,42 @@ router.post('/qr/rotate-secret', authenticateToken, requireActiveSubscription, a
     const targetId = req.user?.restaurant_id;
     if (!targetId) return res.status(401).json({ error: 'Restaurant identity missing' });
 
+    const immediate = req.body?.immediate === true || req.body?.immediate === 'true';
+    const existingRows = await query('SELECT qr_secret FROM restaurants WHERE id = $1', [targetId]);
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ error: 'Restaurant not found' });
+    }
+    const prevSecret = immediate ? null : (existingRows[0].qr_secret || null);
     const newSecret = generateRestaurantQrSecret();
-    await query('UPDATE restaurants SET qr_secret = $1 WHERE id = $2', [newSecret, targetId]);
+
+    try {
+      await query(
+        `UPDATE restaurants
+         SET qr_secret = $1,
+             previous_qr_secret = $2,
+             qr_secret_rotated_at = $3
+         WHERE id = $4`,
+        [newSecret, prevSecret, immediate ? null : new Date().toISOString(), targetId]
+      );
+    } catch (colErr) {
+      await query('UPDATE restaurants SET qr_secret = $1 WHERE id = $2', [newSecret, targetId]);
+    }
     clearRestoResolveCache();
 
     await logAudit(
       targetId,
       req.user?.role || 'restaurant_admin',
       'SECURITY_ROTATE_QR_SECRET',
-      `Rotated QR signing secret for restaurant ID ${targetId}`
+      `Rotated QR signing secret (${immediate ? 'immediate invalidation' : 'with 24h grace period'}) for restaurant ID ${targetId}`
     );
 
     res.json({
       success: true,
-      message: 'QR signing secret rotated successfully. Previously printed physical QR codes will need reprinting once the grace period expires.'
+      immediate,
+      grace_period_hours: immediate ? 0 : 24,
+      message: immediate
+        ? 'QR signing secret rotated immediately. Previously printed QR codes have been invalidated.'
+        : 'QR signing secret rotated successfully. Previously printed QR codes remain valid during the 24-hour grace period.'
     });
   } catch (err) {
     console.error('Rotate QR secret error:', err);
@@ -2982,8 +3236,17 @@ router.post('/cinema/screens', authenticateToken, requireActiveSubscription, asy
     const planTier = (currentResto.plan_tier || 'cinema_pro').toLowerCase();
 
     if (!isComplimentary) {
-      const planRows = await query('SELECT max_screens FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
-      const maxScreensAllowed = (planRows && planRows.length > 0 && planRows[0].max_screens !== null) ? Number(planRows[0].max_screens) : 9999;
+      const planRows = await query('SELECT max_screens, screens_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
+      const planRow = planRows?.[0] || {};
+      if (planRow.screens_enabled === 0 || planRow.screens_enabled === false) {
+        return res.status(403).json({
+          success: false,
+          error: 'feature_locked',
+          feature: 'screens_enabled',
+          message: 'Cinema screens are disabled in your current SaaS plan. Please upgrade your plan to unlock screens.'
+        });
+      }
+      const maxScreensAllowed = (planRow.max_screens !== undefined && planRow.max_screens !== null) ? Number(planRow.max_screens) : 9999;
       const countRes = await query('SELECT COUNT(*) as count FROM restaurant_cinema_screens WHERE restaurant_id = $1 AND active = true', [targetId]);
       const activeScreens = Number(countRes[0]?.count) || 0;
 
@@ -3024,14 +3287,15 @@ router.post('/cinema/screens', authenticateToken, requireActiveSubscription, asy
 router.put('/cinema/screens/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
-    const screenId = parseInt(req.params.id, 10);
+    const screenId = parsePositiveInt(req.params.id);
+    if (!screenId) return res.status(400).json({ error: 'Valid screen ID is required' });
     const { name, active } = req.body;
 
     const result = await query(`
       UPDATE restaurant_cinema_screens
       SET name = COALESCE($1, name),
           active = CASE WHEN $2::boolean IS NOT NULL THEN $2 ELSE active END,
-          updated_at = NOW()
+          updated_at = CURRENT_TIMESTAMP
       WHERE id = $3 AND restaurant_id = $4
       RETURNING *
     `, [name ? String(name).trim() : null, typeof active === 'boolean' ? active : null, screenId, targetId]);
@@ -3051,7 +3315,8 @@ router.put('/cinema/screens/:id', authenticateToken, requireActiveSubscription, 
 router.delete('/cinema/screens/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
-    const screenId = parseInt(req.params.id, 10);
+    const screenId = parsePositiveInt(req.params.id);
+    if (!screenId) return res.status(400).json({ error: 'Valid screen ID is required' });
 
     const result = await query(
       'DELETE FROM restaurant_cinema_screens WHERE id = $1 AND restaurant_id = $2 RETURNING id',
@@ -3073,12 +3338,15 @@ router.delete('/cinema/screens/:id', authenticateToken, requireActiveSubscriptio
 router.get('/cinema/seats', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
-    const screenId = req.query.screen_id ? parseInt(req.query.screen_id, 10) : null;
+    const screenId = req.query.screen_id ? parsePositiveInt(req.query.screen_id) : null;
     if (!targetId) return res.status(401).json({ error: 'Restaurant identity is missing' });
+    if (req.query.screen_id !== undefined && !screenId) {
+      return res.status(400).json({ error: 'Valid screen_id is required' });
+    }
 
     let sql = `
       SELECT st.id, st.restaurant_id, st.screen_id, st.row_label, st.seat_number, st.seat_code, st.active,
-             sc.screen_number, sc.name as screen_name
+             sc.screen_number, sc.name as screen_name, sc.active as screen_active
       FROM restaurant_cinema_seats st
       JOIN restaurant_cinema_screens sc ON st.screen_id = sc.id
       WHERE st.restaurant_id = $1
@@ -3129,8 +3397,17 @@ router.post('/cinema/seats/batch', authenticateToken, requireActiveSubscription,
     const planTier = (currentResto.plan_tier || 'cinema_pro').toLowerCase();
 
     if (!isComplimentary) {
-      const planRows = await query('SELECT max_seats FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
-      const maxSeatsAllowed = (planRows && planRows.length > 0 && planRows[0].max_seats !== null) ? Number(planRows[0].max_seats) : 9999;
+      const planRows = await query('SELECT max_seats, seats_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
+      const planRow = planRows?.[0] || {};
+      if (planRow.seats_enabled === 0 || planRow.seats_enabled === false) {
+        return res.status(403).json({
+          success: false,
+          error: 'feature_locked',
+          feature: 'seats_enabled',
+          message: 'Auditorium seat ordering is disabled in your current SaaS plan. Please upgrade your plan to unlock seat ordering.'
+        });
+      }
+      const maxSeatsAllowed = (planRow.max_seats !== undefined && planRow.max_seats !== null) ? Number(planRow.max_seats) : 9999;
       const countRes = await query('SELECT COUNT(*) as count FROM restaurant_cinema_seats WHERE restaurant_id = $1 AND active = true', [targetId]);
       const activeSeats = Number(countRes[0]?.count) || 0;
       const seatsToConfigure = (end - start + 1);
@@ -3178,7 +3455,8 @@ router.post('/cinema/seats/batch', authenticateToken, requireActiveSubscription,
 router.delete('/cinema/seats/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
-    const seatId = parseInt(req.params.id, 10);
+    const seatId = parsePositiveInt(req.params.id);
+    if (!seatId) return res.status(400).json({ error: 'Valid seat ID is required' });
 
     const result = await query(
       'DELETE FROM restaurant_cinema_seats WHERE id = $1 AND restaurant_id = $2 RETURNING id',
@@ -3317,58 +3595,75 @@ const handleSavePrinters = async (req, res) => {
       });
     }
 
+    const VALID_PRINTER_ROLES = ['single', 'main', 'kitchen', 'billing'];
+    const VALID_CONN_TYPES = ['browser_dialog', 'direct_esc', 'bluetooth', 'rawbt', 'usb'];
+    if (printers !== undefined && !Array.isArray(printers)) {
+      return res.status(400).json({ error: 'printers must be an array' });
+    }
+    if (Array.isArray(printers)) {
+      if (printers.length > 10) {
+        return res.status(400).json({ error: 'Maximum of 10 printer profiles allowed.' });
+      }
+      for (const p of printers) {
+        const rawRole = String(p?.role || '').toLowerCase().trim();
+        if (!VALID_PRINTER_ROLES.includes(rawRole)) {
+          return res.status(400).json({ error: `Invalid printer role '${p?.role || ''}'. Allowed roles: single, kitchen, billing.` });
+        }
+        if (p?.connection_type !== undefined) {
+          const rawConn = String(p.connection_type || '').toLowerCase().trim();
+          if (!VALID_CONN_TYPES.includes(rawConn)) {
+            return res.status(400).json({ error: `Invalid printer connection_type '${p.connection_type}'.` });
+          }
+        }
+      }
+    }
+
     const effectiveMode = (printer_mode === 'dual' && isDualAllowed) ? 'dual' : 'single';
     const cleanAutoKot = auto_print_kot !== undefined ? (auto_print_kot ? 1 : 0) : 0;
     const cleanAutoBill = auto_print_bill !== undefined ? (auto_print_bill ? 1 : 0) : 0;
     const cleanPaperWidth = printer_paper_width === '58mm' ? '58mm' : '80mm';
 
-    await query(`
-      UPDATE restaurants 
-      SET printer_mode = $1, auto_print_kot = $2, auto_print_bill = $3, printer_paper_width = $4
-      WHERE id = $5
-    `, [effectiveMode, cleanAutoKot, cleanAutoBill, cleanPaperWidth, targetId]);
+    await withTransaction(async (txQuery) => {
+      await txQuery(`
+        UPDATE restaurants
+        SET printer_mode = $1, auto_print_kot = $2, auto_print_bill = $3, printer_paper_width = $4
+        WHERE id = $5
+      `, [effectiveMode, cleanAutoKot, cleanAutoBill, cleanPaperWidth, targetId]);
 
-    // Upsert individual printer roles if provided
-    const VALID_PRINTER_ROLES = ['single', 'kitchen', 'billing'];
-    const VALID_CONN_TYPES = ['browser_dialog', 'direct_esc', 'bluetooth', 'rawbt', 'usb'];
-    if (Array.isArray(printers)) {
-      for (const p of printers) {
-        if (!p.role) continue;
-        const rawRole = String(p.role).toLowerCase().trim();
-        const pRole = VALID_PRINTER_ROLES.includes(rawRole) ? rawRole : 'single';
-        const pName = p.name ? String(p.name).trim().slice(0, 80) : (pRole === 'kitchen' ? 'Kitchen KOT Printer' : pRole === 'billing' ? 'Customer Bill Printer' : 'Main Receipt Printer');
-        const rawConn = String(p.connection_type || 'browser_dialog').toLowerCase().trim();
-        const pConn = VALID_CONN_TYPES.includes(rawConn) ? rawConn : 'browser_dialog';
-        const pTarget = p.target_address ? String(p.target_address).trim().slice(0, 120) : '';
-        const pWidth = p.paper_width === '58mm' ? '58mm' : '80mm';
-        const pAutoKot = p.auto_print_kot !== undefined ? (p.auto_print_kot ? 1 : 0) : 0;
-        const pAutoBill = p.auto_print_bill !== undefined ? (p.auto_print_bill ? 1 : 0) : 0;
-        const pActive = p.active !== undefined ? (p.active ? 1 : 0) : 1;
+      // Upsert individual printer roles atomically
+      if (Array.isArray(printers)) {
+        for (const p of printers) {
+          const rawRole = String(p.role).toLowerCase().trim();
+          const pRole = rawRole === 'main' ? 'single' : rawRole;
+          const pName = p.name ? String(p.name).trim().slice(0, 80) : (pRole === 'kitchen' ? 'Kitchen KOT Printer' : pRole === 'billing' ? 'Customer Bill Printer' : 'Main Receipt Printer');
+          const rawConn = String(p.connection_type || 'browser_dialog').toLowerCase().trim();
+          const pConn = VALID_CONN_TYPES.includes(rawConn) ? rawConn : 'browser_dialog';
+          const pTarget = p.target_address ? String(p.target_address).trim().slice(0, 120) : '';
+          const pWidth = p.paper_width === '58mm' ? '58mm' : '80mm';
+          const pAutoKot = p.auto_print_kot !== undefined ? (p.auto_print_kot ? 1 : 0) : 0;
+          const pAutoBill = p.auto_print_bill !== undefined ? (p.auto_print_bill ? 1 : 0) : 0;
+          const pActive = p.active !== undefined ? (p.active ? 1 : 0) : 1;
 
-        try {
-          await query(`
-            INSERT INTO restaurant_printers (restaurant_id, role, name, connection_type, target_address, paper_width, auto_print_kot, auto_print_bill, active, updated_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP)
-            ON CONFLICT (restaurant_id, role) DO UPDATE SET
-              name = EXCLUDED.name,
-              connection_type = EXCLUDED.connection_type,
-              target_address = EXCLUDED.target_address,
-              paper_width = EXCLUDED.paper_width,
-              auto_print_kot = EXCLUDED.auto_print_kot,
-              auto_print_bill = EXCLUDED.auto_print_bill,
-              active = EXCLUDED.active,
-              updated_at = CURRENT_TIMESTAMP
-          `, [targetId, pRole, pName, pConn, pTarget, pWidth, pAutoKot, pAutoBill, pActive]);
-        } catch (upsertErr) {
-          // SQLite fallback if ON CONFLICT syntax differs
-          await query('DELETE FROM restaurant_printers WHERE restaurant_id = $1 AND role = $2', [targetId, pRole]).catch(() => { });
-          await query(`
-            INSERT INTO restaurant_printers (restaurant_id, role, name, connection_type, target_address, paper_width, auto_print_kot, auto_print_bill, active)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-          `, [targetId, pRole, pName, pConn, pTarget, pWidth, pAutoKot, pAutoBill, pActive]);
+          const existingRows = await txQuery(
+            'SELECT id FROM restaurant_printers WHERE restaurant_id = $1 AND role = $2',
+            [targetId, pRole]
+          );
+          if (existingRows && existingRows.length > 0) {
+            await txQuery(`
+              UPDATE restaurant_printers
+              SET name = $1, connection_type = $2, target_address = $3, paper_width = $4,
+                  auto_print_kot = $5, auto_print_bill = $6, active = $7, updated_at = CURRENT_TIMESTAMP
+              WHERE restaurant_id = $8 AND role = $9
+            `, [pName, pConn, pTarget, pWidth, pAutoKot, pAutoBill, pActive, targetId, pRole]);
+          } else {
+            await txQuery(`
+              INSERT INTO restaurant_printers (restaurant_id, role, name, connection_type, target_address, paper_width, auto_print_kot, auto_print_bill, active)
+              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            `, [targetId, pRole, pName, pConn, pTarget, pWidth, pAutoKot, pAutoBill, pActive]);
+          }
         }
       }
-    }
+    });
 
     try {
       await query(
@@ -5069,8 +5364,9 @@ router.patch('/service-requests/:id/approve-presence', authenticateToken, requir
       });
     }
 
-    // 3. Check expiration
-    if (new Date(verifRecord.expires_at).getTime() <= Date.now()) {
+    // 3. Check expiration using UTC-safe timestamp parser
+    const verifExpiresMs = parseDbTimestampUtcMs(verifRecord.expires_at);
+    if (!Number.isFinite(verifExpiresMs) || verifExpiresMs <= Date.now()) {
       await query("UPDATE table_location_verifications SET status = 'expired' WHERE id = $1 AND status = 'pending'", [verifRecord.id]);
       await query("UPDATE service_requests SET status = 'resolved' WHERE id = $1 AND restaurant_id = $2", [id, targetId]);
       return res.status(400).json({ error: 'request_expired', message: 'This presence verification request has already expired.' });

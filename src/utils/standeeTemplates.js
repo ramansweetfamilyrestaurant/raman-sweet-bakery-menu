@@ -310,7 +310,7 @@ export function buildStandeeCardHtml({
         color: ${theme.badgeText};
         border: 1.5px solid ${theme.badgeBorder};
       ">
-        ✦ ${badgeLabel} ✦
+        ✦ ${escapeHtml(badgeLabel)} ✦
       </div>
       <h2 class="logo-title" style="color: ${theme.titleColor};">${escapeHtml(currentName)}</h2>
       <div class="gold-divider" style="color: ${theme.dividerColor};">── ◆ ──</div>
@@ -859,9 +859,11 @@ export async function renderStandeeToCanvas(canvas, {
   // Measure Tagline & Wrap
   const isCinema = space.spaceType === 'cinema_seat' || space.spaceType === 'cinema';
   const isHotel = space.spaceType === 'room';
+  const isCounter = space.spaceType === 'counter';
   const taglineText = restaurant.tagline || (
     isCinema ? 'IN-SEAT FOOD ORDERING' :
     isHotel ? 'IN-ROOM GUEST DINING' :
+    isCounter ? 'TAKEAWAY & EXPRESS BILLING' :
     'SCAN QR CODE FOR DIGITAL MENU'
   );
   const taglineFontSize = 18 * scale;
@@ -993,24 +995,37 @@ export async function renderStandeeToCanvas(canvas, {
   drawRoundRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 26 * scale);
   ctx.stroke();
 
-  // Draw QR Image
+  // Draw QR Image (reject on broken image or timeout so broken blank PNGs are never exported)
   if (qrDataUrl) {
     const qrImg = new Image();
     qrImg.src = qrDataUrl;
-    await new Promise(resolve => {
+    await new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(new Error('QR code image render timed out'));
+      }, 2500);
       qrImg.onload = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         const qrX = (targetWidth - qrImgSize) / 2;
         const qrY = qrBoxY + ((qrBoxSize - qrImgSize) / 2) + (6 * scale);
         ctx.drawImage(qrImg, qrX, qrY, qrImgSize, qrImgSize);
         resolve();
       };
-      qrImg.onerror = resolve;
-      setTimeout(resolve, 2000);
+      qrImg.onerror = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error('QR code image failed to render onto canvas'));
+      };
     });
   }
 
-  // Pill (Dynamic per vertical)
-  const pillText = isCinema ? 'DELIVER TO SEAT' : isHotel ? 'IN-ROOM DINING' : 'SCAN TO ORDER';
+  // Pill (Dynamic per vertical including Counter)
+  const pillText = isCinema ? 'DELIVER TO SEAT' : isHotel ? 'IN-ROOM DINING' : isCounter ? 'TAKEAWAY / COUNTER' : 'SCAN TO ORDER';
   ctx.font = `bold ${16 * scale}px "Plus Jakarta Sans", sans-serif`;
   const pillW = ctx.measureText(pillText).width + (36 * scale);
   const pillX = (targetWidth - pillW) / 2;
@@ -1047,6 +1062,7 @@ export async function renderStandeeToCanvas(canvas, {
   ctx.fillText(
     isCinema ? 'स्कैन करें और सीट पर मंगाएं' :
     isHotel ? 'स्कैन करें और कमरे में खाना मंगाएं' :
+    isCounter ? 'स्कैन करें और पार्सल / काउंटर आर्डर करें' :
     'कैमरे से स्कैन करें और खाना ऑर्डर करें',
     targetWidth / 2,
     curY + (instructionHiHeight / 2)
@@ -1058,6 +1074,8 @@ export async function renderStandeeToCanvas(canvas, {
     ? '1. Open Camera   ➔   2. Scan QR   ➔   3. Seat Delivery'
     : isHotel
     ? '1. Open Camera   ➔   2. Scan QR   ➔   3. Room Delivery'
+    : isCounter
+    ? '1. Open Camera   ➔   2. Scan QR   ➔   3. Pick Up'
     : '1. Open Camera   ➔   2. Scan QR   ➔   3. Order Food';
   let stepFontSize = 15 * scale;
   ctx.font = `bold ${stepFontSize}px "Plus Jakarta Sans", sans-serif`;
@@ -1109,26 +1127,26 @@ export async function renderStandeeToCanvas(canvas, {
   curY += footerLineHeight;
 
   if (contactLines.length > 0) {
-    curY += (18 * scale);
+    const safeContactStep = Math.min(contactLineHeight, Math.max(14 * scale, (targetHeight - curY - (watermarkHeight > 0 ? watermarkHeight + 36 * scale : 28 * scale)) / contactLines.length));
+    curY += (14 * scale);
     ctx.fillStyle = theme.isDark ? '#94A3B8' : '#64748B';
     ctx.font = `bold ${contactFontSize}px "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let i = 0; i < contactLines.length; i++) {
-      const lineY = curY + (i * contactLineHeight) + (contactLineHeight / 2);
+      const lineY = curY + (i * safeContactStep) + (safeContactStep / 2);
       ctx.fillText(contactLines[i], targetWidth / 2, lineY);
     }
-    curY += (contactLines.length * contactLineHeight);
+    curY += (contactLines.length * safeContactStep);
   }
 
   if (!restaurant.watermark_removal_enabled) {
-    curY += (contactLines.length > 0 ? (14 * scale) : (16 * scale));
+    const watermarkY = Math.min(curY + (contactLines.length > 0 ? (12 * scale) : (14 * scale)), targetHeight - (30 * scale) - (watermarkHeight / 2));
     ctx.fillStyle = theme.subtitleColor;
     ctx.font = `bold ${15 * scale}px "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('⚡ Powered by TouchQR', targetWidth / 2, curY + (watermarkHeight / 2));
-    curY += watermarkHeight;
+    ctx.fillText('⚡ Powered by TouchQR', targetWidth / 2, watermarkY);
   }
 }
 

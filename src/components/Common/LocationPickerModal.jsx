@@ -45,6 +45,12 @@ const userLocationIcon = L.divIcon({
   iconAnchor: [10, 10]
 });
 
+const parseFiniteCoord = (val, fallback) => {
+  if (val === undefined || val === null || val === '') return fallback;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+};
+
 export default function LocationPickerModal({
   isOpen,
   onClose,
@@ -54,9 +60,11 @@ export default function LocationPickerModal({
   initialAddress = '',
   onSave
 }) {
-  const [lat, setLat] = useState(Number(initialLat) || 26.6500);
-  const [lng, setLng] = useState(Number(initialLng) || 86.5800);
-  const [radiusMeters, setRadiusMeters] = useState(Number(initialRadius) || 500);
+  const [lat, setLat] = useState(() => parseFiniteCoord(initialLat, 26.6500));
+  const [lng, setLng] = useState(() => parseFiniteCoord(initialLng, 86.5800));
+  const [latInput, setLatInput] = useState(() => String(parseFiniteCoord(initialLat, 26.6500)));
+  const [lngInput, setLngInput] = useState(() => String(parseFiniteCoord(initialLng, 86.5800)));
+  const [radiusMeters, setRadiusMeters] = useState(() => parseFiniteCoord(initialRadius, 500));
   const [accuracyMeters, setAccuracyMeters] = useState(null);
   const [acquisitionState, setAcquisitionState] = useState('idle'); // 'idle' | 'detecting' | 'improving' | 'success' | 'warning' | 'error'
   const [statusMsg, setStatusMsg] = useState('');
@@ -75,6 +83,70 @@ export default function LocationPickerModal({
   const circleRef = useRef(null);
   const tileLayerRef = useRef(null);
   const searchTimeoutRef = useRef(null);
+  const gpsWatchIdRef = useRef(null);
+  const gpsMaxTimerRef = useRef(null);
+
+  // Synchronize incoming initial props & clean up Leaflet map / timers on close
+  useEffect(() => {
+    if (!isOpen) {
+      if (gpsWatchIdRef.current !== null && navigator.geolocation) {
+        try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
+        gpsWatchIdRef.current = null;
+      }
+      if (gpsMaxTimerRef.current) {
+        clearTimeout(gpsMaxTimerRef.current);
+        gpsMaxTimerRef.current = null;
+      }
+      if (searchTimeoutRef.current) {
+        clearTimeout(searchTimeoutRef.current);
+        searchTimeoutRef.current = null;
+      }
+      if (mapInstanceRef.current) {
+        try { mapInstanceRef.current.remove(); } catch {}
+        mapInstanceRef.current = null;
+        markerRef.current = null;
+        circleRef.current = null;
+        userMarkerRef.current = null;
+        tileLayerRef.current = null;
+      }
+      return;
+    }
+
+    const nextLat = parseFiniteCoord(initialLat, 26.6500);
+    const nextLng = parseFiniteCoord(initialLng, 86.5800);
+    const nextRadius = parseFiniteCoord(initialRadius, 500);
+    setLat(nextLat);
+    setLng(nextLng);
+    setLatInput(String(nextLat));
+    setLngInput(String(nextLng));
+    setRadiusMeters(nextRadius);
+    setSearchQuery(initialAddress || '');
+    setSearchResults([]);
+  }, [isOpen, initialLat, initialLng, initialRadius, initialAddress]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape' && onClose) onClose();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (gpsWatchIdRef.current !== null && navigator.geolocation) {
+        try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
+        gpsWatchIdRef.current = null;
+      }
+      if (gpsMaxTimerRef.current) clearTimeout(gpsMaxTimerRef.current);
+      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+      if (mapInstanceRef.current) {
+        try { mapInstanceRef.current.remove(); } catch {}
+        mapInstanceRef.current = null;
+      }
+    };
+  }, []);
 
   // Initialize and update Leaflet Map
   useEffect(() => {
@@ -87,11 +159,14 @@ export default function LocationPickerModal({
         zoomControl: true
       });
 
-      // Default OpenStreetMap Street Tile
+      // Default OpenStreetMap Street Tile with offline/tileerror notice
       const streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 20,
       }).addTo(map);
+      streetLayer.on('tileerror', () => {
+        setStatusMsg('⚠️ Map tiles failed to load (offline or blocked) — you can still enter coordinates directly.');
+      });
       tileLayerRef.current = streetLayer;
 
       // Draggable Restaurant Marker
@@ -115,6 +190,8 @@ export default function LocationPickerModal({
         const nLng = parseFloat(newPos.lng.toFixed(6));
         setLat(nLat);
         setLng(nLng);
+        setLatInput(String(nLat));
+        setLngInput(String(nLng));
         circle.setLatLng(newPos);
         setIsManualAdjusted(true);
         setAcquisitionState('success');
@@ -127,6 +204,8 @@ export default function LocationPickerModal({
         const nLng = parseFloat(e.latlng.lng.toFixed(6));
         setLat(nLat);
         setLng(nLng);
+        setLatInput(String(nLat));
+        setLngInput(String(nLng));
         marker.setLatLng(e.latlng);
         circle.setLatLng(e.latlng);
         setIsManualAdjusted(true);
@@ -161,15 +240,23 @@ export default function LocationPickerModal({
 
     mapInstanceRef.current.removeLayer(tileLayerRef.current);
     if (type === 'satellite') {
-      tileLayerRef.current = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         attribution: '&copy; Esri, Maxar, Earthstar Geographics',
         maxZoom: 19
       }).addTo(mapInstanceRef.current);
+      satLayer.on('tileerror', () => {
+        setStatusMsg('⚠️ Satellite imagery unavailable offline — coordinates and radius still work.');
+      });
+      tileLayerRef.current = satLayer;
     } else {
-      tileLayerRef.current = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 20
       }).addTo(mapInstanceRef.current);
+      osmLayer.on('tileerror', () => {
+        setStatusMsg('⚠️ Street map tiles unavailable offline — coordinates and radius still work.');
+      });
+      tileLayerRef.current = osmLayer;
     }
   };
 
@@ -177,6 +264,8 @@ export default function LocationPickerModal({
   const updateMapPosition = (newLat, newLng) => {
     setLat(newLat);
     setLng(newLng);
+    setLatInput(String(newLat));
+    setLngInput(String(newLng));
     if (mapInstanceRef.current && markerRef.current && circleRef.current) {
       const latLng = [newLat, newLng];
       markerRef.current.setLatLng(latLng);
@@ -221,6 +310,11 @@ export default function LocationPickerModal({
       finished = true;
       if (watchId !== null) {
         try { navigator.geolocation.clearWatch(watchId); } catch {}
+        gpsWatchIdRef.current = null;
+      }
+      if (gpsMaxTimerRef.current) {
+        clearTimeout(gpsMaxTimerRef.current);
+        gpsMaxTimerRef.current = null;
       }
 
       if (collectedReadings.length === 0) {
@@ -272,6 +366,7 @@ export default function LocationPickerModal({
 
     // Safety timeout: 4.5 seconds maximum acquisition window
     const maxTimer = setTimeout(finalize, 4500);
+    gpsMaxTimerRef.current = maxTimer;
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -286,6 +381,7 @@ export default function LocationPickerModal({
         // If initial fix is already sub-15m military/RTK grade, finalize fast!
         if (initAcc <= 15) {
           clearTimeout(maxTimer);
+          gpsMaxTimerRef.current = null;
           finalize();
           return;
         }
@@ -313,18 +409,22 @@ export default function LocationPickerModal({
 
             if (currentBest <= 10 || collectedReadings.length >= 6 || (Date.now() - startTime >= 3500)) {
               clearTimeout(maxTimer);
+              gpsMaxTimerRef.current = null;
               finalize();
             }
           },
           () => {
             clearTimeout(maxTimer);
+            gpsMaxTimerRef.current = null;
             finalize();
           },
           { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
         );
+        gpsWatchIdRef.current = watchId;
       },
       (err) => {
         clearTimeout(maxTimer);
+        gpsMaxTimerRef.current = null;
         if (err.code === 1) { // PERMISSION_DENIED
           setAcquisitionState('error');
           setStatusMsg('🔒 Location permission denied. Please allow location in browser settings or search address.');
@@ -358,12 +458,16 @@ export default function LocationPickerModal({
         const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(queryWithCountry)}&limit=5`, {
           headers: { 'Accept-Language': 'en' }
         });
+        if (!res.ok) throw new Error(`Geocoder error (${res.status})`);
         const data = await res.json();
         if (Array.isArray(data)) {
           setSearchResults(data);
         }
       } catch (err) {
         console.warn('Address search failed:', err);
+        setSearchResults([]);
+        setAcquisitionState('warning');
+        setStatusMsg('⚠️ Address search unavailable right now. Please enter coordinates or drag the map pin.');
       } finally {
         setSearching(false);
       }
@@ -426,7 +530,11 @@ export default function LocationPickerModal({
   };
 
   return (
-    <div style={{
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Pin Restaurant Exact Location"
+      style={{
       position: 'fixed', inset: 0, zIndex: 99999,
       background: 'rgba(5, 20, 11, 0.88)',
       backdropFilter: 'blur(8px)',
@@ -641,30 +749,50 @@ export default function LocationPickerModal({
           {/* Coordinate Readouts & Geofencing Radius Configuration */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(170px, 100%), 1fr))', gap: '12px' }}>
             <div style={{ background: '#071A0E', padding: '10px 14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }}>
-              <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#94A3B8', marginBottom: '3px' }}>LATITUDE</label>
+              <label htmlFor="loc-picker-lat" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#94A3B8', marginBottom: '3px' }}>LATITUDE</label>
               <input
-                type="number"
-                step="any"
-                value={lat}
+                id="loc-picker-lat"
+                type="text"
+                inputMode="decimal"
+                value={latInput}
                 onChange={(e) => {
-                  const val = parseFloat(e.target.value);
-                  if (!isNaN(val)) updateMapPosition(val, lng);
+                  const raw = e.target.value;
+                  setLatInput(raw);
+                  const val = parseFloat(raw);
+                  if (Number.isFinite(val) && val >= -90 && val <= 90 && !raw.endsWith('.') && raw !== '-') {
+                    setLat(val);
+                    if (mapInstanceRef.current && markerRef.current && circleRef.current) {
+                      markerRef.current.setLatLng([val, lng]);
+                      circleRef.current.setLatLng([val, lng]);
+                      mapInstanceRef.current.setView([val, lng], mapInstanceRef.current.getZoom() || 17);
+                    }
+                  }
                 }}
-                style={{ width: '100%', background: 'transparent', border: 'none', color: '#FFF', fontSize: '1rem', fontWeight: 800, outline: 'none' }}
+                style={{ width: '100%', background: 'transparent', border: 'none', color: '#FFF', fontSize: '16px', fontWeight: 800, outline: 'none' }}
               />
             </div>
 
             <div style={{ background: '#071A0E', padding: '10px 14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }}>
-              <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#94A3B8', marginBottom: '3px' }}>LONGITUDE</label>
+              <label htmlFor="loc-picker-lng" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#94A3B8', marginBottom: '3px' }}>LONGITUDE</label>
               <input
-                type="number"
-                step="any"
-                value={lng}
+                id="loc-picker-lng"
+                type="text"
+                inputMode="decimal"
+                value={lngInput}
                 onChange={(e) => {
-                  const val = parseFloat(e.target.value);
-                  if (!isNaN(val)) updateMapPosition(lat, val);
+                  const raw = e.target.value;
+                  setLngInput(raw);
+                  const val = parseFloat(raw);
+                  if (Number.isFinite(val) && val >= -180 && val <= 180 && !raw.endsWith('.') && raw !== '-') {
+                    setLng(val);
+                    if (mapInstanceRef.current && markerRef.current && circleRef.current) {
+                      markerRef.current.setLatLng([lat, val]);
+                      circleRef.current.setLatLng([lat, val]);
+                      mapInstanceRef.current.setView([lat, val], mapInstanceRef.current.getZoom() || 17);
+                    }
+                  }
                 }}
-                style={{ width: '100%', background: 'transparent', border: 'none', color: '#FFF', fontSize: '1rem', fontWeight: 800, outline: 'none' }}
+                style={{ width: '100%', background: 'transparent', border: 'none', color: '#FFF', fontSize: '16px', fontWeight: 800, outline: 'none' }}
               />
             </div>
 

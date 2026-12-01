@@ -98,6 +98,46 @@ function parseDbTimestampUtcMs(val) {
 }
 export { parseDbTimestampUtcMs };
 
+function resolveEffectiveCounterEnabled(resto = {}, planPermissions = {}) {
+  if (resto.counter_ordering_enabled === 0 || resto.counter_ordering_enabled === false || resto.counter_ordering_enabled === '0' || resto.counter_ordering_enabled === 'false') {
+    return false;
+  }
+  if (isAuthoritativeComplimentaryTenant(resto)) return true;
+  const planTierKey = String(resto.plan_tier || 'pro').toLowerCase();
+  const isBasicTier = planTierKey === 'basic' || planTierKey.endsWith('_basic') || planTierKey.endsWith('basic');
+  if (planPermissions?.counter_ordering_enabled !== undefined && planPermissions?.counter_ordering_enabled !== null) {
+    return isFlagEnabled(planPermissions.counter_ordering_enabled, false);
+  }
+  if (resto.counter_ordering_enabled !== undefined && resto.counter_ordering_enabled !== null) {
+    return isFlagEnabled(resto.counter_ordering_enabled, !isBasicTier);
+  }
+  return !isBasicTier;
+}
+
+function isSpacePaused(inactiveSpacesStr, spaceType, spaceNum) {
+  if (!inactiveSpacesStr || !spaceNum) return false;
+  const targetType = normalizeSpaceType(spaceType);
+  const targetNum = normalizeSpaceNumber(spaceNum);
+  if (!targetNum) return false;
+  const targetKey = `${targetType}:${targetNum}`.toLowerCase();
+  const bareNum = targetNum.toLowerCase();
+  const entries = String(inactiveSpacesStr)
+    .split(',')
+    .map(s => {
+      const raw = s.trim();
+      if (!raw) return '';
+      const idx = raw.indexOf(':');
+      if (idx > 0) {
+        const st = normalizeSpaceType(raw.slice(0, idx));
+        const sn = normalizeSpaceNumber(raw.slice(idx + 1));
+        return sn ? `${st}:${sn}`.toLowerCase() : '';
+      }
+      return normalizeSpaceNumber(raw).toLowerCase();
+    })
+    .filter(Boolean);
+  return entries.includes(targetKey) || entries.includes(bareNum);
+}
+
 function normalizeObserverTableKey(tableNumber) {
   const raw = String(tableNumber || '').trim();
   return normalizeSpaceNumber(raw) || raw.toLowerCase();
@@ -514,11 +554,11 @@ async function resolveRestaurant(req, slug) {
     } catch (e) { }
   }
 
-  // 3. Check incoming Host header for custom domain mapping (e.g. menu.restaurant.com)
+  // 3. Check authoritative incoming Host for custom domain mapping (avoid spoofable raw X-Forwarded-Host)
   if (req && req.headers) {
     try {
-      const rawHeader = req.headers['x-forwarded-host'] || req.headers.host || '';
-      const hostStr = Array.isArray(rawHeader) ? rawHeader[0] : String(rawHeader);
+      const trustedHost = req.hostname || req.headers.host || '';
+      const hostStr = Array.isArray(trustedHost) ? trustedHost[0] : String(trustedHost);
       const rawHost = hostStr.split(':')[0].toLowerCase().replace(/^www\./, '').replace(/\.+$/, '').trim();
       if (rawHost && isCustomDomainHost(rawHost)) {
         const domainRestos = await query('SELECT * FROM restaurants WHERE LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2', [rawHost, `www.${rawHost}`]);
@@ -992,6 +1032,7 @@ router.get('/menu-bundle', async (req, res) => {
     const badgeText = resolveBannerBadge(resto);
 
     const infoObj = {
+      ...menuPrefs,
       id: resto.id,
       name: resto.name,
       slug: resto.slug,
@@ -1012,7 +1053,6 @@ router.get('/menu-bundle', async (req, res) => {
       fssai_lic_no: resto.fssai_lic_no || '',
       filters_visibility: filtersVis,
       menu_preferences: menuPrefs,
-      ...menuPrefs,
       currency_symbol: sym,
       plan_tier: resto.plan_tier || 'pro',
       plan_name: isComplimentary ? (planTierKey === 'enterprise' ? 'Enterprise VIP Access' : (saasP.name ? (saasP.name.includes('VIP') ? saasP.name : `${saasP.name} (VIP Access)`) : (planTierKey === 'basic' ? 'Basic Plan (VIP Access)' : 'Pro Plan (VIP Access)'))) : (saasP.name || (planTierKey === 'enterprise' ? 'Enterprise Plan' : planTierKey === 'basic' ? 'Basic Plan' : 'Pro Plan')),
@@ -1216,11 +1256,15 @@ router.get('/info', async (req, res) => {
         : (resto.order_retention_days !== undefined && resto.order_retention_days !== null && Number(resto.order_retention_days) > 0
           ? Number(resto.order_retention_days)
           : (planTierKey === 'basic' ? 30 : 90)));
-    const dualPrinterEnabled = (saasPlan.dual_printer_enabled !== undefined ? (saasPlan.dual_printer_enabled === 1 || saasPlan.dual_printer_enabled === true || saasPlan.dual_printer_enabled === '1') : isUnlimited);
+    const dualPrinterEnabled = isComplimentary ? true : (saasPlan.dual_printer_enabled !== undefined ? (saasPlan.dual_printer_enabled === 1 || saasPlan.dual_printer_enabled === true || saasPlan.dual_printer_enabled === '1') : isUnlimited);
     const modifiersEnabled = saasPlan.modifiers_enabled !== undefined ? (saasPlan.modifiers_enabled === 1 || saasPlan.modifiers_enabled === true || saasPlan.modifiers_enabled === '1') : true;
-    const isPlanCounterOrdering = (saasPlan.counter_ordering_enabled !== undefined && saasPlan.counter_ordering_enabled !== null)
-      ? (saasPlan.counter_ordering_enabled === 1 || saasPlan.counter_ordering_enabled === true || saasPlan.counter_ordering_enabled === '1' || saasPlan.counter_ordering_enabled === 'true')
-      : (planTierKey !== 'basic');
+    const isPlanCounterOrdering = isComplimentary
+      ? (resto.counter_ordering_enabled === undefined || resto.counter_ordering_enabled === null
+        ? true
+        : (resto.counter_ordering_enabled === 1 || resto.counter_ordering_enabled === true || resto.counter_ordering_enabled === '1' || resto.counter_ordering_enabled === 'true'))
+      : ((saasPlan.counter_ordering_enabled !== undefined && saasPlan.counter_ordering_enabled !== null)
+        ? (saasPlan.counter_ordering_enabled === 1 || saasPlan.counter_ordering_enabled === true || saasPlan.counter_ordering_enabled === '1' || saasPlan.counter_ordering_enabled === 'true')
+        : (planTierKey !== 'basic'));
 
     // SaaS Plan is supreme: Super Admin controls whether POS ordering is allowed for this plan!
     const effectiveCounterOrdering = Boolean(isPlanCounterOrdering);
@@ -1229,6 +1273,7 @@ router.get('/info', async (req, res) => {
     const badgeText = resolveBannerBadge(resto);
 
     return res.json({
+      ...menuPrefs,
       id: resto.id,
       name: resto.name || 'Restaurant',
       slug: resto.slug || '',
@@ -1252,7 +1297,7 @@ router.get('/info', async (req, res) => {
       google_maps_url: resto.google_maps_url || '',
       fssai_lic_no: resto.fssai_lic_no || '',
       menu_preferences: menuPrefs,
-      ...menuPrefs,
+      inactive_spaces: resto.inactive_spaces || '',
       filters_visibility: filtersVis,
       currency_symbol: (resto.currency_symbol !== null && resto.currency_symbol !== undefined) ? resto.currency_symbol : '₹',
       plan_tier: resto.plan_tier || 'pro',
@@ -1842,14 +1887,23 @@ router.post('/orders/verify-location', locationVerifyRateLimiter, async (req, re
 
     let cleanTable = rawTable;
     if (resolvedSpaceType === 'cinema_seat') {
-      const cMatch = String(resolvedSpaceNum).match(/^S?(\d+)-([A-Za-z]+)-(\d+)$/i);
+      const cMatch = String(resolvedSpaceNum).match(/^S?(\d+)-([A-Za-z0-9]+)-(\d+)$/i);
       cleanTable = cMatch ? `Screen ${cMatch[1]} - Row ${cMatch[2].toUpperCase()} - Seat ${cMatch[3]}` : rawTable;
     } else if (resolvedSpaceType === 'counter') {
       cleanTable = 'Counter';
     }
 
     // Step 6: Validate Space Capacity & Cinema Seat Registration
-    const capResult = await validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum);
+    let locPlanPerms = {};
+    try {
+      const pRows = await query('SELECT counter_ordering_enabled FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
+      if (pRows && pRows.length > 0) locPlanPerms = pRows[0];
+    } catch (_) { }
+    const capResult = await validateSpaceCapacity(
+      { ...resto, counter_ordering_enabled: resolveEffectiveCounterEnabled(resto, locPlanPerms) ? 1 : 0 },
+      resolvedSpaceType,
+      resolvedSpaceNum
+    );
     if (!capResult.valid) {
       return res.status(400).json({
         error: capResult.error || 'invalid_table_number',
@@ -1858,9 +1912,7 @@ router.post('/orders/verify-location', locationVerifyRateLimiter, async (req, re
     }
 
     // Step 6.1: Check if Space is Temporarily Inactive / Paused by Admin
-    const targetSpaceKey = `${resolvedSpaceType}:${resolvedSpaceNum}`.toLowerCase();
-    const inactiveList = (resto.inactive_spaces || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-    if (inactiveList.includes(targetSpaceKey)) {
+    if (isSpacePaused(resto.inactive_spaces, resolvedSpaceType, resolvedSpaceNum)) {
       return res.status(403).json({
         error: 'space_inactive',
         message: `${cleanTable} is temporarily out of service. Please contact restaurant staff.`
@@ -1883,7 +1935,13 @@ router.post('/orders/verify-location', locationVerifyRateLimiter, async (req, re
       resolvedSpaceNum,
       resto.qr_secret,
       receivedQrToken,
-      { restaurantId: resto.id, requireHmac: true, rawSpaceNumber: rawTable }
+      {
+        restaurantId: resto.id,
+        requireHmac: true,
+        rawSpaceNumber: rawTable,
+        previousSecret: resto.previous_qr_secret,
+        secretRotatedAt: resto.qr_secret_rotated_at
+      }
     );
 
     if (!qrResult || !qrResult.valid) {
@@ -1899,11 +1957,29 @@ router.post('/orders/verify-location', locationVerifyRateLimiter, async (req, re
 
     const qrContextHash = generateQrContextHash(resto.slug, resolvedSpaceType, resolvedSpaceNum, receivedQrToken);
 
-    // Step 8: Authoritative Server-Side Geofence Validation (AFTER QR Verification)
+    // Step 8: Authoritative Server-Side Policy & Geofence Validation (AFTER QR Verification)
+    const effectivePolicy = resolveEffectiveVerificationPolicy({
+      directOrderingEnabled: isFlagEnabled(resto.direct_ordering_enabled, true),
+      staffTimeoutSeconds: resto.staff_verification_timeout_seconds,
+      resto
+    });
+
+    if (effectivePolicy.mode === VERIFICATION_MODES.STAFF_ONLY) {
+      return res.status(403).json({
+        success: false,
+        verified: false,
+        error: 'staff_verification_required',
+        mode: effectivePolicy.mode,
+        allowed_methods: effectivePolicy.allowedMethods,
+        staff_fallback_allowed: true,
+        message: 'Staff approval is required before placing orders at this restaurant.'
+      });
+    }
+
     const hasRestaurantLocation = hasRestaurantConfiguredGps(resto);
 
-    // If restaurant has not configured GPS coordinates, verification is not required
-    if (!hasRestaurantLocation) {
+    // If restaurant has QR_ONLY mode or has not configured GPS coordinates, authorize directly via signed QR
+    if (effectivePolicy.mode === VERIFICATION_MODES.QR_ONLY || !hasRestaurantLocation) {
       const verificationToken = 'tq_loc_' + crypto.randomBytes(24).toString('hex');
       const expiryMinutes = 20;
       const expiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000);
@@ -2111,12 +2187,28 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
     const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
     const cleanTable = rawTable;
 
-    // 5. Validate Space Capacity & Cinema Seat Registration
-    const capResult = await validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum);
+    // 5. Validate Space Capacity & Cinema Seat Registration + Inactive Space Check
+    let staffPlanPerms = {};
+    try {
+      const pRows = await query('SELECT direct_ordering_enabled, counter_ordering_enabled FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
+      if (pRows && pRows.length > 0) staffPlanPerms = pRows[0];
+    } catch (planErr) { }
+    const capResult = await validateSpaceCapacity(
+      { ...resto, counter_ordering_enabled: resolveEffectiveCounterEnabled(resto, staffPlanPerms) ? 1 : 0 },
+      resolvedSpaceType,
+      resolvedSpaceNum
+    );
     if (!capResult.valid) {
       return res.status(400).json({
         error: capResult.error || 'invalid_table_number',
         message: capResult.message
+      });
+    }
+
+    if (isSpacePaused(resto.inactive_spaces, resolvedSpaceType, resolvedSpaceNum)) {
+      return res.status(403).json({
+        error: 'space_inactive',
+        message: `${cleanTable} is temporarily out of service. Please contact restaurant staff.`
       });
     }
 
@@ -2136,7 +2228,13 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
       resolvedSpaceNum,
       resto.qr_secret,
       receivedQrToken,
-      { restaurantId: resto.id, requireHmac: true, rawSpaceNumber: rawTable }
+      {
+        restaurantId: resto.id,
+        requireHmac: true,
+        rawSpaceNumber: rawTable,
+        previousSecret: resto.previous_qr_secret,
+        secretRotatedAt: resto.qr_secret_rotated_at
+      }
     );
 
     if (!qrResult || !qrResult.valid) {
@@ -2153,11 +2251,7 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
     const qrContextHash = generateQrContextHash(resto.slug, resolvedSpaceType, resolvedSpaceNum, receivedQrToken);
 
     // 7. Resolve Effective Verification Policy
-    let planPermissions = {};
-    try {
-      const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
-      if (planRows && planRows.length > 0) planPermissions = planRows[0];
-    } catch (planErr) { }
+    const planPermissions = staffPlanPerms || {};
 
     const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
     const planKeyLower = String(resto.plan_tier || 'pro').toLowerCase();
@@ -2182,6 +2276,15 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
         success: false,
         error: 'ordering_disabled',
         message: 'Direct table ordering is currently paused or disabled for this restaurant.'
+      });
+    }
+    if (!effectivePolicy.staffFallbackAllowed && !effectivePolicy.allowedMethods.includes('STAFF')) {
+      return res.status(403).json({
+        success: false,
+        error: 'staff_verification_disabled',
+        mode: effectivePolicy.mode,
+        allowed_methods: effectivePolicy.allowedMethods,
+        message: 'Staff presence fallback is disabled under the current table verification policy.'
       });
     }
 
@@ -2419,19 +2522,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       isFlagEnabled(resto.direct_ordering_enabled, true)
     );
 
-    const effectiveCounterEnabled = (() => {
-      if (resto.counter_ordering_enabled === 0 || resto.counter_ordering_enabled === false || resto.counter_ordering_enabled === '0' || resto.counter_ordering_enabled === 'false') {
-        return false;
-      }
-      if (isComplimentary) return true;
-      if (planPermissions?.counter_ordering_enabled !== undefined && planPermissions?.counter_ordering_enabled !== null) {
-        return isFlagEnabled(planPermissions.counter_ordering_enabled, false);
-      }
-      if (resto.counter_ordering_enabled !== undefined && resto.counter_ordering_enabled !== null) {
-        return isFlagEnabled(resto.counter_ordering_enabled, !isBasicTier);
-      }
-      return !isBasicTier;
-    })();
+    const effectiveCounterEnabled = resolveEffectiveCounterEnabled(resto, planPermissions);
 
     if (!isDirectOrderingActive) {
       return res.status(403).json({
@@ -2450,7 +2541,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
 
     let cleanTable = rawTable;
     if (resolvedSpaceType === 'cinema_seat') {
-      const cMatch = String(resolvedSpaceNum).match(/^S?(\d+)-([A-Za-z]+)-(\d+)$/i);
+      const cMatch = String(resolvedSpaceNum).match(/^S?(\d+)-([A-Za-z0-9]+)-(\d+)$/i);
       cleanTable = cMatch ? `Screen ${cMatch[1]} - Row ${cMatch[2].toUpperCase()} - Seat ${cMatch[3]}` : rawTable;
     } else if (resolvedSpaceType === 'counter') {
       cleanTable = 'Counter';
@@ -2470,9 +2561,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     }
 
     // Step 6.1: Check if Space is Temporarily Inactive / Paused by Admin
-    const targetSpaceKey = `${resolvedSpaceType}:${resolvedSpaceNum}`.toLowerCase();
-    const inactiveList = (resto.inactive_spaces || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-    if (inactiveList.includes(targetSpaceKey)) {
+    if (isSpacePaused(resto.inactive_spaces, resolvedSpaceType, resolvedSpaceNum)) {
       return res.status(403).json({
         error: 'space_inactive',
         message: `${cleanTable} is temporarily out of service. Please contact restaurant staff.`
@@ -2495,7 +2584,13 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       resolvedSpaceNum,
       resto.qr_secret,
       receivedQrToken,
-      { restaurantId: resto.id, requireHmac: true, rawSpaceNumber: rawTable }
+      {
+        restaurantId: resto.id,
+        requireHmac: true,
+        rawSpaceNumber: rawTable,
+        previousSecret: resto.previous_qr_secret,
+        secretRotatedAt: resto.qr_secret_rotated_at
+      }
     );
 
     if (!qrResult || !qrResult.valid) {
@@ -3661,6 +3756,9 @@ router.get('/orders/active-table', async (req, res) => {
     if (!table_number) return res.json(null);
     const resto = await resolveRestaurant(req, slug);
     if (!resto) return res.status(404).json({ error: 'Restaurant not found' });
+    if (resto.active === 0 || resto.active === false || resto.active === 'false') {
+      return res.status(403).json({ error: 'restaurant_inactive', message: 'Restaurant is currently inactive' });
+    }
     const targetId = resto.id;
 
     const rawTable = String(table_number).trim();
@@ -3743,21 +3841,26 @@ router.get('/orders/active-table', async (req, res) => {
 
     let queryTable = rawTable;
     let queryAlt = rawTable;
-    const cMatch = rawTable.match(/^(?:screen\s*(\d+)[\s\-_•|]+row\s*([a-zA-Z]+)[\s\-_•|]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z]+)[\-_:](\d+))/i);
+    const cMatch = rawTable.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z0-9]+)[\-_:](\d+))/i);
     if (cMatch) {
-      const screen = cMatch[1] || cMatch[4];
+      const screen = String(parseInt(cMatch[1] || cMatch[4], 10));
       const row = (cMatch[2] || cMatch[5]).toUpperCase();
-      const seat = cMatch[3] || cMatch[6];
+      const seat = String(parseInt(cMatch[3] || cMatch[6], 10));
       queryTable = `Screen ${screen} - Row ${row} - Seat ${seat}`;
       queryAlt = `S${screen}-${row}-${seat}`;
     } else if (resolvedSpaceNum && resolvedSpaceNum !== 'COUNTER') {
-      const spacePrefixTitle = resolvedSpaceType === 'cabin'
-        ? 'Cabin'
-        : resolvedSpaceType === 'room'
-          ? 'Room'
-          : resolvedSpaceType === 'vip'
-            ? 'VIP'
-            : 'Table';
+      const customTablePrefix = (resolvedSpaceType === 'table' && resto.table_prefix && String(resto.table_prefix).trim().toLowerCase() !== 'table')
+        ? String(resto.table_prefix).trim()
+        : null;
+      const spacePrefixTitle = customTablePrefix
+        ? customTablePrefix
+        : (resolvedSpaceType === 'cabin'
+          ? 'Cabin'
+          : resolvedSpaceType === 'room'
+            ? 'Room'
+            : resolvedSpaceType === 'vip'
+              ? 'VIP'
+              : 'Table');
       queryTable = resolvedSpaceNum;
       queryAlt = `${spacePrefixTitle} ${resolvedSpaceNum}`;
     }
@@ -4163,6 +4266,9 @@ router.post('/service-requests', serviceRequestRateLimiter, async (req, res) => 
     if (!resto) {
       return res.status(404).json({ error: 'Restaurant not found' });
     }
+    if (resto.active === 0 || resto.active === false || resto.active === 'false') {
+      return res.status(403).json({ error: 'restaurant_inactive', message: 'Restaurant is currently inactive' });
+    }
 
     const rawTable = String(table_number || '').trim();
     const cleanType = String(request_type || '').trim();
@@ -4172,7 +4278,7 @@ router.post('/service-requests', serviceRequestRateLimiter, async (req, res) => 
       return res.status(400).json({ error: 'Table number and request type are required and must be valid' });
     }
 
-    const resolvedSpaceType = normalizeSpaceType(space_type || 'table');
+    const resolvedSpaceType = normalizeSpaceType(space_type || rawTable || resto.table_prefix || 'table');
     const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
 
     if (!resolvedSpaceNum) {
@@ -4182,8 +4288,25 @@ router.post('/service-requests', serviceRequestRateLimiter, async (req, res) => 
       });
     }
 
+    // Check if space is paused/inactive
+    if (isSpacePaused(resto.inactive_spaces, resolvedSpaceType, resolvedSpaceNum)) {
+      return res.status(403).json({
+        error: 'space_inactive',
+        message: `${rawTable} is temporarily out of service. Please contact restaurant staff.`
+      });
+    }
+
     // 1. Authoritative capacity / DB validation
-    const capacityResult = await validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum);
+    let srPlanPerms = {};
+    try {
+      const pRows = await query('SELECT counter_ordering_enabled FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
+      if (pRows && pRows.length > 0) srPlanPerms = pRows[0];
+    } catch (_) { }
+    const capacityResult = await validateSpaceCapacity(
+      { ...resto, counter_ordering_enabled: resolveEffectiveCounterEnabled(resto, srPlanPerms) ? 1 : 0 },
+      resolvedSpaceType,
+      resolvedSpaceNum
+    );
     if (!capacityResult || !capacityResult.valid) {
       return res.status(403).json({
         error: 'invalid_space',
@@ -4208,7 +4331,13 @@ router.post('/service-requests', serviceRequestRateLimiter, async (req, res) => 
       resolvedSpaceNum,
       resto.qr_secret,
       receivedQrToken,
-      { restaurantId: resto.id, requireHmac: true, rawSpaceNumber: rawTable }
+      {
+        restaurantId: resto.id,
+        requireHmac: true,
+        rawSpaceNumber: rawTable,
+        previousSecret: resto.previous_qr_secret,
+        secretRotatedAt: resto.qr_secret_rotated_at
+      }
     );
 
     if (!qrResult || !qrResult.valid) {

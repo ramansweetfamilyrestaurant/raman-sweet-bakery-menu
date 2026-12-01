@@ -61,7 +61,7 @@ const configuredAllowedOrigins = allowedOriginsStr
   : (process.env.NODE_ENV === 'production' ? defaultProductionOrigins : null);
 
 app.use(cors({
-  origin: (origin, callback) => {
+  origin: async (origin, callback) => {
     // Server-to-server (e.g. webhooks) & same-origin requests send no origin header
     if (!origin) {
       return callback(null, true);
@@ -78,6 +78,22 @@ app.use(cors({
     if (configuredAllowedOrigins.includes(normalizedOrigin)) {
       return callback(null, true);
     }
+    // Permit configured tenant custom domains in production
+    try {
+      const parsedOrigin = new URL(origin);
+      if (parsedOrigin.protocol === 'http:' || parsedOrigin.protocol === 'https:') {
+        const hostNoWww = parsedOrigin.hostname.toLowerCase().replace(/^www\./, '').replace(/\.+$/, '');
+        if (hostNoWww) {
+          const domainMatch = await query(
+            'SELECT 1 FROM restaurants WHERE LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2 LIMIT 1',
+            [hostNoWww, `www.${hostNoWww}`]
+          );
+          if (domainMatch && domainMatch.length > 0) {
+            return callback(null, true);
+          }
+        }
+      }
+    } catch (_) { }
     return callback(new Error(`CORS blocked: Origin '${origin}' is not authorized.`));
   },
   credentials: true
@@ -178,7 +194,12 @@ app.use(async (req, res, next) => {
 // Universal R2 Proxy Stream Endpoint for any R2 object key
 app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
   const rawPath = req.params[0] || '';
-  const rawKey = decodeURIComponent(rawPath).replace(/^\/+/, '');
+  let rawKey = '';
+  try {
+    rawKey = decodeURIComponent(rawPath).replace(/^\/+/, '');
+  } catch {
+    return res.status(400).send('Invalid or dangerous image key path');
+  }
   const key = rawKey.split('?')[0];
   if (!key) return res.status(404).send('Image key missing');
 
@@ -311,8 +332,15 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
 });
 
 app.get('/uploads/:filename', async (req, res) => {
-  const filename = req.params.filename;
-  const filePath = path.join(uploadsDir, filename);
+  const filename = String(req.params.filename || '');
+  if (!filename || filename.includes('..') || filename.includes('/') || filename.includes('\\') || filename.includes('\0')) {
+    return res.status(400).json({ error: 'Invalid filename' });
+  }
+  const resolvedUploadsDir = path.resolve(uploadsDir);
+  const filePath = path.resolve(resolvedUploadsDir, filename);
+  if (!filePath.startsWith(resolvedUploadsDir + path.sep)) {
+    return res.status(400).json({ error: 'Invalid file path' });
+  }
 
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.setHeader('Pragma', 'no-cache');

@@ -717,6 +717,8 @@ export default function SetupView({
 
   // Menu Preferences States
   const [prefCurrency, setPrefCurrency] = useState(resolvePrefCurrencyFromSettings(settingsForm));
+  const [prefFoodType, setPrefFoodType] = useState(settingsForm.food_type || 'pure_veg');
+  const [prefServiceModel, setPrefServiceModel] = useState(settingsForm.service_model || 'dine_in');
   const [prefGst, setPrefGst] = useState(formatTaxRateLabel(settingsForm.tax_rate));
   const [prefPriceDisplay, setPrefPriceDisplay] = useState(settingsForm.price_display || 'Full & Half');
   const [prefLanguage, setPrefLanguage] = useState(settingsForm.language || 'English');
@@ -798,7 +800,21 @@ export default function SetupView({
   }, [settingsForm?.upi_id, settingsForm?.upi_payee_name, settingsForm?.print_upi_qr, restaurantInfo?.upi_id, restaurantInfo?.upi_payee_name, restaurantInfo?.print_upi_qr]);
 
   useEffect(() => {
+    setIsGstRegistered(Boolean(
+      settingsForm?.is_gst_registered ||
+      settingsForm?.gst_number ||
+      settingsForm?.gstin ||
+      settingsForm?.gstin_number ||
+      settingsForm?.gst_enabled === 1 ||
+      settingsForm?.gst_enabled === true ||
+      settingsForm?.gst_enabled === '1'
+    ));
+  }, [settingsForm?.id, settingsForm?.is_gst_registered, settingsForm?.gst_enabled, settingsForm?.gstin_number, settingsForm?.gst_number, settingsForm?.gstin]);
+
+  useEffect(() => {
     setPrefCurrency(resolvePrefCurrencyFromSettings(settingsForm));
+    setPrefFoodType(settingsForm?.food_type || 'pure_veg');
+    setPrefServiceModel(settingsForm?.service_model || 'dine_in');
     setPrefGst(formatTaxRateLabel(settingsForm?.tax_rate));
     setPrefPriceDisplay(settingsForm?.price_display || 'Full & Half');
     setPrefLanguage(settingsForm?.language || 'English');
@@ -861,7 +877,7 @@ export default function SetupView({
         const data = await res.json();
         if (cancelled) return;
         const printersList = Array.isArray(data.printers) ? data.printers : [];
-        const mainP = printersList.find(p => p.role === 'main');
+        const mainP = printersList.find(p => p.role === 'single' || p.role === 'main');
         const kitchenP = printersList.find(p => p.role === 'kitchen');
         const billP = printersList.find(p => p.role === 'billing');
 
@@ -928,6 +944,9 @@ export default function SetupView({
       };
       const updated = {
         ...settingsForm,
+        food_type: prefFoodType,
+        resto_type: prefFoodType === 'pure_veg' ? 'pure_veg' : prefFoodType === 'non_veg' ? 'non_veg' : 'veg_nonveg',
+        service_model: prefServiceModel,
         currency_symbol: resolvedSymbol,
         ...prefPayload,
         menu_preferences: prefPayload,
@@ -939,6 +958,9 @@ export default function SetupView({
       if (setSettingsForm) {
         setSettingsForm(prev => ({
           ...(prev || {}),
+          food_type: prefFoodType,
+          resto_type: prefFoodType === 'pure_veg' ? 'pure_veg' : prefFoodType === 'non_veg' ? 'non_veg' : 'veg_nonveg',
+          service_model: prefServiceModel,
           currency_symbol: resolvedSymbol,
           ...prefPayload,
           menu_preferences: { ...((prev && prev.menu_preferences) || {}), ...prefPayload },
@@ -1149,12 +1171,12 @@ export default function SetupView({
   const [historyPage, setHistoryPage] = useState(1);
 
   useEffect(() => {
-    if (openDrawer === 'subscription' || activeSubPage === 'subscription' || activeSubPage === 'billing') {
+    if (openDrawer === 'subscription') {
       loadSubscriptionData();
       loadPlansData();
       loadPaymentHistoryData();
     }
-  }, [openDrawer, activeSubPage]);
+  }, [openDrawer]);
 
   const handleCancelAutoRenew = async () => {
     if (!token || actionLoading) return;
@@ -1498,6 +1520,21 @@ export default function SetupView({
 
   const [gpsSuccessMsg, setGpsSuccessMsg] = useState('');
   const [gpsErrorState, setGpsErrorState] = useState(null); // { title, msg, isDenied }
+  const gpsWatchIdRef = useRef(null);
+  const gpsMaxTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (gpsWatchIdRef.current !== null && navigator.geolocation) {
+        try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
+        gpsWatchIdRef.current = null;
+      }
+      if (gpsMaxTimerRef.current) {
+        clearTimeout(gpsMaxTimerRef.current);
+        gpsMaxTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const handleDetectGps = async () => {
     setGpsSuccessMsg('');
@@ -1551,6 +1588,11 @@ export default function SetupView({
       if (watchId !== null) {
         navigator.geolocation.clearWatch(watchId);
         watchId = null;
+        gpsWatchIdRef.current = null;
+      }
+      if (gpsMaxTimerRef.current) {
+        clearTimeout(gpsMaxTimerRef.current);
+        gpsMaxTimerRef.current = null;
       }
 
       setGpsLoading(false);
@@ -1612,6 +1654,11 @@ export default function SetupView({
       if (watchId !== null) {
         navigator.geolocation.clearWatch(watchId);
         watchId = null;
+        gpsWatchIdRef.current = null;
+      }
+      if (gpsMaxTimerRef.current) {
+        clearTimeout(gpsMaxTimerRef.current);
+        gpsMaxTimerRef.current = null;
       }
 
       setGpsLoading(false);
@@ -1676,9 +1723,10 @@ export default function SetupView({
             },
             { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
           );
+          gpsWatchIdRef.current = watchId;
 
           // Force finalize after 4 seconds max if watchPosition stays open
-          setTimeout(() => {
+          gpsMaxTimerRef.current = setTimeout(() => {
             if (watchId !== null) {
               finalizeLocation(bestReading);
             }
@@ -2222,7 +2270,7 @@ export default function SetupView({
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               type="button"
-              onClick={handleCaptureGps}
+              onClick={handleDetectGps}
               disabled={gpsLoading}
               style={{
                 flex: 1,
@@ -3266,11 +3314,14 @@ export default function SetupView({
                   GST Registered Business?
                 </strong>
                 <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
-                  Enable if your business has an active GSTIN
+                  {(resolvedCaps?.gst_invoice_enabled === false || settingsForm.gst_invoice_enabled === 0 || settingsForm.gst_invoice_enabled === false)
+                    ? 'GST tax invoicing is locked on your current SaaS plan'
+                    : 'Enable if your business has an active GSTIN'}
                 </span>
               </div>
               <ToggleSwitch
                 checked={isGstActive}
+                disabled={resolvedCaps?.gst_invoice_enabled === false || settingsForm.gst_invoice_enabled === 0 || settingsForm.gst_invoice_enabled === false}
                 onChange={(val) => {
                   setIsGstRegistered(val);
                   if (!val) {
@@ -3591,11 +3642,7 @@ export default function SetupView({
             <div
               key={type}
               onClick={() => {
-                setSettingsForm({
-                  ...settingsForm,
-                  food_type: type,
-                  resto_type: type === 'pure_veg' ? 'pure_veg' : type === 'non_veg' ? 'non_veg' : 'veg_nonveg'
-                });
+                setPrefFoodType(type);
                 closeModal();
               }}
               style={{
@@ -3604,8 +3651,8 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 padding: '12px 14px',
                 borderRadius: '10px',
-                border: (settingsForm.food_type || 'pure_veg') === type ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                background: (settingsForm.food_type || 'pure_veg') === type ? '#ECFDF5' : '#FFFFFF',
+                border: prefFoodType === type ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
+                background: prefFoodType === type ? '#ECFDF5' : '#FFFFFF',
                 cursor: 'pointer'
               }}
             >
@@ -3616,7 +3663,7 @@ export default function SetupView({
                   <span style={{ fontSize: '0.70rem', color: '#64748B' }}>{FOOD_TYPE_METADATA[type]?.desc}</span>
                 </div>
               </div>
-              {(settingsForm.food_type || 'pure_veg') === type && <Check size={16} color="#064E3B" />}
+              {prefFoodType === type && <Check size={16} color="#064E3B" />}
             </div>
           ))}
         </div>
@@ -3629,10 +3676,7 @@ export default function SetupView({
             <div
               key={model}
               onClick={() => {
-                setSettingsForm({
-                  ...settingsForm,
-                  service_model: model
-                });
+                setPrefServiceModel(model);
                 closeModal();
               }}
               style={{
@@ -3641,8 +3685,8 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 padding: '12px 14px',
                 borderRadius: '10px',
-                border: (settingsForm.service_model || 'dine_in') === model ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                background: (settingsForm.service_model || 'dine_in') === model ? '#ECFDF5' : '#FFFFFF',
+                border: prefServiceModel === model ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
+                background: prefServiceModel === model ? '#ECFDF5' : '#FFFFFF',
                 cursor: 'pointer'
               }}
             >
@@ -3653,7 +3697,7 @@ export default function SetupView({
                   <span style={{ fontSize: '0.70rem', color: '#64748B' }}>{SERVICE_MODEL_METADATA[model]?.desc}</span>
                 </div>
               </div>
-              {(settingsForm.service_model || 'dine_in') === model && <Check size={16} color="#064E3B" />}
+              {prefServiceModel === model && <Check size={16} color="#064E3B" />}
             </div>
           ))}
         </div>
@@ -3792,10 +3836,13 @@ export default function SetupView({
       );
     } else if (activePrefModal === 'category') {
       modalTitle = 'Select Default Category';
-      const categories = ['All Dishes', 'Bestsellers / Specials', 'Starters & Snacks', 'Main Course', 'Beverages & Desserts'];
+      const dynamicCatNames = Array.isArray(categories)
+        ? categories.map(c => (typeof c === 'string' ? c : c?.name)).filter(Boolean)
+        : [];
+      const catOptions = Array.from(new Set(['All Dishes', ...dynamicCatNames]));
       content = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {categories.map(cat => (
+          {catOptions.map(cat => (
             <div
               key={cat}
               onClick={() => {
@@ -3823,6 +3870,9 @@ export default function SetupView({
 
     return (
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={modalTitle || 'Preference Settings'}
         onClick={closeModal}
         style={{
           position: 'fixed',
@@ -3872,6 +3922,8 @@ export default function SetupView({
   const renderMenuPreferencesFullPage = () => {
     // Check if there are unsaved changes
     const hasPrefChanges =
+      prefFoodType !== (settingsForm.food_type || 'pure_veg') ||
+      prefServiceModel !== (settingsForm.service_model || 'dine_in') ||
       prefCurrency !== resolvePrefCurrencyFromSettings(settingsForm) ||
       prefGst !== formatTaxRateLabel(settingsForm.tax_rate) ||
       prefPriceDisplay !== (settingsForm.price_display || 'Full & Half') ||
@@ -3897,6 +3949,8 @@ export default function SetupView({
       JSON.stringify(prefFiltersVisibility) !== JSON.stringify({ ...defaultFiltersVis, ...(settingsForm.filters_visibility || {}) });
 
     const handleDiscardMenuPreferences = () => {
+      setPrefFoodType(settingsForm.food_type || 'pure_veg');
+      setPrefServiceModel(settingsForm.service_model || 'dine_in');
       setPrefCurrency(resolvePrefCurrencyFromSettings(settingsForm));
       setPrefGst(formatTaxRateLabel(settingsForm.tax_rate));
       setPrefPriceDisplay(settingsForm.price_display || 'Full & Half');
@@ -4067,7 +4121,7 @@ export default function SetupView({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', color: '#15803D', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-                  {FOOD_TYPE_METADATA[settingsForm.food_type || 'pure_veg']?.icon || '🥗'}
+                  {FOOD_TYPE_METADATA[prefFoodType || 'pure_veg']?.icon || '🥗'}
                 </div>
                 <div>
                   <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Food Type</strong>
@@ -4076,7 +4130,7 @@ export default function SetupView({
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A' }}>
-                  {FOOD_TYPE_METADATA[settingsForm.food_type || 'pure_veg']?.label || 'Pure Veg'}
+                  {FOOD_TYPE_METADATA[prefFoodType || 'pure_veg']?.label || 'Pure Veg'}
                 </span>
                 <ChevronRight size={15} color="#94A3B8" />
               </div>
@@ -4098,7 +4152,7 @@ export default function SetupView({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', color: '#FF5A1F', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-                  {SERVICE_MODEL_METADATA[settingsForm.service_model || 'dine_in']?.icon || '🍽️'}
+                  {SERVICE_MODEL_METADATA[prefServiceModel || 'dine_in']?.icon || '🍽️'}
                 </div>
                 <div>
                   <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Service Mode</strong>
@@ -4107,7 +4161,7 @@ export default function SetupView({
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A' }}>
-                  {SERVICE_MODEL_METADATA[settingsForm.service_model || 'dine_in']?.label || 'Dine-In'}
+                  {SERVICE_MODEL_METADATA[prefServiceModel || 'dine_in']?.label || 'Dine-In'}
                 </span>
                 <ChevronRight size={15} color="#94A3B8" />
               </div>
@@ -4993,6 +5047,14 @@ export default function SetupView({
       settingsForm?.dual_printer_enabled === true ||
       settingsForm?.dual_printer_enabled === '1'
     );
+    const isBluetoothAllowed = Boolean(
+      resolvedCaps?.bluetooth_kot_enabled ||
+      capabilities?.bluetooth_kot_enabled ||
+      restaurantInfo?.permissions?.bluetooth_kot_enabled ||
+      settingsForm?.bluetooth_kot_enabled === 1 ||
+      settingsForm?.bluetooth_kot_enabled === true ||
+      settingsForm?.bluetooth_kot_enabled === '1'
+    );
 
     const hasDeviceChanges =
       deviceOrderAlarm !== resolveOrderAlarmEnabled(settingsForm) ||
@@ -5500,12 +5562,12 @@ export default function SetupView({
                   </button>
                   <button
                     type="button"
+                    disabled={!isDualAllowed}
                     onClick={() => {
-                      if (!isDualAllowed) {
-                        alert('Advanced Dual Printer routing is available on VIP Ultra. You can configure KOT and Billing targets below.');
-                      }
+                      if (!isDualAllowed) return;
                       setDevicePrinterMode('dual');
                     }}
+                    title={!isDualAllowed ? 'Dual Printer routing requires VIP Ultra / Enterprise plan' : 'Separate Kitchen & Billing Printers'}
                     style={{
                       height: '42px',
                       borderRadius: '10px',
@@ -5514,7 +5576,8 @@ export default function SetupView({
                       color: devicePrinterMode === 'dual' ? '#FFFFFF' : '#475569',
                       fontWeight: devicePrinterMode === 'dual' ? 800 : 600,
                       fontSize: '0.84rem',
-                      cursor: 'pointer',
+                      cursor: isDualAllowed ? 'pointer' : 'not-allowed',
+                      opacity: isDualAllowed ? 1 : 0.65,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -5530,6 +5593,45 @@ export default function SetupView({
                   </button>
                 </div>
               </div>
+
+              {devicePrinterMode === 'dual' && (
+                <div style={{
+                  background: '#ECFDF5',
+                  borderRadius: '12px',
+                  border: '1px solid #A7F3D0',
+                  padding: '12px 14px',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                  gap: '10px'
+                }}>
+                  <div>
+                    <label htmlFor="setup-kot-target" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#065F46', display: 'block', marginBottom: '4px', textTransform: 'uppercase' }}>
+                      Kitchen KOT Target / IP / Device
+                    </label>
+                    <input
+                      id="setup-kot-target"
+                      type="text"
+                      placeholder="e.g. 192.168.1.200 or Kitchen-USB"
+                      value={deviceKotTarget}
+                      onChange={(e) => setDeviceKotTarget(e.target.value)}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '16px', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="setup-bill-target" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#065F46', display: 'block', marginBottom: '4px', textTransform: 'uppercase' }}>
+                      Billing Receipt Target / IP / Device
+                    </label>
+                    <input
+                      id="setup-bill-target"
+                      type="text"
+                      placeholder="e.g. Counter-USB or 192.168.1.201"
+                      value={deviceBillTarget}
+                      onChange={(e) => setDeviceBillTarget(e.target.value)}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '16px', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* 2. SELECT MAIN PRINTER STRUCTURED SETTINGS */}
               <div style={{
@@ -5617,8 +5719,13 @@ export default function SetupView({
                     }}
                   >
                     <option value="browser_dialog">Default OS / Browser</option>
-                    <option value="rawbt">Android RawBT Direct App</option>
-                    <option value="direct_esc">USB / Bluetooth Direct ESC/POS</option>
+                    <option value="rawbt" disabled={!isBluetoothAllowed}>
+                      Android RawBT Direct App{!isBluetoothAllowed ? ' (Locked by Plan)' : ''}
+                    </option>
+                    <option value="direct_esc">USB / LAN Direct ESC/POS</option>
+                    <option value="bluetooth" disabled={!isBluetoothAllowed}>
+                      Bluetooth Thermal Printer{!isBluetoothAllowed ? ' (Locked by Plan)' : ''}
+                    </option>
                   </select>
                 </div>
               </div>
@@ -7691,9 +7798,12 @@ export default function SetupView({
         const data = await res.json();
         if (res.ok && data.success !== false) {
           if (data.token) {
+            localStorage.setItem('touchqr_admin_token', data.token);
             localStorage.setItem('admin_token', data.token);
           }
-          localStorage.setItem('admin_username', data.username || secNewUsername.trim());
+          const updatedUser = data.username || secNewUsername.trim();
+          localStorage.setItem('touchqr_admin_user', updatedUser);
+          localStorage.setItem('admin_username', updatedUser);
           setSaveSuccessMsg('✓ Admin username updated successfully!');
           setTimeout(() => setSaveSuccessMsg(''), 4000);
           setSecurityModal(null);
@@ -7741,6 +7851,7 @@ export default function SetupView({
         const data = await res.json();
         if (res.ok && data.success !== false) {
           if (data.token) {
+            localStorage.setItem('touchqr_admin_token', data.token);
             localStorage.setItem('admin_token', data.token);
           }
           setSaveSuccessMsg('✓ Password updated successfully! Keep your new credentials safe.');
@@ -8779,7 +8890,11 @@ export default function SetupView({
             MODAL 3: CHANGE KDS PIN
            =================================================================== */}
         {securityModal === 'kds_pin' && (
-          <div style={{
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isKdsConfigured ? 'Update Kitchen KDS PIN' : 'Set Kitchen KDS PIN'}
+            style={{
             position: 'fixed',
             top: 0,
             left: 0,
@@ -8854,18 +8969,54 @@ export default function SetupView({
                   />
                 </div>
 
-                <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+                <div style={{ display: 'flex', gap: '10px', marginTop: '6px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
+                    disabled={secSaving}
                     onClick={() => setSecurityModal(null)}
-                    style={{ flex: 1, height: '38px', borderRadius: '10px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontWeight: 800, fontSize: '0.80rem', cursor: 'pointer' }}
+                    style={{ flex: 1, minWidth: '88px', height: '38px', borderRadius: '10px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontWeight: 800, fontSize: '0.80rem', cursor: 'pointer' }}
                   >
                     Cancel
                   </button>
+                  {isKdsConfigured && (
+                    <button
+                      type="button"
+                      disabled={secSaving}
+                      onClick={async () => {
+                        setSecSaving(true);
+                        setSecKdsMsg(null);
+                        try {
+                          const res = await fetch('/api/admin/settings', {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                            body: JSON.stringify({ kds_pin: '' })
+                          });
+                          const data = await res.json().catch(() => ({}));
+                          if (res.ok && data.success) {
+                            setSaveSuccessMsg('✓ KDS PIN cleared. Standalone Kitchen screen is now locked until a new PIN is set.');
+                            setTimeout(() => setSaveSuccessMsg(''), 4000);
+                            setSecurityModal(null);
+                            setSecKdsPin('');
+                            setSecConfirmKdsPin('');
+                            if (onRefreshInfo) await onRefreshInfo();
+                          } else {
+                            setSecKdsMsg({ type: 'error', text: data.message || data.error || 'Failed to clear KDS PIN' });
+                          }
+                        } catch {
+                          setSecKdsMsg({ type: 'error', text: 'Network error clearing KDS PIN' });
+                        } finally {
+                          setSecSaving(false);
+                        }
+                      }}
+                      style={{ flex: 1, minWidth: '96px', height: '38px', borderRadius: '10px', border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#DC2626', fontWeight: 800, fontSize: '0.80rem', cursor: secSaving ? 'not-allowed' : 'pointer' }}
+                    >
+                      Clear PIN
+                    </button>
+                  )}
                   <button
                     type="submit"
                     disabled={secSaving}
-                    style={{ flex: 1, height: '38px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
+                    style={{ flex: 1, minWidth: '110px', height: '38px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: secSaving ? 'not-allowed' : 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
                   >
                     {secSaving ? 'Saving...' : 'Save KDS PIN'}
                   </button>
@@ -13617,6 +13768,40 @@ export default function SetupView({
 
       {/* Root-Level Subpage Modals (e.g. Google Reviews link) */}
       {renderBpModal()}
+
+      {/* Interactive Pinpoint Map Modal */}
+      <LocationPickerModal
+        isOpen={showMapModal}
+        onClose={() => setShowMapModal(false)}
+        initialLat={settingsForm.latitude !== undefined && settingsForm.latitude !== null ? settingsForm.latitude : 26.6500}
+        initialLng={settingsForm.longitude !== undefined && settingsForm.longitude !== null ? settingsForm.longitude : 86.5800}
+        initialRadius={settingsForm.max_distance_meters || 500}
+        initialAddress={settingsForm.address || ''}
+        onSave={async (coords) => {
+          const nextForm = {
+            ...settingsForm,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            max_distance_meters: coords.max_distance_meters,
+            location_initialized: true
+          };
+          if (setSettingsForm) setSettingsForm(nextForm);
+          if (handleSaveSettings) {
+            try {
+              await handleSaveSettings({
+                latitude: coords.latitude,
+                longitude: coords.longitude,
+                max_distance_meters: coords.max_distance_meters,
+                location_initialized: true
+              });
+              setGpsSuccessMsg(`✓ Coordinates updated (${Number(coords.latitude).toFixed(4)}, ${Number(coords.longitude).toFixed(4)})`);
+              setTimeout(() => setGpsSuccessMsg(''), 6000);
+            } catch (e) {
+              console.error('Failed saving picked coordinates:', e);
+            }
+          }
+        }}
+      />
     </div >
   );
 }

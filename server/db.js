@@ -827,6 +827,8 @@ async function createTables(options = {}) {
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS total_screens INT DEFAULT 0;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS table_prefix VARCHAR(50) DEFAULT 'table';`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS qr_secret VARCHAR(255);`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS previous_qr_secret VARCHAR(255);`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS qr_secret_rotated_at VARCHAR(100);`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS order_retention_days INT DEFAULT 90;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS ai_review_tone VARCHAR(50) DEFAULT 'warm';`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS ai_review_language VARCHAR(50) DEFAULT 'English';`,
@@ -1751,6 +1753,8 @@ async function createTables(options = {}) {
       if (!restoCols.some(c => c.name === 'total_screens')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN total_screens INTEGER DEFAULT 0");
       if (!restoCols.some(c => c.name === 'table_prefix')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN table_prefix TEXT DEFAULT 'table'");
       if (!restoCols.some(c => c.name === 'qr_secret')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN qr_secret TEXT");
+      if (!restoCols.some(c => c.name === 'previous_qr_secret')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN previous_qr_secret TEXT");
+      if (!restoCols.some(c => c.name === 'qr_secret_rotated_at')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN qr_secret_rotated_at TEXT");
       if (!restoCols.some(c => c.name === 'order_retention_days')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN order_retention_days INTEGER DEFAULT 90");
       if (!restoCols.some(c => c.name === 'mandate_id')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN mandate_id TEXT");
       if (!restoCols.some(c => c.name === 'mandate_status')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN mandate_status TEXT DEFAULT 'pending'");
@@ -2750,6 +2754,11 @@ async function runAutoDataSummarization(daysOld = 30, targetRestaurantId = null)
             invalidOrderIds.push(o.id);
             continue;
           }
+          // Protect active unsettled orders from accidental cleanup during DB optimization
+          const isSettledOrCompleted = st === 'completed' || o.is_settled === 1 || o.is_settled === true || o.is_settled === '1';
+          if (!isSettledOrCompleted) {
+            continue;
+          }
 
           const key = `${restoId}_${dStr}`;
           if (!grouped[key]) {
@@ -3115,18 +3124,28 @@ export async function getImageRecordFromDb(identifier) {
   return null;
 }
 
-export async function deleteImageRecordFromDb(identifier) {
+export async function deleteImageRecordFromDb(identifier, restaurantId = null) {
   if (!identifier) return;
   const cleanId = String(identifier).trim();
   if (!cleanId) return;
   const suffixClause = cleanId.length >= 5 ? ` OR image_key LIKE '%' || $1 OR image_url LIKE '%' || $1` : '';
+  const hasTenantScope = restaurantId !== null && restaurantId !== undefined && Number.isInteger(Number(restaurantId)) && Number(restaurantId) > 0;
   try {
     purgeLocalR2DiskCache(cleanId);
-    await query(
-      `DELETE FROM stored_images 
-       WHERE filename = $1 OR image_key = $1 OR image_url = $1${suffixClause}`,
-      [cleanId]
-    );
+    if (hasTenantScope) {
+      await query(
+        `DELETE FROM stored_images
+         WHERE (filename = $1 OR image_key = $1 OR image_url = $1${suffixClause})
+           AND restaurant_id = $2`,
+        [cleanId, Number(restaurantId)]
+      );
+    } else {
+      await query(
+        `DELETE FROM stored_images
+         WHERE filename = $1 OR image_key = $1 OR image_url = $1${suffixClause}`,
+        [cleanId]
+      );
+    }
   } catch (err) {
     console.error('Failed to delete image record from DB:', err.message);
   }
