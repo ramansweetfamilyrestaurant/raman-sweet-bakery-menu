@@ -24,9 +24,11 @@ export function formatOrderLabel(order, lang = 'en') {
 
 export function resolveTakeawayToken(order) {
   if (!order || typeof order !== 'object') return '';
-  if (order.token_display) return String(order.token_display).trim();
+  const trimmedDisplay = String(order.token_display || '').trim();
+  if (trimmedDisplay) return trimmedDisplay;
   if (order.token_number) return `TK-${String(order.token_number).padStart(2, '0')}`;
-  if (order.counter_token) return String(order.counter_token).trim();
+  const trimmedCounter = String(order.counter_token || '').trim();
+  if (trimmedCounter) return trimmedCounter;
   return '';
 }
 

@@ -17,6 +17,7 @@ import {
   resolveServiceModelForBusinessType,
   getBusinessTerminology
 } from '../../../utils/businessTaxonomy';
+import { ensureAdminPushSubscription } from '../../../utils/pushNotifications';
 import {
   fetchCinemaScreens,
   createCinemaScreen,
@@ -1865,17 +1866,32 @@ export default function SetupView({
     }
   };
 
-  const requestPushPermission = () => {
-    if ('Notification' in window) {
-      if (Notification.permission === 'granted' || Notification.permission === 'denied') {
-        setSaveSuccessMsg(`Push Notifications Permission: ${Notification.permission.toUpperCase()}`);
+  const requestPushPermission = async () => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission === 'granted') {
+        const synced = token ? await ensureAdminPushSubscription(token) : false;
+        setSaveSuccessMsg(synced || !token ? '🔔 Push Notifications Enabled & Registered!' : '⚠️ Permission granted, but push subscription sync failed.');
         setTimeout(() => setSaveSuccessMsg(''), 4000);
         return;
       }
-      Notification.requestPermission().then(perm => {
-        setSaveSuccessMsg(`Push Notifications Permission: ${perm.toUpperCase()}`);
+      if (Notification.permission === 'denied') {
+        setSaveSuccessMsg('⚠️ Push notifications are blocked in browser permissions.');
         setTimeout(() => setSaveSuccessMsg(''), 4000);
-      });
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          const synced = token ? await ensureAdminPushSubscription(token) : false;
+          setSaveSuccessMsg(synced || !token ? '🔔 Push Notifications Granted & Subscribed!' : '⚠️ Permission granted, but push registration failed.');
+        } else {
+          setSaveSuccessMsg(`Push Notifications Permission: ${String(perm || 'default').toUpperCase()}`);
+        }
+        setTimeout(() => setSaveSuccessMsg(''), 4000);
+      } catch (err) {
+        setSaveSuccessMsg('⚠️ Unable to request push permission.');
+        setTimeout(() => setSaveSuccessMsg(''), 4000);
+      }
     } else {
       setSaveSuccessMsg('Push notifications not supported on this browser.');
       setTimeout(() => setSaveSuccessMsg(''), 4000);

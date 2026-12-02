@@ -27,7 +27,7 @@ import { checkExpiredSubscriptions } from '../subscriptionCron.js';
 import { verifyQrToken, normalizeSpaceType, normalizeSpaceNumber, validateSpaceCapacity, generateRestaurantQrSecret, resolveRequestSpaceType, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
 import { publishOrderLiveEvent, subscribeRestaurantOrders } from '../utils/orderLiveBus.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
-import { sendRestaurantPushNotification } from '../services/pushService.js';
+import { sendRestaurantPushNotification, dispatchRestaurantPushSafe } from '../services/pushService.js';
 import {
   resolveEffectiveVerificationPolicy,
   generatePresenceToken,
@@ -267,6 +267,12 @@ async function isPublicSubscriptionBlocked(resto, queryFn = query) {
 function normalizeObserverTableKey(tableNumber) {
   const raw = String(tableNumber || '').trim();
   return normalizeSpaceNumber(raw) || raw.toLowerCase();
+}
+
+function buildScopedSpaceKey(spaceNumber, spaceType = '') {
+  const num = normalizeObserverTableKey(spaceNumber);
+  if (!num) return '';
+  return `${normalizeSpaceType(spaceType)}:${num}`;
 }
 
 function signSessionObserverToken(resto, sessionKey, tableNumber) {
@@ -2583,13 +2589,32 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
       console.warn('Notice creating service_request for presence verification:', srErr.message);
     }
 
-    sendRestaurantPushNotification(resto.id, {
-      title: `🛡️ Table ${cleanTable}: Presence Verification!`,
-      body: 'Customer requested table presence verification to place order. Tap to approve.',
+    publishOrderLiveEvent(resto.id, {
+      eventType: 'service_request',
+      tableNumber: resolvedSpaceNum,
+      spaceType: resolvedSpaceType
+    });
+
+    const presenceSpaceTitle = resolvedSpaceType === 'room'
+      ? `Room ${resolvedSpaceNum}`
+      : resolvedSpaceType === 'cinema_seat'
+        ? `Seat ${resolvedSpaceNum}`
+        : resolvedSpaceType === 'cabin'
+          ? `Cabin ${resolvedSpaceNum}`
+          : resolvedSpaceType === 'vip'
+            ? `VIP ${resolvedSpaceNum}`
+            : `Table ${resolvedSpaceNum}`;
+
+    await dispatchRestaurantPushSafe(resto.id, {
+      title: `🛡️ ${presenceSpaceTitle}: Presence Verification!`,
+      body: 'Customer requested presence verification to place order. Tap to approve.',
       tag: `presence-${verificationToken}`,
       type: 'presence_verification',
-      url: '/admin'
-    }).catch(() => { });
+      tab: 'service-requests',
+      spaceType: resolvedSpaceType,
+      spaceNumber: resolvedSpaceNum,
+      url: resto.slug ? `/${resto.slug}/admin?tab=service-requests` : '/admin?tab=service-requests'
+    });
 
     return res.json({
       success: true,
@@ -3561,6 +3586,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
         primaryOrderId: publicResponsePayload.primary_order_id,
         sessionId: publicResponsePayload.session_id,
         tableNumber: publicResponsePayload.table_number,
+        spaceType: resolvedSpaceType,
         status: publicResponsePayload.status,
         kitchen_prepared: 0,
         sent_to_kds: 0,
@@ -3570,14 +3596,17 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       if (isNewlyInsertedOrder) {
         const pushCurrency = String(resto?.currency_symbol || '₹').trim() || '₹';
         const pushOrderNum = publicResponsePayload.order_number || publicResponsePayload.order_id;
-        sendRestaurantPushNotification(targetId, {
+        await dispatchRestaurantPushSafe(targetId, {
           title: `🛎️ New Order No: ${pushOrderNum}!`,
           body: `${publicResponsePayload.token_display || publicResponsePayload.table_number || 'Table'} • ${items.length} item(s) • ${pushCurrency}${Math.round(Number(publicResponsePayload.grand_total_amount || publicResponsePayload.total_amount || 0))}`,
           tag: `order-${publicResponsePayload.order_id}`,
           type: 'new_order',
           orderId: publicResponsePayload.order_id,
-          url: '/admin'
-        }).catch(() => { });
+          tab: 'orders',
+          spaceType: resolvedSpaceType,
+          spaceNumber: resolvedSpaceNum,
+          url: resto?.slug ? `/${resto.slug}/admin?tab=orders` : '/admin?tab=orders'
+        });
       }
 
       res.json(publicResponsePayload);
@@ -4306,6 +4335,7 @@ const MAX_SSE_PER_IP = 15;
 
 // GET Live SSE Stream for Customer Order Status Updates (Authorized via Order Credentials OR Table QR)
 router.get('/orders/live-stream', publicTrackingRateLimiter, async (req, res) => {
+  let releaseSseSlot = () => {};
   try {
     const { slug, order_id, table_number, space_type, tkn, token, table_token } = req.query;
     if (!slug || typeof slug !== 'string' || !slug.trim()) {
@@ -4342,10 +4372,12 @@ router.get('/orders/live-stream', publicTrackingRateLimiter, async (req, res) =>
 
     let scopedOrder = null;
     let scopedTableKey = '';
+    let scopedTableNum = '';
+    let scopedSpaceType = 'table';
     const orderIdNum = order_id ? parseInt(order_id, 10) : NaN;
     if (!isNaN(orderIdNum) && orderIdNum > 0) {
       const ordRows = await query(
-        'SELECT id, session_id, parent_order_id, table_number, status, terminal_at, created_at, tracking_token_hash FROM orders WHERE id = $1 AND restaurant_id = $2',
+        'SELECT id, session_id, parent_order_id, table_number, status, is_settled, terminal_at, created_at, tracking_token_hash FROM orders WHERE id = $1 AND restaurant_id = $2',
         [orderIdNum, targetId]
       );
       scopedOrder = ordRows && ordRows[0] ? ordRows[0] : null;
@@ -4355,7 +4387,8 @@ router.get('/orders/live-stream', publicTrackingRateLimiter, async (req, res) =>
       if (!isStaffJwt && !verifyHistoricalSessionCredential(req, resto, scopedOrder)) {
         return res.status(403).json({ error: 'unauthorized_order_stream' });
       }
-      const isTerminal = ['completed', 'cancelled', 'rejected'].includes(String(scopedOrder.status || '').toLowerCase());
+      const isSettledFlag = Number(scopedOrder.is_settled) === 1 || scopedOrder.is_settled === true || scopedOrder.is_settled === '1';
+      const isTerminal = isSettledFlag || ['completed', 'cancelled', 'rejected'].includes(String(scopedOrder.status || '').toLowerCase());
       if (isTerminal) {
         const termMs = parseDbTimestampUtcMs(scopedOrder.terminal_at || scopedOrder.created_at);
         if (Number.isFinite(termMs) && Date.now() - termMs > 2 * 60 * 60 * 1000) {
@@ -4392,7 +4425,9 @@ router.get('/orders/live-stream', publicTrackingRateLimiter, async (req, res) =>
           return res.status(403).json({ error: 'unauthorized_table_stream' });
         }
       }
-      scopedTableKey = normalizeObserverTableKey(rawTable);
+      scopedSpaceType = normalizeSpaceType(resolvedSpaceType);
+      scopedTableNum = normalizeObserverTableKey(resolvedSpaceNum);
+      scopedTableKey = buildScopedSpaceKey(resolvedSpaceNum, scopedSpaceType);
     }
 
     if (!scopedOrder && !scopedTableKey) {
@@ -4420,7 +4455,7 @@ router.get('/orders/live-stream', publicTrackingRateLimiter, async (req, res) =>
     activeSseByResto.set(restoKey, curRestoCount + 1);
     activeSseByIp.set(clientIpKey, curIpCount + 1);
     let slotReleased = false;
-    const releaseSseSlot = () => {
+    releaseSseSlot = () => {
       if (slotReleased) return;
       slotReleased = true;
       const nextR = Math.max(0, (activeSseByResto.get(restoKey) || 1) - 1);
@@ -4445,7 +4480,7 @@ router.get('/orders/live-stream', publicTrackingRateLimiter, async (req, res) =>
     }
 
     const matchesScope = (evt) => {
-      if (!evt) return false;
+      if (!evt || (evt.event_type && evt.event_type !== 'order_update')) return false;
       if (scopedOrder) {
         if (Number(evt.order_id) === Number(scopedOrder.id)) return true;
         if (scopedOrder.session_id && evt.session_id && evt.session_id === scopedOrder.session_id) return true;
@@ -4454,7 +4489,12 @@ router.get('/orders/live-stream', publicTrackingRateLimiter, async (req, res) =>
         return false;
       }
       if (scopedTableKey && evt.table_number) {
-        return normalizeObserverTableKey(evt.table_number) === scopedTableKey;
+        const evtNum = normalizeObserverTableKey(evt.table_number);
+        if (!evtNum || evtNum !== scopedTableNum) return false;
+        if (evt.space_type) {
+          return buildScopedSpaceKey(evt.table_number, evt.space_type) === scopedTableKey;
+        }
+        return resolveRequestSpaceType('', evt.table_number, resto) === scopedSpaceType;
       }
       return false;
     };
@@ -4505,10 +4545,12 @@ router.get('/orders/live-stream', publicTrackingRateLimiter, async (req, res) =>
 
     req.once('close', cleanup);
     res.once('close', cleanup);
+    res.once('error', cleanup);
     if (req.aborted || res.writableEnded || res.destroyed) {
       cleanup();
     }
   } catch (err) {
+    releaseSseSlot();
     console.error('Order live-stream error:', err);
     if (!res.headersSent) {
       res.status(500).json({ error: 'Failed to open order live stream' });
@@ -4621,16 +4663,36 @@ router.post('/service-requests', serviceRequestRateLimiter, async (req, res) => 
 
     const requestId = result[0]?.id || result.lastInsertRowid;
 
+    publishOrderLiveEvent(resto.id, {
+      eventType: 'service_request',
+      tableNumber: resolvedSpaceNum,
+      spaceType: resolvedSpaceType
+    });
+
     const isHotel = resolvedSpaceType === 'room' || (resto.service_model === 'hotel') || (resto.business_type === 'hotel_resort');
     const isCinema = resolvedSpaceType === 'cinema_seat' || resolvedSpaceType === 'cinema' || (resto.service_model === 'cinema') || (resto.business_type === 'cinema_theatre');
+    const callSpaceLabel = resolvedSpaceType === 'room'
+      ? `Room ${resolvedSpaceNum}`
+      : resolvedSpaceType === 'cinema_seat'
+        ? `Seat ${resolvedSpaceNum}`
+        : resolvedSpaceType === 'cabin'
+          ? `Cabin ${resolvedSpaceNum}`
+          : resolvedSpaceType === 'vip'
+            ? `VIP ${resolvedSpaceNum}`
+            : resolvedSpaceType === 'counter'
+              ? 'Billing Counter'
+              : `Table ${resolvedSpaceNum}`;
 
-    sendRestaurantPushNotification(resto.id, {
-      title: `🛎️ ${resolvedSpaceType === 'room' ? 'Room' : resolvedSpaceType === 'cinema_seat' ? 'Seat' : 'Table'} ${resolvedSpaceNum}: Staff Call!`,
+    await dispatchRestaurantPushSafe(resto.id, {
+      title: `🛎️ ${callSpaceLabel}: Staff Call!`,
       body: `Customer requested "${cleanType}". Tap to attend.`,
       tag: `waiter-call-${requestId}`,
       type: 'waiter_call',
-      url: '/admin'
-    }).catch(() => { });
+      tab: 'service-requests',
+      spaceType: resolvedSpaceType,
+      spaceNumber: resolvedSpaceNum,
+      url: resto.slug ? `/${resto.slug}/admin?tab=service-requests` : '/admin?tab=service-requests'
+    });
 
     let successMsg = `🛎️ Staff notified for Table ${resolvedSpaceNum}! A waiter will attend shortly.`;
     if (isHotel) {
@@ -5029,14 +5091,15 @@ router.patch('/kitchen/orders/:id/complete', async (req, res) => {
       });
 
       const displayNum = updated.order_number || orderId;
-      sendRestaurantPushNotification(targetId, {
+      await dispatchRestaurantPushSafe(targetId, {
         title: '🍳 Food Prepared in Kitchen!',
         body: `Order No: ${displayNum} (${updated.table_number || 'Table'}) is ready to serve.`,
         tag: `food-prepared-${orderId}`,
         type: 'food_prepared',
         orderId,
-        url: '/admin'
-      }).catch(() => { });
+        tab: 'orders',
+        url: resto?.slug ? `/${resto.slug}/admin?tab=orders` : '/admin?tab=orders'
+      });
 
       return res.json({ success: true, id: orderId, kitchen_prepared: 1, idempotent: false });
     }

@@ -1,8 +1,11 @@
 import * as webpush from 'web-push';
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { query } from '../db.js';
+import { query, withTransaction } from '../db.js';
 
+const MAX_SUBS_PER_RESTO = 50;
+const MAX_ENDPOINT_LEN = 2048;
+const MAX_KEY_LEN = 512;
 let cachedVapidKeys = null;
 let vapidInitPromise = null;
 const endpointQueues = new Map();
@@ -76,7 +79,7 @@ function isAllowedPushHostname(hostname) {
   );
 }
 
-export async function validatePushEndpoint(rawEndpoint) {
+export async function validatePushEndpoint(rawEndpoint, lookupFn = dns.lookup) {
   let parsed;
   try {
     parsed = new URL(String(rawEndpoint || '').trim());
@@ -95,7 +98,7 @@ export async function validatePushEndpoint(rawEndpoint) {
     err.httpStatus = 400;
     throw err;
   }
-  const resolved = await dns.lookup(parsed.hostname, { all: true }).catch(() => null);
+  const resolved = await lookupFn(parsed.hostname, { all: true }).catch(() => null);
   if (!Array.isArray(resolved) || resolved.length === 0) {
     const err = new Error('Unable to resolve push endpoint host');
     err.httpStatus = 400;
@@ -130,6 +133,9 @@ async function ensureVapidKeys() {
         webpush.setVapidDetails(subject, envPub, envPriv);
         cachedVapidKeys = { publicKey: envPub, privateKey: envPriv };
         return cachedVapidKeys;
+      }
+      if (envPub || envPriv) {
+        console.warn('[PUSH_VAPID] Both VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be set to use env VAPID keys; falling back to stored keys.');
       }
 
       const existing = await query("SELECT value FROM system_settings WHERE key = 'vapid_keys_v1' LIMIT 1");
@@ -174,29 +180,36 @@ export async function getVapidPublicKey() {
   return keys.publicKey;
 }
 
-export async function savePushSubscription(restaurantId, adminId, subscription, userAgent = '', clientTs = null) {
+export async function savePushSubscription(restaurantId, adminId, subscription, userAgent = '', clientTs = null, opts = {}) {
   const rid = Number(restaurantId);
   if (!rid || !subscription?.endpoint || !subscription?.keys?.p256dh || !subscription?.keys?.auth) {
-    throw new Error('Invalid push subscription payload');
+    const err = new Error('Invalid push subscription payload');
+    err.httpStatus = 400;
+    throw err;
   }
 
   const startedAt = Date.now();
   const parsedClientTs = Number(clientTs) || 0;
-  const endpoint = await validatePushEndpoint(subscription.endpoint);
+  const endpoint = await validatePushEndpoint(subscription.endpoint, opts?.lookupFn);
   const p256dh = String(subscription.keys.p256dh).trim();
   const auth = String(subscription.keys.auth).trim();
+  if (endpoint.length > MAX_ENDPOINT_LEN || p256dh.length > MAX_KEY_LEN || auth.length > MAX_KEY_LEN) {
+    const err = new Error('Push subscription payload exceeds maximum allowed size');
+    err.httpStatus = 400;
+    throw err;
+  }
   const ua = String(userAgent || '').slice(0, 240);
-  const key = `${rid}::${endpoint}`;
+  const revKey = `${rid}::${endpoint}`;
 
-  return enqueueEndpointOp(key, async () => {
-    const revoked = revokedEndpoints.get(key);
+  return enqueueEndpointOp(endpoint, async () => {
+    const revoked = revokedEndpoints.get(revKey);
     if (revoked) {
       const isOlderClientOp = parsedClientTs > 0 && revoked.clientTs > 0 && parsedClientTs < revoked.clientTs;
       const isRevokedDuringCall = revoked.serverTs >= startedAt;
       if (isOlderClientOp || isRevokedDuringCall) {
         return { success: false, stale: true };
       }
-      revokedEndpoints.delete(key);
+      revokedEndpoints.delete(revKey);
     }
 
     const upsertSql = `INSERT INTO push_subscriptions (restaurant_id, admin_id, endpoint, p256dh, auth, user_agent, updated_at)
@@ -209,8 +222,27 @@ export async function savePushSubscription(restaurantId, adminId, subscription, 
          user_agent = EXCLUDED.user_agent,
          updated_at = CURRENT_TIMESTAMP`;
     const upsertParams = [rid, adminId || null, endpoint, p256dh, auth, ua];
+    const persistWithReclaim = async () => {
+      await withTransaction(async (txQuery) => {
+        // One browser PushManager endpoint must never remain bound to another tenant simultaneously
+        await txQuery('DELETE FROM push_subscriptions WHERE endpoint = $1 AND restaurant_id <> $2', [endpoint, rid]);
+        await txQuery(upsertSql, upsertParams);
+        await txQuery(
+          `DELETE FROM push_subscriptions
+           WHERE restaurant_id = $1
+             AND id NOT IN (
+               SELECT id FROM push_subscriptions
+               WHERE restaurant_id = $1
+               ORDER BY updated_at DESC, id DESC
+               LIMIT $2
+             )`,
+          [rid, MAX_SUBS_PER_RESTO]
+        );
+      });
+    };
+
     try {
-      await query(upsertSql, upsertParams);
+      await persistWithReclaim();
     } catch (dbErr) {
       const msg = String(dbErr?.message || '').toLowerCase();
       if (dbErr?.code === '42P01' || (msg.includes('push_subscriptions') && (msg.includes('does not exist') || msg.includes('no such table')))) {
@@ -228,7 +260,7 @@ export async function savePushSubscription(restaurantId, adminId, subscription, 
             CONSTRAINT uq_push_sub_resto_endpoint UNIQUE (restaurant_id, endpoint)
           )
         `);
-        await query(upsertSql, upsertParams);
+        await persistWithReclaim();
       } else {
         throw dbErr;
       }
@@ -240,18 +272,21 @@ export async function savePushSubscription(restaurantId, adminId, subscription, 
 export async function deletePushSubscription(restaurantId, endpoint, clientTs = null) {
   const rid = Number(restaurantId);
   if (!rid || !endpoint) return { success: true };
-  const cleanEndpoint = String(endpoint).trim();
-  const key = `${rid}::${cleanEndpoint}`;
+  let cleanEndpoint = String(endpoint).trim();
+  try {
+    cleanEndpoint = new URL(cleanEndpoint).toString();
+  } catch { }
+  const revKey = `${rid}::${cleanEndpoint}`;
   const serverTs = Date.now();
   const parsedClientTs = Number(clientTs) || 0;
-  const prev = revokedEndpoints.get(key);
-  revokedEndpoints.set(key, {
+  const prev = revokedEndpoints.get(revKey);
+  revokedEndpoints.set(revKey, {
     serverTs: Math.max(serverTs, prev?.serverTs || 0),
     clientTs: Math.max(parsedClientTs, prev?.clientTs || 0)
   });
   pruneRevokedEndpoints();
 
-  return enqueueEndpointOp(key, async () => {
+  return enqueueEndpointOp(cleanEndpoint, async () => {
     await query('DELETE FROM push_subscriptions WHERE restaurant_id = $1 AND endpoint = $2', [rid, cleanEndpoint]);
     return { success: true };
   });
@@ -259,7 +294,7 @@ export async function deletePushSubscription(restaurantId, endpoint, clientTs = 
 
 /**
  * Best-effort async push dispatch to all subscribed admin devices of a restaurant.
- * Automatically purges expired/unsubscribed endpoints (404 / 410).
+ * Automatically purges expired/unsubscribed endpoints (404 / 410 / VAPID key mismatch).
  */
 export async function sendRestaurantPushNotification(restaurantId, payload = {}) {
   const rid = Number(restaurantId);
@@ -268,8 +303,8 @@ export async function sendRestaurantPushNotification(restaurantId, payload = {})
   try {
     await ensureVapidKeys();
     const subs = await query(
-      'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE restaurant_id = $1',
-      [rid]
+      'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE restaurant_id = $1 ORDER BY updated_at DESC, id DESC LIMIT $2',
+      [rid, MAX_SUBS_PER_RESTO]
     );
     if (!Array.isArray(subs) || subs.length === 0) return;
 
@@ -278,6 +313,9 @@ export async function sendRestaurantPushNotification(restaurantId, payload = {})
       body: payload.body || 'New activity in your restaurant.',
       tag: payload.tag || 'touchqr-live-alert',
       url: payload.url || '/admin',
+      tab: payload.tab || null,
+      spaceType: payload.spaceType || null,
+      spaceNumber: payload.spaceNumber || null,
       type: payload.type || 'order_alert',
       orderId: payload.orderId || null,
       requireInteraction: payload.requireInteraction !== false,
@@ -297,13 +335,30 @@ export async function sendRestaurantPushNotification(restaurantId, payload = {})
           );
         } catch (err) {
           const status = Number(err?.statusCode || 0);
-          if (status === 404 || status === 410) {
+          const errBody = String(err?.body || err?.message || '').toLowerCase();
+          const isVapidMismatch = (status === 401 || status === 403 || status === 400) &&
+            (errBody.includes('vapid') || errBody.includes('badjwttoken') || errBody.includes('invalidregistration'));
+          if (status === 404 || status === 410 || isVapidMismatch) {
             await query('DELETE FROM push_subscriptions WHERE id = $1', [sub.id]).catch(() => {});
+          } else {
+            let host = 'unknown';
+            try { host = new URL(sub.endpoint).hostname; } catch { }
+            console.warn(`[PUSH_NOTIFY] Delivery error status=${status || 'net'} host=${host}:`, err?.message || 'Unknown');
           }
         }
       })
     );
   } catch (err) {
     console.warn('[PUSH_NOTIFY] Non-fatal dispatch error:', err?.message || err);
+  }
+}
+
+export async function dispatchRestaurantPushSafe(restaurantId, payload = {}, timeoutMs = 2500) {
+  const pushPromise = sendRestaurantPushNotification(restaurantId, payload).catch(() => {});
+  if (process.env.VERCEL) {
+    await Promise.race([
+      pushPromise,
+      new Promise((resolve) => setTimeout(resolve, timeoutMs))
+    ]);
   }
 }

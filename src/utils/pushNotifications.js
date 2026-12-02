@@ -27,12 +27,20 @@ export async function registerTouchQrServiceWorker() {
     return null;
   }
   try {
-    const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' });
     return registration;
   } catch (err) {
     console.warn('[PUSH] Service Worker registration failed:', err?.message || err);
     return null;
   }
+}
+
+function uint8ArraysEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
 }
 
 export async function ensureAdminPushSubscription(token) {
@@ -63,21 +71,33 @@ export async function ensureAdminPushSubscription(token) {
     await navigator.serviceWorker.ready;
     if (isCancelled()) return false;
 
+    const keyRes = await fetch('/api/admin/push/vapid-public-key', {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+      cache: 'no-store'
+    });
+    if (!keyRes.ok || isCancelled()) return false;
+    const keyData = await keyRes.json();
+    if (!keyData?.publicKey || isCancelled()) return false;
+    const serverKeyBytes = urlBase64ToUint8Array(keyData.publicKey);
+
     let subscription = await registration.pushManager.getSubscription();
     if (isCancelled()) return false;
 
-    if (!subscription) {
-      const keyRes = await fetch('/api/admin/push/vapid-public-key', {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: controller.signal
-      });
-      if (!keyRes.ok || isCancelled()) return false;
-      const keyData = await keyRes.json();
-      if (!keyData?.publicKey || isCancelled()) return false;
+    if (subscription?.options?.applicationServerKey) {
+      const existingKeyBytes = new Uint8Array(subscription.options.applicationServerKey);
+      if (!uint8ArraysEqual(existingKeyBytes, serverKeyBytes)) {
+        await subscription.unsubscribe().catch(() => {});
+        subscription = null;
+      }
+    }
 
+    if (isCancelled()) return false;
+
+    if (!subscription) {
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+        applicationServerKey: serverKeyBytes
       });
     }
 
@@ -139,16 +159,23 @@ export async function removeAdminPushSubscription(token) {
     const subscription = registration?.pushManager ? await registration.pushManager.getSubscription() : null;
     if (!subscription?.endpoint) return false;
 
-    const res = await fetch('/api/admin/push/unsubscribe', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`
-      },
-      body: JSON.stringify({ endpoint: subscription.endpoint, client_ts: unsubscribeOpTs }),
-      keepalive: true
-    });
-    return Boolean(res?.ok);
+    const endpoint = subscription.endpoint;
+    let serverRemoved = false;
+    try {
+      const res = await fetch('/api/admin/push/unsubscribe', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ endpoint, client_ts: unsubscribeOpTs }),
+        keepalive: true
+      });
+      serverRemoved = Boolean(res?.ok);
+    } finally {
+      await subscription.unsubscribe().catch(() => {});
+    }
+    return serverRemoved;
   } catch (err) {
     console.warn('[PUSH] Unsubscribe skipped/failed:', err?.message || err);
     return false;

@@ -23,6 +23,7 @@ export default function AdminHeader({
   activeTab,
   setActiveTab,
   pendingOrdersCount = 0,
+  pendingCallsCount = 0,
   analyticsEnabled = true,
   ordersEnabled = true,
   capabilities = {}
@@ -394,50 +395,57 @@ export default function AdminHeader({
         )}
 
         {/* Notification Bell */}
-        <button
-          onClick={() => {
-            if (setActiveTab) setActiveTab('notifications');
-          }}
-          style={{
-            width: '36px',
-            height: '36px',
-            borderRadius: '10px',
-            border: '1px solid #E2E8F0',
-            background: '#FFFFFF',
-            color: '#0F172A',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-            cursor: 'pointer',
-            position: 'relative'
-          }}
-          title="Notifications & Live Orders"
-        >
-          <Bell size={17} color="#0F172A" />
-          {pendingOrdersCount > 0 && (
-            <span style={{
-              position: 'absolute',
-              top: '-2px',
-              right: '-2px',
-              background: '#DC2626',
-              color: '#FFFFFF',
-              fontSize: '0.58rem',
-              fontWeight: 900,
-              minWidth: '15px',
-              height: '15px',
-              padding: '0 4px',
-              boxSizing: 'border-box',
-              borderRadius: '9999px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: '1.5px solid #FFFFFF'
-            }}>
-              {pendingOrdersCount}
-            </span>
-          )}
-        </button>
+        {(() => {
+          const totalBellCount = Number(pendingOrdersCount || 0) + Number(pendingCallsCount || 0);
+          return (
+            <button
+              type="button"
+              onClick={() => {
+                if (setActiveTab) setActiveTab('notifications');
+              }}
+              style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '10px',
+                border: '1px solid #E2E8F0',
+                background: '#FFFFFF',
+                color: '#0F172A',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                cursor: 'pointer',
+                position: 'relative'
+              }}
+              aria-label={`Notifications & Live Orders (${totalBellCount} pending)`}
+              title="Notifications & Live Orders"
+            >
+              <Bell size={17} color="#0F172A" />
+              {totalBellCount > 0 && (
+                <span style={{
+                  position: 'absolute',
+                  top: '-2px',
+                  right: '-2px',
+                  background: '#DC2626',
+                  color: '#FFFFFF',
+                  fontSize: '0.58rem',
+                  fontWeight: 900,
+                  minWidth: '15px',
+                  height: '15px',
+                  padding: '0 4px',
+                  boxSizing: 'border-box',
+                  borderRadius: '9999px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  border: '1.5px solid #FFFFFF'
+                }}>
+                  {totalBellCount}
+                </span>
+              )}
+            </button>
+          );
+        })()}
 
         {/* User Avatar Circle & Dropdown */}
         <div ref={userMenuContainerRef} style={{ position: 'relative', flexShrink: 0 }}>

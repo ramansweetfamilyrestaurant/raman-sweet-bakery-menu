@@ -191,10 +191,12 @@ export async function adminLogin(username, password, slug = '') {
 }
 
 export async function fetchAdminStats(token) {
-  const res = await fetch(`${API_BASE}/admin/stats`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  return handleResponse(res, 'Failed to fetch admin stats');
+  return fetchWithTimeout(
+    `${API_BASE}/admin/stats`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' },
+    10000,
+    'Failed to fetch admin stats'
+  );
 }
 
 export async function updateTenantSettings(token, settingsData) {
@@ -653,8 +655,8 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 10000, errorMsg =
 
 export async function fetchAdminOrders(token, scope = 'live') {
   return fetchWithTimeout(
-    `${API_BASE}/admin/orders?scope=${scope}`,
-    { headers: { Authorization: `Bearer ${token}` } },
+    `${API_BASE}/admin/orders?scope=${encodeURIComponent(scope)}`,
+    { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' },
     10000,
     'Failed to fetch orders'
   );
@@ -662,7 +664,7 @@ export async function fetchAdminOrders(token, scope = 'live') {
 
 export async function updateOrderStatus(id, status, token, extraBody = {}) {
   const payload = typeof status === 'object' ? { ...status } : { status, ...extraBody };
-  const res = await fetch(`${API_BASE}/admin/orders/${id}/status`, {
+  const res = await fetch(`${API_BASE}/admin/orders/${encodeURIComponent(id)}/status`, {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
@@ -778,10 +780,9 @@ export async function subscribeOrderLiveStream({
       const { value, done } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      let sepIdx;
-      while ((sepIdx = buffer.indexOf('\n\n')) !== -1) {
-        const block = buffer.slice(0, sepIdx);
-        buffer = buffer.slice(sepIdx + 2);
+      const frames = buffer.split(/\r?\n\r?\n/);
+      buffer = frames.pop() || '';
+      for (const block of frames) {
         const lines = block.split(/\r?\n/);
         let eventName = 'message';
         let dataLine = '';
@@ -817,14 +818,14 @@ export async function createServiceRequest(data) {
 export async function fetchServiceRequests(token) {
   return fetchWithTimeout(
     `${API_BASE}/admin/service-requests`,
-    { headers: { Authorization: `Bearer ${token}` } },
+    { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' },
     10000,
     'Failed to fetch service requests'
   );
 }
 
 export async function resolveServiceRequest(id, token) {
-  const res = await fetch(`${API_BASE}/admin/service-requests/${id}/resolve`, {
+  const res = await fetch(`${API_BASE}/admin/service-requests/${encodeURIComponent(id)}/resolve`, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}` }
   });
@@ -832,7 +833,7 @@ export async function resolveServiceRequest(id, token) {
 }
 
 export async function approvePresenceRequest(id, token) {
-  const res = await fetch(`${API_BASE}/admin/service-requests/${id}/approve-presence`, {
+  const res = await fetch(`${API_BASE}/admin/service-requests/${encodeURIComponent(id)}/approve-presence`, {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
@@ -843,7 +844,7 @@ export async function approvePresenceRequest(id, token) {
 }
 
 export async function rejectPresenceRequest(id, token, reason = 'Rejected by staff') {
-  const res = await fetch(`${API_BASE}/admin/service-requests/${id}/reject-presence`, {
+  const res = await fetch(`${API_BASE}/admin/service-requests/${encodeURIComponent(id)}/reject-presence`, {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
@@ -930,7 +931,7 @@ export async function fetchAdminAnalytics(token, period = 'all', year = null, mo
 
   return fetchWithTimeout(
     url,
-    { headers: { Authorization: `Bearer ${token}` } },
+    { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' },
     20000,
     'Failed to fetch analytics'
   );

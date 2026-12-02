@@ -1,12 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bell, Droplets, Receipt, Sparkles, UserCheck } from 'lucide-react';
 import { createServiceRequest } from '../api/client';
+import { isValidQrTokenFormat } from '../utils/qrSecurity';
+import { safeStorageGet, safeStorageSet } from '../utils/chunkRecovery';
+
+const SERVICE_CALL_COOLDOWN_MS = 15000;
 
 export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess, spaceType = 'table', tableToken = '', lang = 'en' }) {
   const [selectedType, setSelectedType] = useState('water');
   const [customNote, setCustomNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const submittingRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const closeBtnRef = useRef(null);
 
   const isHi = lang === 'hi';
   const normalizedSpaceType = String(spaceType || '').toLowerCase();
@@ -26,24 +33,35 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
         : (/table/i.test(cleanNum) ? cleanNum : `${isHi ? 'टेबल' : 'Table'} ${cleanNum}`);
 
   useEffect(() => {
-    // Cinema & Counter are self-service ordering flows with NO customer staff-call modal
-    if (isCinema || isCounter) return;
+    isMountedRef.current = true;
+    const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
+    if (isCinema || isCounter) {
+      if (onClose) onClose();
+      return () => { isMountedRef.current = false; };
+    }
     const prevOverflow = typeof document !== 'undefined' ? document.body.style.overflow : '';
     if (typeof document !== 'undefined') {
       document.body.style.overflow = 'hidden';
     }
+    if (closeBtnRef.current && typeof closeBtnRef.current.focus === 'function') {
+      try { closeBtnRef.current.focus(); } catch {}
+    }
     const handleEsc = (e) => {
-      if (e.key === 'Escape' && onClose) onClose();
+      if (e.key === 'Escape' && !submittingRef.current && onClose) onClose();
     };
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', handleEsc);
     }
     return () => {
+      isMountedRef.current = false;
       if (typeof window !== 'undefined') {
         window.removeEventListener('keydown', handleEsc);
       }
       if (typeof document !== 'undefined') {
         document.body.style.overflow = prevOverflow;
+      }
+      if (prevFocus && typeof prevFocus.focus === 'function') {
+        try { prevFocus.focus(); } catch {}
       }
     };
   }, [onClose, isCinema, isCounter]);
@@ -68,9 +86,11 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
     },
     {
       id: 'clean',
-      label: isHotel ? (isHi ? 'हाउसकीपिंग सफाई 🧹' : 'Housekeeping Clean Up 🧹') : (isHi ? 'टेबल साफ करवाएं 🧹' : 'Clean Surface / Area 🧹'),
+      label: isHotel
+        ? (isHi ? 'हाउसकीपिंग सफाई 🧹' : 'Housekeeping Clean Up 🧹')
+        : (isHi ? `${isCabin ? 'केबिन' : isVip ? 'VIP लाउंज' : 'टेबल'} साफ करवाएं 🧹` : 'Clean Surface / Area 🧹'),
       icon: <Sparkles size={20} color="#059669" />,
-      desc: isHotel ? (isHi ? 'रूम की सफाई का अनुरोध करें' : 'Request room housekeeping') : (isHi ? 'टेबल / जगह साफ करें' : 'Wipe or clean space surface')
+      desc: isHotel ? (isHi ? 'रूम की सफाई का अनुरोध करें' : 'Request room housekeeping') : (isHi ? 'जगह / टेबल साफ करें' : 'Wipe or clean space surface')
     },
     ...(isHotel ? [{
       id: 'amenities',
@@ -86,8 +106,27 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
     }
   ];
 
-  const handleSubmit = async () => {
+  const cooldownKey = `touchqr_sr_cd_${String(slug || 'default').toLowerCase()}_${normalizedSpaceType || 'table'}_${cleanNum}`;
+
+  const handleSubmit = async (e) => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (submittingRef.current) return;
     setErrorMsg('');
+
+    const cleanTok = String(tableToken || '').trim();
+    if (!cleanTok || !isValidQrTokenFormat(cleanTok)) {
+      setErrorMsg(isHi ? 'कृपया स्टाफ बुलाने के लिए पहले वैध QR कोड स्कैन करें।' : 'Please scan a valid QR code at your location to request staff.');
+      return;
+    }
+
+    const lastSentMs = parseInt(safeStorageGet(cooldownKey, '0', 'session') || '0', 10);
+    if (Number.isFinite(lastSentMs) && lastSentMs > 0 && Date.now() - lastSentMs < SERVICE_CALL_COOLDOWN_MS) {
+      const waitSecs = Math.max(1, Math.ceil((SERVICE_CALL_COOLDOWN_MS - (Date.now() - lastSentMs)) / 1000));
+      setErrorMsg(isHi ? `स्टाफ को अभी-अभी सूचित किया गया है। कृपया ${waitSecs} सेकंड प्रतीक्षा करें।` : `Staff was just notified. Please wait ${waitSecs}s before sending another request.`);
+      return;
+    }
+
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const selectedObj = requestOptions.find(o => o.id === selectedType);
@@ -96,19 +135,38 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
         slug: slug || '',
         table_number: tableNum || '1',
         space_type: spaceType,
-        table_token: tableToken,
+        table_token: cleanTok,
         request_type: reqLabel,
-        note: customNote
+        note: String(customNote || '').slice(0, 255)
       });
+      safeStorageSet(cooldownKey, String(Date.now()), 'session');
 
+      if (!isMountedRef.current) return;
       if (onSuccess) {
         onSuccess(res?.message || (isHi ? `🛎️ ${cleanSpaceLabel} के लिए स्टाफ को सूचित कर दिया गया है!` : `🛎️ Staff notified for ${cleanSpaceLabel}!`));
       }
-      onClose();
+      if (onClose) onClose();
     } catch (err) {
-      setErrorMsg(err.message || (isHi ? 'स्टाफ को अनुरोध नहीं भेजा जा सका। कृपया दोबारा प्रयास करें।' : 'Failed to send request to staff'));
+      if (isMountedRef.current) {
+        setErrorMsg(err.message || (isHi ? 'स्टाफ को अनुरोध नहीं भेजा जा सका। कृपया दोबारा प्रयास करें।' : 'Failed to send request to staff'));
+      }
     } finally {
-      setSubmitting(false);
+      submittingRef.current = false;
+      if (isMountedRef.current) {
+        setSubmitting(false);
+      }
+    }
+  };
+
+  const handleRadioKeyDown = (idx, e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const next = requestOptions[(idx + 1) % requestOptions.length];
+      setSelectedType(next.id);
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const prev = requestOptions[(idx - 1 + requestOptions.length) % requestOptions.length];
+      setSelectedType(prev.id);
     }
   };
 
@@ -117,7 +175,7 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
       role="dialog"
       aria-modal="true"
       aria-labelledby="service-modal-title"
-      onClick={(e) => { if (e.target === e.currentTarget && onClose) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && !submittingRef.current && onClose) onClose(); }}
       style={{
         position: 'fixed',
         top: 0, left: 0, right: 0, bottom: 0,
@@ -160,124 +218,129 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
             </div>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
-            onClick={onClose}
+            disabled={submitting}
+            onClick={() => { if (!submitting && onClose) onClose(); }}
             aria-label={isHi ? 'बंद करें' : 'Close'}
-            style={{ background: 'var(--bg-secondary, #F1F5F9)', color: 'var(--text-dark, #374151)', border: '1px solid var(--theme-card-border, transparent)', width: '40px', height: '40px', borderRadius: '50%', cursor: 'pointer', fontWeight: 900, flexShrink: 0 }}
+            style={{ background: 'var(--bg-secondary, #F1F5F9)', color: 'var(--text-dark, #374151)', border: '1px solid var(--theme-card-border, transparent)', width: '40px', height: '40px', borderRadius: '50%', cursor: submitting ? 'not-allowed' : 'pointer', fontWeight: 900, flexShrink: 0, opacity: submitting ? 0.5 : 1 }}
           >
             ✕
           </button>
         </div>
 
-        {/* Options List */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }} role="radiogroup" aria-labelledby="service-modal-title">
-          {requestOptions.map((opt) => (
-            <button
-              type="button"
-              key={opt.id}
-              role="radio"
-              aria-checked={selectedType === opt.id}
-              onClick={() => { setErrorMsg(''); setSelectedType(opt.id); }}
+        <form onSubmit={handleSubmit}>
+          {/* Options List */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }} role="radiogroup" aria-labelledby="service-modal-title">
+            {requestOptions.map((opt, idx) => (
+              <button
+                type="button"
+                key={opt.id}
+                role="radio"
+                tabIndex={selectedType === opt.id ? 0 : -1}
+                aria-checked={selectedType === opt.id}
+                onKeyDown={(e) => handleRadioKeyDown(idx, e)}
+                onClick={() => { setErrorMsg(''); setSelectedType(opt.id); }}
+                style={{
+                  width: '100%',
+                  textAlign: 'left',
+                  padding: '12px 14px',
+                  borderRadius: '14px',
+                  border: selectedType === opt.id ? '2px solid var(--gold-bright, #10B981)' : '1.5px solid var(--theme-card-border, #E2E8F0)',
+                  background: selectedType === opt.id ? 'var(--theme-badge-bg, #ECFDF5)' : 'var(--theme-card-bg, #FFFFFF)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
+                  {opt.icon}
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ fontSize: '0.88rem', color: 'var(--text-dark, #1F2937)', display: 'block', overflowWrap: 'break-word' }}>{opt.label}</strong>
+                    <span style={{ fontSize: '0.74rem', color: 'var(--text-muted, #6B7280)' }}>{opt.desc}</span>
+                  </div>
+                </div>
+                <div style={{
+                  width: '18px',
+                  height: '18px',
+                  borderRadius: '50%',
+                  border: selectedType === opt.id ? '6px solid var(--gold-bright, #10B981)' : '2px solid var(--border-light, #CBD5E1)',
+                  background: 'var(--theme-card-bg, #FFFFFF)',
+                  flexShrink: 0
+                }} />
+              </button>
+            ))}
+          </div>
+
+          {/* Optional Custom Note Input */}
+          <div style={{ marginBottom: errorMsg ? '12px' : '20px' }}>
+            <label htmlFor="service-custom-note" style={{ display: 'block', fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark, #374151)', marginBottom: '4px' }}>
+              {isHi ? 'अतिरिक्त निर्देश (वैकल्पिक):' : 'Extra Instruction / Custom Request (Optional):'}
+            </label>
+            <input
+              id="service-custom-note"
+              type="text"
+              maxLength={255}
+              value={customNote}
+              onChange={(e) => setCustomNote(e.target.value)}
+              placeholder={isHi ? 'जैसे: अतिरिक्त चम्मच और नैपकिन लाएं' : 'e.g. Extra spoons & napkins'}
               style={{
                 width: '100%',
-                textAlign: 'left',
-                padding: '12px 14px',
-                borderRadius: '14px',
-                border: selectedType === opt.id ? '2px solid var(--gold-bright, #10B981)' : '1.5px solid var(--theme-card-border, #E2E8F0)',
-                background: selectedType === opt.id ? 'var(--theme-badge-bg, #ECFDF5)' : 'var(--theme-card-bg, #FFFFFF)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '10px',
-                transition: 'all 0.2s ease'
+                boxSizing: 'border-box',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                border: '1.5px solid var(--theme-card-border, #CBD5E1)',
+                background: 'var(--theme-card-bg, #FFFFFF)',
+                color: 'var(--text-dark, #0F172A)',
+                fontSize: '0.85rem'
+              }}
+            />
+          </div>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              style={{
+                marginBottom: '12px',
+                padding: '10px 12px',
+                borderRadius: '10px',
+                background: '#FEF2F2',
+                border: '1px solid #FCA5A5',
+                color: '#B91C1C',
+                fontSize: '0.78rem',
+                fontWeight: 700
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
-                {opt.icon}
-                <div style={{ minWidth: 0 }}>
-                  <strong style={{ fontSize: '0.88rem', color: 'var(--text-dark, #1F2937)', display: 'block', overflowWrap: 'break-word' }}>{opt.label}</strong>
-                  <span style={{ fontSize: '0.74rem', color: 'var(--text-muted, #6B7280)' }}>{opt.desc}</span>
-                </div>
-              </div>
-              <div style={{
-                width: '18px',
-                height: '18px',
-                borderRadius: '50%',
-                border: selectedType === opt.id ? '6px solid var(--gold-bright, #10B981)' : '2px solid var(--border-light, #CBD5E1)',
-                background: 'var(--theme-card-bg, #FFFFFF)',
-                flexShrink: 0
-              }} />
-            </button>
-          ))}
-        </div>
+              {errorMsg}
+            </div>
+          )}
 
-        {/* Optional Custom Note Input */}
-        <div style={{ marginBottom: errorMsg ? '12px' : '20px' }}>
-          <label htmlFor="service-custom-note" style={{ display: 'block', fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark, #374151)', marginBottom: '4px' }}>
-            {isHi ? 'अतिरिक्त निर्देश (वैकल्पिक):' : 'Extra Instruction / Custom Request (Optional):'}
-          </label>
-          <input
-            id="service-custom-note"
-            type="text"
-            value={customNote}
-            onChange={(e) => setCustomNote(e.target.value)}
-            placeholder={isHi ? 'जैसे: अतिरिक्त चम्मच और नैपकिन लाएं' : 'e.g. Extra spoons & napkins'}
+          {/* Submit Button */}
+          <button
+            type="submit"
+            disabled={submitting}
             style={{
               width: '100%',
-              boxSizing: 'border-box',
-              padding: '10px 14px',
-              borderRadius: '10px',
-              border: '1.5px solid var(--theme-card-border, #CBD5E1)',
-              background: 'var(--theme-card-bg, #FFFFFF)',
-              color: 'var(--text-dark, #0F172A)',
-              fontSize: '0.85rem',
-              outline: 'none'
-            }}
-          />
-        </div>
-
-        {errorMsg && (
-          <div
-            role="alert"
-            style={{
-              marginBottom: '12px',
-              padding: '10px 12px',
-              borderRadius: '10px',
-              background: '#FEF2F2',
-              border: '1px solid #FCA5A5',
-              color: '#B91C1C',
-              fontSize: '0.78rem',
-              fontWeight: 700
+              background: 'var(--theme-btn-gradient, linear-gradient(135deg, #10B981 0%, #059669 100%))',
+              color: 'var(--theme-btn-text, #FFFFFF)',
+              padding: '13px',
+              borderRadius: 'var(--radius-pill)',
+              fontWeight: 900,
+              fontSize: '0.94rem',
+              border: 'none',
+              cursor: submitting ? 'not-allowed' : 'pointer',
+              boxShadow: 'var(--theme-shadow, 0 6px 20px rgba(0, 0, 0, 0.25))',
+              opacity: submitting ? 0.7 : 1
             }}
           >
-            {errorMsg}
-          </div>
-        )}
-
-        {/* Submit Button */}
-        <button
-          type="button"
-          onClick={handleSubmit}
-          disabled={submitting}
-          style={{
-            width: '100%',
-            background: 'var(--theme-btn-gradient, linear-gradient(135deg, #10B981 0%, #059669 100%))',
-            color: 'var(--theme-btn-text, #FFFFFF)',
-            padding: '13px',
-            borderRadius: 'var(--radius-pill)',
-            fontWeight: 900,
-            fontSize: '0.94rem',
-            border: 'none',
-            cursor: submitting ? 'not-allowed' : 'pointer',
-            boxShadow: 'var(--theme-shadow, 0 6px 20px rgba(0, 0, 0, 0.25))',
-            opacity: submitting ? 0.7 : 1
-          }}
-        >
-          {submitting
-            ? (isHi ? 'स्टाफ को सूचित किया जा रहा है...' : 'Notifying Staff...')
-            : (isHi ? '🛎️ अभी स्टाफ बुलाएं' : '🛎️ Call Staff Now')}
-        </button>
+            {submitting
+              ? (isHi ? 'स्टाफ को सूचित किया जा रहा है...' : 'Notifying Staff...')
+              : (isHi ? '🛎️ अभी स्टाफ बुलाएं' : '🛎️ Call Staff Now')}
+          </button>
+        </form>
       </div>
     </div>
   );

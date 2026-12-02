@@ -221,6 +221,7 @@ export function verifyQrToken(slug, type, num, secret, token, options = {}) {
       }
     };
     addEquivalentCandidate(rawInputNum);
+    addEquivalentCandidate(rawInputNum.replace(/^(?:table|cabin|room|vip|counter|tbl|seat)\s*/i, '').trim());
     addEquivalentCandidate(normalizeSpaceNumberLegacy(rawInputNum));
     addEquivalentCandidate(normalizeSpaceNumberLegacy(num));
 

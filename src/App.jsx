@@ -29,6 +29,12 @@ import { roundOfferCurrency } from './utils/offerPricing';
 import { triggerHaptic } from './utils/haptics';
 import { triggerFlyToCart } from './utils/flyToCart';
 import {
+  clearBrowserCachesSafe,
+  tryReserveChunkReload,
+  readLastChunkReloadAt,
+  safeStorageGet
+} from './utils/chunkRecovery';
+import {
   isFlagEnabled,
   isCustomDomainHost,
   parseCustomerSpaceFromLocation,
@@ -38,7 +44,6 @@ import {
   openSafeExternalUrl
 } from './utils/customerHelpers';
 import { formatOrderLabel, resolveBusinessOrderNumber } from './utils/orderNumberHelper';
-import { clearBrowserCachesSafe, tryReserveChunkReload } from './utils/chunkRecovery';
 import { resolveComboMeta } from './utils/comboHelper';
 import { getComboTerminology, isAuthoritativePureVeg } from './utils/businessTaxonomy';
 
@@ -54,11 +59,16 @@ const lazyWithRetry = (componentImport) =>
     } catch (error) {
       console.warn('Chunk loading failed, reloading for updated deploy...', error);
       await clearBrowserCachesSafe();
+      const recentReload = readLastChunkReloadAt();
+      const reloadAlreadyInFlight = Boolean(recentReload && (Date.now() - recentReload < 2000));
       if (tryReserveChunkReload() && typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
         try {
           window.location.reload();
           return await new Promise((_, reject) => setTimeout(() => reject(error), 3500));
         } catch { }
+      } else if (reloadAlreadyInFlight) {
+        // Wait briefly so a parallel vite:preloadError reload finishes without flashing ErrorBoundary
+        return await new Promise((_, reject) => setTimeout(() => reject(error), 1500));
       }
       throw error;
     }
@@ -380,22 +390,22 @@ export default function App() {
     if (path === '/billing') return 'billing';
     if (path === '/register') return 'register';
     if (path === '/super-admin' || path === '/superadmin' || hash === '#super-admin') {
-      const t = localStorage.getItem('saas_super_token');
+      const t = safeStorageGet('saas_super_token', '', 'local');
       return (t && t !== 'undefined' && t !== 'null') ? 'super-admin-dashboard' : 'super-admin-login';
     }
     if (path.includes('/admin/setup') || hash === '#setup') {
-      const t = localStorage.getItem('touchqr_admin_token');
-      const storedSlug = (localStorage.getItem('touchqr_admin_slug') || '').trim();
+      const t = safeStorageGet('touchqr_admin_token', '', 'local');
+      const storedSlug = (safeStorageGet('touchqr_admin_slug', '', 'local') || '').trim();
       const urlSlug = getSlugFromUrl();
       if (urlSlug && storedSlug && urlSlug.toLowerCase() !== storedSlug.toLowerCase()) return 'admin-login';
       return (t && t !== 'undefined' && t !== 'null') ? 'admin-setup' : 'admin-login';
     }
     if (path.includes('/admin') || hash === '#admin') {
-      const t = localStorage.getItem('touchqr_admin_token');
-      const storedSlug = (localStorage.getItem('touchqr_admin_slug') || '').trim();
+      const t = safeStorageGet('touchqr_admin_token', '', 'local');
+      const storedSlug = (safeStorageGet('touchqr_admin_slug', '', 'local') || '').trim();
       const urlSlug = getSlugFromUrl();
       if (urlSlug && storedSlug && urlSlug.toLowerCase() !== storedSlug.toLowerCase()) return 'admin-login';
-      const onb = localStorage.getItem('touchqr_onboarding_completed');
+      const onb = safeStorageGet('touchqr_onboarding_completed', '', 'local');
       if (t && t !== 'undefined' && t !== 'null') {
         return (onb === 'false') ? 'admin-setup' : 'admin-dashboard';
       }
@@ -414,15 +424,15 @@ export default function App() {
   const [layoutMode, setLayoutMode] = useState('list'); // 'list' or 'grid'
 
   const getInitialToken = () => {
-    const t = localStorage.getItem('touchqr_admin_token');
+    const t = safeStorageGet('touchqr_admin_token', '', 'local');
     return (t && t !== 'undefined' && t !== 'null') ? t : '';
   };
   const getInitialUser = () => {
-    const u = localStorage.getItem('touchqr_admin_user');
+    const u = safeStorageGet('touchqr_admin_user', '', 'local');
     return (u && u !== 'undefined' && u !== 'null') ? u : '';
   };
   const getInitialSlug = () => {
-    const s = localStorage.getItem('touchqr_admin_slug');
+    const s = safeStorageGet('touchqr_admin_slug', '', 'local');
     return (s && s !== 'undefined' && s !== 'null') ? s : '';
   };
 
@@ -444,19 +454,19 @@ export default function App() {
   const [trialDays, setTrialDays] = useState(16);
   const [openFaqIndex, setOpenFaqIndex] = useState(null);
   const [isImpersonating, setIsImpersonating] = useState(() => {
-    return localStorage.getItem('touchqr_superadmin_impersonating') === 'true';
+    return safeStorageGet('touchqr_superadmin_impersonating', '', 'local') === 'true';
   });
   const [impersonatedRestoName, setImpersonatedRestoName] = useState(() => {
-    return localStorage.getItem('touchqr_impersonated_resto_name') || '';
+    return safeStorageGet('touchqr_impersonated_resto_name', '', 'local') || '';
   });
 
   // Master Super Admin Tokens
   const getInitialSuperToken = () => {
-    const t = localStorage.getItem('saas_super_token');
+    const t = safeStorageGet('saas_super_token', '', 'local');
     return (t && t !== 'undefined' && t !== 'null') ? t : '';
   };
   const getInitialSuperUser = () => {
-    const u = localStorage.getItem('saas_super_user');
+    const u = safeStorageGet('saas_super_user', '', 'local');
     return (u && u !== 'undefined' && u !== 'null') ? u : '';
   };
 
@@ -1933,12 +1943,25 @@ export default function App() {
 
     runStatusSync();
 
-    // Fast active-session polling (1s when tab visible) + instant wakeup on SSE push, same-browser BroadcastChannel, and focus
-    const interval = setInterval(() => {
+    // Sequential timer slows down when SSE live stream is connected; 1s fallback otherwise
+    let hasLiveStream = false;
+    let pollTimer = null;
+    const scheduleNextCustomerPoll = () => {
       if (!isCurrentEffect) return;
-      if (typeof document !== 'undefined' && document.hidden) return;
-      runStatusSync();
-    }, 1000);
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(() => {
+        pollTimer = null;
+        if (!isCurrentEffect) return;
+        if (typeof document === 'undefined' || !document.hidden) {
+          void runStatusSync().finally(() => {
+            if (isCurrentEffect) scheduleNextCustomerPoll();
+          });
+        } else {
+          scheduleNextCustomerPoll();
+        }
+      }, hasLiveStream ? 4000 : 1200);
+    };
+    scheduleNextCustomerPoll();
 
     let bcChannel = null;
     try {
@@ -1968,26 +1991,26 @@ export default function App() {
       if (!isCurrentEffect || trackingExpiredRef.current || sessionExpired || isPostBillViewOnly || isViewOnlyUrl) return;
       if (!currentSlug || typeof AbortController === 'undefined') return;
 
-      const streamQrToken = currentTableToken || initialSpaceInfo.token || (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('tkn') || '').trim() : '');
-      const streamSpaceType = currentSpaceType || initialSpaceInfo.type || 'table';
+      const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const streamQrToken = currentTableToken || initialSpaceInfo.token || (sp ? (sp.get('tkn') || sp.get('token') || sp.get('sig') || '').trim() : '');
+      const streamSpaceType = currentSpaceType || initialSpaceInfo.type || info?.table_prefix || 'table';
       const trackedKey = activeOrderId || lastActiveTableOrderIdRef.current || '';
       const storageSlug = currentSlug || getActiveStorageTenantSlug();
       let streamTrackingTok = '';
-      try {
-        if (trackedKey) {
-          streamTrackingTok =
-            (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`tq_track_${trackedKey}`) : '') ||
-            (typeof localStorage !== 'undefined' ? localStorage.getItem(`tq_track_${trackedKey}`) : '') ||
-            (storageSlug && typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`tq_active_tracking_token_${storageSlug}`) : '') ||
-            '';
-        }
-      } catch { }
+      if (trackedKey) {
+        streamTrackingTok =
+          safeStorageGet(`tq_track_${trackedKey}`, '', 'session') ||
+          safeStorageGet(`tq_track_${trackedKey}`, '', 'local') ||
+          (storageSlug ? safeStorageGet(`tq_active_tracking_token_${storageSlug}`, '', 'session') : '') ||
+          '';
+      }
       const streamObserverTok = readStoredObserverToken(trackedKey, streamSpaceType);
       const canAuthOrder = Boolean(activeOrderId && (streamTrackingTok || streamObserverTok));
       const canAuthTable = Boolean(effectiveTableNum && streamQrToken && streamSpaceType !== 'counter');
       if (!canAuthOrder && !canAuthTable) return;
 
       streamAbort = new AbortController();
+      hasLiveStream = true;
       const result = await subscribeOrderLiveStream({
         slug: currentSlug,
         orderId: canAuthOrder ? activeOrderId : '',
@@ -2002,18 +2025,21 @@ export default function App() {
         }
       });
 
+      hasLiveStream = false;
       if (!isCurrentEffect || result?.aborted) return;
-      // Only reconnect cleanly if persistent SSE closed naturally (stop if serverless poll-mode or permanent 4xx)
+      // Stop reconnecting on serverless poll-mode or permanent 4xx errors; back off on 429 rate-limit
       if (result?.mode === 'poll' || result?.status === 401 || result?.status === 403 || result?.status === 404 || result?.status === 400 || result?.status === 410) return;
+      const reconnectDelayMs = result?.status === 429 ? 15000 : 4000;
       streamReconnectTimer = setTimeout(() => {
         if (isCurrentEffect) startLiveStream();
-      }, 4000);
+      }, reconnectDelayMs);
     };
     startLiveStream();
 
     return () => {
       isCurrentEffect = false;
-      clearInterval(interval);
+      hasLiveStream = false;
+      if (pollTimer) clearTimeout(pollTimer);
       if (streamReconnectTimer) clearTimeout(streamReconnectTimer);
       if (streamAbort) {
         try { streamAbort.abort(); } catch { }
@@ -2028,7 +2054,7 @@ export default function App() {
         document.removeEventListener('visibilitychange', handleWakeup);
       }
     };
-  }, [activeOrderId, effectiveTableNum, info?.slug, sessionExpired, isPostBillViewOnly]);
+  }, [activeOrderId, effectiveTableNum, currentSpaceType, currentTableToken, info?.slug, sessionExpired, isPostBillViewOnly]);
 
   const subtractSubmittedItems = (prevCart, submittedItems) => {
     if (!Array.isArray(prevCart) || prevCart.length === 0) return [];
@@ -6207,20 +6233,24 @@ export default function App() {
       )}
 
       {/* 🛎️ Service Request Modal & Toast */}
-      {showServiceModal && !isCounterSpace && !(info?.business_type === 'cinema_theatre' || info?.service_model === 'cinema' || info?.service_model === 'seat_service' || currentSpaceType === 'cinema_seat' || currentSpaceType === 'cinema' || String(info?.table_prefix || '').toLowerCase() === 'cinema_seat') && (
-        <ServiceRequestModal
-          tableNum={effectiveTableNum || currentTableNum || '1'}
-          spaceType={currentSpaceType || initialSpaceInfo.type || 'table'}
-          tableToken={currentTableToken || initialSpaceInfo.token || (new URLSearchParams(window.location.search).get('tkn') || '').trim()}
-          slug={getSlugFromUrl() || (info && info.slug)}
-          lang={lang}
-          onClose={() => setShowServiceModal(false)}
-          onSuccess={(msg) => {
-            setServiceToastMsg(msg);
-            setTimeout(() => setServiceToastMsg(''), 6000);
-          }}
-        />
-      )}
+      {showServiceModal && !isCounterSpace && !(info?.show_waiter_call === false || info?.show_waiter_call === 0 || info?.show_waiter_call === '0') && !(info?.business_type === 'cinema_theatre' || info?.service_model === 'cinema' || info?.service_model === 'seat_service' || currentSpaceType === 'cinema_seat' || currentSpaceType === 'cinema' || String(info?.table_prefix || '').toLowerCase() === 'cinema_seat') && (() => {
+        const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        const resolvedCallToken = currentTableToken || initialSpaceInfo.token || (sp ? (sp.get('tkn') || sp.get('token') || sp.get('sig') || '').trim() : '');
+        return (
+          <ServiceRequestModal
+            tableNum={effectiveTableNum || currentTableNum || '1'}
+            spaceType={currentSpaceType || initialSpaceInfo.type || info?.table_prefix || 'table'}
+            tableToken={resolvedCallToken}
+            slug={getSlugFromUrl() || (info && info.slug)}
+            lang={lang}
+            onClose={() => setShowServiceModal(false)}
+            onSuccess={(msg) => {
+              setServiceToastMsg(msg);
+              setTimeout(() => setServiceToastMsg(''), 6000);
+            }}
+          />
+        );
+      })()}
 
       {/* 🧾 Post-Bill Settled Receipt & Review Sheet */}
       {billCompletedModal && (

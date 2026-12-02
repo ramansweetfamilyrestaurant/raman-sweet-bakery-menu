@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   Bell, 
   Check, 
@@ -30,8 +30,24 @@ import {
 import { resolveTenantCapabilities } from '../../../utils/planCapabilities';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
 import { formatOrderLocation, safeParseItems } from '../../../utils/billingHelper';
+import { resolveBusinessOrderNumber } from '../../../utils/orderNumberHelper';
 import { getCurrencySymbol } from '../../../utils/currencyHelper';
 import { ensureAdminPushSubscription } from '../../../utils/pushNotifications';
+import { safeStorageGet, safeStorageSet } from '../../../utils/chunkRecovery';
+
+const parseNotifDateSafe = (ts) => {
+  if (!ts) return null;
+  if (ts instanceof Date) return isNaN(ts.getTime()) ? null : ts;
+  let str = String(ts).trim();
+  if (!str) return null;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(str)) {
+    str = str.replace(' ', 'T') + 'Z';
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(str)) {
+    str = str + 'Z';
+  }
+  const d = new Date(str);
+  return isNaN(d.getTime()) ? null : d;
+};
 
 export default function NotificationView({
   orders = [],
@@ -40,27 +56,55 @@ export default function NotificationView({
   restaurantInfo = {},
   settingsForm = {},
   capabilities = {},
+  isAudioReady = false,
   token,
   onNavigate,
-  onAcceptOrder,
-  onUpdateOrderStatus,
   onResolveServiceRequest,
+  onApprovePresenceRequest,
+  onRejectPresenceRequest,
   onBackToDashboard
 }) {
   const resolvedCaps = capabilities || resolveTenantCapabilities(restaurantInfo, settingsForm);
   const terminology = getBusinessTerminology(restaurantInfo || settingsForm || {});
 
-  const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'orders' | 'payments' | 'system' | 'reviews' | 'security'
+  const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'orders' | 'payments' | 'system' | 'security'
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [selectedNotif, setSelectedNotif] = useState(null);
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
   const [successToast, setSuccessToast] = useState('');
+  const [processingActionId, setProcessingActionId] = useState(null);
+  const toastTimerRef = useRef(null);
 
-  // Notification Preferences State (Persisted in localStorage)
+  const showTimedToast = (msg) => {
+    setSuccessToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setSuccessToast('');
+      toastTimerRef.current = null;
+    }, 3500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedNotif && !showPreferencesModal) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (selectedNotif) setSelectedNotif(null);
+      else if (showPreferencesModal) setShowPreferencesModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedNotif, showPreferencesModal]);
+
+  // Notification Preferences State (Persisted in safeStorage)
   const readNotifPref = (key, fallback = true) => {
-    if (typeof window === 'undefined') return fallback;
     try {
-      const raw = localStorage.getItem('touchqr_notif_prefs_v1');
+      const raw = safeStorageGet('touchqr_notif_prefs_v1', null, 'local');
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
       return typeof parsed[key] === 'boolean' ? parsed[key] : fallback;
@@ -72,26 +116,23 @@ export default function NotificationView({
   const [prefPaymentAlerts, setPrefPaymentAlerts] = useState(() => readNotifPref('paymentAlerts', true));
   const [prefSecurityAlerts, setPrefSecurityAlerts] = useState(() => readNotifPref('securityAlerts', true));
   const [prefSystemAlerts, setPrefSystemAlerts] = useState(() => readNotifPref('systemAlerts', true));
-  const [prefReviewAlerts, setPrefReviewAlerts] = useState(() => readNotifPref('reviewAlerts', true));
-  React.useEffect(() => {
-    if (typeof window === 'undefined') return;
+  useEffect(() => {
     try {
-      localStorage.setItem('touchqr_notif_prefs_v1', JSON.stringify({
+      safeStorageSet('touchqr_notif_prefs_v1', JSON.stringify({
         orderAlerts: prefOrderAlerts,
         paymentAlerts: prefPaymentAlerts,
         securityAlerts: prefSecurityAlerts,
-        systemAlerts: prefSystemAlerts,
-        reviewAlerts: prefReviewAlerts
-      }));
+        systemAlerts: prefSystemAlerts
+      }), 'local');
     } catch { }
-  }, [prefOrderAlerts, prefPaymentAlerts, prefSecurityAlerts, prefSystemAlerts, prefReviewAlerts]);
+  }, [prefOrderAlerts, prefPaymentAlerts, prefSecurityAlerts, prefSystemAlerts]);
   const [prefPushEnabled, setPrefPushEnabled] = useState(() => {
     return typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted';
   });
 
   // Calculate Real Event Data
   const pendingOrders = useMemo(() => {
-    return orders.filter(o => o.status === 'pending' || o.status === 'received');
+    return orders.filter(o => o.status === 'pending' || o.status === 'ordered');
   }, [orders]);
 
   const soldOutDishes = useMemo(() => {
@@ -102,12 +143,38 @@ export default function NotificationView({
     return (serviceRequests || []).filter(s => s.status === 'pending');
   }, [serviceRequests]);
 
-  const [readIds, setReadIds] = useState(() => new Set());
+  const readStorageKey = `touchqr_notif_read_${restaurantInfo?.slug || 'default'}`;
+  const [readIds, setReadIds] = useState(() => {
+    try {
+      const raw = safeStorageGet(readStorageKey, '[]', 'local');
+      const arr = JSON.parse(raw || '[]');
+      return new Set(Array.isArray(arr) ? arr.slice(-100) : []);
+    } catch {
+      return new Set();
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const raw = safeStorageGet(readStorageKey, '[]', 'local');
+      const arr = JSON.parse(raw || '[]');
+      setReadIds(new Set(Array.isArray(arr) ? arr.slice(-100) : []));
+    } catch {
+      setReadIds(new Set());
+    }
+  }, [readStorageKey]);
+
+  const persistReadIds = (nextSet) => {
+    try {
+      safeStorageSet(readStorageKey, JSON.stringify(Array.from(nextSet).slice(-100)), 'local');
+    } catch { }
+  };
 
   const formatRelTime = (ts) => {
-    if (!ts) return 'Just now';
-    const ms = Date.now() - new Date(ts).getTime();
-    if (isNaN(ms) || ms < 60000) return 'Just now';
+    const d = parseNotifDateSafe(ts);
+    if (!d) return 'Just now';
+    const ms = Math.max(0, Date.now() - d.getTime());
+    if (ms < 60000) return 'Just now';
     const mins = Math.floor(ms / 60000);
     if (mins < 60) return `${mins} min ago`;
     const hrs = Math.floor(mins / 60);
@@ -117,85 +184,107 @@ export default function NotificationView({
   // Reactive Notifications Feed computed from live orders, calls, and catalog state
   const notifications = useMemo(() => {
     const list = [];
-    const curSym = getCurrencySymbol(restaurantInfo?.currency_symbol || settingsForm?.currency_symbol);
+    const curSym = getCurrencySymbol(restaurantInfo?.currency_symbol ?? settingsForm?.currency_symbol);
 
     // 1. Live Pending Orders (Urgent / Reactive)
-    if (pendingOrders.length > 0) {
-      pendingOrders.slice(0, 10).forEach((ord, idx) => {
-        const parsedOrdItems = safeParseItems(ord.items);
-        const itemQtySum = parsedOrdItems.reduce((acc, it) => acc + (Number(it.quantity || it.qty) || 1), 0);
-        const nid = `notif-order-${ord.id || idx}`;
+    if (prefOrderAlerts) {
+      if (pendingOrders.length > 0) {
+        pendingOrders.slice(0, 10).forEach((ord, idx) => {
+          const parsedOrdItems = safeParseItems(ord.items);
+          const itemQtySum = parsedOrdItems.reduce((acc, it) => acc + (Number(it.quantity || it.qty) || 1), 0);
+          const ordNum = resolveBusinessOrderNumber(ord);
+          const nid = `notif-order-${ord.id || idx}`;
+          list.push({
+            id: nid,
+            type: 'orders',
+            priority: 'urgent',
+            title: `New Order No: ${ordNum || ord.id} • ${formatOrderLocation(ord, restaurantInfo)}`,
+            description: `${itemQtySum || parsedOrdItems.length} item${(itemQtySum || parsedOrdItems.length) === 1 ? '' : 's'} · ${curSym}${Math.round(Number(ord.total_amount) || 0)}`,
+            timestamp: formatRelTime(ord.created_at),
+            group: 'today',
+            read: readIds.has(nid),
+            source: 'Live Orders',
+            actionLabel: 'Open Order',
+            actionTab: 'orders',
+            orderData: ord
+          });
+        });
+      } else {
+        const nid = 'notif-order-recent';
         list.push({
           id: nid,
           type: 'orders',
-          priority: 'urgent',
-          title: `New Order #${ord.id} • ${formatOrderLocation(ord, restaurantInfo)}`,
-          description: `${itemQtySum || parsedOrdItems.length} item${(itemQtySum || parsedOrdItems.length) === 1 ? '' : 's'} · ${curSym}${Math.round(Number(ord.total_amount) || 0)}`,
-          timestamp: formatRelTime(ord.created_at),
+          priority: 'normal',
+          title: 'Order Feed Operational',
+          description: `All live orders processed and synchronized with ${terminology.serviceStation?.toLowerCase() || 'kitchen'}.`,
+          timestamp: 'Live',
+          group: 'today',
+          read: true,
+          source: 'Live Orders',
+          actionLabel: 'Open Orders',
+          actionTab: 'orders'
+        });
+      }
+
+      // 2. Service Requests & Presence Verifications (Urgent / Important)
+      pendingCalls.slice(0, 5).forEach((call) => {
+        const isPresence = call.request_type === 'presence_verification';
+        const nid = `notif-call-${call.id}`;
+        const locText = formatOrderLocation(call, restaurantInfo);
+        list.push({
+          id: nid,
+          type: 'orders',
+          priority: isPresence ? 'urgent' : 'important',
+          title: isPresence
+            ? `Presence Verification Pending · ${locText}`
+            : `${terminology.callStaffLabel || 'Staff Service'} Call · ${locText}`,
+          description: isPresence
+            ? (call.note || 'Customer requested staff confirmation at table/room.')
+            : `Customer requested: ${call.request_type || 'Staff Assistance'}${call.note ? ` — ${call.note}` : ''}.`,
+          timestamp: formatRelTime(call.created_at),
           group: 'today',
           read: readIds.has(nid),
-          source: 'Live Orders',
-          actionLabel: 'Open Order',
-          actionTab: 'orders',
-          orderData: ord
+          source: isPresence ? 'Presence Guard' : `${terminology.spaceSingular || 'Guest'} Service`,
+          actionLabel: isPresence ? 'Approve Presence' : 'Resolve Call',
+          actionTab: 'service-requests',
+          serviceCallData: call
         });
-      });
-    } else {
-      const nid = 'notif-order-recent';
-      list.push({
-        id: nid,
-        type: 'orders',
-        priority: 'normal',
-        title: 'Order Feed Operational',
-        description: `All live orders processed and synchronized with ${terminology.serviceStation?.toLowerCase() || 'kitchen'}.`,
-        timestamp: 'Live',
-        group: 'today',
-        read: true,
-        source: 'Live Orders',
-        actionLabel: 'Open Orders',
-        actionTab: 'orders'
       });
     }
 
-    // 2. Service Requests (Urgent / Important)
-    pendingCalls.slice(0, 5).forEach((call) => {
-      const nid = `notif-call-${call.id}`;
-      list.push({
-        id: nid,
-        type: 'orders',
-        priority: 'important',
-        title: `${terminology.callStaffLabel || 'Staff Service'} Call · ${formatOrderLocation(call, restaurantInfo)}`,
-        description: `Customer requested assistance: ${call.request_type || 'Staff Assistance'}.`,
-        timestamp: formatRelTime(call.created_at),
-        group: 'today',
-        read: readIds.has(nid),
-        source: `${terminology.spaceSingular || 'Guest'} Service`,
-        actionLabel: 'Resolve Call',
-        actionTab: 'orders',
-        serviceCallData: call
-      });
-    });
-
     // 3. Billing & Subscription Notifications
-    const planName = (restaurantInfo?.plan_tier || 'Pro').toUpperCase();
-    const billId = 'notif-bill-1';
-    list.push({
-      id: billId,
-      type: 'payments',
-      priority: 'normal',
-      title: `Subscription Active (${planName} Plan)`,
-      description: `Your TouchQR business license is active with automated point-in-time protections.`,
-      timestamp: 'Active Plan',
-      group: 'today',
-      read: readIds.has(billId),
-      source: 'TouchQR Billing',
-      actionLabel: 'View Billing',
-      actionTab: 'settings',
-      actionDrawer: 'subscription'
-    });
+    if (prefPaymentAlerts) {
+      const cleanTier = String(restaurantInfo?.plan_tier || 'Pro').replace(/_/g, ' ').toUpperCase();
+      const rawPlanName = restaurantInfo?.plan_name || `${cleanTier} Plan`;
+      const rawSubStatus = String(restaurantInfo?.subscription_status || resolvedCaps?.subscription_status || 'active').toLowerCase();
+      const statusLabel = resolvedCaps?.is_complimentary || resolvedCaps?.is_vip
+        ? 'VIP Complimentary'
+        : rawSubStatus === 'trialing'
+          ? 'Trial Active'
+          : rawSubStatus === 'suspended' || restaurantInfo?.active === false || restaurantInfo?.active === 0
+            ? 'Suspended'
+            : 'Active';
+      const billId = 'notif-bill-1';
+      list.push({
+        id: billId,
+        type: 'payments',
+        priority: rawSubStatus === 'suspended' ? 'urgent' : 'normal',
+        title: `Subscription ${statusLabel} (${rawPlanName})`,
+        description: rawSubStatus === 'suspended'
+          ? 'Your TouchQR account requires billing attention to keep ordering active.'
+          : 'Your TouchQR business license is verified with automated protections.',
+        timestamp: statusLabel,
+        group: 'today',
+        read: readIds.has(billId),
+        source: 'TouchQR Billing',
+        actionLabel: 'View Billing',
+        actionTab: 'settings',
+        actionDrawer: 'subscription'
+      });
+    }
 
     // 4. Menu Availability Notifications
-    if (soldOutDishes.length > 0) {
+    if (prefSystemAlerts && soldOutDishes.length > 0) {
       const dishNames = soldOutDishes.slice(0, 2).map(d => d.name).join(', ');
       const menuId = `notif-menu-soldout-${soldOutDishes.length}`;
       list.push({
@@ -214,23 +303,25 @@ export default function NotificationView({
     }
 
     // 5. Security Notification
-    list.push({
-      id: 'notif-sec-1',
-      type: 'security',
-      priority: 'normal',
-      title: 'Admin Session Verified',
-      description: `Verified session active. Your credentials and KDS PIN are protected.`,
-      timestamp: 'Security',
-      group: 'earlier',
-      read: true,
-      source: 'Security Center',
-      actionLabel: 'Review Security',
-      actionTab: 'settings',
-      actionDrawer: 'security'
-    });
+    if (prefSecurityAlerts) {
+      list.push({
+        id: 'notif-sec-1',
+        type: 'security',
+        priority: 'normal',
+        title: 'Admin Session Verified',
+        description: 'Verified session active. Your credentials and KDS PIN are protected.',
+        timestamp: 'Security',
+        group: 'earlier',
+        read: true,
+        source: 'Security Center',
+        actionLabel: 'Review Security',
+        actionTab: 'settings',
+        actionDrawer: 'security'
+      });
+    }
 
     return list;
-  }, [pendingOrders, pendingCalls, soldOutDishes, restaurantInfo, settingsForm, terminology, readIds]);
+  }, [pendingOrders, pendingCalls, soldOutDishes, restaurantInfo, settingsForm, resolvedCaps, terminology, readIds, prefOrderAlerts, prefPaymentAlerts, prefSystemAlerts, prefSecurityAlerts]);
 
   // Filtered Notifications
   const filteredNotifs = useMemo(() => {
@@ -247,9 +338,10 @@ export default function NotificationView({
   const todayCount = useMemo(() => notifications.filter(n => n.group === 'today').length, [notifications]);
 
   const handleMarkAllRead = () => {
-    setReadIds(new Set(notifications.map(n => n.id)));
-    setSuccessToast('✓ All notifications marked as read');
-    setTimeout(() => setSuccessToast(''), 3000);
+    const nextSet = new Set(notifications.map(n => n.id));
+    setReadIds(nextSet);
+    persistReadIds(nextSet);
+    showTimedToast('✓ All notifications marked as read');
   };
 
   const handleMarkSingleRead = (id) => {
@@ -257,13 +349,40 @@ export default function NotificationView({
       if (prev.has(id)) return prev;
       const next = new Set(prev);
       next.add(id);
+      persistReadIds(next);
       return next;
     });
   };
 
-  const handleActionClick = (notif, e) => {
+  const handleActionClick = async (notif, e) => {
     if (e) e.stopPropagation();
     handleMarkSingleRead(notif.id);
+
+    const call = notif.serviceCallData;
+    if (call && call.id && notif.actionLabel === 'Resolve Call' && onResolveServiceRequest) {
+      setProcessingActionId(call.id);
+      try {
+        await onResolveServiceRequest(call.id);
+        showTimedToast('✓ Service call resolved');
+      } catch (err) {
+        showTimedToast(`⚠️ ${err?.message || 'Failed to resolve call'}`);
+      } finally {
+        setProcessingActionId(null);
+      }
+      return;
+    }
+    if (call && call.id && notif.actionLabel === 'Approve Presence' && onApprovePresenceRequest) {
+      setProcessingActionId(call.id);
+      try {
+        await onApprovePresenceRequest(call.id);
+        showTimedToast('✓ Presence approved');
+      } catch (err) {
+        showTimedToast(`⚠️ ${err?.message || 'Failed to approve presence'}`);
+      } finally {
+        setProcessingActionId(null);
+      }
+      return;
+    }
 
     if (notif.actionTab && onNavigate) {
       onNavigate(notif.actionTab, notif.actionDrawer || null);
@@ -273,31 +392,31 @@ export default function NotificationView({
   const handleRequestPush = async () => {
     if ('Notification' in window) {
       if (Notification.permission === 'granted') {
+        const ok = token ? await ensureAdminPushSubscription(token) : false;
         setPrefPushEnabled(true);
-        if (token) void ensureAdminPushSubscription(token);
-        setSuccessToast('🔔 Browser push notifications are already enabled!');
+        showTimedToast(ok || !token ? '🔔 Browser push notifications are enabled!' : '⚠️ Push permission granted, but subscription sync failed.');
         return;
       }
       if (Notification.permission === 'denied') {
         setPrefPushEnabled(false);
-        alert('Push notifications are blocked in your browser settings. Please allow notifications in browser permissions.');
+        showTimedToast('⚠️ Push notifications are blocked in browser permissions.');
         return;
       }
       try {
         const perm = await Notification.requestPermission();
         if (perm === 'granted') {
           setPrefPushEnabled(true);
-          if (token) void ensureAdminPushSubscription(token);
-          setSuccessToast('🔔 Browser push notifications enabled!');
+          const ok = token ? await ensureAdminPushSubscription(token) : false;
+          showTimedToast(ok || !token ? '🔔 Browser push notifications enabled!' : '⚠️ Permission granted, but push sync failed. Retry shortly.');
         } else {
           setPrefPushEnabled(false);
-          alert('Push notifications were not granted. Please enable them in browser settings.');
+          showTimedToast('Push notifications were not granted.');
         }
       } catch (err) {
         console.warn('Push request error:', err);
       }
     } else {
-      alert('Push notifications not supported on this device/browser.');
+      showTimedToast('Push notifications are not supported on this device/browser.');
     }
   };
 
@@ -540,6 +659,7 @@ export default function NotificationView({
           <span>{successToast}</span>
           <button
             type="button"
+            aria-label="Dismiss notification toast"
             onClick={() => setSuccessToast('')}
             style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 0 }}
           >
@@ -705,7 +825,6 @@ export default function NotificationView({
             { id: 'orders', label: 'Orders' },
             { id: 'payments', label: 'Payments' },
             { id: 'system', label: 'System' },
-            { id: 'reviews', label: 'Reviews' },
             { id: 'security', label: 'Security' }
           ].map(f => (
             <button
@@ -781,10 +900,19 @@ export default function NotificationView({
                       return (
                         <div
                           key={notif.id}
+                          role="button"
+                          tabIndex={0}
                           className="notif-row-card"
                           onClick={() => {
                             handleMarkSingleRead(notif.id);
                             setSelectedNotif(notif);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleMarkSingleRead(notif.id);
+                              setSelectedNotif(notif);
+                            }
                           }}
                           style={{
                             background: isUnread ? '#FDFBF7' : '#FFFFFF',
@@ -837,9 +965,41 @@ export default function NotificationView({
                               </span>
 
                               <div style={{ display: 'flex', gap: '6px' }}>
+                                {notif.serviceCallData?.request_type === 'presence_verification' && onRejectPresenceRequest && (
+                                  <button
+                                    type="button"
+                                    disabled={processingActionId === notif.serviceCallData.id}
+                                    onClick={async (e) => {
+                                      e.stopPropagation();
+                                      setProcessingActionId(notif.serviceCallData.id);
+                                      try {
+                                        await onRejectPresenceRequest(notif.serviceCallData.id);
+                                        showTimedToast('Presence request rejected');
+                                      } catch (err) {
+                                        showTimedToast(`⚠️ ${err?.message || 'Failed to reject'}`);
+                                      } finally {
+                                        setProcessingActionId(null);
+                                      }
+                                    }}
+                                    style={{
+                                      padding: '4px 10px',
+                                      borderRadius: '8px',
+                                      border: '1px solid #FECACA',
+                                      background: '#FEF2F2',
+                                      color: '#B91C1C',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 800,
+                                      cursor: processingActionId === notif.serviceCallData.id ? 'wait' : 'pointer',
+                                      opacity: processingActionId === notif.serviceCallData.id ? 0.65 : 1
+                                    }}
+                                  >
+                                    Reject
+                                  </button>
+                                )}
                                 {notif.actionLabel && (
                                   <button
                                     type="button"
+                                    disabled={notif.serviceCallData?.id && processingActionId === notif.serviceCallData.id}
                                     onClick={(e) => handleActionClick(notif, e)}
                                     style={{
                                       padding: '4px 10px',
@@ -849,13 +1009,14 @@ export default function NotificationView({
                                       color: '#FFFFFF',
                                       fontSize: '0.72rem',
                                       fontWeight: 800,
-                                      cursor: 'pointer',
+                                      cursor: notif.serviceCallData?.id && processingActionId === notif.serviceCallData.id ? 'wait' : 'pointer',
                                       display: 'inline-flex',
                                       alignItems: 'center',
-                                      gap: '4px'
+                                      gap: '4px',
+                                      opacity: notif.serviceCallData?.id && processingActionId === notif.serviceCallData.id ? 0.65 : 1
                                     }}
                                   >
-                                    <span>{notif.actionLabel}</span>
+                                    <span>{notif.serviceCallData?.id && processingActionId === notif.serviceCallData.id ? 'Processing...' : notif.actionLabel}</span>
                                     <ChevronRight size={12} />
                                   </button>
                                 )}
@@ -939,22 +1100,32 @@ export default function NotificationView({
               <span>Alert Channels</span>
             </strong>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.74rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ color: '#334155' }}>🔊 Audio Chimes:</span>
-                <span style={{ color: '#059669', fontWeight: 800 }}>Enabled</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ color: '#334155' }}>🔔 Browser Push:</span>
-                <span style={{ color: prefPushEnabled ? '#059669' : '#D97706', fontWeight: 800 }}>
-                  {prefPushEnabled ? 'Granted' : 'Default / Not Granted'}
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ color: '#334155' }}>🖨️ Thermal Auto-Print:</span>
-                <span style={{ color: '#059669', fontWeight: 800 }}>Ready</span>
-              </div>
-            </div>
+            {(() => {
+              const alarmEnabled = settingsForm?.order_alarm_enabled !== false && settingsForm?.order_alarm_enabled !== 0 && settingsForm?.order_alarm_enabled !== '0';
+              const autoPrintEnabled = Boolean(settingsForm?.auto_print_kot || settingsForm?.auto_print_bill || restaurantInfo?.auto_print_kot || restaurantInfo?.auto_print_bill);
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.74rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ color: '#334155' }}>🔊 Audio Chimes:</span>
+                    <span style={{ color: !alarmEnabled ? '#64748B' : isAudioReady ? '#059669' : '#D97706', fontWeight: 800 }}>
+                      {!alarmEnabled ? 'Muted in Setup' : isAudioReady ? 'Active' : 'Tap Sound Banner'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ color: '#334155' }}>🔔 Browser Push:</span>
+                    <span style={{ color: prefPushEnabled ? '#059669' : '#D97706', fontWeight: 800 }}>
+                      {prefPushEnabled ? 'Granted' : 'Default / Not Granted'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ color: '#334155' }}>🖨️ Thermal Auto-Print:</span>
+                    <span style={{ color: autoPrintEnabled ? '#059669' : '#64748B', fontWeight: 800 }}>
+                      {autoPrintEnabled ? 'Auto-Print Enabled' : 'Manual Print'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
             {!prefPushEnabled && (
               <button
@@ -983,7 +1154,12 @@ export default function NotificationView({
           5. FOCUSED NOTIFICATION DETAIL MODAL
          ========================================================================= */}
       {selectedNotif && (
-        <div style={{
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Notification Details"
+          onClick={(e) => { if (e.target === e.currentTarget) setSelectedNotif(null); }}
+          style={{
           position: 'fixed',
           top: 0,
           left: 0,
@@ -1028,6 +1204,7 @@ export default function NotificationView({
               </div>
               <button
                 type="button"
+                aria-label="Close notification details"
                 onClick={() => setSelectedNotif(null)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', flexShrink: 0 }}
               >
@@ -1056,11 +1233,10 @@ export default function NotificationView({
               {selectedNotif.actionLabel && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const actionTab = selectedNotif.actionTab;
-                    const actionDrawer = selectedNotif.actionDrawer;
+                  onClick={async () => {
+                    const target = selectedNotif;
                     setSelectedNotif(null);
-                    if (actionTab && onNavigate) onNavigate(actionTab, actionDrawer);
+                    await handleActionClick(target);
                   }}
                   style={{ flex: 1.4, height: '38px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
                 >
@@ -1076,7 +1252,12 @@ export default function NotificationView({
           6. NOTIFICATION PREFERENCES MODAL
          ========================================================================= */}
       {showPreferencesModal && (
-        <div style={{
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Notification Preferences"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowPreferencesModal(false); }}
+          style={{
           position: 'fixed',
           top: 0,
           left: 0,
@@ -1116,6 +1297,7 @@ export default function NotificationView({
               </div>
               <button
                 type="button"
+                aria-label="Close notification preferences"
                 onClick={() => setShowPreferencesModal(false)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
               >

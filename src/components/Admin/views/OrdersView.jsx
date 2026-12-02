@@ -46,7 +46,7 @@ function subscribeTimeTicker(cb) {
     timeTickerIntervalId = setInterval(() => {
       const now = Date.now();
       timeTickerSubscribers.forEach((fn) => {
-        try { fn(now); } catch (_) {}
+        try { fn(now); } catch (_) { }
       });
     }, 10000);
   }
@@ -420,6 +420,12 @@ const OrdersView = React.memo(function OrdersView({
     const raw = String(req.table_number || '').trim();
     const expType = req.space_type ? String(req.space_type).toLowerCase() : null;
 
+    if (expType === 'counter' || /^counter(?:\s*[:#\-]\s*counter)?$/i.test(raw)) {
+      return { space_type: 'counter', space_number: 'COUNTER' };
+    }
+    if (expType === 'cinema_seat' || expType === 'cinema' || /^(?:screen\s*\d+|seat\b|s?\d+[\-_:][a-z0-9]+[\-_:]\d+)/i.test(raw)) {
+      return { space_type: 'cinema_seat', space_number: raw };
+    }
     if (/^cabin\s*#?\s*(\d+)/i.test(raw)) {
       const m = raw.match(/^cabin\s*#?\s*(\d+)/i);
       return { space_type: 'cabin', space_number: String(m[1]) };
@@ -662,6 +668,20 @@ const OrdersView = React.memo(function OrdersView({
     setCustomRejectReason('');
   };
 
+  const handleResolveCall = async (reqId) => {
+    if (!reqId || !onResolveServiceRequest) return;
+    if (pendingPresenceReqIdsRef.current.has(reqId) || processingReqState[reqId]) return;
+    pendingPresenceReqIdsRef.current.add(reqId);
+    setProcessingReqState(prev => ({ ...prev, [reqId]: 'resolving' }));
+    try {
+      await onResolveServiceRequest(reqId);
+    } catch (_) {
+    } finally {
+      pendingPresenceReqIdsRef.current.delete(reqId);
+      setProcessingReqState(prev => ({ ...prev, [reqId]: null }));
+    }
+  };
+
   const handleConfirmReject = async () => {
     if (!rejectingModalReq || !onRejectPresenceRequest) return;
     const reqId = rejectingModalReq.id;
@@ -703,14 +723,22 @@ const OrdersView = React.memo(function OrdersView({
     if (!str) return isCinema ? 'Screen 1 • Seat 1' : isHotel ? 'Room 101' : 'Table 1';
 
     let spaceLabel = '';
-    if (isCinema) {
-      spaceLabel = `🎬 ${str.toLowerCase().startsWith('screen') ? str : `Screen 1 • Seat ${str}`}`;
+    if (isCinema || spaceType === 'cinema_seat' || spaceType === 'cinema') {
+      const cMatch = str.match(/^(?:screen\s*(\d+)[\s\-•]+row\s*([a-z0-9]+)[\s\-•]+seat\s*(\d+)|s?(\d+)[\-_]([a-z0-9]+)[\-_](\d+))/i);
+      if (cMatch) {
+        const sc = String(parseInt(cMatch[1] || cMatch[4], 10));
+        const rw = (cMatch[2] || cMatch[5]).toUpperCase();
+        const st = String(parseInt(cMatch[3] || cMatch[6], 10));
+        spaceLabel = `🎬 Screen ${sc} • Row ${rw} • Seat ${st}`;
+      } else {
+        spaceLabel = `🎬 ${str.toLowerCase().startsWith('screen') ? str : `Screen 1 • Seat ${str}`}`;
+      }
     } else if (spaceType === 'room' || isHotel || /^room\s*#?\d+/i.test(str)) {
       spaceLabel = `🏨 ${str.toLowerCase().startsWith('room') ? str : `Room ${str}`}`;
     } else if (spaceType === 'cabin' || /^cabin\s*#?\d+/i.test(str)) {
       spaceLabel = `🛋️ ${str.toLowerCase().startsWith('cabin') ? str : `Cabin ${str}`}`;
     } else if (spaceType === 'vip' || /^vip\s*#?\d+/i.test(str)) {
-      spaceLabel = `👑 ${str.toUpperCase()}`;
+      spaceLabel = `👑 ${/^vip\b/i.test(str) ? str.toUpperCase() : `VIP ${str.toUpperCase()}`}`;
     } else {
       spaceLabel = `🍽️ ${str.toLowerCase().startsWith('table') ? str : `Table ${str}`}`;
     }
@@ -1975,64 +2003,64 @@ const OrdersView = React.memo(function OrdersView({
                                   (order.status === 'accepted' && Number(order.sent_to_kds) === 1)
                                 );
                                 return (
-                                <>
-                                  {showSyncedKdsReadyBtn ? (
+                                  <>
+                                    {showSyncedKdsReadyBtn ? (
+                                      <button
+                                        onClick={() => {
+                                          if (!onUpdateStatus) return null;
+                                          const readyStatus = ['accepted', 'preparing', 'kitchen'].includes(order.status) ? order.status : 'kitchen';
+                                          return onUpdateStatus(order.id, readyStatus, { kitchen_prepared: 1 });
+                                        }}
+                                        style={{
+                                          padding: '6px 11px',
+                                          borderRadius: '8px',
+                                          background: '#10B981',
+                                          color: '#FFFFFF',
+                                          border: 'none',
+                                          fontSize: '0.74rem',
+                                          fontWeight: 800,
+                                          cursor: 'pointer'
+                                        }}
+                                        title="Mark food ready in kitchen (syncs live with KDS)"
+                                      >
+                                        🍳 Ready
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); if (onUpdateStatus) onUpdateStatus(order.id, 'served'); }}
+                                        style={{
+                                          padding: '6px 12px',
+                                          borderRadius: '8px',
+                                          background: isKitchenPrepDone ? '#0D9488' : '#0284C7',
+                                          color: '#FFFFFF',
+                                          border: 'none',
+                                          fontSize: '0.74rem',
+                                          fontWeight: 800,
+                                          cursor: 'pointer'
+                                        }}
+                                        title={isCinema ? 'Deliver snacks to guest seat' : isHotel ? 'Deliver food to guest room' : isKitchenPrepDone ? 'Kitchen marked food ready — mark delivered to table' : 'Mark served to table'}
+                                      >
+                                        {getKitchenAdvanceLabel(order, { compact: true })}
+                                      </button>
+                                    )}
                                     <button
-                                      onClick={() => {
-                                        if (!onUpdateStatus) return null;
-                                        const readyStatus = ['accepted', 'preparing', 'kitchen'].includes(order.status) ? order.status : 'kitchen';
-                                        return onUpdateStatus(order.id, readyStatus, { kitchen_prepared: 1 });
-                                      }}
+                                      onClick={() => handleRejectOrder(order)}
                                       style={{
-                                        padding: '6px 11px',
+                                        padding: '6px 10px',
                                         borderRadius: '8px',
-                                        background: '#10B981',
-                                        color: '#FFFFFF',
-                                        border: 'none',
+                                        background: '#FEE2E2',
+                                        color: '#DC2626',
+                                        border: '1px solid #FCA5A5',
                                         fontSize: '0.74rem',
                                         fontWeight: 800,
                                         cursor: 'pointer'
                                       }}
-                                      title="Mark food ready in kitchen (syncs live with KDS)"
+                                      title="Cancel order in kitchen (dish unavailable or guest cancelled)"
                                     >
-                                      🍳 Ready
+                                      ✕ Cancel
                                     </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => { e.stopPropagation(); if (onUpdateStatus) onUpdateStatus(order.id, 'served'); }}
-                                      style={{
-                                        padding: '6px 12px',
-                                        borderRadius: '8px',
-                                        background: isKitchenPrepDone ? '#0D9488' : '#0284C7',
-                                        color: '#FFFFFF',
-                                        border: 'none',
-                                        fontSize: '0.74rem',
-                                        fontWeight: 800,
-                                        cursor: 'pointer'
-                                      }}
-                                      title={isCinema ? 'Deliver snacks to guest seat' : isHotel ? 'Deliver food to guest room' : isKitchenPrepDone ? 'Kitchen marked food ready — mark delivered to table' : 'Mark served to table'}
-                                    >
-                                      {getKitchenAdvanceLabel(order, { compact: true })}
-                                    </button>
-                                  )}
-                                  <button
-                                    onClick={() => handleRejectOrder(order)}
-                                    style={{
-                                      padding: '6px 10px',
-                                      borderRadius: '8px',
-                                      background: '#FEE2E2',
-                                      color: '#DC2626',
-                                      border: '1px solid #FCA5A5',
-                                      fontSize: '0.74rem',
-                                      fontWeight: 800,
-                                      cursor: 'pointer'
-                                    }}
-                                    title="Cancel order in kitchen (dish unavailable or guest cancelled)"
-                                  >
-                                    ✕ Cancel
-                                  </button>
-                                </>
+                                  </>
                                 );
                               })()}
 
@@ -2445,64 +2473,64 @@ const OrdersView = React.memo(function OrdersView({
                               (order.status === 'accepted' && Number(order.sent_to_kds) === 1)
                             );
                             return (
-                            <>
-                              {showSyncedKdsReadyBtn ? (
+                              <>
+                                {showSyncedKdsReadyBtn ? (
+                                  <button
+                                    onClick={() => {
+                                      if (!onUpdateStatus) return null;
+                                      const readyStatus = ['accepted', 'preparing', 'kitchen'].includes(order.status) ? order.status : 'kitchen';
+                                      return onUpdateStatus(order.id, readyStatus, { kitchen_prepared: 1 });
+                                    }}
+                                    style={{
+                                      padding: '8px 13px',
+                                      borderRadius: '10px',
+                                      background: '#10B981',
+                                      color: '#FFFFFF',
+                                      border: 'none',
+                                      fontSize: '0.78rem',
+                                      fontWeight: 800,
+                                      cursor: 'pointer'
+                                    }}
+                                    title="Mark food ready in kitchen (syncs live with KDS)"
+                                  >
+                                    🍳 Ready
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); if (onUpdateStatus) onUpdateStatus(order.id, 'served'); }}
+                                    style={{
+                                      padding: '8px 14px',
+                                      borderRadius: '10px',
+                                      background: isKitchenPrepDone ? '#0D9488' : '#0284C7',
+                                      color: '#FFFFFF',
+                                      border: 'none',
+                                      fontSize: '0.78rem',
+                                      fontWeight: 800,
+                                      cursor: 'pointer'
+                                    }}
+                                    title={isCinema ? 'Deliver snacks to guest seat' : isHotel ? 'Deliver food to guest room' : isKitchenPrepDone ? 'Kitchen marked food ready — mark delivered to table' : 'Mark served to table'}
+                                  >
+                                    {getKitchenAdvanceLabel(order, { compact: true })}
+                                  </button>
+                                )}
                                 <button
-                                  onClick={() => {
-                                    if (!onUpdateStatus) return null;
-                                    const readyStatus = ['accepted', 'preparing', 'kitchen'].includes(order.status) ? order.status : 'kitchen';
-                                    return onUpdateStatus(order.id, readyStatus, { kitchen_prepared: 1 });
-                                  }}
+                                  onClick={() => handleRejectOrder(order)}
                                   style={{
-                                    padding: '8px 13px',
+                                    padding: '8px 12px',
                                     borderRadius: '10px',
-                                    background: '#10B981',
-                                    color: '#FFFFFF',
-                                    border: 'none',
+                                    background: '#FEE2E2',
+                                    color: '#DC2626',
+                                    border: '1px solid #FCA5A5',
                                     fontSize: '0.78rem',
                                     fontWeight: 800,
                                     cursor: 'pointer'
                                   }}
-                                  title="Mark food ready in kitchen (syncs live with KDS)"
+                                  title="Cancel order in kitchen (dish unavailable or guest cancelled)"
                                 >
-                                  🍳 Ready
+                                  ✕ Cancel
                                 </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); if (onUpdateStatus) onUpdateStatus(order.id, 'served'); }}
-                                  style={{
-                                    padding: '8px 14px',
-                                    borderRadius: '10px',
-                                    background: isKitchenPrepDone ? '#0D9488' : '#0284C7',
-                                    color: '#FFFFFF',
-                                    border: 'none',
-                                    fontSize: '0.78rem',
-                                    fontWeight: 800,
-                                    cursor: 'pointer'
-                                  }}
-                                  title={isCinema ? 'Deliver snacks to guest seat' : isHotel ? 'Deliver food to guest room' : isKitchenPrepDone ? 'Kitchen marked food ready — mark delivered to table' : 'Mark served to table'}
-                                >
-                                  {getKitchenAdvanceLabel(order, { compact: true })}
-                                </button>
-                              )}
-                              <button
-                                onClick={() => handleRejectOrder(order)}
-                                style={{
-                                  padding: '8px 12px',
-                                  borderRadius: '10px',
-                                  background: '#FEE2E2',
-                                  color: '#DC2626',
-                                  border: '1px solid #FCA5A5',
-                                  fontSize: '0.78rem',
-                                  fontWeight: 800,
-                                  cursor: 'pointer'
-                                }}
-                                title="Cancel order in kitchen (dish unavailable or guest cancelled)"
-                              >
-                                ✕ Cancel
-                              </button>
-                            </>
+                              </>
                             );
                           })()}
 
@@ -3183,7 +3211,9 @@ const OrdersView = React.memo(function OrdersView({
                           </div>
                         ) : (
                           <button
-                            onClick={() => onResolveServiceRequest && onResolveServiceRequest(space.serviceRequest.id)}
+                            type="button"
+                            disabled={Boolean(processingReqState[space.serviceRequest.id])}
+                            onClick={() => handleResolveCall(space.serviceRequest.id)}
                             style={{
                               width: '100%',
                               padding: '7px 10px',
@@ -3194,10 +3224,11 @@ const OrdersView = React.memo(function OrdersView({
                               border: 'none',
                               fontSize: '0.72rem',
                               fontWeight: 800,
-                              cursor: 'pointer'
+                              cursor: processingReqState[space.serviceRequest.id] ? 'wait' : 'pointer',
+                              opacity: processingReqState[space.serviceRequest.id] ? 0.65 : 1
                             }}
                           >
-                            ✓ Attend Call
+                            {processingReqState[space.serviceRequest.id] ? 'Clearing...' : '✓ Attend Call'}
                           </button>
                         )
                       )}
@@ -3366,7 +3397,8 @@ const OrdersView = React.memo(function OrdersView({
                         </div>
                         <button
                           type="button"
-                          onClick={() => onResolveServiceRequest && onResolveServiceRequest(req.id)}
+                          disabled={Boolean(processingReqState[req.id])}
+                          onClick={() => handleResolveCall(req.id)}
                           style={{
                             padding: '8px 10px',
                             minHeight: '36px',
@@ -3376,15 +3408,18 @@ const OrdersView = React.memo(function OrdersView({
                             border: '1px solid #CBD5E1',
                             fontSize: '0.72rem',
                             fontWeight: 600,
-                            cursor: 'pointer'
+                            cursor: processingReqState[req.id] ? 'wait' : 'pointer',
+                            opacity: processingReqState[req.id] ? 0.65 : 1
                           }}
                         >
-                          Dismiss Call
+                          {processingReqState[req.id] ? 'Dismissing...' : 'Dismiss Call'}
                         </button>
                       </div>
                     ) : (
                       <button
-                        onClick={() => onResolveServiceRequest && onResolveServiceRequest(req.id)}
+                        type="button"
+                        disabled={Boolean(processingReqState[req.id])}
+                        onClick={() => handleResolveCall(req.id)}
                         style={{
                           padding: '9px 14px',
                           borderRadius: '10px',
@@ -3393,14 +3428,15 @@ const OrdersView = React.memo(function OrdersView({
                           border: 'none',
                           fontSize: '0.78rem',
                           fontWeight: 800,
-                          cursor: 'pointer',
+                          cursor: processingReqState[req.id] ? 'wait' : 'pointer',
+                          opacity: processingReqState[req.id] ? 0.65 : 1,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           gap: '6px'
                         }}
                       >
-                        ✓ Mark Attended & Clear
+                        {processingReqState[req.id] ? 'Clearing...' : '✓ Mark Attended & Clear'}
                       </button>
                     )}
                   </div>
@@ -3704,6 +3740,7 @@ const OrdersView = React.memo(function OrdersView({
               {/* Bill Breakdown */}
               <div style={{ background: '#F8FAFC', padding: '16px', borderRadius: '14px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {(() => {
+                  const selDetails = selectedOrder ? sessionDetailsMap.get(selectedOrder.id) : null;
                   const selTaxStored = Number(selectedOrder.tax_amount || selectedOrder.gst_amount || (Number(selectedOrder.cgst_amount || 0) + Number(selectedOrder.sgst_amount || 0)));
                   const useSessionTotals = Boolean(selDetails?.isMultiRound || (selDetails && !isOrderSettledFlag(selectedOrder) && selDetails.totalRoundsCount > 0));
                   const displaySub = useSessionTotals
@@ -3944,73 +3981,73 @@ const OrdersView = React.memo(function OrdersView({
                   (selectedOrder.status === 'accepted' && Number(selectedOrder.sent_to_kds) === 1)
                 );
                 return (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div className="orders-drawer-cta-grid" style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px' }}>
-                    {showDrawerKdsReadyBtn ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div className="orders-drawer-cta-grid" style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px' }}>
+                      {showDrawerKdsReadyBtn ? (
+                        <button
+                          onClick={() => {
+                            const targetKitchenStatus = ['accepted', 'preparing', 'kitchen'].includes(selectedOrder.status) ? selectedOrder.status : 'kitchen';
+                            if (onUpdateStatus) onUpdateStatus(selectedOrder.id, targetKitchenStatus, { kitchen_prepared: 1 });
+                            setSelectedOrder(prev => prev ? { ...prev, kitchen_prepared: 1 } : null);
+                          }}
+                          style={{
+                            width: '100%',
+                            padding: '12px',
+                            borderRadius: '12px',
+                            background: '#10B981',
+                            color: '#FFFFFF',
+                            fontSize: '0.86rem',
+                            fontWeight: 900,
+                            border: 'none',
+                            cursor: 'pointer',
+                            boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
+                          }}
+                        >
+                          🍳 Mark Food Ready (Sync with Kitchen KDS)
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            if (onUpdateStatus) onUpdateStatus(selectedOrder.id, 'served');
+                            setSelectedOrder(null);
+                          }}
+                          style={{
+                            width: '100%',
+                            padding: '12px',
+                            borderRadius: '12px',
+                            background: isKitchenPreparedFlag(selectedOrder) ? '#0D9488' : '#0284C7',
+                            color: '#FFFFFF',
+                            fontSize: '0.84rem',
+                            fontWeight: 900,
+                            border: 'none',
+                            cursor: 'pointer',
+                            boxShadow: '0 2px 8px rgba(2, 132, 199, 0.3)'
+                          }}
+                        >
+                          {getKitchenAdvanceLabel(selectedOrder)}
+                        </button>
+                      )}
                       <button
                         onClick={() => {
-                          const targetKitchenStatus = ['accepted', 'preparing', 'kitchen'].includes(selectedOrder.status) ? selectedOrder.status : 'kitchen';
-                          if (onUpdateStatus) onUpdateStatus(selectedOrder.id, targetKitchenStatus, { kitchen_prepared: 1 });
-                          setSelectedOrder(prev => prev ? { ...prev, kitchen_prepared: 1 } : null);
-                        }}
-                        style={{
-                          width: '100%',
-                          padding: '12px',
-                          borderRadius: '12px',
-                          background: '#10B981',
-                          color: '#FFFFFF',
-                          fontSize: '0.86rem',
-                          fontWeight: 900,
-                          border: 'none',
-                          cursor: 'pointer',
-                          boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
-                        }}
-                      >
-                        🍳 Mark Food Ready (Sync with Kitchen KDS)
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          if (onUpdateStatus) onUpdateStatus(selectedOrder.id, 'served');
+                          handleRejectOrder(selectedOrder);
                           setSelectedOrder(null);
                         }}
                         style={{
-                          width: '100%',
-                          padding: '12px',
+                          padding: '12px 16px',
                           borderRadius: '12px',
-                          background: isKitchenPreparedFlag(selectedOrder) ? '#0D9488' : '#0284C7',
-                          color: '#FFFFFF',
+                          background: '#FEE2E2',
+                          color: '#DC2626',
+                          border: '1px solid #FCA5A5',
                           fontSize: '0.84rem',
-                          fontWeight: 900,
-                          border: 'none',
-                          cursor: 'pointer',
-                          boxShadow: '0 2px 8px rgba(2, 132, 199, 0.3)'
+                          fontWeight: 800,
+                          cursor: 'pointer'
                         }}
+                        title="Cancel order during kitchen preparation (items unavailable or guest cancelled)"
                       >
-                        {getKitchenAdvanceLabel(selectedOrder)}
+                        ✕ Cancel Order
                       </button>
-                    )}
-                    <button
-                      onClick={() => {
-                        handleRejectOrder(selectedOrder);
-                        setSelectedOrder(null);
-                      }}
-                      style={{
-                        padding: '12px 16px',
-                        borderRadius: '12px',
-                        background: '#FEE2E2',
-                        color: '#DC2626',
-                        border: '1px solid #FCA5A5',
-                        fontSize: '0.84rem',
-                        fontWeight: 800,
-                        cursor: 'pointer'
-                      }}
-                      title="Cancel order during kitchen preparation (items unavailable or guest cancelled)"
-                    >
-                      ✕ Cancel Order
-                    </button>
+                    </div>
                   </div>
-                </div>
                 );
               })()}
 

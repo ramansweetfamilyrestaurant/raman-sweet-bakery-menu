@@ -434,9 +434,16 @@ const svgSandboxHeaders = {
 app.use('/uploads', express.static(uploadsDir, svgSandboxHeaders));
 app.use('/images', express.static(path.resolve('public/images'), svgSandboxHeaders));
 
+const isBrowserHtmlNav = (req) =>
+  req.method === 'GET' &&
+  !String(req.originalUrl || '').startsWith('/api/') &&
+  String(req.headers.accept || '').includes('text/html');
+
 // API Routes (Dual-mounted for standard Express & Vercel Serverless Function rewrites)
-app.use(['/api/superadmin', '/superadmin'], superadminRoutes);
-app.use(['/api/admin', '/admin'], adminRoutes);
+app.use('/api/superadmin', superadminRoutes);
+app.use('/superadmin', (req, res, next) => (isBrowserHtmlNav(req) ? next() : superadminRoutes(req, res, next)));
+app.use('/api/admin', adminRoutes);
+app.use('/admin', (req, res, next) => (isBrowserHtmlNav(req) ? next() : adminRoutes(req, res, next)));
 app.use(['/api/payment', '/payment'], paymentRoutes);
 app.post(['/api/webhooks/cashfree', '/webhooks/cashfree'], handleCashfreeWebhook);
 app.use(['/api', '/'], apiRoutes);
@@ -451,7 +458,7 @@ const distDir = path.resolve('dist');
 if (fs.existsSync(distDir)) {
   app.use(express.static(distDir, {
     setHeaders: (res, filePath) => {
-      if (filePath.endsWith('.html')) {
+      if (filePath.endsWith('.html') || filePath.endsWith('sw.js') || filePath.endsWith('manifest.json')) {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');

@@ -12,10 +12,12 @@ export function publishOrderLiveEvent(restaurantId, payload = {}) {
   if (!rid || !Number.isFinite(rid)) return;
   bus.emit(`resto:${rid}`, {
     restaurant_id: rid,
+    event_type: payload.eventType ?? payload.event_type ?? 'order_update',
     order_id: payload.orderId ?? payload.order_id ?? null,
     primary_order_id: payload.primaryOrderId ?? payload.primary_order_id ?? null,
     session_id: payload.sessionId ?? payload.session_id ?? null,
     table_number: payload.tableNumber ?? payload.table_number ?? null,
+    space_type: payload.spaceType ?? payload.space_type ?? null,
     status: payload.status ?? null,
     kitchen_prepared: payload.kitchen_prepared ?? null,
     sent_to_kds: payload.sent_to_kds ?? null,

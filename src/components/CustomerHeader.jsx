@@ -155,7 +155,7 @@ export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceL
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{getDisplayBadge()}</span>
               </span>
 
-              {onCallStaff && !isCounterSpace && !isCinemaSpace && (
+              {onCallStaff && !isCounterSpace && !isCinemaSpace && (info?.show_waiter_call !== false && info?.show_waiter_call !== 0 && info?.show_waiter_call !== '0') && (
                 <button
                   type="button"
                   onClick={onCallStaff}

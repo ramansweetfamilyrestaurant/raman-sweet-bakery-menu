@@ -20,14 +20,17 @@ self.addEventListener('push', (event) => {
   const title = payload.title || '🛎️ TouchQR Live Alert';
   const options = {
     body: payload.body || 'New activity in your restaurant.',
-    icon: payload.icon || '/favicon.svg',
-    badge: payload.badge || '/favicon.svg',
+    icon: payload.icon || '/icon-192.png',
+    badge: payload.badge || '/badge-96.png',
     tag: payload.tag || 'touchqr-live-alert',
     renotify: true,
     requireInteraction: payload.requireInteraction !== false,
     vibrate: Array.isArray(payload.vibrate) ? payload.vibrate : [300, 100, 300, 100, 400],
     data: {
       url: payload.url || '/admin',
+      tab: payload.tab || null,
+      spaceType: payload.spaceType || null,
+      spaceNumber: payload.spaceNumber || null,
       type: payload.type || 'order_alert',
       orderId: payload.orderId || null
     }
@@ -38,7 +41,16 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification && event.notification.data && event.notification.data.url) || '/admin';
+  const rawData = (event.notification && event.notification.data) || {};
+  const rawTargetUrl = rawData.url || '/admin';
+  let resolvedTargetUrl = rawTargetUrl;
+  let targetSlug = '';
+  try {
+    const targetParsed = new URL(rawTargetUrl, self.location.origin);
+    resolvedTargetUrl = targetParsed.href;
+    const targetSlugMatch = targetParsed.pathname.match(/^\/([^/]+)\/admin(\/|$)/);
+    if (targetSlugMatch) targetSlug = targetSlugMatch[1].toLowerCase();
+  } catch (_) {}
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
@@ -47,15 +59,18 @@ self.addEventListener('notificationclick', (event) => {
         try {
           const parsedUrl = new URL(client.url);
           const isSameOrigin = parsedUrl.origin === self.location.origin;
+          const slugMatch = parsedUrl.pathname.match(/^\/([^/]+)\/admin(\/|$)/);
           const isAdminRoute =
             parsedUrl.pathname === '/admin' ||
             parsedUrl.pathname.startsWith('/admin/') ||
-            /^\/[^/]+\/admin(\/|$)/.test(parsedUrl.pathname);
-          if (isSameOrigin && isAdminRoute) {
+            Boolean(slugMatch);
+          const clientSlug = slugMatch ? slugMatch[1].toLowerCase() : '';
+          const matchesTenant = !targetSlug || !clientSlug || clientSlug === targetSlug;
+          if (isSameOrigin && isAdminRoute && matchesTenant) {
             try {
               client.postMessage({
                 type: 'TOUCHQR_PUSH_CLICKED',
-                data: event.notification.data || {}
+                data: rawData
               });
             } catch (_) {}
             return client.focus();
@@ -63,9 +78,33 @@ self.addEventListener('notificationclick', (event) => {
         } catch (_) {}
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        return self.clients.openWindow(resolvedTargetUrl);
       }
       return undefined;
     })
   );
+});
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const appServerKey = event.oldSubscription?.options?.applicationServerKey;
+      let newSub = null;
+      if (appServerKey) {
+        newSub = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: appServerKey
+        });
+      }
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of clients) {
+        try {
+          client.postMessage({
+            type: 'TOUCHQR_PUSH_SUBSCRIPTION_CHANGED',
+            subscription: newSub ? (typeof newSub.toJSON === 'function' ? newSub.toJSON() : null) : null
+          });
+        } catch (_) {}
+      }
+    } catch (_) {}
+  })());
 });

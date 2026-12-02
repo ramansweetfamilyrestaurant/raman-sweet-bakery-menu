@@ -9,8 +9,16 @@ class NotificationSoundService {
     this.waiterInterval = null;
     this.activeSirenGain = null;
     this.activeSirenOscillators = [];
+    this.sirenCleanupTimer = null;
     this.sirenIsPlaying = false;
     this.sirenStartTime = 0;
+    this.sirenSeq = 0;
+    this.presenceSeq = 0;
+    this.waiterSeq = 0;
+    this.activePresenceGain = null;
+    this.activePresenceOscillators = [];
+    this.activeWaiterGain = null;
+    this.activeWaiterOscillators = [];
     this.listeners = new Set();
 
     if (typeof window !== 'undefined') {
@@ -115,16 +123,19 @@ class NotificationSoundService {
 
   async _ensureContextRunning() {
     const ctx = this.getAudioContext();
-    if (!ctx) return null;
-    if (ctx.state !== 'running' && ctx.state !== 'closed') {
+    if (!ctx || ctx.state === 'closed') return null;
+    if (ctx.state !== 'running') {
       try {
-        await ctx.resume();
+        await Promise.race([
+          ctx.resume(),
+          new Promise((resolve) => setTimeout(resolve, 350))
+        ]);
         this._notifyListeners();
       } catch (err) {
         console.warn('[SOUND_DEBUG] playback_error', err?.message || err);
       }
     }
-    return ctx;
+    return ctx.state === 'running' ? ctx : null;
   }
 
   /**
@@ -138,10 +149,23 @@ class NotificationSoundService {
       return;
     }
 
-    const ctx = await this._ensureContextRunning();
-    if (!ctx) return;
+    const seq = ++this.sirenSeq;
+    this.sirenIsPlaying = true;
+    this.sirenStartTime = now;
 
+    const ctx = await this._ensureContextRunning();
+    if (!ctx || seq !== this.sirenSeq) {
+      if (seq === this.sirenSeq) {
+        this.sirenIsPlaying = false;
+        this.sirenStartTime = 0;
+      }
+      return;
+    }
+
+    // Tear down any previous siren nodes while keeping current sequence alive
+    const activeSeq = this.sirenSeq;
     this.stopKitchenSiren();
+    this.sirenSeq = activeSeq;
     this.sirenStartTime = Date.now();
     this.sirenIsPlaying = true;
 
@@ -203,7 +227,11 @@ class NotificationSoundService {
       }
 
       // Cleanup finished oscillator references after pulse duration (~2.45s)
-      setTimeout(() => {
+      if (this.sirenCleanupTimer) {
+        clearTimeout(this.sirenCleanupTimer);
+      }
+      this.sirenCleanupTimer = setTimeout(() => {
+        this.sirenCleanupTimer = null;
         if (this.activeSirenGain === masterGain) {
           this.activeSirenGain = null;
           this.activeSirenOscillators = [];
@@ -220,8 +248,13 @@ class NotificationSoundService {
    * Instantly stops any active kitchen siren sound with zero audio clicks/pops
    */
   stopKitchenSiren() {
+    this.sirenSeq += 1;
     this.sirenIsPlaying = false;
     this.sirenStartTime = 0;
+    if (this.sirenCleanupTimer) {
+      clearTimeout(this.sirenCleanupTimer);
+      this.sirenCleanupTimer = null;
+    }
     const ctx = this.audioCtx;
 
     if (this.activeSirenGain && ctx) {
@@ -272,6 +305,26 @@ class NotificationSoundService {
     }
   }
 
+  _stopToneGroup(gainProp, oscsProp) {
+    const ctx = this.audioCtx;
+    const g = this[gainProp];
+    if (g && ctx) {
+      try {
+        g.gain.cancelScheduledValues(ctx.currentTime);
+        g.gain.setValueAtTime(0.0001, ctx.currentTime);
+        g.disconnect();
+      } catch (_) {}
+      this[gainProp] = null;
+    }
+    if (Array.isArray(this[oscsProp]) && this[oscsProp].length > 0) {
+      const list = [...this[oscsProp]];
+      this[oscsProp] = [];
+      list.forEach(osc => {
+        try { osc.stop(); } catch (_) {}
+      });
+    }
+  }
+
   /**
    * Play single synthesized 4-Tone Shield sequence for Table Presence Verification
    * C5 (523.25Hz) -> E5 (659.25Hz) -> G5 (783.99Hz) -> C6 (1046.50Hz) + sparkle harmonic
@@ -279,7 +332,13 @@ class NotificationSoundService {
   _synthesizePresenceChime(ctx) {
     if (!ctx) return;
     try {
+      this._stopToneGroup('activePresenceGain', 'activePresenceOscillators');
       const now = ctx.currentTime;
+      const masterGain = ctx.createGain();
+      masterGain.gain.setValueAtTime(1.0, now);
+      masterGain.connect(ctx.destination);
+      this.activePresenceGain = masterGain;
+
       const tones = [
         { freq: 523.25, start: 0.00, dur: 0.22, wave: 'sine', gain: 0.8 },
         { freq: 659.25, start: 0.14, dur: 0.22, wave: 'sine', gain: 0.85 },
@@ -297,9 +356,10 @@ class NotificationSoundService {
         gain.gain.linearRampToValueAtTime(t.gain, now + t.start + 0.01);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + t.start + t.dur);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(masterGain);
         osc.start(now + t.start);
         osc.stop(now + t.start + t.dur + 0.05);
+        this.activePresenceOscillators.push(osc);
       });
     } catch (e) {
       console.warn('[SOUND_DEBUG] playback_error', e?.message || e);
@@ -311,11 +371,13 @@ class NotificationSoundService {
    */
   async playPresenceAlert() {
     console.log('[SOUND_DEBUG] presence_sound_function_called');
+    const seq = ++this.presenceSeq;
     this.stopPresenceAlert();
+    this.presenceSeq = seq;
 
     const ctx = await this._ensureContextRunning();
-    if (!ctx) {
-      console.warn('[SOUND_DEBUG] playback_failed: No AudioContext');
+    if (!ctx || seq !== this.presenceSeq) {
+      if (!ctx) console.warn('[SOUND_DEBUG] playback_failed: AudioContext not running');
       return;
     }
 
@@ -327,7 +389,7 @@ class NotificationSoundService {
     this._synthesizePresenceChime(ctx);
 
     this.presenceInterval = setInterval(() => {
-      if (Date.now() - startTime >= 4500) {
+      if (seq !== this.presenceSeq || Date.now() - startTime >= 4500) {
         this.stopPresenceAlert();
         console.log('[SOUND_DEBUG] playback_completed', { type: 'presence_verification' });
       } else {
@@ -343,10 +405,12 @@ class NotificationSoundService {
   }
 
   stopPresenceAlert() {
+    this.presenceSeq += 1;
     if (this.presenceInterval) {
       clearInterval(this.presenceInterval);
       this.presenceInterval = null;
     }
+    this._stopToneGroup('activePresenceGain', 'activePresenceOscillators');
   }
 
   /**
@@ -356,7 +420,13 @@ class NotificationSoundService {
   _synthesizeWaiterBell(ctx) {
     if (!ctx) return;
     try {
+      this._stopToneGroup('activeWaiterGain', 'activeWaiterOscillators');
       const now = ctx.currentTime;
+      const masterGain = ctx.createGain();
+      masterGain.gain.setValueAtTime(1.0, now);
+      masterGain.connect(ctx.destination);
+      this.activeWaiterGain = masterGain;
+
       const tones = [
         { freq: 880, start: 0.00, dur: 0.30 },
         { freq: 1320, start: 0.18, dur: 0.35 },
@@ -372,9 +442,10 @@ class NotificationSoundService {
         gain.gain.linearRampToValueAtTime(1.0, now + t.start + 0.01);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + t.start + t.dur);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(masterGain);
         osc.start(now + t.start);
         osc.stop(now + t.start + t.dur + 0.05);
+        this.activeWaiterOscillators.push(osc);
       });
     } catch (e) {
       console.warn('[SOUND_DEBUG] playback_error', e?.message || e);
@@ -386,11 +457,13 @@ class NotificationSoundService {
    */
   async playWaiterAlert() {
     console.log('[SOUND_DEBUG] waiter_sound_function_called');
+    const seq = ++this.waiterSeq;
     this.stopWaiterAlert();
+    this.waiterSeq = seq;
 
     const ctx = await this._ensureContextRunning();
-    if (!ctx) {
-      console.warn('[SOUND_DEBUG] playback_failed: No AudioContext');
+    if (!ctx || seq !== this.waiterSeq) {
+      if (!ctx) console.warn('[SOUND_DEBUG] playback_failed: AudioContext not running');
       return;
     }
 
@@ -402,7 +475,7 @@ class NotificationSoundService {
     this._synthesizeWaiterBell(ctx);
 
     this.waiterInterval = setInterval(() => {
-      if (Date.now() - startTime >= 6000) {
+      if (seq !== this.waiterSeq || Date.now() - startTime >= 6000) {
         this.stopWaiterAlert();
         console.log('[SOUND_DEBUG] playback_completed', { type: 'waiter_bell' });
       } else {
@@ -412,10 +485,12 @@ class NotificationSoundService {
   }
 
   stopWaiterAlert() {
+    this.waiterSeq += 1;
     if (this.waiterInterval) {
       clearInterval(this.waiterInterval);
       this.waiterInterval = null;
     }
+    this._stopToneGroup('activeWaiterGain', 'activeWaiterOscillators');
   }
 
   /**

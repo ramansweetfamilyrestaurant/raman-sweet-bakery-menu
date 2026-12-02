@@ -19,6 +19,7 @@ import PaymentModal from '../PaymentModal';
 import DayClosingModal from './DayClosingModal';
 import { calculateBillDetails, formatOrderLocation, buildUpiPaymentUri } from '../../utils/billingHelper';
 import { startAnalyticsPolling } from '../../utils/analyticsPolling';
+import { safeStorageGet, safeStorageSet, safeStorageRemove } from '../../utils/chunkRecovery';
 
 import './styles/Admin.css';
 import AdminSidebar from './components/AdminSidebar';
@@ -123,26 +124,25 @@ export default function AdminDashboard({
   onReturnToMenu,
   onTokenUpdated
 }) {
-  const isImpersonating = propIsImpersonating || localStorage.getItem('touchqr_superadmin_impersonating') === 'true';
-  const impersonatedRestoName = propImpersonatedRestoName || localStorage.getItem('touchqr_impersonated_resto_name') || '';
+  const isImpersonating = propIsImpersonating || safeStorageGet('touchqr_superadmin_impersonating', '', 'local') === 'true';
+  const impersonatedRestoName = propImpersonatedRestoName || safeStorageGet('touchqr_impersonated_resto_name', '', 'local') || '';
 
   const handleDashboardLogout = (expectedToken = null) => {
     const tok = (typeof expectedToken === 'string' && expectedToken) ? expectedToken : token;
-    if (tok) void removeAdminPushSubscription(tok);
+    if (tok && !isImpersonating) void removeAdminPushSubscription(tok);
     if (onLogout) onLogout(expectedToken);
   };
 
-  const handleExitImpersonation = () => {
-    if (token) void removeAdminPushSubscription(token);
+  const handleExitImpersonation = async () => {
     if (onExitImpersonation) {
       onExitImpersonation();
     } else {
-      localStorage.removeItem('touchqr_superadmin_impersonating');
-      localStorage.removeItem('touchqr_impersonated_resto_name');
-      localStorage.removeItem('touchqr_impersonated_resto_id');
-      localStorage.removeItem('touchqr_admin_token');
-      localStorage.removeItem('touchqr_admin_user');
-      localStorage.removeItem('touchqr_admin_slug');
+      safeStorageRemove('touchqr_superadmin_impersonating', 'local');
+      safeStorageRemove('touchqr_impersonated_resto_name', 'local');
+      safeStorageRemove('touchqr_impersonated_resto_id', 'local');
+      safeStorageRemove('touchqr_admin_token', 'local');
+      safeStorageRemove('touchqr_admin_user', 'local');
+      safeStorageRemove('touchqr_admin_slug', 'local');
       window.location.href = '/superadmin';
     }
   };
@@ -614,15 +614,22 @@ export default function AdminDashboard({
     if (typeof window !== 'undefined' && 'Notification' in window) {
       if (Notification.permission === 'granted') {
         setPermissionsGranted(true);
-        if (token) void ensureAdminPushSubscription(token);
+        if (token && !isImpersonating) void ensureAdminPushSubscription(token);
       } else {
         setPermissionsGranted(false);
       }
     }
 
     const handleSwMessage = (event) => {
-      if (event?.data?.type === 'TOUCHQR_PUSH_CLICKED' && isMountedRef.current) {
+      const msgType = event?.data?.type;
+      if (msgType === 'TOUCHQR_PUSH_CLICKED' && isMountedRef.current) {
+        const targetTab = event?.data?.data?.tab;
+        if (targetTab && ['orders', 'service-requests', 'notifications', 'home'].includes(targetTab)) {
+          setActiveTab(targetTab);
+        }
         void loadOrders();
+      } else if (msgType === 'TOUCHQR_PUSH_SUBSCRIPTION_CHANGED' && token && !isImpersonating) {
+        void ensureAdminPushSubscription(token);
       }
     };
     if (typeof navigator !== 'undefined' && navigator.serviceWorker?.addEventListener) {
@@ -639,21 +646,23 @@ export default function AdminDashboard({
       unlockNotificationSound().catch(() => { });
     }
 
-    // 🔊 4. Unlock notification audio on first user gesture (skip if already running)
+    // 🔊 4. Unlock notification audio on first user gesture and remove listeners once running
+    const gestureEvents = ['click', 'pointerdown', 'touchstart', 'keydown', 'mousedown'];
     const handleUserGestureUnlock = () => {
-      if (isNotificationSoundReady()) return;
+      if (isNotificationSoundReady()) {
+        gestureEvents.forEach(evt => window.removeEventListener(evt, handleUserGestureUnlock));
+        return;
+      }
       unlockNotificationSound().then((success) => {
         if (success) {
           setIsAudioReady(true);
           setHasSoundSetupCompleted(true);
-          try {
-            localStorage.setItem('touchqr_admin_sound_setup_v1', 'enabled');
-          } catch (e) { }
+          safeStorageSet('touchqr_admin_sound_setup_v1', 'enabled', 'local');
+          gestureEvents.forEach(evt => window.removeEventListener(evt, handleUserGestureUnlock));
         }
       });
     };
 
-    const gestureEvents = ['click', 'pointerdown', 'touchstart', 'keydown', 'mousedown'];
     gestureEvents.forEach(evt => window.addEventListener(evt, handleUserGestureUnlock, { passive: true }));
 
     return () => {
@@ -663,7 +672,7 @@ export default function AdminDashboard({
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       }
     };
-  }, [token]);
+  }, [token, isImpersonating]);
 
   // 🔆 Keep Kitchen/Admin screen awake while live audio alerts are active (graceful no-op if unsupported)
   useEffect(() => {
@@ -810,11 +819,17 @@ export default function AdminDashboard({
   };
 
   const hasPendingOrders = useMemo(() => {
+    const isAlarmSettingOn =
+      settingsForm?.order_alarm_enabled !== false &&
+      settingsForm?.order_alarm_enabled !== 0 &&
+      settingsForm?.order_alarm_enabled !== '0';
+    orderAlarmEnabledRef.current = isAlarmSettingOn;
+    if (!isAlarmSettingOn) return false;
     return Array.isArray(orders) && orders.some(o => {
       const st = String(o.status || '').toLowerCase();
-      return st === 'pending' || st === 'placed' || st === 'new';
+      return st === 'pending' || st === 'ordered' || st === 'placed' || st === 'new';
     });
-  }, [orders]);
+  }, [orders, settingsForm?.order_alarm_enabled]);
 
   useEffect(() => {
     if (hasPendingOrders && orderAlarmEnabledRef.current) {
@@ -832,103 +847,80 @@ export default function AdminDashboard({
     };
   }, [hasPendingOrders]);
 
-  const triggerWaiterCallNotification = (tableLabel, requestType, requestId) => {
+  const showDashboardNotification = async (title, options, vibratePattern) => {
     try {
-      if ('Notification' in window && Notification.permission === 'granted') {
-        const notif = new Notification(`🛎️ ${tableLabel}: STAFF CALL!`, {
-          body: `Customer requested "${requestType || 'Staff Assistance'}". Click to view.`,
-          icon: '/favicon.svg',
-          badge: '/favicon.svg',
-          tag: `waiter-call-${requestId}`,
-          requireInteraction: true,
-          vibrate: [300, 100, 300]
-        });
-        notif.onclick = () => {
-          window.focus();
-          notif.close();
-        };
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        const reg = (typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistration)
+          ? await navigator.serviceWorker.getRegistration('/').catch(() => null)
+          : null;
+        if (reg && typeof reg.showNotification === 'function') {
+          await reg.showNotification(title, options);
+        } else {
+          const notif = new Notification(title, options);
+          notif.onclick = () => {
+            try { window.focus(); } catch {}
+            try { notif.close(); } catch {}
+          };
+        }
       }
-      if ('vibrate' in navigator && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
-        navigator.vibrate([300, 100, 300]);
+      if (vibratePattern && typeof navigator !== 'undefined' && 'vibrate' in navigator && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
+        navigator.vibrate(vibratePattern);
       }
     } catch (e) {
-      console.warn('[NOTIFICATION_SOUND] Waiter notification error:', e);
+      console.warn('[NOTIFICATION_SOUND] Display notification notice:', e?.message || e);
     }
+  };
+
+  const triggerWaiterCallNotification = (tableLabel, requestType, requestId) => {
+    void showDashboardNotification(`🛎️ ${tableLabel}: STAFF CALL!`, {
+      body: `Customer requested "${requestType || 'Staff Assistance'}". Click to view.`,
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
+      tag: `waiter-call-${requestId}`,
+      requireInteraction: true,
+      vibrate: [300, 100, 300],
+      data: { url: '/admin?tab=service-requests', tab: 'service-requests' }
+    }, [300, 100, 300]);
   };
 
   const triggerPresenceVerificationNotification = (tableLabel, requestId) => {
-    try {
-      if ('Notification' in window && Notification.permission === 'granted') {
-        const notif = new Notification(`🛡️ ${tableLabel}: PRESENCE VERIFICATION!`, {
-          body: `Customer is requesting table presence verification to place order (Request P-${requestId}). Click to approve.`,
-          icon: '/favicon.svg',
-          badge: '/favicon.svg',
-          tag: `presence-${requestId}`,
-          requireInteraction: true,
-          vibrate: [400, 150, 400, 150, 400]
-        });
-        notif.onclick = () => {
-          window.focus();
-          notif.close();
-        };
-      }
-      if ('vibrate' in navigator && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
-        navigator.vibrate([400, 150, 400, 150, 400]);
-      }
-    } catch (e) {
-      console.warn('[NOTIFICATION_SOUND] Background notification error:', e);
-    }
+    void showDashboardNotification(`🛡️ ${tableLabel}: PRESENCE VERIFICATION!`, {
+      body: `Customer is requesting presence verification for ${tableLabel} (Request P-${requestId}). Click to approve.`,
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
+      tag: `presence-${requestId}`,
+      requireInteraction: true,
+      vibrate: [400, 150, 400, 150, 400],
+      data: { url: '/admin?tab=service-requests', tab: 'service-requests' }
+    }, [400, 150, 400, 150, 400]);
   };
 
   const triggerBackgroundNotification = (count) => {
-    try {
-      if ('Notification' in window && Notification.permission === 'granted') {
-        const notif = new Notification('🛎️ NEW LIVE ORDER RECEIVED!', {
-          body: `You have ${count} active pending/kitchen order(s)! Click to view order details & print KOT.`,
-          icon: '/favicon.svg',
-          badge: '/favicon.svg',
-          tag: 'new-order',
-          requireInteraction: true, // Keeps notification active on screen until clicked
-          vibrate: [300, 100, 300, 100, 300]
-        });
-        notif.onclick = () => {
-          window.focus();
-          notif.close();
-        };
-      }
-      if ('vibrate' in navigator && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
-        navigator.vibrate([300, 100, 300, 100, 300]);
-      }
-    } catch (e) {
-      console.warn('Background notification error:', e);
-    }
+    void showDashboardNotification('🛎️ NEW LIVE ORDER RECEIVED!', {
+      body: `You have ${count} active pending/kitchen order(s)! Click to view order details & print KOT.`,
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
+      tag: 'new-order',
+      requireInteraction: true,
+      vibrate: [300, 100, 300, 100, 300],
+      data: { url: '/admin?tab=orders', tab: 'orders' }
+    }, [300, 100, 300, 100, 300]);
   };
 
   const triggerFoodPreparedNotification = (tblNum) => {
-    try {
-      if ('Notification' in window && Notification.permission === 'granted') {
-        const notif = new Notification('🍳 FOOD PREPARED IN KITCHEN!', {
-          body: `🛎️ ${tblNum} Food is Prepared in Kitchen! Ready to serve to customer.`,
-          icon: '/favicon.svg',
-          badge: '/favicon.svg',
-          tag: 'food-prepared',
-          requireInteraction: true,
-          vibrate: [200, 100, 200, 100, 400]
-        });
-        notif.onclick = () => {
-          window.focus();
-          notif.close();
-        };
-      }
-      if ('vibrate' in navigator && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
-        navigator.vibrate([200, 100, 200, 100, 400]);
-      }
-    } catch (e) {
-      console.warn('Food prepared notification error:', e);
-    }
+    void showDashboardNotification('🍳 FOOD PREPARED IN KITCHEN!', {
+      body: `🛎️ ${tblNum} Food is Prepared in Kitchen! Ready to serve to customer.`,
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
+      tag: 'food-prepared',
+      requireInteraction: true,
+      vibrate: [200, 100, 200, 100, 400],
+      data: { url: '/admin?tab=orders', tab: 'orders' }
+    }, [200, 100, 200, 100, 400]);
   };
 
   const prevServiceReqIdsRef = useRef(new Set());
+  const pendingResolvedServiceReqIdsRef = useRef(new Map());
   const isInitialServiceReqFetchRef = useRef(true);
   const prevPendingCountRef = useRef(0);
   const seenActiveOrderIdsRef = useRef(null);
@@ -972,7 +964,7 @@ export default function AdminDashboard({
   const fetchOrdersOnly = async () => {
     if (!token || activeTokenRef.current !== token) return;
     const reqToken = token;
-    const reqTenantKey = activeTenantKeyRef.current || `${reqToken}_${propSlug || localStorage.getItem('touchqr_admin_slug') || ''}`;
+    const reqTenantKey = activeTenantKeyRef.current || `${reqToken}_${propSlug || safeStorageGet('touchqr_admin_slug', '', 'local') || ''}`;
     const ordersSeq = ++ordersRequestSeqRef.current;
     const FETCH_FAILED = Symbol('fetchFailed');
 
@@ -992,18 +984,19 @@ export default function AdminDashboard({
     }
     const safeData = (Array.isArray(data) ? data : []).filter(o => o.status !== 'rejected' && o.status !== 'cancelled');
 
-    // Total active live orders (pending + kitchen + accepted, strictly excluding already-settled orders)
+    // Total active live orders (pending/ordered + kitchen + accepted, strictly excluding already-settled orders)
     const activeLiveOrders = safeData.filter(o => {
       const isSettled = Boolean(o.is_settled === 1 || o.is_settled === '1' || o.is_settled === true);
-      return !isSettled && ['pending', 'kitchen', 'accepted', 'preparing'].includes(o.status);
+      const st = String(o.status || '').toLowerCase();
+      return !isSettled && ['pending', 'ordered', 'placed', 'new', 'kitchen', 'accepted', 'preparing'].includes(st);
     });
     const activeOrderCount = activeLiveOrders.length;
     const nextActiveIds = new Set(activeLiveOrders.map(o => String(o.id)));
-    const hasNewIncomingOrder = seenActiveOrderIdsRef.current === null
-      ? activeOrderCount > 0
-      : activeLiveOrders.some(o => !seenActiveOrderIdsRef.current.has(String(o.id)));
+    const hasNewIncomingOrder = seenActiveOrderIdsRef.current !== null &&
+      activeLiveOrders.some(o => !seenActiveOrderIdsRef.current.has(String(o.id)));
     if (hasNewIncomingOrder) {
       triggerBackgroundNotification(activeOrderCount);
+      setLifetimeRetryTick(t => t + 1);
     }
     seenActiveOrderIdsRef.current = nextActiveIds;
     prevPendingCountRef.current = activeOrderCount;
@@ -1034,7 +1027,9 @@ export default function AdminDashboard({
 
       if (newlyPreparedList.length > 0) {
         newlyPreparedList.forEach(o => notifiedPreparedIdsRef.current.add(String(o.id)));
-        playWaiterAlert();
+        if (orderAlarmEnabledRef.current) {
+          playWaiterAlert();
+        }
         const labels = newlyPreparedList.map(o => formatOrderLocation(o, restaurantInfo || settingsForm) || `Order ${o.id}`);
         const combinedLabel = labels.join(', ');
         triggerFoodPreparedNotification(combinedLabel);
@@ -1054,23 +1049,21 @@ export default function AdminDashboard({
     lastOrdersSignatureRef.current = nextOrdersSig;
     setOrders(mergedOrders);
     if (ordersCacheTimerRef.current) clearTimeout(ordersCacheTimerRef.current);
-    const cacheSlug = propSlug || localStorage.getItem('touchqr_admin_slug') || (restaurantInfo && restaurantInfo.slug) || '';
+    const cacheSlug = propSlug || safeStorageGet('touchqr_admin_slug', '', 'local') || (restaurantInfo && restaurantInfo.slug) || '';
     ordersCacheTimerRef.current = setTimeout(() => {
       ordersCacheTimerRef.current = null;
-      try {
-        const serialized = JSON.stringify(mergedOrders);
-        if (cacheSlug) {
-          localStorage.setItem(`admin_cache_${cacheSlug}_orders`, serialized);
-        }
-        localStorage.setItem('admin_cache_orders', serialized);
-      } catch (e) { }
+      const serialized = JSON.stringify(mergedOrders);
+      if (cacheSlug) {
+        safeStorageSet(`admin_cache_${cacheSlug}_orders`, serialized, 'local');
+      }
+      safeStorageSet('admin_cache_orders', serialized, 'local');
     }, 0);
   };
 
   const fetchServiceRequestsOnly = async () => {
     if (!token || activeTokenRef.current !== token) return;
     const reqToken = token;
-    const reqTenantKey = activeTenantKeyRef.current || `${reqToken}_${propSlug || localStorage.getItem('touchqr_admin_slug') || ''}`;
+    const reqTenantKey = activeTenantKeyRef.current || `${reqToken}_${propSlug || safeStorageGet('touchqr_admin_slug', '', 'local') || ''}`;
     const reqsSeq = ++serviceReqSeqRef.current;
     const FETCH_FAILED = Symbol('fetchFailed');
 
@@ -1093,7 +1086,16 @@ export default function AdminDashboard({
       }
       return;
     }
-    const safeReqs = Array.isArray(reqsData) ? reqsData : [];
+    const rawSafeReqs = Array.isArray(reqsData) ? reqsData : [];
+    const nowMs = Date.now();
+    // Prune resolved IDs once server omits them or after 10s
+    const rawReqIdSet = new Set(rawSafeReqs.map(r => String(r.id)));
+    for (const [ridKey, resolvedAt] of pendingResolvedServiceReqIdsRef.current.entries()) {
+      if (!rawReqIdSet.has(ridKey) || nowMs - resolvedAt > 10000) {
+        pendingResolvedServiceReqIdsRef.current.delete(ridKey);
+      }
+    }
+    const safeReqs = rawSafeReqs.filter(r => !pendingResolvedServiceReqIdsRef.current.has(String(r.id)));
 
     // 🛎️ Dedicated Waiter Call / Service Request Alert Trigger
     const newServiceCalls = safeReqs.filter(r => !prevServiceReqIdsRef.current.has(String(r.id)));
@@ -1103,31 +1105,34 @@ export default function AdminDashboard({
 
       if (presenceCalls.length > 0) {
         const latestCall = presenceCalls[0];
-        const rawTbl = String(latestCall.table_number || '1');
-        const formattedTbl = (rawTbl.toLowerCase().includes('table') || rawTbl.toLowerCase().includes('cabin') || rawTbl.toLowerCase().includes('room') || rawTbl.toLowerCase().includes('vip'))
-          ? rawTbl
-          : `Table ${rawTbl}`;
+        const formattedTbl = formatOrderLocation(latestCall, restaurantInfo || settingsForm) || `Table ${latestCall.table_number || '1'}`;
         console.log('[SOUND_DEBUG] presence_request_detected', { id: latestCall.id, table: formattedTbl });
-        playPresenceAlert();
+        if (orderAlarmEnabledRef.current) {
+          playPresenceAlert();
+        }
         triggerPresenceVerificationNotification(formattedTbl, latestCall.id);
         showToast(`🛡️ ${formattedTbl}: Presence Verification Requested!`, 7000);
-      } else if (waiterCalls.length > 0) {
+      }
+      if (waiterCalls.length > 0) {
         const latestCall = waiterCalls[0];
-        const rawTbl = String(latestCall.table_number || '1');
-        const formattedTbl = (rawTbl.toLowerCase().includes('table') || rawTbl.toLowerCase().includes('cabin') || rawTbl.toLowerCase().includes('room') || rawTbl.toLowerCase().includes('vip'))
-          ? rawTbl
-          : `Table ${rawTbl}`;
-        console.log('[SOUND_DEBUG] waiter_request_detected', { id: latestCall.id, type: latestCall.request_type, table: formattedTbl });
-        const notifLocation = formatOrderLocation(latestCall, restaurantInfo || settingsForm) || formattedTbl;
-        playWaiterAlert();
+        const notifLocation = formatOrderLocation(latestCall, restaurantInfo || settingsForm) || `Table ${latestCall.table_number || '1'}`;
+        console.log('[SOUND_DEBUG] waiter_request_detected', { id: latestCall.id, type: latestCall.request_type, table: notifLocation });
+        if (orderAlarmEnabledRef.current && presenceCalls.length === 0) {
+          playWaiterAlert();
+        }
         triggerWaiterCallNotification(notifLocation, latestCall.request_type, latestCall.id);
-        showToast(`🛎️ ${formattedTbl} Calling Staff: "${latestCall.request_type}"!`, 7000);
+        showToast(
+          waiterCalls.length > 1
+            ? `🛎️ ${waiterCalls.length} New Service Calls (${notifLocation}: "${latestCall.request_type}")!`
+            : `🛎️ ${notifLocation} Calling Staff: "${latestCall.request_type}"!`,
+          7000
+        );
       }
     }
     isInitialServiceReqFetchRef.current = false;
     prevServiceReqIdsRef.current = new Set(safeReqs.map(r => String(r.id)));
     serviceRequestsTenantKeyRef.current = reqTenantKey;
-    const nextReqSig = `${safeReqs.length}:${safeReqs.map(r => `${r.id}|${r.status || ''}|${r.request_type || ''}`).join(';')}`;
+    const nextReqSig = `${safeReqs.length}:${safeReqs.map(r => `${r.id}|${r.status || ''}|${r.request_type || ''}|${r.is_expired ? 1 : 0}|${r.note || ''}|${r.table_number || ''}|${r.space_type || ''}`).join(';')}`;
     if (nextReqSig === lastServiceReqSigRef.current) return;
     lastServiceReqSigRef.current = nextReqSig;
     setServiceRequests(safeReqs);
@@ -1206,31 +1211,48 @@ export default function AdminDashboard({
     }
   };
 
+  const [processingBannerReqIds, setProcessingBannerReqIds] = useState({});
+
   const handleResolveServiceRequest = async (id) => {
     try {
       await resolveServiceRequest(id, token);
+      pendingResolvedServiceReqIdsRef.current.set(String(id), Date.now());
+      lastServiceReqSigRef.current = '';
       setServiceRequests(prev => prev.filter(r => r.id !== id));
     } catch (err) {
       alert(err.message || 'Failed to resolve request');
+      throw err;
     }
   };
 
   const handleApprovePresenceRequest = async (id) => {
+    setProcessingBannerReqIds(prev => ({ ...prev, [id]: 'approving' }));
     try {
       const res = await approvePresenceRequest(id, token);
+      pendingResolvedServiceReqIdsRef.current.set(String(id), Date.now());
+      lastServiceReqSigRef.current = '';
       setServiceRequests(prev => prev.filter(r => r.id !== id));
-      setToastMessage(res.message || '✓ Table presence approved successfully');
+      setToastMessage(res.message || '✓ Presence approved successfully');
       setTimeout(() => setToastMessage(''), 4000);
       return res;
     } catch (err) {
       alert(err.message || 'Failed to approve presence verification');
       throw err;
+    } finally {
+      setProcessingBannerReqIds(prev => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
     }
   };
 
   const handleRejectPresenceRequest = async (id, reason) => {
+    setProcessingBannerReqIds(prev => ({ ...prev, [id]: 'rejecting' }));
     try {
       const res = await rejectPresenceRequest(id, token, reason);
+      pendingResolvedServiceReqIdsRef.current.set(String(id), Date.now());
+      lastServiceReqSigRef.current = '';
       setServiceRequests(prev => prev.filter(r => r.id !== id));
       setToastMessage(res.message || 'Presence verification rejected');
       setTimeout(() => setToastMessage(''), 4000);
@@ -1238,6 +1260,12 @@ export default function AdminDashboard({
     } catch (err) {
       alert(err.message || 'Failed to reject presence verification');
       throw err;
+    } finally {
+      setProcessingBannerReqIds(prev => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
     }
   };
 
@@ -3250,6 +3278,9 @@ export default function AdminDashboard({
     let streamReconnectTimer = null;
     let hasLiveStream = false;
     let disableStreamReconnect = false;
+    let isPollingOrders = false;
+    let ordersSyncQueued = false;
+    let sseReconnectAttempt = 0;
     const streamAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
 
     const triggerImmediateSync = () => {
@@ -3258,12 +3289,24 @@ export default function AdminDashboard({
         clearTimeout(ordersTimerId);
         ordersTimerId = null;
       }
+      if (isPollingOrders) {
+        ordersSyncQueued = true;
+        return;
+      }
       void pollOrders();
     };
 
     const pollOrders = async () => {
-      if (cancelled) return;
-      await fetchOrdersOnly();
+      if (cancelled || isPollingOrders) return;
+      isPollingOrders = true;
+      try {
+        do {
+          ordersSyncQueued = false;
+          await fetchOrdersOnly();
+        } while (!cancelled && ordersSyncQueued);
+      } finally {
+        isPollingOrders = false;
+      }
       if (!cancelled) {
         const delayMs = hasLiveStream ? 4000 : 1500;
         ordersTimerId = setTimeout(pollOrders, delayMs);
@@ -3274,22 +3317,46 @@ export default function AdminDashboard({
       if (cancelled) return;
       await fetchServiceRequestsOnly();
       if (!cancelled) {
-        serviceReqTimerId = setTimeout(pollServiceRequests, 2000);
+        const srDelayMs = hasLiveStream ? 5000 : 2000;
+        serviceReqTimerId = setTimeout(pollServiceRequests, srDelayMs);
       }
     };
 
     const connectOrderStream = async () => {
       if (cancelled || typeof fetch !== 'function' || !streamAbort) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        streamReconnectTimer = setTimeout(() => {
+          if (!cancelled && !disableStreamReconnect) void connectOrderStream();
+        }, 5000);
+        return;
+      }
       try {
         const res = await fetch('/api/admin/orders/stream', {
           headers: { Authorization: `Bearer ${token}` },
-          signal: streamAbort.signal
+          signal: streamAbort.signal,
+          cache: 'no-store'
         });
-        if (cancelled || !res?.ok || !res.body || typeof res.body.getReader !== 'function') {
+        if (cancelled) return;
+        if (res?.status === 401) {
+          disableStreamReconnect = true;
+          hasLiveStream = false;
+          if (onLogout && isMountedRef.current && activeTokenRef.current === token) {
+            handleDashboardLogout(token);
+          }
+          return;
+        }
+        if (res?.status === 400 || res?.status === 403 || res?.status === 404) {
+          disableStreamReconnect = true;
           hasLiveStream = false;
           return;
         }
+        if (!res?.ok || !res.body || typeof res.body.getReader !== 'function') {
+          hasLiveStream = false;
+          sseReconnectAttempt = Math.min(4, sseReconnectAttempt + 1);
+          return;
+        }
         hasLiveStream = true;
+        sseReconnectAttempt = 0;
         const reader = res.body.getReader();
         const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
         let buffer = '';
@@ -3298,26 +3365,31 @@ export default function AdminDashboard({
           if (done) break;
           if (!decoder || !value) continue;
           buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split('\n\n');
+          const frames = buffer.split(/\r?\n\r?\n/);
           buffer = frames.pop() || '';
           for (const frame of frames) {
             if (frame.includes('event: serverless_mode')) {
               disableStreamReconnect = true;
               hasLiveStream = false;
             } else if (frame.includes('event: order_update')) {
-              triggerImmediateSync();
+              if (frame.includes('"service_request')) {
+                void fetchServiceRequestsOnly();
+              } else {
+                triggerImmediateSync();
+              }
             }
           }
           if (disableStreamReconnect) break;
         }
       } catch (_) {
-        // Silent fallback to sequential polling
+        sseReconnectAttempt = Math.min(4, sseReconnectAttempt + 1);
       } finally {
         hasLiveStream = false;
         if (!cancelled && !disableStreamReconnect) {
+          const backoffMs = Math.min(30000, 3000 * Math.pow(2, sseReconnectAttempt));
           streamReconnectTimer = setTimeout(() => {
             if (!cancelled && !disableStreamReconnect) void connectOrderStream();
-          }, 3000);
+          }, backoffMs);
         }
       }
     };
@@ -3367,6 +3439,29 @@ export default function AdminDashboard({
     };
   }, [token, propSlug]);
 
+  // Keep Home dashboard analytics synchronized live while on Home tab
+  useEffect(() => {
+    if (activeTab !== 'home' || !token) return undefined;
+    const effectToken = token;
+    const effectSlug = propSlug || safeStorageGet('touchqr_admin_slug', '', 'local') || '';
+    const effectTenantKey = activeTenantKeyRef.current || `${effectToken}_${effectSlug}`;
+    const homeSeqRef = { current: lifetimeRequestSeqRef.current };
+
+    return startAnalyticsPolling({
+      fetchAnalytics: async () => {
+        const data = await fetchAdminAnalytics(effectToken, 'all');
+        return data;
+      },
+      onSuccess: (data) => {
+        if (!isMountedRef.current || activeTokenRef.current !== effectToken) return;
+        if (activeTenantKeyRef.current && activeTenantKeyRef.current !== effectTenantKey) return;
+        acceptLifetimeAnalytics(data, ++lifetimeRequestSeqRef.current);
+      },
+      seqRef: homeSeqRef,
+      intervalMs: 15000
+    });
+  }, [activeTab, token, propSlug, lifetimeRetryTick]);
+
   // Fetch tenant-scoped lifetime analytics whenever Home or Menu needs it and no lifetime snapshot is available (with bounded retry)
   useEffect(() => {
     const needsLifetime = activeTab === 'home' || ['dishes', 'categories', 'combos'].includes(activeTab);
@@ -3377,7 +3472,7 @@ export default function AdminDashboard({
     );
     if (hasValidLifetime) return undefined;
 
-    const currentSlug = propSlug || localStorage.getItem('touchqr_admin_slug') || (restaurantInfo && restaurantInfo.slug) || '';
+    const currentSlug = propSlug || safeStorageGet('touchqr_admin_slug', '', 'local') || (restaurantInfo && restaurantInfo.slug) || '';
     const requestTenantKey = `${token}_${currentSlug}`;
     if (lifetimeInFlightKeyRef.current === requestTenantKey) return undefined;
 
@@ -4392,32 +4487,7 @@ export default function AdminDashboard({
     return matchesSearch && matchesCategory;
   });
 
-  // Compute Live Table Grid (1 to total_tables)
   const totalTablesCount = Number(settingsForm.total_tables) || 0;
-  const tableGrid = [];
-
-  for (let tNum = 1; tNum <= totalTablesCount; tNum++) {
-    const activeOrder = orders.find(o => String(o.table_number) === String(tNum) && o.status !== 'completed' && o.status !== 'cancelled');
-    const serviceRequest = serviceRequests.find(sr => String(sr.table_number) === String(tNum));
-
-    let status = 'available';
-    if (serviceRequest) {
-      status = 'service_needed';
-    } else if (activeOrder) {
-      status = 'occupied';
-    }
-
-    tableGrid.push({
-      tableNumber: tNum,
-      status,
-      activeOrder,
-      serviceRequest
-    });
-  }
-
-  const availableTablesCount = tableGrid.filter(t => t.status === 'available').length;
-  const occupiedTablesCount = tableGrid.filter(t => t.status === 'occupied').length;
-  const serviceNeededCount = tableGrid.filter(t => t.status === 'service_needed').length;
 
   const tenantCaps = resolveTenantCapabilities(restaurantInfo, settingsForm, subscriptionStatus);
   const isSuspended = Boolean(
@@ -4921,8 +4991,8 @@ export default function AdminDashboard({
             );
           })()}
 
-          {/* 🔔 1. First-Time Full Width Sound Onboarding Banner */}
-          {!isAudioReady && !hasSoundSetupCompleted && !audioBannerDismissed && (
+          {/* 🔔 1. Audio Unlock Prompt Banner (Shown whenever browser AudioContext is suspended until gesture) */}
+          {!isAudioReady && !audioBannerDismissed && (
             <div style={{
               background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
               color: '#FFFFFF',
@@ -5042,6 +5112,7 @@ export default function AdminDashboard({
             activeTab={activeTab}
             setActiveTab={setActiveTab}
             pendingOrdersCount={orders.filter(o => o.status === 'pending' || o.status === 'ordered').length}
+            pendingCallsCount={serviceRequests.filter(r => r.status === 'pending').length}
             analyticsEnabled={isAnalyticsEnabled}
             ordersEnabled={isDirectOrderingEnabled}
             capabilities={tenantCaps}
@@ -5082,26 +5153,26 @@ export default function AdminDashboard({
                     </div>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ color: '#FFFFFF', fontWeight: 800, fontSize: '0.94rem', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                        <span>Customer Awaiting Table Presence Verification</span>
+                        <span>Guest Awaiting Presence Verification</span>
                         <span style={{ background: '#EF4444', color: '#FFFFFF', padding: '2px 8px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 900 }}>ACTION NEEDED</span>
                       </div>
                       <div style={{ color: '#C7D2FE', fontSize: '0.80rem', marginTop: '2px' }}>
-                        {serviceRequests.filter(r => r.request_type === 'presence_verification' && r.status === 'pending').map(r => {
-                          const raw = String(r.table_number || '1');
-                          return raw.toLowerCase().includes('table') || raw.toLowerCase().includes('room') || raw.toLowerCase().includes('cabin') || raw.toLowerCase().includes('counter') ? raw : `Table ${raw}`;
-                        }).join(', ')} • Customer waiting to place order. Approve to confirm physical presence.
+                        {serviceRequests.filter(r => r.request_type === 'presence_verification' && r.status === 'pending').map(r => (
+                          formatOrderLocation(r, mergedRestaurantInfo) || `Table ${r.table_number || '1'}`
+                        )).join(', ')} • Guest waiting to place order. Approve to confirm physical presence.
                       </div>
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     {serviceRequests.filter(r => r.request_type === 'presence_verification' && r.status === 'pending').map(req => {
-                      const raw = String(req.table_number || '1');
-                      const tblLabel = raw.toLowerCase().includes('table') || raw.toLowerCase().includes('room') || raw.toLowerCase().includes('cabin') || raw.toLowerCase().includes('counter') ? raw : `Table ${raw}`;
+                      const tblLabel = formatOrderLocation(req, mergedRestaurantInfo) || `Table ${req.table_number || '1'}`;
+                      const isProcessing = Boolean(processingBannerReqIds[req.id]);
                       return (
                         <div key={req.id} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                           <button
                             type="button"
-                            onClick={() => handleApprovePresenceRequest(req.id)}
+                            disabled={isProcessing}
+                            onClick={() => handleApprovePresenceRequest(req.id).catch(() => {})}
                             style={{
                               padding: '9px 16px',
                               borderRadius: '10px',
@@ -5110,18 +5181,20 @@ export default function AdminDashboard({
                               border: 'none',
                               fontWeight: 800,
                               fontSize: '0.82rem',
-                              cursor: 'pointer',
+                              cursor: isProcessing ? 'wait' : 'pointer',
+                              opacity: isProcessing ? 0.65 : 1,
                               display: 'flex',
                               alignItems: 'center',
                               gap: '6px',
                               boxShadow: '0 2px 8px rgba(16, 185, 129, 0.4)'
                             }}
                           >
-                            ✓ Approve {tblLabel}
+                            {processingBannerReqIds[req.id] === 'approving' ? 'Approving...' : `✓ Approve ${tblLabel}`}
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleRejectPresenceRequest(req.id, 'Customer not present at table')}
+                            disabled={isProcessing}
+                            onClick={() => handleRejectPresenceRequest(req.id, 'Customer not present at location').catch(() => {})}
                             style={{
                               padding: '9px 12px',
                               borderRadius: '10px',
@@ -5130,10 +5203,11 @@ export default function AdminDashboard({
                               border: '1px solid rgba(239, 68, 68, 0.4)',
                               fontWeight: 700,
                               fontSize: '0.82rem',
-                              cursor: 'pointer'
+                              cursor: isProcessing ? 'wait' : 'pointer',
+                              opacity: isProcessing ? 0.65 : 1
                             }}
                           >
-                            ✕ Reject
+                            {processingBannerReqIds[req.id] === 'rejecting' ? 'Rejecting...' : '✕ Reject'}
                           </button>
                         </div>
                       );
@@ -5410,6 +5484,7 @@ export default function AdminDashboard({
                   restaurantInfo={mergedRestaurantInfo}
                   settingsForm={settingsForm}
                   capabilities={tenantCaps}
+                  isAudioReady={isAudioReady}
                   token={token}
                   onNavigate={(tab, drawer = null) => {
                     if (drawer) {
@@ -5419,8 +5494,9 @@ export default function AdminDashboard({
                     setActiveTab(tab);
                   }}
                   onBackToDashboard={() => setActiveTab('home')}
-                  onUpdateOrderStatus={handleUpdateStatus}
                   onResolveServiceRequest={handleResolveServiceRequest}
+                  onApprovePresenceRequest={handleApprovePresenceRequest}
+                  onRejectPresenceRequest={handleRejectPresenceRequest}
                 />
               )}
 
@@ -5972,7 +6048,7 @@ export default function AdminDashboard({
                   </span>
                 ) : (
                   <span id="payment-modal-order-summary" style={{ fontSize: '0.76rem', color: '#64748B', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                    Order {billOrderModal.id} • Total: {currency}{billOrderModal.total_amount}
+                    Order No: {resolveBusinessOrderNumber(billOrderModal) || billOrderModal.id} • Total: {currency}{billOrderModal.total_amount}
                   </span>
                 )}
                 {(modalTaxTotal > 0 || modalServiceCharge > 0 || Number(billData.subtotal || 0) !== Number(billData.grandTotal || 0)) && (

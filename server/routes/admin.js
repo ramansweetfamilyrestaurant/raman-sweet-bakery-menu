@@ -26,7 +26,7 @@ import {
 } from './api.js';
 import { publishOrderLiveEvent, subscribeRestaurantOrders } from '../utils/orderLiveBus.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
-import { getVapidPublicKey, savePushSubscription, deletePushSubscription, sendRestaurantPushNotification } from '../services/pushService.js';
+import { getVapidPublicKey, savePushSubscription, deletePushSubscription, sendRestaurantPushNotification, dispatchRestaurantPushSafe } from '../services/pushService.js';
 import {
   parseSafeDate,
   getFormattedLocalDate,
@@ -3326,6 +3326,15 @@ router.get('/cinema/screens', authenticateToken, requireActiveSubscription, asyn
 
 // Helper: invalidate tenant resolve & menu bundle caches after cinema structural mutations
 async function invalidateTenantCinemaCache(targetId) {
+  try {
+    await query(
+      `UPDATE restaurants
+       SET total_screens = (SELECT COUNT(*) FROM restaurant_cinema_screens WHERE restaurant_id = $1 AND active IS NOT FALSE),
+           total_seats = (SELECT COUNT(*) FROM restaurant_cinema_seats s JOIN restaurant_cinema_screens sc ON s.screen_id = sc.id WHERE s.restaurant_id = $1 AND s.active IS NOT FALSE AND sc.active IS NOT FALSE)
+       WHERE id = $1`,
+      [targetId]
+    );
+  } catch (_) { }
   clearSubStatusCache(targetId);
   clearRestoResolveCache();
   try {
@@ -4669,6 +4678,11 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
   }
 });
 
+const activeAdminSseByResto = new Map();
+const activeAdminSseByIp = new Map();
+const MAX_ADMIN_SSE_PER_RESTO = 25;
+const MAX_ADMIN_SSE_PER_IP = 15;
+
 // GET Real-Time SSE Stream for Tenant Restaurant Orders (OPERATIONAL ROUTE)
 router.get('/orders/stream', authenticateToken, requireActiveSubscription, (req, res) => {
   const targetId = req.user?.restaurant_id;
@@ -4676,53 +4690,111 @@ router.get('/orders/stream', authenticateToken, requireActiveSubscription, (req,
     return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
   }
 
-  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('Connection', 'keep-alive');
-  res.setHeader('X-Accel-Buffering', 'no');
-  if (typeof res.flushHeaders === 'function') res.flushHeaders();
-
-  const writeSse = (eventName, payload) => {
-    if (res.writableEnded || res.destroyed) return;
-    try {
-      res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
-    } catch (_) { }
-  };
-
-  writeSse('ready', { restaurant_id: targetId, ts: Date.now() });
-
   // Serverless environments (Vercel) close long-lived streams on function timeout with ERR_CONNECTION_RESET
   // and do not share in-memory EventEmitter state across lambdas; signal clean polling fallback instead.
   if (process.env.VERCEL) {
-    writeSse('serverless_mode', { polling: true, ts: Date.now() });
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
+    try {
+      res.write(`event: ready\ndata: ${JSON.stringify({ restaurant_id: targetId, ts: Date.now() })}\n\n`);
+      res.write(`event: serverless_mode\ndata: ${JSON.stringify({ polling: true, ts: Date.now() })}\n\n`);
+    } catch (_) { }
     if (!res.writableEnded && !res.destroyed) {
       res.end();
     }
     return;
   }
 
-  const unsubscribe = subscribeRestaurantOrders(targetId, (evt) => {
-    if (!evt) return;
-    writeSse('order_update', evt);
-  });
+  const clientIpKey = String(req.ip || req.connection?.remoteAddress || '127.0.0.1');
+  const restoKey = String(targetId);
+  const curRestoCount = activeAdminSseByResto.get(restoKey) || 0;
+  const curIpCount = activeAdminSseByIp.get(clientIpKey) || 0;
+  if (curRestoCount >= MAX_ADMIN_SSE_PER_RESTO || curIpCount >= MAX_ADMIN_SSE_PER_IP) {
+    return res.status(429).json({ error: 'too_many_streams', message: 'Admin live stream connection limit reached.' });
+  }
 
-  const keepalive = setInterval(() => {
-    if (res.writableEnded || res.destroyed) return;
-    try {
-      res.write(': keepalive\n\n');
-    } catch (_) { }
-  }, 20000);
+  if (req.aborted || res.writableEnded || res.destroyed) {
+    return;
+  }
+
+  activeAdminSseByResto.set(restoKey, curRestoCount + 1);
+  activeAdminSseByIp.set(clientIpKey, curIpCount + 1);
+  let slotReleased = false;
+  const releaseAdminSseSlot = () => {
+    if (slotReleased) return;
+    slotReleased = true;
+    const nextR = Math.max(0, (activeAdminSseByResto.get(restoKey) || 1) - 1);
+    if (nextR === 0) activeAdminSseByResto.delete(restoKey);
+    else activeAdminSseByResto.set(restoKey, nextR);
+    const nextIp = Math.max(0, (activeAdminSseByIp.get(clientIpKey) || 1) - 1);
+    if (nextIp === 0) activeAdminSseByIp.delete(clientIpKey);
+    else activeAdminSseByIp.set(clientIpKey, nextIp);
+  };
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
   let cleanedUp = false;
+  let unsubscribe = () => {};
+  let keepalive = null;
   const cleanup = () => {
     if (cleanedUp) return;
     cleanedUp = true;
-    clearInterval(keepalive);
-    unsubscribe();
+    releaseAdminSseSlot();
+    if (keepalive) {
+      clearInterval(keepalive);
+      keepalive = null;
+    }
+    try { unsubscribe(); } catch (_) { }
   };
 
-  res.on('close', cleanup);
-  req.on('error', cleanup);
+  const writeSse = (eventName, payload) => {
+    if (cleanedUp || res.writableEnded || res.destroyed) {
+      cleanup();
+      return;
+    }
+    try {
+      res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+      if (typeof res.flush === 'function') res.flush();
+    } catch (_) {
+      cleanup();
+    }
+  };
+
+  writeSse('ready', { restaurant_id: targetId, ts: Date.now() });
+  if (cleanedUp) return;
+
+  unsubscribe = subscribeRestaurantOrders(targetId, (evt) => {
+    if (!evt || cleanedUp) return;
+    writeSse('order_update', evt);
+  });
+
+  keepalive = setInterval(() => {
+    if (cleanedUp || res.writableEnded || res.destroyed) {
+      cleanup();
+      return;
+    }
+    try {
+      res.write(': keepalive\n\n');
+    } catch (_) {
+      cleanup();
+    }
+  }, 20000);
+  if (typeof keepalive.unref === 'function') keepalive.unref();
+
+  req.once('close', cleanup);
+  res.once('close', cleanup);
+  res.once('error', cleanup);
+  req.once('error', cleanup);
+  if (req.aborted || res.writableEnded || res.destroyed) {
+    cleanup();
+  }
 });
 
 // GET Live Orders for Tenant Restaurant (OPERATIONAL ROUTE)
@@ -5427,14 +5499,15 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
 
     if (finalPrep === 1 && txPrevPrepared !== 1) {
       const displayNum = targetOrder.order_number || orderId;
-      sendRestaurantPushNotification(targetId, {
+      await dispatchRestaurantPushSafe(targetId, {
         title: '🍳 Food Prepared in Kitchen!',
         body: `Order No: ${displayNum} (${targetOrder.table_number || 'Table'}) is ready to serve.`,
         tag: `food-prepared-${orderId}`,
         type: 'food_prepared',
         orderId,
-        url: '/admin'
-      }).catch(() => { });
+        tab: 'orders',
+        url: '/admin?tab=orders'
+      });
     }
 
     res.json({
@@ -5625,11 +5698,28 @@ router.patch('/service-requests/:id/resolve', authenticateToken, requireActiveSu
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'invalid_id', message: 'Valid service request ID is required' });
+    }
+    const existingRows = await query(
+      'SELECT id, request_type FROM service_requests WHERE id = $1 AND restaurant_id = $2',
+      [id, targetId]
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ error: 'service_request_not_found', message: 'Service request not found' });
+    }
+    if (String(existingRows[0].request_type || '').toLowerCase() === 'presence_verification') {
+      return res.status(400).json({
+        error: 'use_presence_action',
+        message: 'Use approve-presence or reject-presence to decide presence verification requests.'
+      });
+    }
     await query(
       "DELETE FROM service_requests WHERE id = $1 AND restaurant_id = $2",
       [id, targetId]
     );
+    publishOrderLiveEvent(targetId, { eventType: 'service_request_resolved' });
     res.json({ success: true, id, status: 'resolved', deleted: true });
   } catch (err) {
     console.error('Resolve service request error:', err);
@@ -5644,7 +5734,10 @@ router.patch('/service-requests/:id/approve-presence', authenticateToken, requir
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'invalid_id', message: 'Valid service request ID is required' });
+    }
 
     // 1. Fetch Service Request scoped to tenant
     const srRows = await query(
@@ -5716,13 +5809,28 @@ router.patch('/service-requests/:id/approve-presence', authenticateToken, requir
       await query("UPDATE service_requests SET status = 'resolved' WHERE id = $1 AND restaurant_id = $2", [id, targetId]);
     }
 
+    publishOrderLiveEvent(targetId, {
+      eventType: 'service_request_resolved',
+      tableNumber: verifRecord.table_number,
+      spaceType: verifRecord.space_type || 'table'
+    });
+
+    const apprSpacePrefix = verifRecord.space_type === 'room'
+      ? 'Room'
+      : verifRecord.space_type === 'cinema_seat'
+        ? 'Seat'
+        : verifRecord.space_type === 'cabin'
+          ? 'Cabin'
+          : verifRecord.space_type === 'vip'
+            ? 'VIP'
+            : 'Table';
     return res.json({
       success: true,
       id,
       status: 'verified',
       table_number: verifRecord.table_number,
       space_type: verifRecord.space_type || 'table',
-      message: `✓ Table ${verifRecord.table_number} presence approved successfully.`
+      message: `✓ ${apprSpacePrefix} ${verifRecord.table_number} presence approved successfully.`
     });
   } catch (err) {
     console.error('Approve presence verification error:', err);
@@ -5737,7 +5845,10 @@ router.patch('/service-requests/:id/reject-presence', authenticateToken, require
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'invalid_id', message: 'Valid service request ID is required' });
+    }
     const { rejection_reason } = req.body || {};
 
     const srRows = await query(
@@ -5804,12 +5915,13 @@ router.patch('/service-requests/:id/reject-presence', authenticateToken, require
     } else {
       await query("UPDATE service_requests SET status = 'resolved' WHERE id = $1 AND restaurant_id = $2", [id, targetId]);
     }
+    publishOrderLiveEvent(targetId, { eventType: 'service_request_resolved', tableNumber: sr.table_number });
 
     return res.json({
       success: true,
       id,
       status: 'rejected',
-      message: `Presence verification rejected for Table ${sr.table_number}.`
+      message: `Presence verification rejected for ${sr.table_number}.`
     });
   } catch (err) {
     console.error('Reject presence verification error:', err);
@@ -5924,6 +6036,13 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
     // Initialize daily chart keys based on selected filter
     const dailySalesMap = {};
     const dailyOrdersMap = {};
+    const weeklyDailySalesMap = {};
+    const weeklyDailyOrdersMap = {};
+    for (let i = 6; i >= 0; i--) {
+      const wStr = getISTDateOffset(i, referenceNow);
+      weeklyDailySalesMap[wStr] = 0;
+      weeklyDailyOrdersMap[wStr] = 0;
+    }
 
     if (selectedYear && selectedMonth) {
       const daysInMonth = new Date(Date.UTC(selectedYear, selectedMonth, 0)).getUTCDate();
@@ -6332,6 +6451,10 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
         dailySalesMap[dateStr] += amt;
         dailyOrdersMap[dateStr] = (dailyOrdersMap[dateStr] || 0) + 1;
       }
+      if (dateStr && weeklyDailySalesMap[dateStr] !== undefined) {
+        weeklyDailySalesMap[dateStr] += amt;
+        weeklyDailyOrdersMap[dateStr] = (weeklyDailyOrdersMap[dateStr] || 0) + 1;
+      }
 
       const itemsList = parseJsonItems(o.items);
 
@@ -6425,6 +6548,10 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
       if (summaryDateStr && dailySalesMap[summaryDateStr] !== undefined) {
         dailySalesMap[summaryDateStr] += amt;
         dailyOrdersMap[summaryDateStr] = (dailyOrdersMap[summaryDateStr] || 0) + orderCnt;
+      }
+      if (summaryDateStr && weeklyDailySalesMap[summaryDateStr] !== undefined) {
+        weeklyDailySalesMap[summaryDateStr] += amt;
+        weeklyDailyOrdersMap[summaryDateStr] = (weeklyDailyOrdersMap[summaryDateStr] || 0) + orderCnt;
       }
 
       // Process payment methods summary
@@ -6528,6 +6655,14 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
         count: c.count,
         percentage: totalCatRevenue > 0 ? Math.round((c.amount / totalCatRevenue) * 100) : 0
       }));
+
+    const weeklyDailyChart = Object.keys(weeklyDailySalesMap).sort().map(dateKey => ({
+      date: dateKey,
+      displayDate: new Date(dateKey + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'Asia/Kolkata' }),
+      fullDate: new Date(dateKey + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' }),
+      sales: roundMoney(weeklyDailySalesMap[dateKey] || 0),
+      orders: weeklyDailyOrdersMap[dateKey] !== undefined ? weeklyDailyOrdersMap[dateKey] : 0
+    }));
 
     let dailyChartData = [];
     if (selectedPeriod === 'all') {
@@ -6796,6 +6931,9 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
       })),
       daily_chart_data: dailyChartData,
       daily_chart: dailyChartData,
+      weekly_daily_chart: weeklyDailyChart,
+      total_screens: Number(cinemaConfigMeta?.[0]?.screen_count || restoData.total_screens || 0),
+      total_seats: Number(cinemaConfigMeta?.[0]?.seat_count || restoData.total_seats || 0),
       summarized_days_count: summaries.length,
       last_updated: new Date(referenceNow).toISOString(),
       status: 'success'

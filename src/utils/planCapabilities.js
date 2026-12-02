@@ -317,13 +317,14 @@ export function getFeatureState(featureKey, capabilities = {}, businessType = 'r
  * Format quota displays (e.g. "42 / 9999" -> "42 / Unlimited" or "2 / 3")
  */
 export function formatQuota(count = 0, limit = 9999) {
-  const isUnlimited = limit >= 9999;
+  const numLimit = (limit === null || limit === undefined) ? 9999 : Number(limit);
+  const isUnlimited = !Number.isFinite(numLimit) || numLimit >= 9999;
   return {
     count,
-    limit,
+    limit: numLimit,
     isUnlimited,
-    display: `${count} / ${isUnlimited ? 'Unlimited' : limit}`,
-    isNearLimit: !isUnlimited && count >= Math.floor(limit * 0.8) && count < limit,
-    isAtLimit: !isUnlimited && count >= limit
+    display: `${count} / ${isUnlimited ? 'Unlimited' : numLimit}`,
+    isNearLimit: !isUnlimited && count >= Math.floor(numLimit * 0.8) && count < numLimit,
+    isAtLimit: !isUnlimited && count >= numLimit
   };
 }

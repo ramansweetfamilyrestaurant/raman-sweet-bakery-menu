@@ -29,10 +29,26 @@ import {
   DollarSign,
   Banknote
 } from 'lucide-react';
-import { formatQuota } from '../../../utils/planCapabilities';
-import { getDishImageUrl } from '../../../utils/imageHelper';
+import { formatQuota, getFeatureState, FEATURE_STATES } from '../../../utils/planCapabilities';
+import { getDishImageUrl, getComboImageUrl } from '../../../utils/imageHelper';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
 import { getCurrencySymbol } from '../../../utils/currencyHelper';
+import { formatOrderLocation as formatOrderLocationUnified } from '../../../utils/billingHelper';
+import { resolveBusinessOrderNumber } from '../../../utils/orderNumberHelper';
+
+const parseDateSafe = (dVal) => {
+  if (!dVal) return null;
+  if (dVal instanceof Date) return isNaN(dVal.getTime()) ? null : dVal;
+  let str = String(dVal).trim();
+  if (!str) return null;
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(str)) {
+    str = str.replace(' ', 'T') + 'Z';
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(str)) {
+    str = str + 'Z';
+  }
+  const d = new Date(str);
+  return isNaN(d.getTime()) ? null : d;
+};
 
 const safeParseItems = (items) => {
   if (!items) return [];
@@ -44,9 +60,8 @@ const safeParseItems = (items) => {
 };
 
 const getLocalDateStr = (dVal) => {
-  if (!dVal) return '';
-  const d = new Date(dVal);
-  if (isNaN(d.getTime())) return '';
+  const d = parseDateSafe(dVal);
+  if (!d) return '';
   try {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
   } catch (e) {
@@ -58,10 +73,9 @@ const getLocalDateStr = (dVal) => {
 };
 
 const getRelativeTime = (dateVal) => {
-  if (!dateVal) return 'Just now';
-  const timeMs = new Date(dateVal).getTime();
-  if (isNaN(timeMs)) return 'Just now';
-  const diffMs = Date.now() - timeMs;
+  const d = parseDateSafe(dateVal);
+  if (!d) return 'Just now';
+  const diffMs = Math.max(0, Date.now() - d.getTime());
   const diffSecs = Math.floor(diffMs / 1000);
   if (diffSecs < 60) return `${diffSecs}s ago`;
   const diffMins = Math.floor(diffSecs / 60);
@@ -196,20 +210,7 @@ export default function HomeView({
   }, [safeOrders]);
   const pendingOrdersCount = pendingOrders.length;
 
-  // 6. Total Sales & Average Order Value (AOV)
-  const totalRevenue = analyticsData?.total_sales !== undefined && analyticsData?.total_sales !== null
-    ? Number(analyticsData.total_sales)
-    : safeOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
-
-  const totalOrdersCount = analyticsData?.total_orders !== undefined && analyticsData?.total_orders !== null
-    ? Number(analyticsData.total_orders)
-    : safeOrders.length;
-
-  const aov = analyticsData?.average_order_value !== undefined && analyticsData?.average_order_value !== null
-    ? Number(analyticsData.average_order_value)
-    : (totalOrdersCount > 0 ? Math.round(totalRevenue / totalOrdersCount) : 0);
-
-  // 7. Plan Quotas (Real Count vs Plan Limits)
+  // 6. Plan Quotas (Real Count vs Plan Limits)
   const safeDishes = Array.isArray(dishes) ? dishes : [];
   const safeCategories = Array.isArray(categories) ? categories : [];
   const safeCombos = Array.isArray(combos) ? combos : [];
@@ -219,8 +220,8 @@ export default function HomeView({
   const comboQuota = formatQuota(safeCombos.length, capabilities?.max_combos);
   const tableQuota = formatQuota(totalTablesCount || 0, capabilities?.max_tables);
   const roomQuota = formatQuota(restaurantInfo?.total_rooms ?? restaurantInfo?.room_count ?? 0, capabilities?.max_rooms);
-  const screenQuota = formatQuota(restaurantInfo?.total_screens ?? restaurantInfo?.screen_count ?? (isCinema ? 1 : 0), capabilities?.max_screens);
-  const seatQuota = formatQuota(restaurantInfo?.total_seats ?? 0, capabilities?.max_seats);
+  const screenQuota = formatQuota(restaurantInfo?.total_screens ?? analyticsData?.total_screens ?? restaurantInfo?.screen_count ?? 0, capabilities?.max_screens);
+  const seatQuota = formatQuota(restaurantInfo?.total_seats ?? analyticsData?.total_seats ?? 0, capabilities?.max_seats);
 
   // 8. Canonical Plan & VIP / Lifetime Details
   const isComplimentary = Boolean(
@@ -279,8 +280,6 @@ export default function HomeView({
 
   const isAccountSuspended = subStatus === 'suspended' || restaurantInfo?.active === false || restaurantInfo?.active === 0 || restaurantInfo?.active === '0' || restaurantInfo?.suspended === true;
 
-  const isTrial = subStatus === 'trialing';
-
   const rawExpiryDate = restaurantInfo?.subscription_end_date || 
                         restaurantInfo?.plan_expires_at || 
                         subscriptionStatus?.access_until || 
@@ -311,13 +310,31 @@ export default function HomeView({
     return 'Ongoing Auto-Renew';
   }, [isComplimentary, rawExpiryDate]);
 
-  // 9. Top Selling Items (100% Real Analytics/Order Data, Zero Mock Fallback)
+  // 9. Top Selling Items (100% Real Analytics/Order Data, resolves images from live catalog)
   const topDishes = useMemo(() => {
+    const resolveCatalogItemImage = (item) => {
+      if (item?.image || item?.image_url) {
+        return item?.is_combo ? getComboImageUrl(item.image || item.image_url) : getDishImageUrl(item.image || item.image_url);
+      }
+      const rawId = item?.dish_id ?? item?.id;
+      const cleanName = String(item?.name || item?.dish_name || '').trim().toLowerCase();
+      if (item?.is_combo || (typeof rawId === 'string' && rawId.startsWith('combo:'))) {
+        const cleanComboId = String(rawId || '').replace(/^combo:/i, '').trim();
+        const foundCombo = safeCombos.find(c => (cleanComboId && String(c.id) === cleanComboId) || (cleanName && String(c.name || '').trim().toLowerCase() === cleanName));
+        return getComboImageUrl(foundCombo?.image || foundCombo?.image_url);
+      }
+      const foundDish = safeDishes.find(d => (rawId != null && String(d.id) === String(rawId)) || (cleanName && String(d.name || '').trim().toLowerCase() === cleanName));
+      if (foundDish) return getDishImageUrl(foundDish.image || foundDish.image_url);
+      const foundCombo = safeCombos.find(c => cleanName && String(c.name || '').trim().toLowerCase() === cleanName);
+      if (foundCombo) return getComboImageUrl(foundCombo.image || foundCombo.image_url);
+      return getDishImageUrl(null);
+    };
+
     if (Array.isArray(analyticsData?.top_dishes) && analyticsData.top_dishes.length > 0) {
       return analyticsData.top_dishes.slice(0, 5).map(d => ({
         name: d.name || d.dish_name || 'Dish',
         sold: Number(d.quantity || d.count || 0),
-        image: getDishImageUrl(d.image || d.image_url)
+        image: resolveCatalogItemImage(d)
       }));
     }
 
@@ -328,20 +345,20 @@ export default function HomeView({
       items.forEach(it => {
         const name = it.name || it.dish_name || 'Item';
         const qty = Number(it.quantity || it.qty || 1);
-        const img = it.image || it.image_url || null;
-        if (!dishMap[name]) dishMap[name] = { name, sold: 0, image: getDishImageUrl(img) };
+        if (!dishMap[name]) dishMap[name] = { name, sold: 0, image: resolveCatalogItemImage(it) };
         dishMap[name].sold += qty;
       });
     });
 
     return Object.values(dishMap).sort((a, b) => b.sold - a.sold).slice(0, 5);
-  }, [analyticsData?.top_dishes, safeOrders]);
+  }, [analyticsData?.top_dishes, safeOrders, safeDishes, safeCombos]);
 
   const maxSold = topDishes.length > 0 ? Math.max(...topDishes.map(d => d.sold), 1) : 1;
 
   // 10. Recent Activity Feed (Live from Real Orders & Service Requests)
   const recentActivities = useMemo(() => {
     const activities = [];
+    const bizCtx = restaurantInfo || settingsForm || {};
 
     safeOrders.slice(0, 6).forEach(o => {
       const items = safeParseItems(o.items);
@@ -349,38 +366,43 @@ export default function HomeView({
       const isKitchen = ['kitchen', 'preparing', 'accepted'].includes(o.status);
       const isDone = ['ready', 'served', 'completed'].includes(o.status);
 
-      const loc = formatLocation(o.table_number || o.delivery_location, o.space_type, o.token_display);
+      const loc = o.order_type === 'delivery'
+        ? (o.delivery_location || 'Delivery')
+        : formatOrderLocationUnified(o, bizCtx);
+      const orderNum = resolveBusinessOrderNumber(o);
+      const ordFallback = orderNum ? `Order No: ${orderNum}` : `Order #${o.id}`;
 
-      let title = loc || `Order #${o.id}`;
+      let title = loc || ordFallback;
       let color = '#7E22CE';
       let bg = '#F3E8FF';
       let IconComponent = ShoppingBag;
 
       if (isPending) {
-        title = `New order from ${loc || `Table ${o.table_number || '1'}`}`;
+        title = `New order from ${loc || ordFallback}`;
         color = '#D97706';
         bg = '#FEF3C7';
         IconComponent = Clock;
       } else if (isKitchen) {
-        title = `${loc || `Order #${o.id}`} is cooking`;
+        title = `${loc || ordFallback} is cooking`;
         color = '#0284C7';
         bg = '#E0F2FE';
         IconComponent = ChefHat;
       } else if (isDone) {
-        title = `${loc || `Order #${o.id}`} served`;
+        title = `${loc || ordFallback} served`;
         color = '#16A34A';
         bg = '#DCFCE7';
         IconComponent = CheckCircle2;
       }
 
-      const sub = `${loc} • ${currSym}${o.total_amount || 0}${items.length > 0 ? ` (${items.length} ${items.length === 1 ? 'item' : 'items'})` : ''}`;
+      const sub = `${loc || ordFallback} • ${currSym}${o.total_amount || 0}${items.length > 0 ? ` (${items.length} ${items.length === 1 ? 'item' : 'items'})` : ''}`;
 
+      const parsedDate = parseDateSafe(o.created_at);
       activities.push({
         id: `order_${o.id}`,
         title,
         subtitle: sub,
         time: getRelativeTime(o.created_at),
-        timestamp: o.created_at ? new Date(o.created_at).getTime() : 0,
+        timestamp: parsedDate ? parsedDate.getTime() : 0,
         color,
         bg,
         icon: IconComponent
@@ -388,13 +410,15 @@ export default function HomeView({
     });
 
     safeServiceReqs.slice(0, 3).forEach(r => {
-      const loc = formatLocation(r.table_number || '1', r.space_type);
+      const loc = formatOrderLocationUnified(r, bizCtx);
+      const parsedDate = parseDateSafe(r.created_at);
+      const isPresence = r.request_type === 'presence_verification';
       activities.push({
         id: `req_${r.id}`,
-        title: r.request_type === 'presence_verification' ? 'GPS Presence Verified' : 'Staff Service Call',
-        subtitle: `${loc} • ${r.message || 'Assistance requested'}`,
+        title: isPresence ? 'Presence Verification Pending' : 'Staff Service Call',
+        subtitle: `${loc} • ${isPresence ? (r.note || 'Awaiting staff confirmation') : `${r.request_type || 'Assistance requested'}${r.note ? ` — ${r.note}` : ''}`}`,
         time: getRelativeTime(r.created_at),
-        timestamp: r.created_at ? new Date(r.created_at).getTime() : 0,
+        timestamp: parsedDate ? parsedDate.getTime() : 0,
         color: '#EA580C',
         bg: '#FFEDD5',
         icon: Bell
@@ -402,20 +426,25 @@ export default function HomeView({
     });
 
     return activities.sort((a, b) => b.timestamp - a.timestamp).slice(0, 4);
-  }, [safeOrders, safeServiceReqs, currencySymbol]);
+  }, [safeOrders, safeServiceReqs, currencySymbol, restaurantInfo, settingsForm]);
 
   // 11. Dynamic 7-Day Sales Trend & SVG Path Generation
   const dailyChartPoints = useMemo(() => {
-    if (Array.isArray(analyticsData?.daily_chart) && analyticsData.daily_chart.length >= 7) {
+    if (Array.isArray(analyticsData?.weekly_daily_chart) && analyticsData.weekly_daily_chart.length > 0) {
+      return analyticsData.weekly_daily_chart.slice(-7);
+    }
+    const isDailySeries = Array.isArray(analyticsData?.daily_chart) &&
+      analyticsData.daily_chart.length >= 7 &&
+      (analyticsData.selected_period === '7d' || analyticsData.daily_chart.every(p => /^\d{4}-\d{2}-\d{2}$/.test(String(p?.date || ''))));
+    if (isDailySeries) {
       return analyticsData.daily_chart.slice(-7);
     }
 
     const days = [];
     for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
+      const d = new Date(Date.now() - i * 86400000);
       const dStr = getLocalDateStr(d);
-      const dLabel = d.toLocaleDateString('en-US', { weekday: 'short' });
+      const dLabel = d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'Asia/Kolkata' });
       const daySales = safeOrders
         .filter(o => o.created_at && getLocalDateStr(o.created_at) === dStr)
         .reduce((sum, o) => sum + Number(o.total_amount || o.total || 0), 0);
@@ -426,11 +455,14 @@ export default function HomeView({
       });
     }
     return days;
-  }, [analyticsData?.daily_chart, safeOrders]);
+  }, [analyticsData?.weekly_daily_chart, analyticsData?.daily_chart, analyticsData?.selected_period, safeOrders]);
 
   const weeklySalesTotal = useMemo(() => {
+    if (analyticsData?.weekly_sales !== undefined && analyticsData?.weekly_sales !== null && Number.isFinite(Number(analyticsData.weekly_sales))) {
+      return Number(analyticsData.weekly_sales);
+    }
     return dailyChartPoints.reduce((sum, p) => sum + Number(p.sales || 0), 0);
-  }, [dailyChartPoints]);
+  }, [analyticsData?.weekly_sales, dailyChartPoints]);
 
   const maxChartSales = useMemo(() => {
     const m = Math.max(...dailyChartPoints.map(p => Number(p.sales || 0)), 0);
@@ -488,11 +520,16 @@ export default function HomeView({
     : chartCoordinates[chartCoordinates.length - 1];
 
   // 12. Feature Status & Capabilities Check
-  const isQrOrderingLive = Boolean(capabilities?.direct_ordering_enabled && settingsForm?.direct_ordering_enabled !== false);
-  const isWhatsappLive = Boolean(capabilities?.whatsapp_ordering_enabled && settingsForm?.whatsapp_ordering_enabled !== false);
-  const isKdsLive = Boolean(capabilities?.kds_enabled && settingsForm?.kds_screen_enabled !== false && restaurantInfo?.kds_screen_enabled !== false);
-  const isSoundAlertsOn = Boolean(isAudioReady && settingsForm?.sound_enabled !== false);
-  const isGstEnabled = Boolean(capabilities?.gst_invoice_enabled && settingsForm?.gst_enabled);
+  const isFlagOn = (v, def = true) => {
+    if (v === undefined || v === null) return def;
+    return v !== false && v !== 0 && v !== '0' && String(v).toLowerCase() !== 'false';
+  };
+  const isQrOrderingLive = Boolean(capabilities?.direct_ordering_enabled && isFlagOn(settingsForm?.direct_ordering_enabled, true));
+  const isWhatsappLive = Boolean(capabilities?.whatsapp_ordering_enabled && isFlagOn(settingsForm?.whatsapp_ordering_enabled, true));
+  const isKdsSupported = getFeatureState('kds_enabled', capabilities, terminology.businessType, terminology.serviceModel) === FEATURE_STATES.AVAILABLE;
+  const isKdsLive = Boolean(isKdsSupported && isFlagOn(settingsForm?.kds_screen_enabled, true) && isFlagOn(restaurantInfo?.kds_screen_enabled, true));
+  const isSoundAlertsOn = Boolean(isAudioReady && isFlagOn(settingsForm?.order_alarm_enabled, true) && settingsForm?.sound_enabled !== false);
+  const isGstEnabled = Boolean(capabilities?.gst_invoice_enabled && isFlagOn(settingsForm?.gst_enabled, false));
 
   return (
     <div style={{
@@ -781,7 +818,9 @@ export default function HomeView({
               </span>
             </div>
             <span style={{ fontSize: '0.66rem', color: '#94A3B8', display: 'block', marginTop: '1px' }}>
-              {analyticsData?.peak_scan_hour ? `Peak: ${analyticsData.peak_scan_hour.split(' ')[0]} ${analyticsData.peak_scan_hour.split(' ')[1]}` : 'Table & Counter Scans'}
+              {analyticsData?.peak_scan_hour
+                ? `Peak: ${analyticsData.peak_scan_hour.split(' ')[0]} ${analyticsData.peak_scan_hour.split(' ')[1]}`
+                : (isHotel ? 'Room & Reception Scans' : isCinema ? 'Seat & Counter Scans' : 'Table & Counter Scans')}
             </span>
           </div>
         </div>
@@ -1005,14 +1044,14 @@ export default function HomeView({
                             src={dish.image}
                             alt={dish.name}
                             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                            onError={(e) => { e.currentTarget.src = '/images/default-dish.webp'; }}
+                            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-dish.webp'; }}
                           />
                         </div>
 
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', fontSize: '0.76rem', fontWeight: 700, color: '#0F172A', marginBottom: '3px' }}>
                             <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{dish.name}</span>
-                            <span style={{ color: '#64748B', fontWeight: 500, fontSize: '0.70rem', flexShrink: 0, whiteSpace: 'nowrap' }}>{dish.sold} {dish.sold === 1 ? 'order' : 'orders'}</span>
+                            <span style={{ color: '#64748B', fontWeight: 500, fontSize: '0.70rem', flexShrink: 0, whiteSpace: 'nowrap' }}>{dish.sold} sold</span>
                           </div>
                           <div style={{ width: '100%', height: '5px', background: '#F1F5F9', borderRadius: '4px', overflow: 'hidden' }}>
                             <div style={{ width: `${Math.round((dish.sold / maxSold) * 100)}%`, height: '100%', background: '#0D3823', borderRadius: '4px' }} />
@@ -1239,9 +1278,9 @@ export default function HomeView({
 
                 <button
                   onClick={() => {
-                    if (capabilities?.kds_enabled) {
+                    if (isKdsLive) {
                       const currentSlug = restaurantInfo?.slug || '';
-                      window.open(currentSlug ? `/${currentSlug}/kitchen` : '/kitchen', '_blank');
+                      window.open(currentSlug ? `/${currentSlug}/kitchen` : '/kitchen', '_blank', 'noopener,noreferrer');
                     } else {
                       onNavigateTab('orders');
                     }
@@ -1261,7 +1300,7 @@ export default function HomeView({
                   <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#FFE4E6', color: '#E11D48', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <ChefHat size={16} />
                   </div>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A' }}>{isHotel ? 'Room KDS' : isCinema ? 'Concession KDS' : 'Open KDS'}</span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A' }}>{isHotel ? 'Room KDS' : isCinema ? (isKdsLive ? 'Open KDS' : 'Seat Queue') : 'Open KDS'}</span>
                 </button>
 
                 <button
@@ -1287,7 +1326,7 @@ export default function HomeView({
                 <button
                   onClick={() => {
                     if (onReturnToMenu) onReturnToMenu(restaurantInfo?.slug);
-                    else if (restaurantInfo?.slug) window.open(`/r/${restaurantInfo.slug}`, '_blank');
+                    else if (restaurantInfo?.slug) window.open(`/r/${restaurantInfo.slug}`, '_blank', 'noopener,noreferrer');
                   }}
                   style={{
                     background: '#FFFFFF',
@@ -1412,7 +1451,7 @@ export default function HomeView({
 
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
                   <span style={{ fontSize: '1.75rem', fontWeight: 900, color: '#FFFFFF', letterSpacing: '-0.02em' }}>
-                    {currSym}{planPrice.toLocaleString('en-IN')}
+                    ₹{planPrice.toLocaleString('en-IN')}
                   </span>
                   <span style={{ fontSize: '0.82rem', color: '#94A3B8', fontWeight: 500 }}>
                     {isComplimentary ? '· Complimentary' : '/ month'}
@@ -1538,6 +1577,39 @@ export default function HomeView({
                   </div>
                 )}
               </div>
+
+              {isCinema && (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', marginBottom: '6px' }}>
+                    <span style={{ color: '#0F172A', fontWeight: 600 }}>Screens Quota</span>
+                    <strong style={{ color: screenQuota.isAtLimit ? '#DC2626' : '#0F172A' }}>{screenQuota.display}</strong>
+                  </div>
+                  {screenQuota.isUnlimited ? (
+                    <div style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '2px 8px',
+                      borderRadius: '6px',
+                      background: '#ECFDF5',
+                      color: '#065F46',
+                      fontSize: '0.68rem',
+                      fontWeight: 700
+                    }}>
+                      <span>♾️</span> Unlimited
+                    </div>
+                  ) : (
+                    <div style={{ width: '100%', height: '5px', background: '#F1F5F9', borderRadius: '4px', overflow: 'hidden' }}>
+                      <div style={{
+                        width: `${Math.min(100, Math.round((screenQuota.count / (screenQuota.limit || 1)) * 100))}%`,
+                        height: '100%',
+                        background: screenQuota.isAtLimit ? '#DC2626' : screenQuota.isNearLimit ? '#D97706' : '#0D3823',
+                        borderRadius: '4px'
+                      }} />
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Dishes */}
               <div>

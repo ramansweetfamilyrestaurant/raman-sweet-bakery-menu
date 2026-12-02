@@ -28,11 +28,13 @@ import {
 } from 'lucide-react';
 import {
   playKitchenSiren,
+  stopKitchenSiren,
   playKdsChime,
   unlockNotificationSound,
   isNotificationSoundReady,
   subscribeAudioState
 } from '../../../utils/soundManager';
+import { safeStorageGet, safeStorageSet, safeStorageRemove } from '../../../utils/chunkRecovery';
 import { resolveBusinessOrderNumber, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
 import { filterActiveKitchenOrders } from '../../../utils/kdsQueueFilter';
 import {
@@ -158,18 +160,18 @@ export default function StandaloneKdsPage({ slug = '' }) {
   };
 
   const getStoredKdsToken = (targetSlug) => {
-    if (!targetSlug || typeof localStorage === 'undefined') return '';
-    return localStorage.getItem(`touchqr_kds_token_${targetSlug}`) || '';
+    if (!targetSlug) return '';
+    return safeStorageGet(`touchqr_kds_token_${targetSlug}`, '', 'local') || '';
   };
 
   const setStoredKdsToken = (targetSlug, token) => {
-    if (!targetSlug || typeof localStorage === 'undefined') return;
-    localStorage.setItem(`touchqr_kds_token_${targetSlug}`, token);
+    if (!targetSlug) return;
+    safeStorageSet(`touchqr_kds_token_${targetSlug}`, token, 'local');
   };
 
   const clearStoredKdsToken = (targetSlug) => {
-    if (!targetSlug || typeof localStorage === 'undefined') return;
-    localStorage.removeItem(`touchqr_kds_token_${targetSlug}`);
+    if (!targetSlug) return;
+    safeStorageRemove(`touchqr_kds_token_${targetSlug}`, 'local');
   };
 
   // Clock updater & component unmount lifecycle tracking
@@ -297,12 +299,20 @@ export default function StandaloneKdsPage({ slug = '' }) {
       }
     }).catch(() => {});
 
-    // Passive gesture listener: silently resumes AudioContext on user interaction with KDS
+    // Passive gesture listener: silently resumes AudioContext on user interaction unless muted
+    const gestureEvents = ['click', 'touchstart', 'pointerdown', 'keydown'];
     const handleGestureUnlock = () => {
+      const activeSlug = resolveCurrentSlug();
+      if (activeSlug && getKdsSoundPreference(activeSlug) === 'muted') return;
+      if (isNotificationSoundReady()) {
+        gestureEvents.forEach(evt => window.removeEventListener(evt, handleGestureUnlock));
+        return;
+      }
       unlockNotificationSound().then((success) => {
         if (success && isMountedRef.current) {
           setIsAudioReady(true);
           setAudioUnlocked(true);
+          gestureEvents.forEach(evt => window.removeEventListener(evt, handleGestureUnlock));
           const currentSlug = resolveCurrentSlug();
           if (currentSlug && !getKdsSoundPreference(currentSlug)) {
             setKdsSoundPreference(currentSlug, 'enabled');
@@ -312,7 +322,6 @@ export default function StandaloneKdsPage({ slug = '' }) {
       }).catch(() => {});
     };
 
-    const gestureEvents = ['click', 'touchstart', 'pointerdown', 'keydown'];
     gestureEvents.forEach(evt => window.addEventListener(evt, handleGestureUnlock, { passive: true }));
 
     return () => {
@@ -322,6 +331,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
   }, []);
 
   const stopSiren = () => {
+    stopKitchenSiren();
     if (sirenIntervalRef.current) {
       clearInterval(sirenIntervalRef.current);
       sirenIntervalRef.current = null;

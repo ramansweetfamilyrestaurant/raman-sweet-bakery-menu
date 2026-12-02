@@ -41,16 +41,18 @@ export function startAnalyticsPolling({
     emitStatus('loading', null);
     try {
       const data = await fetchAnalytics();
-      if (!cancelled && data && reqSeq === seqRef.current) {
-        onSuccess(data);
+      if (!cancelled && reqSeq === seqRef.current) {
+        if (data) {
+          onSuccess(data);
+        }
         emitStatus('idle', null);
       }
     } catch (err) {
       if (!cancelled && reqSeq === seqRef.current) {
         emitStatus('error', err?.message || 'Failed to sync analytics');
-      }
-      if (!cancelled && onError) {
-        onError(err);
+        if (onError) {
+          onError(err);
+        }
       }
     } finally {
       inFlight = false;

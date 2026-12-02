@@ -1107,6 +1107,7 @@ async function createTables(options = {}) {
         CONSTRAINT uq_push_sub_resto_endpoint UNIQUE (restaurant_id, endpoint)
       );`,
       `CREATE INDEX IF NOT EXISTS idx_push_subs_resto ON push_subscriptions(restaurant_id);`,
+      `CREATE INDEX IF NOT EXISTS idx_push_subs_endpoint ON push_subscriptions(endpoint);`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS phone VARCHAR(40);`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS restaurant_name VARCHAR(200);`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS status VARCHAR(40) DEFAULT 'new';`,
@@ -2082,6 +2083,7 @@ async function createTables(options = {}) {
         );
       `);
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_push_subs_resto ON push_subscriptions(restaurant_id)");
+      sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_push_subs_endpoint ON push_subscriptions(endpoint)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_restaurant ON subscriptions(restaurant_id)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions(status)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_next_billing ON subscriptions(next_billing_at)");

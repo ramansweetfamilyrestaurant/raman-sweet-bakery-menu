@@ -30,6 +30,7 @@ import { filterActiveKitchenOrders } from '../../../utils/kdsQueueFilter';
 import { parseKdsTimestampMs, getKdsSoundPreference, setKdsSoundPreference } from '../../../utils/kdsHelpers';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
 import { resolveBusinessOrderNumber, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
+import { safeStorageGet } from '../../../utils/chunkRecovery';
 
 export default function KdsDisplayView({
   orders = [],
@@ -54,7 +55,8 @@ export default function KdsDisplayView({
   const [recallingIds, setRecallingIds] = useState([]);
   const [actionError, setActionError] = useState('');
 
-  const prevActiveCountRef = useRef(0);
+  const hasInitializedQueueRef = useRef(false);
+  const prevOrderIdsRef = useRef(new Set());
   const isMountedRef = useRef(true);
   const errorTimerRef = useRef(null);
 
@@ -97,17 +99,22 @@ export default function KdsDisplayView({
     return filterActiveKitchenOrders(orders);
   }, [orders]);
 
-  // Play audio chime when a new ticket arrives in kitchen
+  // Play audio chime when a new ticket arrives in kitchen (including 0 -> 1 transitions)
   useEffect(() => {
-    if (activeKitchenOrders.length > prevActiveCountRef.current && soundEnabled && prevActiveCountRef.current !== 0) {
-      try {
-        playKdsChime();
-      } catch (e) {
-        console.warn('KDS chime notice:', e);
+    const nextIds = new Set(activeKitchenOrders.map(o => String(o.id)));
+    if (hasInitializedQueueRef.current && soundEnabled) {
+      const hasNewTicket = activeKitchenOrders.some(o => !prevOrderIdsRef.current.has(String(o.id)));
+      if (hasNewTicket) {
+        try {
+          playKdsChime();
+        } catch (e) {
+          console.warn('KDS chime notice:', e);
+        }
       }
     }
-    prevActiveCountRef.current = activeKitchenOrders.length;
-  }, [activeKitchenOrders.length, soundEnabled]);
+    hasInitializedQueueRef.current = true;
+    prevOrderIdsRef.current = nextIds;
+  }, [activeKitchenOrders, soundEnabled]);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -432,12 +439,12 @@ export default function KdsDisplayView({
         {/* Right: Quick Controls */}
         <div className="kds-display-controls" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           {/* Pop-out Standalone Tablet Display */}
-          {(restaurantInfo?.slug || (typeof window !== 'undefined' && localStorage.getItem('touchqr_admin_slug'))) && (
+          {(restaurantInfo?.slug || safeStorageGet('touchqr_admin_slug', '', 'local')) && (
             <button
               type="button"
               onClick={() => {
-                const s = restaurantInfo?.slug || localStorage.getItem('touchqr_admin_slug') || '';
-                window.open(s ? `/${s}/kitchen` : '/kitchen', '_blank');
+                const s = restaurantInfo?.slug || safeStorageGet('touchqr_admin_slug', '', 'local') || '';
+                window.open(s ? `/${s}/kitchen` : '/kitchen', '_blank', 'noopener,noreferrer');
               }}
               style={{
                 height: '38px',
