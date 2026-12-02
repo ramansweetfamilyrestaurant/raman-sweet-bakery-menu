@@ -11,19 +11,22 @@
  */
 
 process.env.NODE_ENV = 'test';
-process.env.TEST_DATABASE_URL = 'sqlite::memory:';
+process.env.TEST_DATABASE_URL ||= 'sqlite::memory:';
 process.env.ALLOWED_ORIGINS = 'https://touchqr.in';
 
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
 import http from 'http';
+import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
+import jwt from 'jsonwebtoken';
 
 const { default: app } = await import('../index.js');
 const {
   initDb,
   query,
+  closeDbPool,
   saveR2ImageToDb,
   getImageRecordFromDb,
   deleteImageRecordFromDb,
@@ -36,8 +39,13 @@ const {
 } = await import('../services/r2ImageService.js');
 const {
   checkSubscriptionStatus,
-  clearSubStatusCache
+  clearSubStatusCache,
+  authenticateToken,
+  requireActiveSubscription
 } = await import('../middleware/auth.js');
+const { JWT_SECRET } = await import('../config/jwt.js');
+const { createScopedKeyGenerator } = await import('../middleware/rateLimiters.js');
+const { getR2ArchiveConfig } = await import('../config/r2Archive.js');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '../..');
@@ -260,8 +268,133 @@ async function runTests() {
       const optPng = await optimizeImage(Buffer.from('not-a-real-image'), 'image/png');
       assert.ok(optPng.extension === '.png' || optPng.extension === '.webp', `Expected .png or .webp fallback, got ${optPng.extension}`);
     });
+
+    await testAsync('7. Production JWT secret guard rejects defaults & short secrets, accepts strong >=16-char secret', async () => {
+      const checkProdJwt = (secretValue, extraEnv = {}) =>
+        spawnSync(
+          process.execPath,
+          ['--input-type=module', '-e', "import('./server/config/jwt.js').then(() => process.exit(0)).catch((e) => { console.error(e.message); process.exit(1); });"],
+          {
+            cwd: rootDir,
+            encoding: 'utf8',
+            env: {
+              ...process.env,
+              NODE_ENV: 'production',
+              JWT_SECRET: secretValue,
+              ...extraEnv
+            }
+          }
+        );
+
+      const weakRes = checkProdJwt('touchqr-saas-secret-2025');
+      assert.notStrictEqual(weakRes.status, 0, 'Known unsafe default JWT_SECRET must fail in production');
+
+      const shortRes = checkProdJwt('short-secret');
+      assert.notStrictEqual(shortRes.status, 0, 'Short <16-char JWT_SECRET must fail in production');
+
+      const strongRes = checkProdJwt('a-very-strong-production-jwt-secret-value-123456');
+      assert.strictEqual(strongRes.status, 0, `Expected strong prod JWT_SECRET to succeed: ${strongRes.stderr}`);
+    });
+
+    await testAsync('8. Auth middleware enforces Bearer scheme, HS256, non-superadmin restaurant_id fail-closed & blocked subscription statuses', async () => {
+      const makeMockRes = () => {
+        const state = { statusCode: 200, body: null };
+        return {
+          state,
+          status(code) { state.statusCode = code; return this; },
+          json(payload) { state.body = payload; return this; }
+        };
+      };
+
+      // Reject non-Bearer scheme
+      const nonBearerRes = makeMockRes();
+      let nextCalled = false;
+      authenticateToken(
+        { headers: { authorization: `Token ${jwt.sign({ id: 1, restaurant_id: activeResto.id, role: 'admin' }, JWT_SECRET)}` } },
+        nonBearerRes,
+        () => { nextCalled = true; }
+      );
+      assert.strictEqual(nextCalled, false);
+      assert.strictEqual(nonBearerRes.state.statusCode, 401);
+
+      // Tenant token without restaurant_id must NOT fail open on requireActiveSubscription
+      const orphanToken = jwt.sign({ id: 99, role: 'admin' }, JWT_SECRET, { algorithm: 'HS256' });
+      const reqWithoutResto = { headers: { authorization: `Bearer ${orphanToken}` } };
+      const authRes = makeMockRes();
+      await new Promise((resolve) => {
+        authenticateToken(reqWithoutResto, authRes, resolve);
+      });
+      assert.strictEqual(reqWithoutResto.subscriptionActive, false);
+      assert.strictEqual(reqWithoutResto.subscriptionStatus, 'unknown');
+
+      const gateRes = makeMockRes();
+      let gateAllowed = false;
+      requireActiveSubscription(reqWithoutResto, gateRes, () => { gateAllowed = true; });
+      assert.strictEqual(gateAllowed, false);
+      assert.strictEqual(gateRes.state.statusCode, 403);
+      assert.strictEqual(gateRes.state.body?.error, 'SUBSCRIPTION_EXPIRED');
+
+      // Explicit blocked statuses
+      for (const blockedStatus of ['bank_approval_pending', 'paused', 'cancelled', 'payment_failed', 'unknown', 'invalid']) {
+        const r = makeMockRes();
+        let allowed = false;
+        requireActiveSubscription(
+          { user: { role: 'admin' }, subscriptionActive: true, subscriptionStatus: blockedStatus },
+          r,
+          () => { allowed = true; }
+        );
+        assert.strictEqual(allowed, false, `Status '${blockedStatus}' must be blocked`);
+        assert.strictEqual(r.state.statusCode, 403);
+      }
+    });
+
+    await testAsync('9. Rate limiter scopes IPv6 subnet safely & R2 archive rejects public bucket collisions / placeholders', async () => {
+      const keyGen = createScopedKeyGenerator('test');
+      const k1 = keyGen({ query: { slug: 'demo-cafe-menu' }, ip: '2001:db8:85a3::1' });
+      const k2 = keyGen({ query: { slug: 'demo-cafe' }, ip: '2001:db8:85a3::2' });
+      assert.ok(k1.startsWith('test:demo-cafe:'), `Unexpected key prefix: ${k1}`);
+      assert.strictEqual(k1, k2, 'Two IPv6 addresses in the same /64 subnet should map to the same rate-limit key');
+
+      const origMedia = process.env.R2_BUCKET_NAME;
+      const origArchive = process.env.R2_AUDIT_ARCHIVE_BUCKET;
+      const origAccount = process.env.R2_ACCOUNT_ID;
+      try {
+        process.env.R2_BUCKET_NAME = 'khana-master-media';
+        process.env.R2_AUDIT_ARCHIVE_BUCKET = 'khana-master-media';
+        process.env.R2_ACCOUNT_ID = 'your_r2_account_id';
+        const cfg = getR2ArchiveConfig();
+        assert.notStrictEqual(cfg.bucketName, 'khana-master-media', 'Archive bucket must isolate from public media bucket');
+        assert.strictEqual(cfg.isConfigured, false, 'Placeholder R2 credentials must mark archive unconfigured');
+      } finally {
+        if (origMedia === undefined) delete process.env.R2_BUCKET_NAME;
+        else process.env.R2_BUCKET_NAME = origMedia;
+        if (origArchive === undefined) delete process.env.R2_AUDIT_ARCHIVE_BUCKET;
+        else process.env.R2_AUDIT_ARCHIVE_BUCKET = origArchive;
+        if (origAccount === undefined) delete process.env.R2_ACCOUNT_ID;
+        else process.env.R2_ACCOUNT_ID = origAccount;
+      }
+    });
+
+    await testAsync('10. Frontend entry, client.js, App.jsx router & ErrorBoundary hardening invariants', async () => {
+      const mainJsx = fs.readFileSync(path.join(rootDir, 'src/main.jsx'), 'utf8');
+      assert.ok(mainJsx.includes('unhandledrejection'), 'main.jsx must handle async chunk unhandledrejection');
+      assert.ok(mainJsx.includes('performCacheBustedReload'), 'main.jsx must use performCacheBustedReload');
+      assert.strictEqual(mainJsx.includes('clearChunkReloadGuards()'), false, 'main.jsx must not clear chunk guards independently of mounted App');
+
+      const clientJs = fs.readFileSync(path.join(rootDir, 'src/api/client.js'), 'utf8');
+      assert.ok(clientJs.includes('JWT_PATTERN'), 'client.js must detect JWT via regex rather than length > 30');
+      assert.strictEqual(clientJs.includes("localStorage.getItem('token')"), false, 'client.js must not fall back to generic cross-role token key');
+      assert.ok(clientJs.includes('!err.isUnauthorized'), 'client.js must not classify 401/expired-token errors as subscription expiration');
+
+      const appJsx = fs.readFileSync(path.join(rootDir, 'src/App.jsx'), 'utf8');
+      assert.ok(appJsx.includes('openAdminPortal'), 'App.jsx must share openAdminPortal helper across Entry points');
+      assert.ok(appJsx.includes('clearChunkReloadGuards()'), 'App.jsx mount effect must clear chunk reload guards after healthy mount');
+      assert.ok(appJsx.includes('menuLoadSeqRef'), 'App.jsx loadMenuData must guard against stale out-of-order responses');
+      assert.ok(appJsx.includes('segments.includes(\'admin\')'), 'App.jsx must use segment-safe admin route detection');
+    });
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    await closeDbPool();
   }
 
   console.log('\n======================================================================');

@@ -26,8 +26,14 @@ function sanitizeConfigValue(val) {
   return clean;
 }
 
+function isPlaceholderCredential(val) {
+  if (!val) return true;
+  const lower = String(val).toLowerCase();
+  return lower.includes('your_r2_') || lower.includes('placeholder') || lower.includes('changeme');
+}
+
 export function getR2ArchiveConfig() {
-  const publicMediaBucket = sanitizeConfigValue(process.env.R2_BUCKET_NAME);
+  const publicMediaBucket = sanitizeConfigValue(process.env.R2_BUCKET_NAME) || 'khana-master-media';
   let archiveBucket = sanitizeConfigValue(process.env.R2_AUDIT_ARCHIVE_BUCKET);
 
   // Fallback for isolated development / testing when dedicated vault env var is unset
@@ -54,7 +60,11 @@ export function getR2ArchiveConfig() {
     accessKeyId,
     secretAccessKey,
     endpoint,
-    isConfigured: Boolean(accessKeyId && secretAccessKey && (accountId || endpoint))
+    isConfigured: Boolean(
+      !isPlaceholderCredential(accessKeyId) &&
+      !isPlaceholderCredential(secretAccessKey) &&
+      ((accountId && !isPlaceholderCredential(accountId)) || (endpoint && !isPlaceholderCredential(endpoint)))
+    )
   };
 }
 
@@ -82,14 +92,19 @@ export function getR2ArchiveClient() {
     }
   }
 
-  const endpointUrl = config.endpoint
-    ? (config.endpoint.startsWith('http') ? config.endpoint : `https://${config.endpoint}`)
+  let endpointUrl = config.endpoint
+    ? (config.endpoint.startsWith('http') ? config.endpoint.replace(/^http:\/\//i, 'https://') : `https://${config.endpoint}`)
     : `https://${accountId}.r2.cloudflarestorage.com`;
+  endpointUrl = endpointUrl.replace(/\/+$/, '');
+  if (config.bucketName && endpointUrl.toLowerCase().endsWith(`/${config.bucketName.toLowerCase()}`)) {
+    endpointUrl = endpointUrl.slice(0, -(config.bucketName.length + 1));
+  }
 
   try {
     archiveS3ClientInstance = new S3Client({
       region: 'auto',
-      endpoint: endpointUrl.replace(/\/+$/, ''),
+      endpoint: endpointUrl,
+      forcePathStyle: true,
       credentials: {
         accessKeyId: config.accessKeyId,
         secretAccessKey: config.secretAccessKey
@@ -117,8 +132,8 @@ export async function safeDeleteArchiveObject(s3Client, bucketName, objectKey) {
     return { deleted: true, locked: false };
   } catch (err) {
     const msg = (err.message || '').toLowerCase();
-    const code = err.name || err.Code || '';
-    const isLocked = msg.includes('locked') || msg.includes('object lock') || msg.includes('accessdenied') || code === 'AccessDenied';
+    const code = String(err.name || err.Code || '').toLowerCase();
+    const isLocked = msg.includes('locked') || msg.includes('object lock') || msg.includes('legal hold') || msg.includes('worm') || code.includes('objectlock');
     
     if (isLocked) {
       console.warn(`🔒 [R2 BUCKET LOCK NOTICE] Object "${objectKey}" is protected by WORM retention lock. Recorded as preserved orphan.`);

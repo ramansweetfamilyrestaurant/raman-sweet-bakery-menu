@@ -1,5 +1,5 @@
 process.env.NODE_ENV = 'test';
-process.env.TEST_DATABASE_URL = 'sqlite::memory:';
+process.env.TEST_DATABASE_URL ||= 'sqlite::memory:';
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import { fileURLToPath } from 'node:url';
 
-import { query, initDb } from '../db.js';
+import { query, initDb, closeDbPool } from '../db.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import apiRouter from '../routes/api.js';
 import adminRouter from '../routes/admin.js';
@@ -655,4 +655,5 @@ try {
   if (server) {
     await new Promise((resolve) => server.close(resolve));
   }
+  await closeDbPool();
 }

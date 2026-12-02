@@ -11,6 +11,7 @@ export default class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
     this.state = { hasError: false, error: null, isChunkError: false };
+    this.alertRef = React.createRef();
   }
 
   static getDerivedStateFromError(error) {
@@ -20,16 +21,22 @@ export default class ErrorBoundary extends React.Component {
   componentDidCatch(error, errorInfo) {
     console.error('Uncaught React Error caught by ErrorBoundary:', error, errorInfo);
     if (isChunkLoadError(error)) {
-      if (tryReserveChunkReload() && typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
+      if (tryReserveChunkReload() && typeof window !== 'undefined') {
         Promise.race([
           clearBrowserCachesSafe(),
           new Promise((resolve) => setTimeout(resolve, 600))
         ]).finally(() => {
-          try {
-            window.location.reload();
-          } catch { }
+          performCacheBustedReload();
         });
       }
+    }
+  }
+
+  componentDidUpdate(prevProps, prevState) {
+    if (!prevState.hasError && this.state.hasError && this.alertRef.current) {
+      try {
+        this.alertRef.current.focus();
+      } catch { }
     }
   }
 
@@ -39,17 +46,21 @@ export default class ErrorBoundary extends React.Component {
       const showDebugDetails = typeof import.meta !== 'undefined' && Boolean(import.meta.env?.DEV);
       return (
         <div
+          ref={this.alertRef}
           role="alert"
+          aria-live="assertive"
+          tabIndex={-1}
           style={{
             padding: '40px 20px',
             textAlign: 'center',
             background: '#0A2315',
             color: '#FFFFFF',
-            minHeight: '100vh',
+            minHeight: this.props.compact ? '220px' : '100vh',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            justifyContent: 'center'
+            justifyContent: 'center',
+            outline: 'none'
           }}
         >
           <h2 style={{ fontSize: '1.3rem', fontWeight: 800, marginBottom: '10px', color: '#D4AF37' }}>
@@ -69,7 +80,12 @@ export default class ErrorBoundary extends React.Component {
             {!isChunk && (
               <button
                 type="button"
-                onClick={() => this.setState({ hasError: false, error: null, isChunkError: false })}
+                onClick={() => {
+                  if (typeof this.props.onReset === 'function') {
+                    this.props.onReset();
+                  }
+                  this.setState({ hasError: false, error: null, isChunkError: false });
+                }}
                 style={{
                   background: 'rgba(255,255,255,0.12)',
                   color: '#FFFFFF',
@@ -102,7 +118,7 @@ export default class ErrorBoundary extends React.Component {
                 boxShadow: '0 4px 14px rgba(223,186,103,0.4)'
               }}
             >
-              {isChunk ? '🔄 Refresh & Load Updated Version' : '🔄 Reload Page'}
+              <span aria-hidden="true">🔄</span> {isChunk ? 'Refresh & Load Updated Version' : 'Reload Page'}
             </button>
           </div>
         </div>

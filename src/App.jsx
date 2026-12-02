@@ -28,11 +28,16 @@ import { getValidDishModifiers } from './utils/billingHelper';
 import { roundOfferCurrency } from './utils/offerPricing';
 import { triggerHaptic } from './utils/haptics';
 import { triggerFlyToCart } from './utils/flyToCart';
+import ErrorBoundary from './components/ErrorBoundary';
 import {
   clearBrowserCachesSafe,
   tryReserveChunkReload,
   readLastChunkReloadAt,
-  safeStorageGet
+  performCacheBustedReload,
+  clearChunkReloadGuards,
+  safeStorageGet,
+  safeStorageSet,
+  safeStorageRemove
 } from './utils/chunkRecovery';
 import {
   isFlagEnabled,
@@ -58,12 +63,12 @@ const lazyWithRetry = (componentImport) =>
       return mod;
     } catch (error) {
       console.warn('Chunk loading failed, reloading for updated deploy...', error);
-      await clearBrowserCachesSafe();
+      await Promise.race([clearBrowserCachesSafe(), new Promise(r => setTimeout(r, 600))]);
       const recentReload = readLastChunkReloadAt();
       const reloadAlreadyInFlight = Boolean(recentReload && (Date.now() - recentReload < 2000));
       if (tryReserveChunkReload() && typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
         try {
-          window.location.reload();
+          performCacheBustedReload();
           return await new Promise((_, reject) => setTimeout(() => reject(error), 3500));
         } catch { }
       } else if (reloadAlreadyInFlight) {
@@ -92,25 +97,37 @@ const StandaloneKdsPage = lazyWithRetry(() => import('./components/Admin/views/S
 
 // Pure URL helper functions declared at module level
 export const getSlugFromUrl = () => {
-  const path = window.location.pathname;
+  const rawPath = window.location.pathname || '';
+  const path = rawPath.toLowerCase().replace(/\/+$/, '') || '/';
   const querySlug = typeof window !== 'undefined'
     ? (new URLSearchParams(window.location.search).get('slug') || '').trim()
     : '';
-  if (!path || path === '/' || path === '/admin' || path === '/super-admin' || path === '/superadmin' || path === '/register' || path === '/billing') {
-    return (!path || path === '/') ? querySlug : (path === '/admin' ? querySlug : '');
+  if (!rawPath || path === '/' || path === '/admin' || path === '/super-admin' || path === '/superadmin' || path === '/register' || path === '/billing') {
+    return (!rawPath || path === '/' || path === '/admin') ? querySlug : '';
   }
 
   if (path.startsWith('/r/')) {
-    const parts = path.split('/r/')[1].split('/');
+    const parts = rawPath.split(/\/r\//i)[1]?.split('/').filter(Boolean) || [];
     return parts[0] || querySlug || '';
   }
 
-  const cleanPath = path.startsWith('/') ? path.slice(1) : path;
-  const parts = cleanPath.split('/');
-  const candidate = parts[0];
+  const cleanPath = rawPath.startsWith('/') ? rawPath.slice(1) : rawPath;
+  const parts = cleanPath.split('/').filter(Boolean);
+  const candidate = parts[0] || '';
+  const lowerCandidate = candidate.toLowerCase();
 
-  if (['menu', 'admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'kitchen', 'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'security', 'contact'].includes(candidate.toLowerCase())) {
-    return (candidate.toLowerCase() === 'menu' || candidate.toLowerCase() === 'admin') ? querySlug : '';
+  const reservedSegments = [
+    'menu', 'admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets',
+    'register', 'billing', 'kitchen', 'privacy', 'terms', 'privacy-policy',
+    'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support',
+    'table', 'cabin', 'room', 'vip', 'cinema', 'seat', 'counter', 'takeaway'
+  ];
+  if (reservedSegments.includes(lowerCandidate)) {
+    const slugFallbackAllowed =
+      candidate.toLowerCase() === 'menu' ||
+      candidate.toLowerCase() === 'admin' ||
+      ['table', 'cabin', 'room', 'vip', 'cinema', 'seat', 'counter', 'takeaway'].includes(lowerCandidate);
+    return slugFallbackAllowed ? querySlug : '';
   }
 
   return candidate || querySlug || '';
@@ -125,7 +142,7 @@ export const isSlugKitchenPath = (rawPath) => {
   const parts = cleanPath.split('/').filter(Boolean);
   if (parts.length === 2 && parts[1] === 'kitchen') {
     const slugCandidate = parts[0];
-    return !['admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'privacy', 'terms'].includes(slugCandidate);
+    return !['admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support'].includes(slugCandidate);
   }
   if (parts.length === 3 && parts[0] === 'r' && parts[2] === 'kitchen') {
     return true;
@@ -360,20 +377,58 @@ export default function App() {
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    const chunkGuardTimer = setTimeout(() => {
+      clearChunkReloadGuards();
+    }, 15000);
+    const handleStorageSync = (e) => {
+      if (!e || !e.key) return;
+      const cleanVal = (v) => (v && v !== 'undefined' && v !== 'null') ? v : '';
+      if (e.key === 'touchqr_admin_token') {
+        const next = cleanVal(e.newValue);
+        adminTokenRef.current = next;
+        setAdminToken(next);
+      } else if (e.key === 'touchqr_admin_user') {
+        setAdminUsername(cleanVal(e.newValue));
+      } else if (e.key === 'touchqr_admin_slug') {
+        setAdminSlug(cleanVal(e.newValue));
+      } else if (e.key === 'touchqr_superadmin_impersonating') {
+        setIsImpersonating(e.newValue === 'true');
+      } else if (e.key === 'touchqr_impersonated_resto_name') {
+        setImpersonatedRestoName(cleanVal(e.newValue));
+      } else if (e.key === 'saas_super_token') {
+        setSuperToken(cleanVal(e.newValue));
+      } else if (e.key === 'saas_super_user') {
+        setSuperUsername(cleanVal(e.newValue));
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
     return () => {
+      clearTimeout(chunkGuardTimer);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('storage', handleStorageSync);
     };
   }, []);
 
   const getInitialView = () => {
-    const path = (window.location.pathname || '/').toLowerCase().replace(/\/$/, '') || '/';
+    const path = (window.location.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+    const segments = path.split('/').filter(Boolean);
+    const isSuperAdminSegment = segments[0] === 'super-admin' || segments[0] === 'superadmin';
+    const hasAdminSegment = !isSuperAdminSegment && segments.includes('admin');
+    const isAdminSetupSegment = !isSuperAdminSegment && (
+      path === '/admin/setup' ||
+      (segments.length >= 2 && segments[segments.length - 2] === 'admin' && segments[segments.length - 1] === 'setup')
+    );
     const hash = (window.location.hash || '').toLowerCase();
     const urlParams = new URLSearchParams(window.location.search);
     const parsedSpace = parseCustomerSpaceFromLocation(window.location.search, window.location.pathname);
+    const isAuthRouteContext = path === '/' || path === '/register' || path === '/billing' || hasAdminSegment;
     const isAdminAuthCandidate = Boolean(
-      urlParams.get('code') ||
-      (urlParams.get('token') && !parsedSpace.isScanned && !urlParams.get('space_type') && (urlParams.get('username') || path === '/' || path === '/admin' || path.endsWith('/admin')))
+      (urlParams.get('code') && isAuthRouteContext) ||
+      (urlParams.get('token') && !parsedSpace.isScanned && !urlParams.get('space_type') && (
+        (urlParams.get('slug') && (path === '/' || hasAdminSegment)) ||
+        (urlParams.get('username') && isAuthRouteContext)
+      ))
     );
 
     // Prevent any AdminLogin flash during post-registration / Cashfree authorization code exchange
@@ -389,18 +444,18 @@ export default function App() {
     if (path === '/contact' || path === '/support') return 'contact';
     if (path === '/billing') return 'billing';
     if (path === '/register') return 'register';
-    if (path === '/super-admin' || path === '/superadmin' || hash === '#super-admin') {
+    if (isSuperAdminSegment || hash === '#super-admin' || hash === '#superadmin') {
       const t = safeStorageGet('saas_super_token', '', 'local');
       return (t && t !== 'undefined' && t !== 'null') ? 'super-admin-dashboard' : 'super-admin-login';
     }
-    if (path.includes('/admin/setup') || hash === '#setup') {
+    if (isAdminSetupSegment || hash === '#setup') {
       const t = safeStorageGet('touchqr_admin_token', '', 'local');
       const storedSlug = (safeStorageGet('touchqr_admin_slug', '', 'local') || '').trim();
       const urlSlug = getSlugFromUrl();
       if (urlSlug && storedSlug && urlSlug.toLowerCase() !== storedSlug.toLowerCase()) return 'admin-login';
       return (t && t !== 'undefined' && t !== 'null') ? 'admin-setup' : 'admin-login';
     }
-    if (path.includes('/admin') || hash === '#admin') {
+    if (hasAdminSegment || hash === '#admin') {
       const t = safeStorageGet('touchqr_admin_token', '', 'local');
       const storedSlug = (safeStorageGet('touchqr_admin_slug', '', 'local') || '').trim();
       const urlSlug = getSlugFromUrl();
@@ -473,30 +528,65 @@ export default function App() {
   const [superToken, setSuperToken] = useState(getInitialSuperToken());
   const [superUsername, setSuperUsername] = useState(getInitialSuperUser());
 
-  const handleExitImpersonation = () => {
-    const restoId = localStorage.getItem('touchqr_impersonated_resto_id');
-    const currentSuperToken = superToken || localStorage.getItem('saas_super_token');
-    if (restoId && currentSuperToken) {
-      fetch(`/api/superadmin/restaurants/${restoId}/exit-impersonation`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${currentSuperToken}` }
-      }).catch(() => { });
-    }
-    localStorage.removeItem('touchqr_superadmin_impersonating');
-    localStorage.removeItem('touchqr_impersonated_resto_name');
-    localStorage.removeItem('touchqr_impersonated_resto_id');
-    localStorage.removeItem('touchqr_admin_token');
-    localStorage.removeItem('touchqr_admin_user');
-    localStorage.removeItem('touchqr_admin_slug');
-    localStorage.removeItem('touchqr_onboarding_completed');
+  const clearAdminAuthState = () => {
+    [
+      'touchqr_superadmin_impersonating',
+      'touchqr_impersonated_resto_name',
+      'touchqr_impersonated_resto_id',
+      'touchqr_admin_token',
+      'touchqr_admin_user',
+      'touchqr_admin_slug',
+      'touchqr_onboarding_completed',
+      'adminToken',
+    ].forEach((k) => safeStorageRemove(k, 'local'));
     setIsImpersonating(false);
     setImpersonatedRestoName('');
     adminTokenRef.current = '';
     setAdminToken('');
     setAdminUsername('');
     setAdminSlug('');
+  };
+
+  const openAdminPortal = () => {
+    const urlSlug = getSlugFromUrl();
+    const currentSlug = urlSlug || (info && info.slug) || '';
+    const storedSlug = (safeStorageGet('touchqr_admin_slug', '', 'local') || '').trim();
+    const validStoredSlug = (storedSlug && storedSlug !== 'undefined' && storedSlug !== 'null') ? storedSlug : '';
+    const targetSlug = currentSlug || validStoredSlug;
+    const onboardingIncomplete = safeStorageGet('touchqr_onboarding_completed', '', 'local') === 'false';
+    const slugMatches = !currentSlug || (validStoredSlug && validStoredSlug.toLowerCase() === currentSlug.toLowerCase());
+    if (adminTokenRef.current && slugMatches) {
+      const targetView = onboardingIncomplete ? 'admin-setup' : 'admin-dashboard';
+      const targetUrl = targetSlug
+        ? `/${targetSlug}${onboardingIncomplete ? '/admin/setup' : '/admin'}`
+        : (onboardingIncomplete ? '/admin/setup' : '/admin');
+      setView(targetView);
+      window.history.pushState({}, '', targetUrl);
+    } else {
+      if (currentSlug && validStoredSlug && validStoredSlug.toLowerCase() !== currentSlug.toLowerCase()) {
+        clearAdminAuthState();
+      }
+      setView('admin-login');
+      window.history.pushState({}, '', targetSlug ? `/${targetSlug}/admin` : '/admin');
+    }
+  };
+
+  const handleExitImpersonation = () => {
+    const restoId = safeStorageGet('touchqr_impersonated_resto_id', '', 'local');
+    const currentSuperToken = superToken || safeStorageGet('saas_super_token', '', 'local');
+    if (restoId && currentSuperToken) {
+      fetch(`/api/superadmin/restaurants/${encodeURIComponent(restoId)}/exit-impersonation`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${currentSuperToken}` }
+      }).catch(() => { });
+    }
+    clearAdminAuthState();
+    setInfo(null);
+    setDishes([]);
+    setCategories([]);
+    setCombos([]);
     setView('super-admin-dashboard');
-    window.history.pushState({}, '', '/superadmin');
+    window.history.pushState({}, '', '/super-admin');
   };
 
   const trialText = trialDays ? `${trialDays}` : '';
@@ -519,10 +609,17 @@ export default function App() {
 
     // Read single-use authorization code from URL query params (when redirected back from Cashfree/Registration)
     const params = new URLSearchParams(window.location.search);
+    const currentPath = (window.location.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+    const currentSegs = currentPath.split('/').filter(Boolean);
+    const isAuthRouteCtx =
+      currentPath === '/' ||
+      currentPath === '/register' ||
+      currentPath === '/billing' ||
+      (currentSegs[0] !== 'super-admin' && currentSegs[0] !== 'superadmin' && currentSegs.includes('admin'));
     const codeParam = params.get('code');
     const slugParam = params.get('slug');
 
-    if (codeParam) {
+    if (codeParam && isAuthRouteCtx) {
       // 1. Immediately wipe single-use code from address bar to prevent history/referrer leakage
       const cleanPath = slugParam ? `/${slugParam}/admin` : window.location.pathname;
       window.history.replaceState({}, '', cleanPath);
@@ -551,10 +648,11 @@ export default function App() {
       const tokenParam = params.get('token');
       const userParam = params.get('username');
       const hasCustomerSpaceParam = parseCustomerSpaceFromLocation(window.location.search, window.location.pathname).isScanned || Boolean(params.get('space_type'));
-      if (tokenParam && slugParam && !hasCustomerSpaceParam) {
-        localStorage.setItem('touchqr_admin_token', tokenParam);
-        localStorage.setItem('touchqr_admin_user', userParam || 'admin');
-        localStorage.setItem('touchqr_admin_slug', slugParam);
+      if (tokenParam && slugParam && !hasCustomerSpaceParam && (isAuthRouteCtx || currentPath === '/')) {
+        safeStorageSet('touchqr_admin_token', tokenParam, 'local');
+        safeStorageSet('touchqr_admin_user', userParam || 'admin', 'local');
+        safeStorageSet('touchqr_admin_slug', slugParam, 'local');
+        adminTokenRef.current = tokenParam;
         setAdminToken(tokenParam);
         setAdminUsername(userParam || 'admin');
         setAdminSlug(slugParam);
@@ -967,7 +1065,7 @@ export default function App() {
     }
     msg += `\n\nThank you!`;
     const targetPhone = phone.length === 10 ? `91${phone}` : phone;
-    window.open(`https://wa.me/${targetPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+    openSafeExternalUrl(`https://wa.me/${targetPhone}?text=${encodeURIComponent(msg)}`);
   };
 
   useEffect(() => {
@@ -1026,7 +1124,7 @@ export default function App() {
         spaceType: initialSpaceInfo.type || 'table',
         tableNumber: initialTableNum
       });
-      return (key && localStorage.getItem(key)) || null;
+      return (key && safeStorageGet(key, null, 'local')) || null;
     }
     return null;
   };
@@ -2589,26 +2687,30 @@ export default function App() {
     }
   };
 
-  // Load Menu Data
+  // Load Menu Data (sequence-guarded against stale out-of-order responses)
+  const menuLoadSeqRef = useRef(0);
   const loadMenuData = async (forcedSlug = '', silent = false) => {
-    const rawPath = window.location.pathname.toLowerCase().replace(/\/$/, '');
+    const reqSeq = ++menuLoadSeqRef.current;
+    const rawPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
     if (rawPath === '/kitchen' || isSlugKitchenPath(window.location.pathname)) {
-      setLoading(false);
+      if (reqSeq === menuLoadSeqRef.current) setLoading(false);
       return;
     }
     const urlSlug = getSlugFromUrl();
-    const isRootAdminRoute = rawPath === '/admin' || rawPath === '/super-admin' || rawPath === '/superadmin';
-    const isAdminRoute = isRootAdminRoute || rawPath.includes('/admin') || window.location.hash === '#admin';
-    const slug = forcedSlug || urlSlug || (isRootAdminRoute ? (localStorage.getItem('touchqr_admin_slug') || '') : '');
+    const pathSegments = rawPath.split('/').filter(Boolean);
+    const isSuperAdminSeg = pathSegments[0] === 'super-admin' || pathSegments[0] === 'superadmin';
+    const isRootAdminRoute = rawPath === '/admin' || isSuperAdminSeg;
+    const isAdminRoute = isRootAdminRoute || (!isSuperAdminSeg && pathSegments.includes('admin')) || window.location.hash === '#admin';
+    const slug = forcedSlug || urlSlug || (isRootAdminRoute ? (safeStorageGet('touchqr_admin_slug', '', 'local') || '') : '');
 
     // Skip full menu load for superadmin dashboard or standalone kitchen KDS
     if (view === 'super-admin-dashboard' || isSlugKitchenPath(window.location.pathname)) {
-      setLoading(false);
+      if (reqSeq === menuLoadSeqRef.current) setLoading(false);
       return;
     }
     // If root system admin route without tenant slug, render admin directly
     if (!slug && isRootAdminRoute) {
-      setLoading(false);
+      if (reqSeq === menuLoadSeqRef.current) setLoading(false);
       return;
     }
 
@@ -2619,13 +2721,15 @@ export default function App() {
     const isCustomDomainMenu = !slug && (rawPath === '' || rawPath === '/') && isCustomDomainHost(typeof window !== 'undefined' ? window.location.hostname : '');
     const isSystemNonMenuRoute = ['/', '/register', '/billing', '/super-admin', '/superadmin', '/privacy-policy', '/privacy', '/terms', '/terms-of-service', '/refund-policy', '/refunds', '/security', '/contact', '/support'].includes(rawPath);
     if (!slug && isSystemNonMenuRoute && !isCustomDomainMenu) {
-      setLoading(false);
+      if (reqSeq === menuLoadSeqRef.current) setLoading(false);
       return;
     }
     const isAdminMode = Boolean(adminToken && isAdminRoute);
     if (!slug && !isAdminMode && !isCustomDomainMenu) {
-      setRestaurantStatus('not_found');
-      setLoading(false);
+      if (reqSeq === menuLoadSeqRef.current) {
+        setRestaurantStatus('not_found');
+        setLoading(false);
+      }
       return;
     }
     console.log('[PUBLIC TENANT] URL slug:', urlSlug || '(none)');
@@ -2766,17 +2870,17 @@ export default function App() {
       console.log('[MENU] API categories count:', catData ? catData.length : 0);
       console.log('[MENU] final dishes count:', dishData ? dishData.length : 0);
 
+      if (reqSeq !== menuLoadSeqRef.current) return;
+
       // Apply restaurant theme synchronously BEFORE React renders/paints infoData to prevent 1-frame theme flash (FOUC)
       if (infoData?.theme_color && typeof document !== 'undefined') {
         const preResolved = resolveTheme(infoData.theme_color);
         document.documentElement.setAttribute('data-theme', preResolved.key);
-        try {
-          const slugKey = String(infoData.slug || slug || '').trim().toLowerCase();
-          if (slugKey) localStorage.setItem(`touchqr_theme_${slugKey}`, preResolved.key);
-          if (typeof window !== 'undefined' && isCustomDomainHost(window.location.hostname)) {
-            localStorage.setItem(`touchqr_theme_${window.location.hostname.toLowerCase()}`, preResolved.key);
-          }
-        } catch { }
+        const slugKey = String(infoData.slug || slug || '').trim().toLowerCase();
+        if (slugKey) safeStorageSet(`touchqr_theme_${slugKey}`, preResolved.key, 'local');
+        if (typeof window !== 'undefined' && isCustomDomainHost(window.location.hostname)) {
+          safeStorageSet(`touchqr_theme_${window.location.hostname.toLowerCase()}`, preResolved.key, 'local');
+        }
       }
 
       setInfo(infoData);
@@ -2790,6 +2894,7 @@ export default function App() {
         document.title = 'TouchQR - Digital Menu & QR Ordering Platform';
       }
     } catch (err) {
+      if (reqSeq !== menuLoadSeqRef.current) return;
       console.error('Error loading digital menu data:', err);
       const errMsg = String(err.message || '');
       if (err.isSubscriptionExpired || errMsg.includes('403') || errMsg.toLowerCase().includes('suspended') || errMsg.toLowerCase().includes('subscription expired')) {
@@ -2798,7 +2903,9 @@ export default function App() {
         setRestaurantStatus('not_found');
       }
     } finally {
-      setLoading(false);
+      if (reqSeq === menuLoadSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -2823,25 +2930,21 @@ export default function App() {
     if (['menu', 'customer', 'admin', 'admin-dashboard', 'admin-setup', 'menu-preview'].includes(view)) {
       let rawTheme = info?.theme_color;
       if (!rawTheme) {
-        try {
-          const slugHint = getSlugFromUrl()
-            || (view.startsWith('admin') ? localStorage.getItem('touchqr_admin_slug') : '')
-            || (typeof window !== 'undefined' ? window.location.hostname : '')
-            || '';
-          const cacheKey = String(slugHint || '').trim().toLowerCase();
-          if (cacheKey) rawTheme = localStorage.getItem(`touchqr_theme_${cacheKey}`) || '';
-        } catch { }
+        const slugHint = getSlugFromUrl()
+          || (view.startsWith('admin') ? safeStorageGet('touchqr_admin_slug', '', 'local') : '')
+          || (typeof window !== 'undefined' ? window.location.hostname : '')
+          || '';
+        const cacheKey = String(slugHint || '').trim().toLowerCase();
+        if (cacheKey) rawTheme = safeStorageGet(`touchqr_theme_${cacheKey}`, '', 'local') || '';
       }
       const resolved = resolveTheme(rawTheme);
       document.documentElement.setAttribute('data-theme', resolved.key);
       if (info?.theme_color) {
-        try {
-          const slugKey = String(info?.slug || getSlugFromUrl() || '').trim().toLowerCase();
-          if (slugKey) localStorage.setItem(`touchqr_theme_${slugKey}`, resolved.key);
-          if (typeof window !== 'undefined' && isCustomDomainHost(window.location.hostname)) {
-            localStorage.setItem(`touchqr_theme_${window.location.hostname.toLowerCase()}`, resolved.key);
-          }
-        } catch { }
+        const slugKey = String(info?.slug || getSlugFromUrl() || '').trim().toLowerCase();
+        if (slugKey) safeStorageSet(`touchqr_theme_${slugKey}`, resolved.key, 'local');
+        if (typeof window !== 'undefined' && isCustomDomainHost(window.location.hostname)) {
+          safeStorageSet(`touchqr_theme_${window.location.hostname.toLowerCase()}`, resolved.key, 'local');
+        }
       }
     } else if (!['super-admin-dashboard', 'super-admin-login'].includes(view)) {
       document.documentElement.setAttribute('data-theme', DEFAULT_THEME);
@@ -2873,21 +2976,18 @@ export default function App() {
           return { allowed: isAllowed && (!billingReq || isTrial), unauthorized: false };
         }
         if (res.status === 401 || res.status === 403) {
+          const errData = await res.json().catch(() => ({}));
+          if (
+            res.status === 403 &&
+            (errData.subscription_expired === true ||
+              errData.error === 'SUBSCRIPTION_EXPIRED' ||
+              errData.suspended === true ||
+              errData.status === 'suspended')
+          ) {
+            return { allowed: false, unauthorized: false };
+          }
           console.warn('Unauthorized or expired token in checkMandateGating. Clearing stored credentials.');
-          localStorage.removeItem('touchqr_admin_token');
-          localStorage.removeItem('touchqr_admin_user');
-          localStorage.removeItem('touchqr_admin_slug');
-          localStorage.removeItem('touchqr_onboarding_completed');
-          localStorage.removeItem('touchqr_superadmin_impersonating');
-          localStorage.removeItem('touchqr_impersonated_resto_name');
-          localStorage.removeItem('touchqr_impersonated_resto_id');
-          localStorage.removeItem('adminToken');
-          setIsImpersonating(false);
-          setImpersonatedRestoName('');
-          adminTokenRef.current = '';
-          setAdminToken('');
-          setAdminUsername('');
-          setAdminSlug('');
+          clearAdminAuthState();
           return { allowed: false, unauthorized: true };
         }
       } catch (e) {
@@ -2904,52 +3004,57 @@ export default function App() {
   // Handle URL route changes (/super-admin, /admin, /, /r/:slug, #super-admin, #admin)
   useEffect(() => {
     const handleRouteCheck = async () => {
-      const path = window.location.pathname.toLowerCase();
+      const path = (window.location.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+      const segments = path.split('/').filter(Boolean);
       const hash = window.location.hash.toLowerCase();
 
       // If someone types bare /admin without restaurant slug
       const searchSuffix = window.location.search || '';
       const safeStoredToken = (t) => (t && t !== 'undefined' && t !== 'null') ? t : '';
-      const liveAdminToken = safeStoredToken(localStorage.getItem('touchqr_admin_token')) || adminToken;
-      const liveSuperToken = safeStoredToken(localStorage.getItem('saas_super_token')) || superToken;
+      const liveAdminToken = safeStoredToken(safeStorageGet('touchqr_admin_token', '', 'local')) || adminToken;
+      const liveSuperToken = safeStoredToken(safeStorageGet('saas_super_token', '', 'local')) || superToken;
 
-      if (path === '/admin' || path === '/admin/') {
+      if (path === '/admin') {
         const querySlug = (new URLSearchParams(window.location.search).get('slug') || '').trim();
-        let storedSlug = localStorage.getItem('touchqr_admin_slug');
+        const storedSlug = safeStorageGet('touchqr_admin_slug', '', 'local');
         if (!querySlug && storedSlug && storedSlug !== 'undefined' && storedSlug !== 'null') {
           window.history.replaceState({}, '', `/${storedSlug}/admin${searchSuffix}`);
         }
       }
 
       // Route: /super-admin or /superadmin → Super Admin Portal
-      const isSuperAdminPath = path.startsWith('/super-admin') || path.startsWith('/superadmin');
+      const isSuperAdminPath = segments[0] === 'super-admin' || segments[0] === 'superadmin';
       const isSuperAdminHash = hash === '#super-admin' || hash === '#superadmin';
       const isSuperAdmin = isSuperAdminPath || isSuperAdminHash;
 
       // Route: /register → Registration Page
-      const isRegister = path === '/register' || path === '/register/';
+      const isRegister = path === '/register';
 
       // Route: /:slug/admin → Restaurant Admin
-      const isRouteAdmin = (path.includes('/admin') || hash === '#admin') && !isSuperAdmin;
+      const isRouteAdmin = (!isSuperAdmin && segments.includes('admin')) || (hash === '#admin' && !isSuperAdmin);
+      const isSetupSegment = !isSuperAdmin && (
+        path === '/admin/setup' ||
+        (segments.length >= 2 && segments[segments.length - 2] === 'admin' && segments[segments.length - 1] === 'setup')
+      );
 
       // Route: / (root) → Landing Page
       const isRootPath = path === '' || path === '/';
 
       // Route: /billing → Subscription Billing Page
-      const isBilling = path === '/billing' || path === '/billing/';
+      const isBilling = path === '/billing';
 
       // Route: /kitchen without slug → 404 Invalid URL
-      const isGenericKitchen = path === '/kitchen' || path === '/kitchen/';
+      const isGenericKitchen = path === '/kitchen';
 
       // Route: /:slug/kitchen → Dedicated KDS Screen (slug required)
       const isKitchen = isSlugKitchenPath(path);
 
       // Legal & Support Routes
-      const isPrivacy = path === '/privacy-policy' || path === '/privacy-policy/' || path === '/privacy';
-      const isTerms = path === '/terms' || path === '/terms/' || path === '/terms-of-service';
-      const isRefund = path === '/refund-policy' || path === '/refund-policy/' || path === '/refunds';
-      const isSecurity = path === '/security' || path === '/security/';
-      const isContact = path === '/contact' || path === '/contact/' || path === '/support';
+      const isPrivacy = path === '/privacy-policy' || path === '/privacy';
+      const isTerms = path === '/terms' || path === '/terms-of-service';
+      const isRefund = path === '/refund-policy' || path === '/refunds';
+      const isSecurity = path === '/security';
+      const isContact = path === '/contact' || path === '/support';
 
       if (isGenericKitchen || isKitchen) {
         setView('kitchen-kds');
@@ -2985,7 +3090,7 @@ export default function App() {
       } else if (isRegister) {
         setView('register');
       } else if (isRouteAdmin) {
-        let storedSlug = localStorage.getItem('touchqr_admin_slug');
+        let storedSlug = safeStorageGet('touchqr_admin_slug', '', 'local');
         if (storedSlug === 'undefined' || storedSlug === 'null') storedSlug = '';
 
         const urlSlug = getSlugFromUrl();
@@ -3000,25 +3105,13 @@ export default function App() {
         if (liveAdminToken) {
           if (urlSlug && storedSlug && urlSlug.toLowerCase() !== storedSlug.toLowerCase()) {
             console.warn(`URL slug '${urlSlug}' does not match stored admin token slug '${storedSlug}'. Prompting fresh login for '${urlSlug}'.`);
-            localStorage.removeItem('touchqr_admin_token');
-            localStorage.removeItem('touchqr_admin_user');
-            localStorage.removeItem('touchqr_admin_slug');
-            localStorage.removeItem('touchqr_onboarding_completed');
-            localStorage.removeItem('touchqr_superadmin_impersonating');
-            localStorage.removeItem('touchqr_impersonated_resto_name');
-            localStorage.removeItem('touchqr_impersonated_resto_id');
-            setIsImpersonating(false);
-            setImpersonatedRestoName('');
-            adminTokenRef.current = '';
-            setAdminToken('');
-            setAdminUsername('');
-            setAdminSlug('');
+            clearAdminAuthState();
             setView('admin-login');
             return;
           }
 
-          const isSetupPath = path.includes('/admin/setup') || hash === '#setup';
-          const storedOnboarding = localStorage.getItem('touchqr_onboarding_completed');
+          const isSetupPath = isSetupSegment || hash === '#setup';
+          const storedOnboarding = safeStorageGet('touchqr_onboarding_completed', '', 'local');
           const isOnboardingIncomplete = storedOnboarding === 'false' || (info && (info.onboarding_completed === false || info.onboarding_completed === 0 || info.onboarding_completed === 'false'));
 
           if (isSetupPath || isOnboardingIncomplete) {
@@ -3041,7 +3134,7 @@ export default function App() {
             if (freshInfo) {
               setInfo(freshInfo);
               const freshOnboardingComplete = (freshInfo.onboarding_completed !== false && freshInfo.onboarding_completed !== 0 && freshInfo.onboarding_completed !== 'false');
-              localStorage.setItem('touchqr_onboarding_completed', freshOnboardingComplete ? 'true' : 'false');
+              safeStorageSet('touchqr_onboarding_completed', freshOnboardingComplete ? 'true' : 'false', 'local');
               if (!freshOnboardingComplete && viewRef.current !== 'billing' && viewRef.current !== 'admin-login') {
                 setView('admin-setup');
                 const setupUrl = (effectiveSlug && effectiveSlug !== 'undefined' && effectiveSlug !== 'null') ? `/${effectiveSlug}/admin/setup` : '/admin/setup';
@@ -3066,7 +3159,7 @@ export default function App() {
           }).catch(() => { });
         } else {
           const currentUrlParams = new URLSearchParams(window.location.search);
-          if (currentUrlParams.get('code') || currentUrlParams.get('token') || viewRef.current === 'auth-exchanging') {
+          if ((currentUrlParams.get('code') || currentUrlParams.get('token')) && viewRef.current === 'auth-exchanging') {
             return;
           }
           setView('admin-login');
@@ -3081,7 +3174,7 @@ export default function App() {
           setView('landing');
           document.title = 'TouchQR - Digital Menu & QR Ordering Platform';
         }
-      } else if ((path === '/menu' || path === '/menu/') && !getSlugFromUrl()) {
+      } else if (path === '/menu' && !getSlugFromUrl()) {
         setRestaurantStatus('not_found');
         setLoading(false);
         setView('menu');
@@ -3107,9 +3200,9 @@ export default function App() {
     setDishes([]);
     setCategories([]);
     setCombos([]);
-    localStorage.removeItem('touchqr_superadmin_impersonating');
-    localStorage.removeItem('touchqr_impersonated_resto_name');
-    localStorage.removeItem('touchqr_impersonated_resto_id');
+    safeStorageRemove('touchqr_superadmin_impersonating', 'local');
+    safeStorageRemove('touchqr_impersonated_resto_name', 'local');
+    safeStorageRemove('touchqr_impersonated_resto_id', 'local');
     setIsImpersonating(false);
     setImpersonatedRestoName('');
 
@@ -3134,13 +3227,13 @@ export default function App() {
 
     // 2. SYNCHRONOUSLY update URL & localStorage FIRST so browser path instantly matches new tenant
     if (currentSlug && currentSlug !== 'undefined' && currentSlug !== 'null') {
-      localStorage.setItem('touchqr_admin_slug', currentSlug);
+      safeStorageSet('touchqr_admin_slug', currentSlug, 'local');
     } else {
-      localStorage.removeItem('touchqr_admin_slug');
+      safeStorageRemove('touchqr_admin_slug', 'local');
     }
-    localStorage.setItem('touchqr_admin_token', token);
-    localStorage.setItem('touchqr_admin_user', username);
-    localStorage.setItem('touchqr_onboarding_completed', isOnboardingComplete ? 'true' : 'false');
+    safeStorageSet('touchqr_admin_token', token, 'local');
+    safeStorageSet('touchqr_admin_user', username, 'local');
+    safeStorageSet('touchqr_onboarding_completed', isOnboardingComplete ? 'true' : 'false', 'local');
     window.history.replaceState({}, '', targetUrl);
 
     // 3. Update React state & route to OnboardingSetup wizard if onboarding not yet completed
@@ -3175,34 +3268,22 @@ export default function App() {
       return;
     }
     const currentSlug = getSlugFromUrl() || (info && info.slug) || '';
-    localStorage.removeItem('touchqr_admin_token');
-    localStorage.removeItem('touchqr_admin_user');
-    localStorage.removeItem('touchqr_admin_slug');
-    localStorage.removeItem('touchqr_onboarding_completed');
-    localStorage.removeItem('touchqr_superadmin_impersonating');
-    localStorage.removeItem('touchqr_impersonated_resto_name');
-    localStorage.removeItem('touchqr_impersonated_resto_id');
-    localStorage.removeItem('selected_plan_tier');
+    clearAdminAuthState();
+    safeStorageRemove('selected_plan_tier', 'local');
+    safeStorageRemove('selected_plan_tier', 'session');
     try {
-      sessionStorage.removeItem('selected_plan_tier');
       Object.keys(localStorage).forEach(k => {
-        if (k.startsWith('admin_cache_')) localStorage.removeItem(k);
+        if (k.startsWith('admin_cache_')) safeStorageRemove(k, 'local');
       });
     } catch { }
-    setIsImpersonating(false);
-    setImpersonatedRestoName('');
-    adminTokenRef.current = '';
-    setAdminToken('');
-    setAdminUsername('');
-    setAdminSlug('');
     setView('menu');
     window.history.pushState({}, '', currentSlug ? `/${currentSlug}` : '/');
     loadMenuData(currentSlug);
   };
 
   const handleSuperAdminLoginSuccess = (token, username) => {
-    localStorage.setItem('saas_super_token', token);
-    localStorage.setItem('saas_super_user', username);
+    safeStorageSet('saas_super_token', token, 'local');
+    safeStorageSet('saas_super_user', username, 'local');
     setSuperToken(token);
     setSuperUsername(username);
     setView('super-admin-dashboard');
@@ -3210,8 +3291,8 @@ export default function App() {
   };
 
   const handleSuperAdminLogout = () => {
-    localStorage.removeItem('saas_super_token');
-    localStorage.removeItem('saas_super_user');
+    safeStorageRemove('saas_super_token', 'local');
+    safeStorageRemove('saas_super_user', 'local');
     setSuperToken('');
     setSuperUsername('');
     setView('super-admin-login');
@@ -3625,44 +3706,46 @@ export default function App() {
   // Landing Page View — Public SaaS Home
   if (view === 'landing') {
     return (
-      <Suspense fallback={
-        <div style={{
-          minHeight: '100vh', display: 'flex', flexDirection: 'column',
-          alignItems: 'center', justifyContent: 'center', background: '#0A2315',
-          color: '#DFBA67', fontWeight: 800
-        }}>
+      <ErrorBoundary>
+        <Suspense fallback={
           <div style={{
-            width: '44px', height: '44px', border: '3.5px solid rgba(223,186,103,0.2)',
-            borderTopColor: '#DFBA67', borderRadius: '50%', marginBottom: '16px',
-            animation: 'spin 0.8s linear infinite'
-          }} />
-          <span style={{ fontSize: '0.92rem' }}>⚡ Loading TouchQR Homepage...</span>
-        </div>
-      }>
-        <LandingPage
-          publicPlans={publicPlans}
-          trialDays={trialDays}
-          showLoginModal={showLandingLoginModal}
-          setShowLoginModal={setShowLandingLoginModal}
-          loginMode={landingLoginMode}
-          setLoginMode={setLandingLoginMode}
-          loginSlugInput={loginSlugInput}
-          setLoginSlugInput={setLoginSlugInput}
-          adminUsernameInput={loginSlugInput}
-          setAdminUsernameInput={setLoginSlugInput}
-          adminPasswordInput={loginPassInput}
-          setAdminPasswordInput={setLoginPassInput}
-          newPasswordInput={landingNewPassInput}
-          setNewPasswordInput={setLandingNewPassInput}
-          loginErrMessage={loginErrMessage}
-          setLoginErrMessage={setLoginErrMessage}
-          successMessage={landingSuccessMessage}
-          setSuccessMessage={setLandingSuccessMessage}
-          loginLoading={landingLoginLoading}
-          onSubmitLogin={handleLandingAdminLoginSubmit}
-          onSubmitResetPassword={handleLandingPasswordResetSubmit}
-        />
-      </Suspense>
+            minHeight: '100vh', display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center', background: '#0A2315',
+            color: '#DFBA67', fontWeight: 800
+          }}>
+            <div style={{
+              width: '44px', height: '44px', border: '3.5px solid rgba(223,186,103,0.2)',
+              borderTopColor: '#DFBA67', borderRadius: '50%', marginBottom: '16px',
+              animation: 'spin 0.8s linear infinite'
+            }} />
+            <span style={{ fontSize: '0.92rem' }}>⚡ Loading TouchQR Homepage...</span>
+          </div>
+        }>
+          <LandingPage
+            publicPlans={publicPlans}
+            trialDays={trialDays}
+            showLoginModal={showLandingLoginModal}
+            setShowLoginModal={setShowLandingLoginModal}
+            loginMode={landingLoginMode}
+            setLoginMode={setLandingLoginMode}
+            loginSlugInput={loginSlugInput}
+            setLoginSlugInput={setLoginSlugInput}
+            adminUsernameInput={loginSlugInput}
+            setAdminUsernameInput={setLoginSlugInput}
+            adminPasswordInput={loginPassInput}
+            setAdminPasswordInput={setLoginPassInput}
+            newPasswordInput={landingNewPassInput}
+            setNewPasswordInput={setLandingNewPassInput}
+            loginErrMessage={loginErrMessage}
+            setLoginErrMessage={setLoginErrMessage}
+            successMessage={landingSuccessMessage}
+            setSuccessMessage={setLandingSuccessMessage}
+            loginLoading={landingLoginLoading}
+            onSubmitLogin={handleLandingAdminLoginSubmit}
+            onSubmitResetPassword={handleLandingPasswordResetSubmit}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -3670,9 +3753,11 @@ export default function App() {
   if (view === 'privacy-policy') {
     return (
       <>
-        <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Privacy Policy...</div>}>
-          <PrivacyPolicy onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Privacy Policy...</div>}>
+            <PrivacyPolicy onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
+          </Suspense>
+        </ErrorBoundary>
         {renderSharedLoginModal()}
       </>
     );
@@ -3681,9 +3766,11 @@ export default function App() {
   if (view === 'terms') {
     return (
       <>
-        <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Terms of Service...</div>}>
-          <TermsOfService onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Terms of Service...</div>}>
+            <TermsOfService onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
+          </Suspense>
+        </ErrorBoundary>
         {renderSharedLoginModal()}
       </>
     );
@@ -3692,9 +3779,11 @@ export default function App() {
   if (view === 'refund-policy') {
     return (
       <>
-        <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Refund Policy...</div>}>
-          <RefundPolicy onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Refund Policy...</div>}>
+            <RefundPolicy onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
+          </Suspense>
+        </ErrorBoundary>
         {renderSharedLoginModal()}
       </>
     );
@@ -3703,9 +3792,11 @@ export default function App() {
   if (view === 'security') {
     return (
       <>
-        <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Security Policy...</div>}>
-          <SecurityPolicy onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Security Policy...</div>}>
+            <SecurityPolicy onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
+          </Suspense>
+        </ErrorBoundary>
         {renderSharedLoginModal()}
       </>
     );
@@ -3714,9 +3805,11 @@ export default function App() {
   if (view === 'contact') {
     return (
       <>
-        <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Contact Support...</div>}>
-          <ContactSupport onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
-        </Suspense>
+        <ErrorBoundary>
+          <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Contact Support...</div>}>
+            <ContactSupport onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
+          </Suspense>
+        </ErrorBoundary>
         {renderSharedLoginModal()}
       </>
     );
@@ -3749,99 +3842,112 @@ export default function App() {
   // Register Page View — Self-Service Free Trial Registration Wizard
   if (view === 'register') {
     return (
-      <Suspense fallback={
-        <div style={{ minHeight: '100vh', background: '#0A0A0A', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#DFBA67', fontWeight: 800 }}>
-          Loading Registration System...
-        </div>
-      }>
-        <RegisterPage onRegisterSuccess={(res) => {
-          setAdminToken(res.token);
-          setAdminUsername(res.username || 'Admin');
-          setAdminSlug(res.slug);
-          setNewlyRegisteredResto(res);
-          handleAdminLoginSuccess(res.token, res.username || 'Admin', res.slug, res.restaurant || res);
-        }} />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={
+          <div style={{ minHeight: '100vh', background: '#0A0A0A', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#DFBA67', fontWeight: 800 }}>
+            Loading Registration System...
+          </div>
+        }>
+          <RegisterPage onRegisterSuccess={(res) => {
+            setAdminToken(res.token);
+            setAdminUsername(res.username || 'Admin');
+            setAdminSlug(res.slug);
+            setNewlyRegisteredResto(res);
+            handleAdminLoginSuccess(res.token, res.username || 'Admin', res.slug, res.restaurant || res);
+          }} />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
   // Subscription Billing & Onboarding View
   if (view === 'billing' || view === 'subscription') {
     return (
-      <Suspense fallback={
-        <div style={{ minHeight: '100vh', background: '#0A2315', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#DFBA67', fontWeight: 800 }}>
-          💳 Loading Subscription & Billing Page...
-        </div>
-      }>
-        <SubscriptionBillingPage
-          restoInfo={newlyRegisteredResto}
-          token={adminToken}
-          onProceedToDashboard={() => {
-            handleAdminLoginSuccess(adminToken, adminUsername, adminSlug);
-          }}
-        />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={
+          <div style={{ minHeight: '100vh', background: '#0A2315', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#DFBA67', fontWeight: 800 }}>
+            💳 Loading Subscription & Billing Page...
+          </div>
+        }>
+          <SubscriptionBillingPage
+            restoInfo={newlyRegisteredResto}
+            token={adminToken}
+            onProceedToDashboard={() => {
+              handleAdminLoginSuccess(adminToken, adminUsername, adminSlug);
+            }}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
   // Super Admin Portal Views
   if (view === 'super-admin-login') {
     return (
-      <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', background: '#0A2315', color: '#DFBA67', minHeight: '100vh', fontWeight: 800 }}>👑 Loading Master Portal...</div>}>
-        <SuperAdminLogin
-          onLoginSuccess={handleSuperAdminLoginSuccess}
-          onCancel={() => {
-            setView('landing');
-            window.history.pushState({}, '', '/');
-          }}
-        />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', background: '#0A2315', color: '#DFBA67', minHeight: '100vh', fontWeight: 800 }}>👑 Loading Master Portal...</div>}>
+          <SuperAdminLogin
+            onLoginSuccess={handleSuperAdminLoginSuccess}
+            onCancel={() => {
+              setView('landing');
+              window.history.pushState({}, '', '/');
+            }}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
   if (view === 'super-admin-dashboard') {
     return (
-      <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', background: '#0A2315', color: '#DFBA67', minHeight: '100vh', fontWeight: 800 }}>👑 Loading Master Dashboard...</div>}>
-        <SuperAdminDashboard
-          token={superToken}
-          username={superUsername}
-          onCredentialsUpdated={(newToken, newUsername) => {
-            if (newToken) {
-              localStorage.setItem('saas_super_token', newToken);
-              setSuperToken(newToken);
-            }
-            if (newUsername) {
-              localStorage.setItem('saas_super_user', newUsername);
-              setSuperUsername(newUsername);
-            }
-          }}
-          onLogout={handleSuperAdminLogout}
-          onImpersonate={(tenantToken, tenantUsername, tenantSlug, tenantName, tenantId) => {
-            const targetSlug = tenantSlug || (info && info.slug) || '';
-            const targetName = tenantName || targetSlug;
-            localStorage.setItem('touchqr_admin_token', tenantToken);
-            localStorage.setItem('touchqr_admin_user', tenantUsername);
-            localStorage.setItem('touchqr_admin_slug', targetSlug);
-            localStorage.setItem('touchqr_superadmin_impersonating', 'true');
-            localStorage.setItem('touchqr_impersonated_resto_name', targetName);
-            if (tenantId) localStorage.setItem('touchqr_impersonated_resto_id', String(tenantId));
+      <ErrorBoundary>
+        <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', background: '#0A2315', color: '#DFBA67', minHeight: '100vh', fontWeight: 800 }}>👑 Loading Master Dashboard...</div>}>
+          <SuperAdminDashboard
+            token={superToken}
+            username={superUsername}
+            onCredentialsUpdated={(newToken, newUsername) => {
+              if (newToken) {
+                safeStorageSet('saas_super_token', newToken, 'local');
+                setSuperToken(newToken);
+              }
+              if (newUsername) {
+                safeStorageSet('saas_super_user', newUsername, 'local');
+                setSuperUsername(newUsername);
+              }
+            }}
+            onLogout={handleSuperAdminLogout}
+            onImpersonate={(tenantToken, tenantUsername, tenantSlug, tenantName, tenantId) => {
+              const targetSlug = tenantSlug || (info && info.slug) || '';
+              const targetName = tenantName || targetSlug;
+              setInfo(null);
+              setDishes([]);
+              setCategories([]);
+              setCombos([]);
+              safeStorageSet('touchqr_admin_token', tenantToken, 'local');
+              safeStorageSet('touchqr_admin_user', tenantUsername, 'local');
+              safeStorageSet('touchqr_admin_slug', targetSlug, 'local');
+              safeStorageSet('touchqr_superadmin_impersonating', 'true', 'local');
+              safeStorageSet('touchqr_impersonated_resto_name', targetName, 'local');
+              if (tenantId) safeStorageSet('touchqr_impersonated_resto_id', String(tenantId), 'local');
 
-            setAdminToken(tenantToken);
-            setAdminUsername(tenantUsername);
-            setAdminSlug(targetSlug);
-            setIsImpersonating(true);
-            setImpersonatedRestoName(targetName);
-            setView('admin-dashboard');
-            window.history.pushState({}, '', `/${targetSlug}/admin`);
-          }}
-          onReturnToMenu={(tenantSlug) => {
-            const targetSlug = tenantSlug || (info && info.slug) || getSlugFromUrl() || '';
-            setView('menu');
-            window.history.pushState({}, '', targetSlug ? `/${targetSlug}` : '/');
-            loadMenuData(targetSlug, true);
-          }}
-        />
-      </Suspense>
+              adminTokenRef.current = tenantToken;
+              setAdminToken(tenantToken);
+              setAdminUsername(tenantUsername);
+              setAdminSlug(targetSlug);
+              setIsImpersonating(true);
+              setImpersonatedRestoName(targetName);
+              setView('admin-dashboard');
+              window.history.pushState({}, '', targetSlug ? `/${targetSlug}/admin` : '/admin');
+            }}
+            onReturnToMenu={(tenantSlug) => {
+              const targetSlug = tenantSlug || (info && info.slug) || getSlugFromUrl() || '';
+              setView('menu');
+              window.history.pushState({}, '', targetSlug ? `/${targetSlug}` : '/');
+              loadMenuData(targetSlug, true);
+            }}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -4056,9 +4162,11 @@ export default function App() {
   // Dedicated Kitchen Display System (KDS) View Render
   if (view === 'kitchen-kds') {
     return (
-      <Suspense fallback={<div style={{ padding: '60px 20px', textAlign: 'center', background: '#090D16', color: '#F8FAFC', minHeight: '100dvh', boxSizing: 'border-box', fontWeight: 800 }}>🍳 Loading Kitchen Display System...</div>}>
-        <StandaloneKdsPage slug={getSlugFromUrl() || new URLSearchParams(window.location.search).get('slug') || ''} />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={<div style={{ padding: '60px 20px', textAlign: 'center', background: '#090D16', color: '#F8FAFC', minHeight: '100dvh', boxSizing: 'border-box', fontWeight: 800 }}>🍳 Loading Kitchen Display System...</div>}>
+          <StandaloneKdsPage slug={getSlugFromUrl() || new URLSearchParams(window.location.search).get('slug') || ''} />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -4114,78 +4222,91 @@ export default function App() {
       );
     }
     return (
-      <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', background: '#0A2315', color: '#FFFFFF', minHeight: '100vh', fontWeight: 800 }}>🔑 Loading Admin Login...</div>}>
-        <AdminLogin
-          restaurantName={info?.name}
-          targetSlug={getSlugFromUrl() || (info && info.slug) || ''}
-          onLoginSuccess={handleAdminLoginSuccess}
-          onCancel={() => {
-            const targetSlug = getSlugFromUrl() || (info && info.slug) || '';
-            setView('menu');
-            window.history.pushState({}, '', targetSlug ? `/${targetSlug}` : '/');
-            loadMenuData(targetSlug);
-          }}
-        />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', background: '#0A2315', color: '#FFFFFF', minHeight: '100vh', fontWeight: 800 }}>🔑 Loading Admin Login...</div>}>
+          <AdminLogin
+            restaurantName={info?.name}
+            targetSlug={getSlugFromUrl() || (info && info.slug) || ''}
+            onLoginSuccess={handleAdminLoginSuccess}
+            onCancel={() => {
+              const targetSlug = getSlugFromUrl() || (info && info.slug) || '';
+              setView('menu');
+              window.history.pushState({}, '', targetSlug ? `/${targetSlug}` : '/');
+              loadMenuData(targetSlug);
+            }}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
   if (view === 'admin-setup') {
-    const activeAdminSlug = adminSlug || getSlugFromUrl() || (info && info.slug) || localStorage.getItem('touchqr_admin_slug') || '';
+    const activeAdminSlug = adminSlug || getSlugFromUrl() || (info && info.slug) || safeStorageGet('touchqr_admin_slug', '', 'local') || '';
     return (
-      <Suspense fallback={<div className="min-h-screen bg-slate-900 flex items-center justify-center text-white"><div className="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin"></div></div>}>
-        <OnboardingSetup
-          token={adminToken}
-          restaurantInfo={info}
-          setRestaurantInfo={setInfo}
-          onComplete={() => {
-            localStorage.setItem('touchqr_onboarding_completed', 'true');
-            setInfo(prev => prev ? { ...prev, onboarding_completed: true } : { onboarding_completed: true });
-            setView('admin-dashboard');
-            window.history.pushState({}, '', activeAdminSlug ? `/${activeAdminSlug}/admin` : '/admin');
-          }}
-        />
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={<div className="min-h-screen bg-slate-900 flex items-center justify-center text-white"><div className="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin"></div></div>}>
+          <OnboardingSetup
+            token={adminToken}
+            restaurantInfo={info}
+            setRestaurantInfo={setInfo}
+            onComplete={() => {
+              safeStorageSet('touchqr_onboarding_completed', 'true', 'local');
+              setInfo(prev => prev ? { ...prev, onboarding_completed: true } : { onboarding_completed: true });
+              setView('admin-dashboard');
+              window.history.pushState({}, '', activeAdminSlug ? `/${activeAdminSlug}/admin` : '/admin');
+            }}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
   if (view === 'admin-dashboard') {
-    const activeAdminSlug = adminSlug || (info && info.slug) || getSlugFromUrl() || localStorage.getItem('touchqr_admin_slug') || '';
+    const activeAdminSlug = adminSlug || (info && info.slug) || getSlugFromUrl() || safeStorageGet('touchqr_admin_slug', '', 'local') || '';
     return (
-      <Suspense fallback={
-        <div style={{
-          minHeight: '100vh', display: 'flex', flexDirection: 'column',
-          alignItems: 'center', justifyContent: 'center', background: '#0A2315',
-          color: '#DFBA67', fontWeight: 800
-        }}>
+      <ErrorBoundary>
+        <Suspense fallback={
           <div style={{
-            width: '44px', height: '44px', border: '3.5px solid rgba(223,186,103,0.2)',
-            borderTopColor: '#DFBA67', borderRadius: '50%', marginBottom: '16px',
-            animation: 'spin 0.8s linear infinite'
-          }} />
-          <span style={{ fontSize: '0.92rem' }}>📊 Loading Admin Dashboard...</span>
-        </div>
-      }>
-        <AdminDashboard
-          token={adminToken}
-          username={adminUsername}
-          slug={activeAdminSlug}
-          isImpersonating={isImpersonating}
-          impersonatedRestoName={impersonatedRestoName}
-          onExitImpersonation={handleExitImpersonation}
-          onLogout={handleAdminLogout}
-          onTokenUpdated={(newToken, newUser) => {
-            if (newToken) setAdminToken(newToken);
-            if (newUser) setAdminUsername(newUser);
-          }}
-          onReturnToMenu={(tenantSlug) => {
-            const targetSlug = tenantSlug || activeAdminSlug || (info && info.slug) || getSlugFromUrl() || '';
-            setView('menu');
-            window.history.pushState({}, '', targetSlug ? `/${targetSlug}` : '/');
-            loadMenuData(targetSlug, true);
-          }}
-        />
-      </Suspense>
+            minHeight: '100vh', display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center', background: '#0A2315',
+            color: '#DFBA67', fontWeight: 800
+          }}>
+            <div style={{
+              width: '44px', height: '44px', border: '3.5px solid rgba(223,186,103,0.2)',
+              borderTopColor: '#DFBA67', borderRadius: '50%', marginBottom: '16px',
+              animation: 'spin 0.8s linear infinite'
+            }} />
+            <span style={{ fontSize: '0.92rem' }}>📊 Loading Admin Dashboard...</span>
+          </div>
+        }>
+          <AdminDashboard
+            token={adminToken}
+            username={adminUsername}
+            slug={activeAdminSlug}
+            isImpersonating={isImpersonating}
+            impersonatedRestoName={impersonatedRestoName}
+            onExitImpersonation={handleExitImpersonation}
+            onLogout={handleAdminLogout}
+            onTokenUpdated={(newToken, newUser) => {
+              if (newToken) {
+                safeStorageSet('touchqr_admin_token', newToken, 'local');
+                adminTokenRef.current = newToken;
+                setAdminToken(newToken);
+              }
+              if (newUser) {
+                safeStorageSet('touchqr_admin_user', newUser, 'local');
+                setAdminUsername(newUser);
+              }
+            }}
+            onReturnToMenu={(tenantSlug) => {
+              const targetSlug = tenantSlug || activeAdminSlug || (info && info.slug) || getSlugFromUrl() || '';
+              setView('menu');
+              window.history.pushState({}, '', targetSlug ? `/${targetSlug}` : '/');
+              loadMenuData(targetSlug, true);
+            }}
+          />
+        </Suspense>
+      </ErrorBoundary>
     );
   }
 
@@ -4311,17 +4432,7 @@ export default function App() {
         }}
         onCallStaff={(info?.business_type === 'cinema_theatre' || info?.service_model === 'cinema' || info?.service_model === 'seat_service' || currentSpaceType === 'cinema_seat' || currentSpaceType === 'cinema' || String(info?.table_prefix || '').toLowerCase() === 'cinema_seat') ? null : () => setShowServiceModal(true)}
         onOpenReviewModal={handleRateUsClick}
-        onOpenAdmin={() => {
-          const targetSlug = getSlugFromUrl() || (info && info.slug) || localStorage.getItem('touchqr_admin_slug') || '';
-          const targetUrl = (targetSlug && targetSlug !== 'undefined' && targetSlug !== 'null') ? `/${targetSlug}/admin` : '/admin';
-          if (adminToken) {
-            setView('admin-dashboard');
-            window.history.pushState({}, '', targetUrl);
-          } else {
-            setView('admin-login');
-            window.history.pushState({}, '', targetUrl);
-          }
-        }}
+        onOpenAdmin={openAdminPortal}
       />
 
       {/* Inactive / Paused Space Customer Banner */}
@@ -7518,17 +7629,7 @@ export default function App() {
         lang={lang}
         onOpenCategories={() => setShowCategoryDrawer(true)}
         onOpenInfo={() => setShowInfoModal(true)}
-        onOpenAdmin={() => {
-          const targetSlug = getSlugFromUrl() || (info && info.slug) || localStorage.getItem('touchqr_admin_slug') || '';
-          const targetUrl = (targetSlug && targetSlug !== 'undefined' && targetSlug !== 'null') ? `/${targetSlug}/admin` : '/admin';
-          if (adminToken) {
-            setView('admin-dashboard');
-            window.history.pushState({}, '', targetUrl);
-          } else {
-            setView('admin-login');
-            window.history.pushState({}, '', targetUrl);
-          }
-        }}
+        onOpenAdmin={openAdminPortal}
       />
 
       {/* Category Selection Drawer */}
@@ -7821,24 +7922,7 @@ export default function App() {
         info={info}
         lang={lang}
         onOpenReviewModal={handleRateUsClick}
-        onOpenAdmin={() => {
-          const currentSlug = getSlugFromUrl() || (info && info.slug) || '';
-          const storedSlug = localStorage.getItem('touchqr_admin_slug');
-          if (adminToken && storedSlug && storedSlug === currentSlug) {
-            setView('admin-dashboard');
-          } else {
-            if (storedSlug !== currentSlug) {
-              localStorage.removeItem('touchqr_admin_token');
-              localStorage.removeItem('touchqr_admin_user');
-              localStorage.removeItem('touchqr_admin_slug');
-              setAdminToken('');
-              setAdminUsername('');
-              setAdminSlug('');
-            }
-            setView('admin-login');
-          }
-          window.history.pushState({}, '', `/${currentSlug}/admin`);
-        }}
+        onOpenAdmin={openAdminPortal}
       />
     </div>
   );

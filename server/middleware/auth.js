@@ -37,6 +37,9 @@ export async function checkSubscriptionStatus(restaurantId) {
   if (!restaurantId) return { status: 'unknown', active: false };
   
   const rId = Number(restaurantId);
+  if (!Number.isInteger(rId) || rId <= 0) {
+    return { status: 'invalid', active: false };
+  }
   const cached = subStatusCache.get(rId);
   if (cached && (Date.now() - cached.timestamp < SUB_CACHE_TTL_MS)) {
     return cached.payload;
@@ -95,30 +98,39 @@ export async function checkSubscriptionStatus(restaurantId) {
 
 export function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  const token = (typeof authHeader === 'string' && /^Bearer\s+/i.test(authHeader))
+    ? authHeader.replace(/^Bearer\s+/i, '').trim()
+    : '';
 
   if (!token) {
     return res.status(401).json({ error: 'Access denied. No token provided.' });
   }
 
-  jwt.verify(token, JWT_SECRET, async (err, user) => {
+  jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }, async (err, user) => {
     if (err) {
       return res.status(403).json({ error: 'Invalid or expired token.' });
     }
-    req.user = user;
+    try {
+      req.user = user;
 
-    // Attach subscription status for tenant admins without blocking expired access
-    if (user && user.role !== 'superadmin' && user.restaurant_id) {
-      const subInfo = await checkSubscriptionStatus(user.restaurant_id);
-      req.restaurant = subInfo.resto;
-      req.subscriptionStatus = subInfo.status;
-      req.subscriptionActive = subInfo.active;
-    } else {
-      req.subscriptionStatus = 'active';
-      req.subscriptionActive = true;
+      // Attach subscription status for tenant admins without failing open on missing restaurant_id
+      if (user && user.role === 'superadmin') {
+        req.subscriptionStatus = 'active';
+        req.subscriptionActive = true;
+      } else if (user && user.restaurant_id) {
+        const subInfo = await checkSubscriptionStatus(user.restaurant_id);
+        req.restaurant = subInfo.resto;
+        req.subscriptionStatus = subInfo.status;
+        req.subscriptionActive = subInfo.active;
+      } else {
+        req.subscriptionStatus = 'unknown';
+        req.subscriptionActive = false;
+      }
+
+      return next();
+    } catch (authErr) {
+      return next(authErr);
     }
-
-    next();
   });
 }
 
@@ -128,8 +140,9 @@ export function requireActiveSubscription(req, res, next) {
     return next();
   }
 
-  const status = req.subscriptionStatus || 'active';
-  const isActive = req.subscriptionActive !== false && !['expired', 'suspended', 'pending', 'bank_approval_pending', 'paused'].includes(status);
+  const status = req.subscriptionStatus || 'unknown';
+  const blockedStatuses = ['expired', 'suspended', 'pending', 'bank_approval_pending', 'paused', 'cancelled', 'payment_failed', 'initialized', 'unknown', 'not_found', 'invalid'];
+  const isActive = req.subscriptionActive === true && !blockedStatuses.includes(status);
   if (!isActive) {
     return res.status(403).json({
       error: 'SUBSCRIPTION_EXPIRED',

@@ -1,6 +1,9 @@
-import rateLimit, { MemoryStore } from 'express-rate-limit';
+import rateLimit, { MemoryStore, ipKeyGenerator } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import Redis from 'ioredis';
+import dotenv from 'dotenv';
+
+dotenv.config();
 
 let redisClient = null;
 let isRedisAvailable = false;
@@ -168,16 +171,27 @@ export function getRateLimitStore(prefix = 'rl:') {
 function createRateLimitHandler(customMessage) {
   return (req, res, next, options) => {
     const retryAfterSec = Math.ceil(options.windowMs / 1000);
-    console.warn(`⚠️ [RATE LIMIT EXCEEDED] Path: ${req.originalUrl || req.url} | Client IP: ${req.ip} | Retry After: ${retryAfterSec}s`);
+    console.warn(`⚠️ [RATE LIMIT EXCEEDED] Path: ${req.path || '/'} | Client IP: ${req.ip} | Retry After: ${retryAfterSec}s`);
     
     res.setHeader('Retry-After', retryAfterSec);
     res.status(429).json(options.message);
   };
 }
 
+export function closeRateLimiterRedis() {
+  if (!redisClient) return Promise.resolve();
+  try {
+    return redisClient.quit().catch(() => {
+      try { redisClient.disconnect(); } catch {}
+    });
+  } catch {
+    return Promise.resolve();
+  }
+}
+
 /**
- * Scoped key generator that binds rate limiting to scopeName + restaurant slug + client IP
- * Prevents cross-tenant rate limit exhaustion while isolating restaurant traffic
+ * Scoped key generator that binds rate limiting to scopeName + restaurant slug + IPv4/IPv6-subnet client IP
+ * Prevents cross-tenant rate limit exhaustion and IPv6 /64 address-rotation bypasses
  */
 export function createScopedKeyGenerator(scopeName = 'default') {
   return (req) => {
@@ -187,7 +201,8 @@ export function createScopedKeyGenerator(scopeName = 'default') {
       .trim()
       .replace(/-menu$/, '')
       .substring(0, 50) || 'global';
-    const clientIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
+    const rawIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
+    const clientIp = typeof ipKeyGenerator === 'function' ? ipKeyGenerator(rawIp) : rawIp;
     return `${scopeName}:${slug}:${clientIp}`;
   };
 }
@@ -426,7 +441,11 @@ const innerAiReviewReplyLimiter = rateLimit({
   legacyHeaders: false,
   passOnStoreError: true,
   validate: { keyGeneratorIpFallback: false },
-  keyGenerator: (req) => `ai_review:${req.user?.restaurant_id || req.ip || 'anonymous'}`,
+  keyGenerator: (req) => {
+    const rawIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
+    const safeIp = typeof ipKeyGenerator === 'function' ? ipKeyGenerator(rawIp) : rawIp;
+    return `ai_review:${req.user?.restaurant_id || safeIp || 'anonymous'}`;
+  },
   store: getRateLimitStore('ai_review:'),
   message: { error: 'TOO_MANY_AI_REQUESTS', message: 'Too many AI review reply requests. Please wait a few minutes before generating more.' },
   handler: createRateLimitHandler({ error: 'TOO_MANY_AI_REQUESTS', message: 'Too many AI review reply requests. Please wait a few minutes before generating more.' })

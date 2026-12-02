@@ -92,6 +92,9 @@ async function initDb(options = {}) {
             max: 5,
             idleTimeoutMillis: 15000,
           });
+          pgPool.on('error', (poolErr) => {
+            console.error('⚠️ [PG TEST POOL ERROR]', poolErr?.message || poolErr);
+          });
         }
         dbType = 'postgres';
         console.log('⚡ Connected to Isolated PostgreSQL Test Database');
@@ -160,6 +163,9 @@ async function initDb(options = {}) {
           connectionTimeoutMillis: 10000,
           max: 10,
           idleTimeoutMillis: 30000,
+        });
+        pgPool.on('error', (poolErr) => {
+          console.error('⚠️ [PG POOL ERROR]', poolErr?.message || poolErr);
         });
       }
       const probeClient = await pgPool.connect();

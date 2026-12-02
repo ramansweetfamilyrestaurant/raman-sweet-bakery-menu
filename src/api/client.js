@@ -1,12 +1,38 @@
+import { safeStorageGet, safeStorageSet } from '../utils/chunkRecovery.js';
+
 const API_BASE = '/api';
+const JWT_PATTERN = /^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+$/;
+let inMemoryCustomerSessionToken = '';
+
+function buildAuthHeaders(token, extra = {}) {
+  const headers = { ...extra };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+function getSuperAdminToken(explicitToken) {
+  return (
+    explicitToken ||
+    safeStorageGet('saas_super_token', '', 'local') ||
+    safeStorageGet('touchqr_superadmin_token', '', 'local') ||
+    ''
+  );
+}
 
 async function handleResponse(res, fallbackErrorMsg = 'API request failed') {
   const text = await res.text();
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch (e) {
-    throw new Error(`Server returned HTTP ${res.status}: ${text.substring(0, 120)}`);
+  let data = {};
+  if (text && text.trim()) {
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      const parseErr = new Error(`Server returned HTTP ${res.status}: ${text.substring(0, 120)}`);
+      parseErr.status = res.status;
+      parseErr.isUnauthorized = res.status === 401;
+      throw parseErr;
+    }
   }
   if (!res.ok) {
     const err = new Error(data.message || data.error || fallbackErrorMsg);
@@ -14,10 +40,21 @@ async function handleResponse(res, fallbackErrorMsg = 'API request failed') {
     err.error = data.error || '';
     err.code = data.code || data.error || '';
     err.data = data;
-    if (res.status === 401 || (res.status === 403 && (data.error === 'Invalid or expired token.' || (data.message && data.message.includes('expired token'))))) {
+    const isExpiredToken =
+      res.status === 403 &&
+      (data.error === 'Invalid or expired token.' ||
+        (typeof data.message === 'string' && data.message.toLowerCase().includes('expired token')));
+    if (res.status === 401 || isExpiredToken) {
       err.isUnauthorized = true;
     }
-    if (res.status === 403 && (data.subscription_expired === true || data.error === 'SUBSCRIPTION_EXPIRED' || data.error === 'Subscription Expired' || (data.message && data.message.toLowerCase().includes('expired')))) {
+    if (
+      !err.isUnauthorized &&
+      res.status === 403 &&
+      (data.subscription_expired === true ||
+        data.error === 'SUBSCRIPTION_EXPIRED' ||
+        data.error === 'Subscription Expired' ||
+        (typeof data.message === 'string' && /subscription.*expired/i.test(data.message)))
+    ) {
       err.isSubscriptionExpired = true;
       err.code = 'SUBSCRIPTION_EXPIRED';
     }
@@ -29,18 +66,22 @@ async function handleResponse(res, fallbackErrorMsg = 'API request failed') {
 export async function fetchRestaurantInfo(slugOrToken = '') {
   let url = `${API_BASE}/info`;
   const headers = {};
+  const params = new URLSearchParams();
 
-  if (typeof slugOrToken === 'string' && slugOrToken.length > 30) {
-    headers.Authorization = `Bearer ${slugOrToken}`;
+  if (typeof slugOrToken === 'string' && JWT_PATTERN.test(slugOrToken.trim())) {
+    headers.Authorization = `Bearer ${slugOrToken.trim()}`;
   } else if (typeof slugOrToken === 'string' && slugOrToken) {
-    url += `?slug=${encodeURIComponent(slugOrToken)}`;
-  } else if (typeof slugOrToken === 'object') {
+    params.set('slug', slugOrToken);
+  } else if (slugOrToken && typeof slugOrToken === 'object') {
     if (slugOrToken.token) headers.Authorization = `Bearer ${slugOrToken.token}`;
-    if (slugOrToken.slug) url += `?slug=${encodeURIComponent(slugOrToken.slug)}`;
-    if (slugOrToken.scan !== undefined) url += `${url.includes('?') ? '&' : '?'}scan=${encodeURIComponent(slugOrToken.scan)}`;
-    if (slugOrToken.space_type) url += `&space_type=${encodeURIComponent(slugOrToken.space_type)}`;
-    if (slugOrToken.table_num) url += `&table_num=${encodeURIComponent(slugOrToken.table_num)}`;
+    if (slugOrToken.slug) params.set('slug', slugOrToken.slug);
+    if (slugOrToken.scan !== undefined) params.set('scan', String(slugOrToken.scan));
+    if (slugOrToken.space_type) params.set('space_type', slugOrToken.space_type);
+    if (slugOrToken.table_num) params.set('table_num', slugOrToken.table_num);
   }
+
+  const qs = params.toString();
+  if (qs) url += `?${qs}`;
 
   const res = await fetch(url, { headers, cache: 'no-store' });
   return handleResponse(res, 'Failed to fetch business info');
@@ -91,84 +132,72 @@ export async function fetchSuperAdminRestaurants(token) {
 }
 
 export async function createTenantRestaurant(restaurantData, token) {
-  const authToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token')) : null);
+  const authToken = getSuperAdminToken(token);
   const res = await fetch(`${API_BASE}/superadmin/restaurants`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${authToken}`,
-    },
+    headers: buildAuthHeaders(authToken, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(restaurantData),
   });
   return handleResponse(res, 'Failed to create tenant business');
 }
 
 export async function createSuperAdminBusinessCheckout(businessData, token) {
-  const authToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token')) : null);
+  const authToken = getSuperAdminToken(token);
   const res = await fetch(`${API_BASE}/superadmin/checkout-business`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${authToken}`,
-    },
+    headers: buildAuthHeaders(authToken, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(businessData),
   });
   return handleResponse(res, 'Failed to initialize Cashfree business checkout');
 }
 
 export async function toggleTenantRestaurantActive(id, active, token) {
-  const res = await fetch(`${API_BASE}/superadmin/restaurants/${id}/toggle`, {
+  const res = await fetch(`${API_BASE}/superadmin/restaurants/${encodeURIComponent(id)}/toggle`, {
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers: buildAuthHeaders(getSuperAdminToken(token), { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ active }),
   });
   return handleResponse(res, 'Failed to update business status');
 }
 
 export async function impersonateTenantRestaurant(id, token) {
-  const res = await fetch(`${API_BASE}/superadmin/restaurants/${id}/impersonate`, {
+  const res = await fetch(`${API_BASE}/superadmin/restaurants/${encodeURIComponent(id)}/impersonate`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: buildAuthHeaders(getSuperAdminToken(token)),
   });
   return handleResponse(res, 'Failed to log in as tenant owner');
 }
 
 export async function updateTenantRestaurant(id, data, token) {
-  const res = await fetch(`${API_BASE}/superadmin/restaurants/${id}`, {
+  const res = await fetch(`${API_BASE}/superadmin/restaurants/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers: buildAuthHeaders(getSuperAdminToken(token), { 'Content-Type': 'application/json' }),
     body: JSON.stringify(data),
   });
   return handleResponse(res, 'Failed to update tenant business');
 }
 
 export async function deleteTenantRestaurant(id, token) {
-  const res = await fetch(`${API_BASE}/superadmin/restaurants/${id}`, {
+  const res = await fetch(`${API_BASE}/superadmin/restaurants/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: buildAuthHeaders(getSuperAdminToken(token)),
   });
   return handleResponse(res, 'Failed to delete tenant business');
 }
 
 export async function grantFreeAccess(id, payload, token) {
-  const res = await fetch(`${API_BASE}/superadmin/restaurants/${id}/grant-free-access`, {
+  const res = await fetch(`${API_BASE}/superadmin/restaurants/${encodeURIComponent(id)}/grant-free-access`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    headers: buildAuthHeaders(getSuperAdminToken(token), { 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   });
   return handleResponse(res, 'Failed to grant free access');
 }
 
 export async function revokeFreeAccess(id, token) {
-  const res = await fetch(`${API_BASE}/superadmin/restaurants/${id}/revoke-free-access`, {
+  const res = await fetch(`${API_BASE}/superadmin/restaurants/${encodeURIComponent(id)}/revoke-free-access`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: buildAuthHeaders(getSuperAdminToken(token)),
   });
   return handleResponse(res, 'Failed to revoke free access');
 }
@@ -214,7 +243,7 @@ export async function updateTenantSettings(token, settingsData) {
 // Helper: Compress image file on client-side before uploading (max 800px, 82% JPEG quality)
 async function compressImageFile(file) {
   if (!file || !file.type || !file.type.startsWith('image/')) return file;
-  
+
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -583,20 +612,18 @@ export async function createDirectOrder(orderData, idempotencyKey = null) {
   const headers = { 'Content-Type': 'application/json' };
 
   // High-entropy, stable customer session scope for safe idempotency & tracking
-  let sessionToken = '';
-  try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      sessionToken = window.sessionStorage.getItem('tq_customer_session_token');
-      if (!sessionToken || sessionToken.length < 16) {
-        if (window.crypto && window.crypto.randomUUID) {
-          sessionToken = window.crypto.randomUUID().replace(/-/g, '');
-        } else {
-          sessionToken = Date.now().toString(36) + Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2);
-        }
-        window.sessionStorage.setItem('tq_customer_session_token', sessionToken);
-      }
+  let sessionToken = safeStorageGet('tq_customer_session_token', '', 'session') || inMemoryCustomerSessionToken;
+  if (!sessionToken || sessionToken.length < 16) {
+    if (typeof window !== 'undefined' && window.crypto && window.crypto.randomUUID) {
+      sessionToken = window.crypto.randomUUID().replace(/-/g, '');
+    } else {
+      sessionToken = Date.now().toString(36) + Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2);
     }
-  } catch (e) {}
+    inMemoryCustomerSessionToken = sessionToken;
+    safeStorageSet('tq_customer_session_token', sessionToken, 'session');
+  } else {
+    inMemoryCustomerSessionToken = sessionToken;
+  }
 
   const effectiveSession = orderData?.customer_session_token || sessionToken;
   if (effectiveSession) {
@@ -608,20 +635,16 @@ export async function createDirectOrder(orderData, idempotencyKey = null) {
     headers['X-Idempotency-Key'] = String(effectiveIdempKey).trim();
   }
 
-  const res = await fetch(`${API_BASE}/orders`, {
+  return fetchWithTimeout(`${API_BASE}/orders`, {
     method: 'POST',
     headers,
     body: JSON.stringify(orderData),
-  });
-  return handleResponse(res, 'Failed to place order');
+  }, 15000, 'Failed to place order');
 }
 
 export async function createAdminPosOrder(token, orderData) {
-  const authToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('touchqr_admin_token') || localStorage.getItem('token') || localStorage.getItem('touchqr_superadmin_token')) : null);
-  const headers = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${authToken}`
-  };
+  const authToken = token || safeStorageGet('touchqr_admin_token', '', 'local') || '';
+  const headers = buildAuthHeaders(authToken, { 'Content-Type': 'application/json' });
   if (orderData && orderData.idempotency_key) {
     headers['X-Idempotency-Key'] = String(orderData.idempotency_key).trim();
   }
@@ -676,25 +699,22 @@ export async function updateOrderStatus(id, status, token, extraBody = {}) {
 }
 
 export async function trackOrderStatus(id, slug = '', trackingToken = '', observerToken = '') {
+  const cleanId = encodeURIComponent(id);
   const cleanSlug = slug ? String(slug).trim().toLowerCase() : '';
   const url = cleanSlug
-    ? `${API_BASE}/orders/track/${id}?slug=${encodeURIComponent(cleanSlug)}`
-    : `${API_BASE}/orders/track/${id}`;
+    ? `${API_BASE}/orders/track/${cleanId}?slug=${encodeURIComponent(cleanSlug)}`
+    : `${API_BASE}/orders/track/${cleanId}`;
   const headers = {};
-  let storedToken = '';
-  let storedObserverToken = '';
-  if (typeof window !== 'undefined') {
-    try {
-      storedToken = window.sessionStorage?.getItem(`tq_track_${id}`) ||
-        window.localStorage?.getItem(`tq_track_${id}`) ||
-        (cleanSlug ? window.sessionStorage?.getItem(`tq_active_tracking_token_${cleanSlug}`) : '') ||
-        '';
-      storedObserverToken = window.sessionStorage?.getItem(`tq_obs_${id}`) ||
-        window.localStorage?.getItem(`tq_obs_${id}`) ||
-        (cleanSlug ? window.sessionStorage?.getItem(`tq_active_observer_token_${cleanSlug}`) : '') ||
-        '';
-    } catch (e) {}
-  }
+  const storedToken =
+    safeStorageGet(`tq_track_${id}`, '', 'session') ||
+    safeStorageGet(`tq_track_${id}`, '', 'local') ||
+    (cleanSlug ? safeStorageGet(`tq_active_tracking_token_${cleanSlug}`, '', 'session') : '') ||
+    '';
+  const storedObserverToken =
+    safeStorageGet(`tq_obs_${id}`, '', 'session') ||
+    safeStorageGet(`tq_obs_${id}`, '', 'local') ||
+    (cleanSlug ? safeStorageGet(`tq_active_observer_token_${cleanSlug}`, '', 'session') : '') ||
+    '';
   const cleanTrackingToken = trackingToken || storedToken;
   const cleanObserverToken = observerToken || storedObserverToken;
   if (cleanTrackingToken) {
@@ -793,7 +813,7 @@ export async function subscribeOrderLiveStream({
         if (eventName === 'order_update' && dataLine && typeof onEvent === 'function') {
           try {
             onEvent(JSON.parse(dataLine));
-          } catch {}
+          } catch { }
         }
       }
     }
@@ -896,20 +916,40 @@ async function fetchAnalyticsExportBlob(endpoint, fallbackName, token, period = 
       signal: controller.signal
     });
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
+      const errText = await res.text().catch(() => '');
+      let errData = {};
+      if (errText && errText.trim()) {
+        try {
+          errData = JSON.parse(errText);
+        } catch { }
+      }
       const err = new Error(errData.message || errData.error || `Export failed with HTTP ${res.status}`);
       err.status = res.status;
       err.feature = errData.feature;
       err.error = errData.error || '';
       err.code = errData.code || errData.error || '';
-      if (res.status === 401 || (res.status === 403 && (errData.error === 'Invalid or expired token.' || (errData.message && errData.message.includes('expired token'))))) {
+      const isExpiredToken =
+        res.status === 403 &&
+        (errData.error === 'Invalid or expired token.' ||
+          (typeof errData.message === 'string' && errData.message.toLowerCase().includes('expired token')));
+      if (res.status === 401 || isExpiredToken) {
         err.isUnauthorized = true;
       }
-      if (res.status === 403 && (errData.error === 'SUBSCRIPTION_EXPIRED' || (errData.message && errData.message.includes('expired')))) {
+      if (
+        !err.isUnauthorized &&
+        res.status === 403 &&
+        (errData.error === 'SUBSCRIPTION_EXPIRED' ||
+          errData.error === 'Subscription Expired' ||
+          (typeof errData.message === 'string' && /subscription.*expired/i.test(errData.message)))
+      ) {
         err.isSubscriptionExpired = true;
         err.code = 'SUBSCRIPTION_EXPIRED';
       }
       throw err;
+    }
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('text/html')) {
+      throw new Error('Server returned an unexpected HTML page instead of the export file');
     }
     const blob = await res.blob();
     const filename = parseContentDispositionFilename(res, fallbackName);
@@ -948,7 +988,7 @@ export async function exportAdminAnalyticsCSV(token, period = 'all', year = null
   );
   try {
     Object.defineProperty(blob, 'filename', { value: filename, configurable: true });
-  } catch (_) {}
+  } catch (_) { }
   return blob;
 }
 

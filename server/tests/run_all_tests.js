@@ -245,11 +245,276 @@ const suites = [
     name: 'Combo / Thali Audit Fixes & Integrity Suite',
     file: 'server/tests/combo_audit_fixes.test.js',
     requiresDb: false
+  },
+  // Deep Audit Suites (Comprehensive Security, Auth, Billing, Operations, UI & Infrastructure)
+  {
+    name: 'Core Infrastructure, Auth & R2 Deep Audit',
+    file: 'server/tests/core_infra_auth_r2_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Registration, Onboarding & Auth Deep Audit',
+    file: 'server/tests/registration_onboarding_auth_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Billing & Subscriptions Deep Audit',
+    file: 'server/tests/billing_subscriptions_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Customer Public Menu Deep Audit',
+    file: 'server/tests/customer_public_menu_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Menu Catalog & Categories Deep Audit',
+    file: 'server/tests/menu_catalog_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Orders & POS Deep Audit',
+    file: 'server/tests/orders_pos_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'KDS Deep Audit',
+    file: 'server/tests/kds_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Bills & KOT Flow Deep Audit',
+    file: 'server/tests/bills_kot_flow_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Setup, QR & Spaces Deep Audit',
+    file: 'server/tests/setup_qr_spaces_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Settings & QR Security Deep Audit',
+    file: 'server/tests/settings_qr_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Realtime, Notifications & Home Deep Audit',
+    file: 'server/tests/realtime_notifications_home_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Printer & Shell Deep Audit',
+    file: 'server/tests/printer_shell_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Analytics Deep Audit',
+    file: 'server/tests/analytics_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Reviews & Offers Deep Audit',
+    file: 'server/tests/reviews_offers_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Support Tickets Deep Audit',
+    file: 'server/tests/support_tickets_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Audit Retention & Compaction Deep Audit',
+    file: 'server/tests/audit_retention_compaction_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Migrations & Scripts Deep Audit',
+    file: 'server/tests/migrations_scripts_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'SuperAdmin Operations & Tenants Deep Audit',
+    file: 'server/tests/superadmin_operations_tenants_deep_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'SuperAdmin Core Deep Audit',
+    file: 'server/tests/superadmin_deep_audit.test.js',
+    requiresDb: true
+  },
+  // Additional Domain & UI Invariant Regression Suites
+  {
+    name: 'Add Business Onboarding Logic',
+    file: 'server/tests/add_business_onboarding.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'Admin Sidebar & Header Invariants',
+    file: 'server/tests/admin_sidebar_and_header_invariants.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'Analytics Page Audit',
+    file: 'server/tests/analytics_page_audit.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Billing Mandate & UI Fixes',
+    file: 'server/tests/billing_mandate_and_ui_fixes.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'Business Taxonomy Null Safety',
+    file: 'server/tests/business_taxonomy_null_safety.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'Customer Page Helpers',
+    file: 'server/tests/customer_page_helpers.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'Customer Review Modal Audit',
+    file: 'server/tests/customer_review_modal_audit.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'Customers CRM Audit',
+    file: 'server/tests/customers_crm_audit.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'GST Billing Verification',
+    file: 'server/tests/gst_billing_verification.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Half-Portion Pricing Regression',
+    file: 'server/tests/half_portion_pricing_regression.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'Billing Flow Settlement Investigation',
+    file: 'server/tests/investigate_billing_flow.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Landing Page Vertical Showcase',
+    file: 'server/tests/landing_page_vertical_showcase.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'Live E2E Order Flow',
+    file: 'server/tests/live_e2e_order_flow.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Menu Category Add Flow',
+    file: 'server/tests/menu_category_add_flow.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Modifiers Order Pricing',
+    file: 'server/tests/modifiers_order_pricing.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Offers & Deals Lifecycle',
+    file: 'server/tests/offers_and_deals.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'P4 Counter & QR-Only Authorization',
+    file: 'server/tests/p4_counter_and_qr_only_authorization.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'POS Counter Billing',
+    file: 'server/tests/pos_counter_billing.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'POS Diet Filtering',
+    file: 'server/tests/pos_diet_filtering.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'POS Plan Control & Entitlement',
+    file: 'server/tests/pos_plan_control_and_entitlement.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'Presence Token QR Regression',
+    file: 'server/tests/presence_token_qr_regression.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Reviews & AI Reply',
+    file: 'server/tests/reviews_and_ai_reply.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Scan Dedup & Sort',
+    file: 'server/tests/scan_dedup_and_sort.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'Setup Settings Persistence',
+    file: 'server/tests/setup_settings_persistence.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Sound Manager & Alarm Invariants',
+    file: 'server/tests/sound_manager_and_alarm_invariants.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'Standee Multi-Vertical Layout',
+    file: 'server/tests/standee_multi_vertical.test.js',
+    requiresDb: false
+  },
+  {
+    name: 'SuperAdmin Operations Telemetry',
+    file: 'server/tests/superadmin_operations_telemetry.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'SuperAdmin Plans Batch Update',
+    file: 'server/tests/superadmin_plans_batch.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'SuperAdmin POS Control Comprehensive',
+    file: 'server/tests/superadmin_pos_control_comprehensive.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Support Ticket System Core',
+    file: 'server/tests/support_ticket_system.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Theme Plan Gating',
+    file: 'server/tests/theme_plan_gating.test.js',
+    requiresDb: true
+  },
+  {
+    name: 'Verify End-to-End Plans & Routes',
+    file: 'server/tests/verify_end_to_end.test.js',
+    requiresDb: true
   }
 ];
 
-const hasTestDb = hasTestDatabaseConfigured();
-const dbEngine = getTestDatabaseType();
+let hasTestDb = false;
+let dbEngine = 'UNKNOWN';
+let dbConfigError = '';
+try {
+  hasTestDb = hasTestDatabaseConfigured();
+  dbEngine = getTestDatabaseType();
+} catch (err) {
+  dbConfigError = err.message || String(err);
+  console.error(`❌ Test database configuration error: ${dbConfigError}`);
+}
 const isCi = isCiTestMode();
 
 console.log('======================================================================');
@@ -288,13 +553,15 @@ for (const suite of suites) {
   const res = spawnSync(process.execPath, [suite.file], {
     env,
     encoding: 'utf8',
-    stdio: 'pipe'
+    stdio: 'pipe',
+    timeout: suite.timeoutMs || 120000
   });
   const duration = Date.now() - start;
 
   const stdout = res.stdout || '';
   const stderr = res.stderr || '';
   const combined = stdout + stderr;
+  const timedOut = res.error?.code === 'ETIMEDOUT' || res.signal === 'SIGTERM';
 
   // Determine suite database target description for reporting
   let suiteTarget = 'Unit (No DB)';
@@ -304,7 +571,14 @@ for (const suite of suites) {
     suiteTarget = hasTestDb ? `${dbEngine} + Unit` : 'Unit (DB Skip)';
   }
 
-  if (res.status === 0) {
+  if (timedOut) {
+    console.log(`❌ TIMED OUT (${duration}ms)`);
+    console.error(`\n--- Timeout for ${suite.name} ---`);
+    if (combined.trim()) console.error(combined.trim());
+    console.error('--------------------------------------\n');
+    results.push({ name: suite.name, target: suiteTarget, status: 'FAILED', duration });
+    totalFailed++;
+  } else if (res.status === 0) {
     if (combined.includes('[NOT RUN]')) {
       console.log(`⚠️  NOT RUN (${duration}ms)`);
       results.push({ name: suite.name, target: suiteTarget, status: 'NOT RUN', duration });

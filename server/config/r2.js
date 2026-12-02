@@ -44,15 +44,24 @@ export function getR2Config() {
 /**
  * Validates R2 configuration state without printing sensitive credentials.
  */
+function isPlaceholderValue(val) {
+  if (!val) return true;
+  const lower = String(val).toLowerCase();
+  return lower.includes('your_r2_') || lower.includes('placeholder') || lower.includes('changeme');
+}
+
 export function validateR2Config() {
   const config = getR2Config();
-  const isProduction = Boolean(process.env.VERCEL || process.env.NODE_ENV === 'production');
+  const explicitBucket = sanitizeConfigValue(process.env.R2_BUCKET_NAME);
+  const isProduction = Boolean(process.env.VERCEL || process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production');
 
   const missing = [];
-  if (!config.bucketName) missing.push('R2_BUCKET_NAME');
-  if (!config.accessKeyId) missing.push('R2_ACCESS_KEY_ID');
-  if (!config.secretAccessKey) missing.push('R2_SECRET_ACCESS_KEY');
-  if (!config.accountId && !config.endpoint) missing.push('R2_ACCOUNT_ID / R2_ENDPOINT');
+  if (isProduction && isPlaceholderValue(explicitBucket)) missing.push('R2_BUCKET_NAME');
+  if (!config.accessKeyId || isPlaceholderValue(config.accessKeyId)) missing.push('R2_ACCESS_KEY_ID');
+  if (!config.secretAccessKey || isPlaceholderValue(config.secretAccessKey)) missing.push('R2_SECRET_ACCESS_KEY');
+  if ((!config.accountId || isPlaceholderValue(config.accountId)) && (!config.endpoint || isPlaceholderValue(config.endpoint))) {
+    missing.push('R2_ACCOUNT_ID / R2_ENDPOINT');
+  }
 
   const isValid = missing.length === 0;
 

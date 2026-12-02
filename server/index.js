@@ -3,20 +3,26 @@ import cors from 'cors';
 import helmet from 'helmet';
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { initDb, runAutoDataSummarization, getImageFromDb, saveImageToDb, purgeCancelledOrdersOlderThan3Mins, getImageRecordFromDb, query, getDbType, pingDb, closeDbPool } from './db.js';
 import { getR2Diagnostics, isR2Active, getR2ObjectBuffer, getCacheFilePath } from './services/r2ImageService.js';
 import { startSubscriptionCron } from './subscriptionCron.js';
 import { validateEnvironment } from './config/envValidator.js';
+import { closeRateLimiterRedis } from './middleware/rateLimiters.js';
 import apiRoutes from './routes/api.js';
 import adminRoutes from './routes/admin.js';
 import superadminRoutes from './routes/superadmin.js';
 import paymentRoutes, { handleCashfreeWebhook } from './routes/payment.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const ROOT_DIR = path.resolve(path.dirname(__filename), '..');
+
 dotenv.config();
 validateEnvironment();
 
 const app = express();
+const isProductionRuntime = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL) || process.env.VERCEL_ENV === 'production';
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 
@@ -25,14 +31,14 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "https://sdk.cashfree.com", "https://checkout.razorpay.com", "https://unpkg.com"],
-      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://unpkg.com"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://sdk.cashfree.com", "https://checkout.razorpay.com"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
       imgSrc: ["'self'", "data:", "blob:", "https:", "http:", "https://*.tile.openstreetmap.org", "https://*.r2.dev", "https://*.cloudflarestorage.com"],
       connectSrc: ["'self'", "https://*.cashfree.com", "https://api.cashfree.com", "https://sandbox.cashfree.com", "https://*.razorpay.com", "https://api.razorpay.com", "https://*.tile.openstreetmap.org", "https://*.r2.dev", "https://*.cloudflarestorage.com"],
       frameSrc: ["'self'", "https://*.cashfree.com", "https://sdk.cashfree.com", "https://*.razorpay.com", "https://api.razorpay.com"],
       objectSrc: ["'none'"],
-      upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null
+      upgradeInsecureRequests: isProductionRuntime ? [] : null
     }
   },
   crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -58,7 +64,7 @@ const cashfreeGatewayOrigins = [
 const allowedOriginsStr = (process.env.ALLOWED_ORIGINS || '').trim();
 const configuredAllowedOrigins = allowedOriginsStr 
   ? allowedOriginsStr.split(',').map(s => s.trim().toLowerCase()) 
-  : (process.env.NODE_ENV === 'production' ? defaultProductionOrigins : null);
+  : (isProductionRuntime ? defaultProductionOrigins : null);
 
 app.use(cors({
   origin: async (origin, callback) => {
@@ -67,8 +73,8 @@ app.use(cors({
       return callback(null, true);
     }
     const normalizedOrigin = origin.toLowerCase().trim();
-    // Allow Cashfree checkout / gateway origins for payment returns & authorization
-    if (cashfreeGatewayOrigins.some(cgo => normalizedOrigin === cgo || normalizedOrigin.endsWith('.cashfree.com'))) {
+    // Allow Cashfree checkout / gateway HTTPS origins for payment returns & authorization
+    if (normalizedOrigin.startsWith('https://') && cashfreeGatewayOrigins.some(cgo => normalizedOrigin === cgo || normalizedOrigin.endsWith('.cashfree.com'))) {
       return callback(null, true);
     }
     // In non-production without explicit ALLOWED_ORIGINS: permit local origins
@@ -78,10 +84,13 @@ app.use(cors({
     if (configuredAllowedOrigins.includes(normalizedOrigin)) {
       return callback(null, true);
     }
-    // Permit configured tenant custom domains in production
+    // Permit configured tenant custom domains (HTTPS required in production)
     try {
       const parsedOrigin = new URL(origin);
-      if (parsedOrigin.protocol === 'http:' || parsedOrigin.protocol === 'https:') {
+      const protocolAllowed = isProductionRuntime
+        ? parsedOrigin.protocol === 'https:'
+        : (parsedOrigin.protocol === 'http:' || parsedOrigin.protocol === 'https:');
+      if (protocolAllowed) {
         const hostNoWww = parsedOrigin.hostname.toLowerCase().replace(/^www\./, '').replace(/\.+$/, '');
         if (hostNoWww) {
           const domainMatch = await query(
@@ -95,7 +104,7 @@ app.use(cors({
         }
       }
     } catch (_) { }
-    const corsErr = new Error(`CORS blocked: Origin '${origin}' is not authorized.`);
+    const corsErr = new Error('CORS blocked: Origin is not authorized.');
     corsErr.status = 403;
     return callback(corsErr);
   },
@@ -110,7 +119,7 @@ app.use(express.json({
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Smart Persistent Uploads Handler (DB-backed fallback so Render restarts never corrupt images)
-const uploadsDir = process.env.VERCEL ? '/tmp/uploads' : path.resolve('public/uploads');
+const uploadsDir = process.env.VERCEL ? '/tmp/uploads' : path.resolve(ROOT_DIR, 'public', 'uploads');
 try {
   if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
@@ -137,6 +146,7 @@ app.get(['/health', '/api/health'], async (req, res) => {
   }
 
   const isHealthy = dbStatus === 'healthy';
+  const r2Active = isR2Active();
   res.status(isHealthy ? 200 : 503).json({
     status: isHealthy ? 'OK' : 'DEGRADED',
     timestamp: new Date().toISOString(),
@@ -148,8 +158,8 @@ app.get(['/health', '/api/health'], async (req, res) => {
       type: typeof getDbType === 'function' ? getDbType() : 'postgres'
     },
     storage: {
-      provider: isR2Active() ? 'cloudflare_r2' : 'local_fallback',
-      active: isR2Active()
+      provider: r2Active ? 'cloudflare_r2' : 'local_fallback',
+      active: r2Active
     },
     version: '1.0.0-1000-tenant-ready'
   });
@@ -334,10 +344,10 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
   if (key.startsWith('uploads/') && sendFileSafe(localUploadPath, getContentType(filename))) return;
 
   // 5. Fallback to default logo SVG on disk if present
-  const defaultLogoSvg = path.resolve('public/images/default-logo.svg');
+  const defaultLogoSvg = path.resolve(ROOT_DIR, 'public', 'images', 'default-logo.svg');
   if (sendFileSafe(defaultLogoSvg, 'image/svg+xml')) return;
 
-  const defaultLogoPath = path.resolve('public/uploads/logo.jpg');
+  const defaultLogoPath = path.resolve(ROOT_DIR, 'public', 'uploads', 'logo.jpg');
   if (sendFileSafe(defaultLogoPath, 'image/jpeg')) return;
 
   return res.status(404).send('Image not found');
@@ -345,7 +355,7 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
 
 app.get('/uploads/:filename', async (req, res) => {
   const filename = String(req.params.filename || '');
-  if (!filename || filename.includes('..') || filename.includes('/') || filename.includes('\\') || filename.includes('\0')) {
+  if (!filename || filename === 'r2-cache' || filename.includes('..') || filename.includes('/') || filename.includes('\\') || filename.includes('\0')) {
     return res.status(400).json({ error: 'Invalid filename' });
   }
   const resolvedUploadsDir = path.resolve(uploadsDir);
@@ -376,12 +386,20 @@ app.get('/uploads/:filename', async (req, res) => {
     console.warn('Image R2 stream lookup notice:', dbErr.message);
   }
 
+  const sendFileWithFallback = (targetPath) => {
+    res.sendFile(targetPath, (sendErr) => {
+      if (sendErr && !res.headersSent) {
+        res.status(404).send('Image not found');
+      }
+    });
+  };
+
   // 2. If physical file exists on local disk, serve directly
   if (fs.existsSync(filePath)) {
     if (filePath.toLowerCase().endsWith('.svg')) {
       res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     }
-    return res.sendFile(filePath);
+    return sendFileWithFallback(filePath);
   }
 
   // 3. If missing on disk (e.g. after Render restart/redeploy), fetch from DB persistent backup!
@@ -408,15 +426,15 @@ app.get('/uploads/:filename', async (req, res) => {
   }
 
   // 4. Fallback to default placeholder logo if image is missing everywhere
-  const defaultLogoSvg = path.resolve('public/images/default-logo.svg');
+  const defaultLogoSvg = path.resolve(ROOT_DIR, 'public', 'images', 'default-logo.svg');
   if (fs.existsSync(defaultLogoSvg)) {
     res.setHeader('Content-Type', 'image/svg+xml');
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
-    return res.sendFile(defaultLogoSvg);
+    return sendFileWithFallback(defaultLogoSvg);
   }
-  const defaultLogo = path.resolve('public/uploads/logo.jpg');
+  const defaultLogo = path.resolve(ROOT_DIR, 'public', 'uploads', 'logo.jpg');
   if (fs.existsSync(defaultLogo)) {
-    return res.sendFile(defaultLogo);
+    return sendFileWithFallback(defaultLogo);
   }
 
   // 5. Return clear 404 text instead of index.html fallback
@@ -432,7 +450,7 @@ const svgSandboxHeaders = {
   }
 };
 app.use('/uploads', express.static(uploadsDir, svgSandboxHeaders));
-app.use('/images', express.static(path.resolve('public/images'), svgSandboxHeaders));
+app.use('/images', express.static(path.resolve(ROOT_DIR, 'public', 'images'), svgSandboxHeaders));
 
 const isBrowserHtmlNav = (req) =>
   req.method === 'GET' &&
@@ -454,7 +472,15 @@ app.use('/api/*', (req, res) => {
 });
 
 // Serve static built React frontend in production or if dist exists (Supports GET & POST return_urls from payment gateways like Cashfree)
-const distDir = path.resolve('dist');
+const distDir = path.resolve(ROOT_DIR, 'dist');
+const shouldServeSpa = (req) =>
+  !req.path.startsWith('/assets/') &&
+  !req.path.startsWith('/uploads/') &&
+  !req.path.startsWith('/images/') &&
+  (req.method === 'GET' ||
+    req.method === 'HEAD' ||
+    String(req.headers.accept || '').includes('text/html'));
+
 if (fs.existsSync(distDir)) {
   app.use(express.static(distDir, {
     setHeaders: (res, filePath) => {
@@ -462,12 +488,15 @@ if (fs.existsSync(distDir)) {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
-      } else if (filePath.includes('assets')) {
+      } else if (path.relative(distDir, filePath).startsWith('assets' + path.sep)) {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       }
     }
   }));
   app.all('*', (req, res) => {
+    if (!shouldServeSpa(req)) {
+      return res.status(404).json({ error: `Route ${req.originalUrl} not found` });
+    }
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
@@ -476,7 +505,10 @@ if (fs.existsSync(distDir)) {
 } else {
   // Fallback for SPA routing when dist directory is building or missing
   app.all('*', (req, res) => {
-    const devHtml = path.resolve('index.html');
+    if (!shouldServeSpa(req)) {
+      return res.status(404).json({ error: `Route ${req.originalUrl} not found` });
+    }
+    const devHtml = path.resolve(ROOT_DIR, 'index.html');
     if (fs.existsSync(devHtml)) {
       res.sendFile(devHtml);
     } else {
@@ -509,18 +541,16 @@ app.use((err, req, res, next) => {
 });
 
 // Start Server
-async function startServer(portToTry = PORT) {
+async function startServer(initialPort = PORT) {
   try {
     await initDb();
-    startSubscriptionCron();
+    isDbReady = true;
 
     // 🧹 Purge all old cancelled/rejected orders immediately on startup
-    purgeCancelledOrdersOlderThan3Mins().then(res => {
+    purgeCancelledOrdersOlderThan3Mins().then(() => {
       console.log('⚡ [ORDER CLEANUP] Purged old cancelled/rejected orders from database.');
     }).catch(err => console.warn('Startup order purge notice:', err.message));
-    
-    // ⚡ 100% Hands-Free Automated Background Compaction Engine
-    // Runs automatically on server startup and every 24 hours in background based on per-tenant SaaS Plan Order Retention Policy
+
     const triggerGlobalCompaction = async () => {
       try {
         const activeRestos = await query(`
@@ -558,20 +588,44 @@ async function startServer(portToTry = PORT) {
       }
     };
 
-    triggerGlobalCompaction();
-    setInterval(triggerGlobalCompaction, 24 * 60 * 60 * 1000);
+    let currentPort = Number(initialPort) || 5000;
+    const server = await new Promise((resolve, reject) => {
+      const listenAttempt = (portNum) => {
+        const candidateServer = app.listen(portNum, () => {
+          console.log(`✨ TouchQR Server running on http://localhost:${portNum}`);
+          resolve(candidateServer);
+        });
+        candidateServer.on('error', (err) => {
+          if (err.code === 'EADDRINUSE' && !isProductionRuntime && portNum < (Number(initialPort) || 5000) + 10) {
+            console.warn(`Port ${portNum} in use, trying port ${portNum + 1}...`);
+            try { candidateServer.close(); } catch {}
+            listenAttempt(portNum + 1);
+          } else {
+            reject(err);
+          }
+        });
+      };
+      listenAttempt(currentPort);
+    });
 
-    // 🧹 Auto-Purge Cancelled/Rejected Orders Older Than 3 Minutes (180s)
-    setInterval(() => {
-      purgeCancelledOrdersOlderThan3Mins().catch(err => console.warn('Purge cancelled orders notice:', err.message));
+    // Register background cron & intervals ONLY ONCE after listening succeeds
+    startSubscriptionCron();
+    triggerGlobalCompaction();
+    const compactionTimer = setInterval(triggerGlobalCompaction, 24 * 60 * 60 * 1000);
+    compactionTimer.unref?.();
+
+    let isPurgingCancelled = false;
+    const purgeTimer = setInterval(() => {
+      if (isPurgingCancelled) return;
+      isPurgingCancelled = true;
+      purgeCancelledOrdersOlderThan3Mins()
+        .catch(err => console.warn('Purge cancelled orders notice:', err.message))
+        .finally(() => { isPurgingCancelled = false; });
     }, 30 * 1000);
+    purgeTimer.unref?.();
 
     const diag = getR2Diagnostics();
     console.log('⚡ [R2 STORAGE DIAGNOSTICS] Status:', JSON.stringify(diag));
-
-    const server = app.listen(portToTry, () => {
-      console.log(`✨ TouchQR Server running on http://localhost:${portToTry}`);
-    });
 
     // 🛡️ Graceful Shutdown Handler
     let isShuttingDown = false;
@@ -579,10 +633,13 @@ async function startServer(portToTry = PORT) {
       if (isShuttingDown) return;
       isShuttingDown = true;
       console.log(`\n🛑 [SHUTDOWN] Received ${signal}. Commencing graceful shutdown...`);
+      clearInterval(compactionTimer);
+      clearInterval(purgeTimer);
 
       server.close(async () => {
         console.log('⚡ [SHUTDOWN] HTTP server closed.');
         try {
+          await closeRateLimiterRedis();
           if (typeof closeDbPool === 'function') {
             await closeDbPool();
             console.log('⚡ [SHUTDOWN] Database pool closed.');
@@ -593,6 +650,7 @@ async function startServer(portToTry = PORT) {
         console.log('✓ [SHUTDOWN] Graceful shutdown completed cleanly.');
         process.exit(0);
       });
+      server.closeAllConnections?.();
 
       setTimeout(() => {
         console.error('⚠️ [SHUTDOWN] Forced shutdown after 10s timeout.');
@@ -602,15 +660,6 @@ async function startServer(portToTry = PORT) {
 
     process.on('SIGTERM', () => shutdown('SIGTERM'));
     process.on('SIGINT', () => shutdown('SIGINT'));
-
-    server.on('error', (err) => {
-      if (err.code === 'EADDRINUSE') {
-        console.warn(`Port ${portToTry} in use, trying port ${Number(portToTry) + 1}...`);
-        startServer(Number(portToTry) + 1);
-      } else {
-        console.error('Server error:', err);
-      }
-    });
   } catch (err) {
     console.error('Fatal server startup error:', err);
     process.exit(1);

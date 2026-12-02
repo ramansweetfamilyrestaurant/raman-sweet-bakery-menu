@@ -13,7 +13,7 @@
  */
 
 process.env.NODE_ENV = 'test';
-process.env.TEST_DATABASE_URL = 'sqlite::memory:';
+process.env.TEST_DATABASE_URL ||= 'sqlite::memory:';
 
 import assert from 'assert';
 import fs from 'fs';
@@ -24,7 +24,7 @@ import jwt from 'jsonwebtoken';
 import { fileURLToPath } from 'url';
 
 import { JWT_SECRET } from '../config/jwt.js';
-import { initDb, query } from '../db.js';
+import { initDb, query, closeDbPool } from '../db.js';
 import adminRoutes from '../routes/admin.js';
 import apiRoutes from '../routes/api.js';
 import { generateObjectKey } from '../services/r2ImageService.js';
@@ -357,6 +357,7 @@ async function runTests() {
     });
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    await closeDbPool();
   }
 
   console.log('\n======================================================================');
