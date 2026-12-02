@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { safeStorageGet } from '../../../utils/chunkRecovery';
 import { THEME_LIST } from '../../../constants/themes';
 import { 
   Building2, 
@@ -54,6 +55,7 @@ export default function AddBusinessModal({
   const [checkoutState, setCheckoutState] = useState(null); // null | { status: 'launching' | 'launched' | 'failed', data }
   const [createdSuccessData, setCreatedSuccessData] = useState(null);
   const [copiedField, setCopiedField] = useState('');
+  const [trialTouched, setTrialTouched] = useState(false);
 
   // Comprehensive Form State across all 5 steps
   const [formData, setFormData] = useState({
@@ -104,8 +106,27 @@ export default function AddBusinessModal({
 
   // Effective Super Admin Token with resilient fallbacks
   const getEffectiveToken = () => {
-    return token || (typeof window !== 'undefined' ? (localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token')) : null);
+    return token || safeStorageGet('saas_super_token') || safeStorageGet('touchqr_superadmin_token') || safeStorageGet('token') || safeStorageGet('saas_super_token', null, 'session') || safeStorageGet('touchqr_superadmin_token', null, 'session');
   };
+
+  useEffect(() => {
+    if (!show || trialTouched) return;
+    setFormData(prev => ({
+      ...prev,
+      trial_days: defaultTrialDays || 16
+    }));
+  }, [show, defaultTrialDays, trialTouched]);
+
+  useEffect(() => {
+    if (!show) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !submitting && !checkoutState) {
+        handleModalClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [show, submitting, checkoutState]);
 
   // Reset form completely
   const handleResetForm = () => {
@@ -116,6 +137,7 @@ export default function AddBusinessModal({
     setCheckoutState(null);
     setCreatedSuccessData(null);
     setCopiedField('');
+    setTrialTouched(false);
     setFormData({
       name: '',
       business_type: 'restaurant',
@@ -212,7 +234,7 @@ export default function AddBusinessModal({
   // Step 4 validation
   const isStep4Valid = Boolean(
     formData.owner_username.trim() && 
-    formData.owner_password.length >= 4
+    formData.owner_password.trim().length >= 4
   );
 
   // Authoritative catalog plan resolution dynamically filtered by selected industry
@@ -256,14 +278,14 @@ export default function AddBusinessModal({
     if (sessionId && typeof cfInstance === 'function') {
       const cashfree = cfInstance({ mode: checkoutData.environment || 'sandbox' });
       if (typeof cashfree.subscriptionsCheckout === 'function') {
-        cashfree.subscriptionsCheckout({
+        await cashfree.subscriptionsCheckout({
           subsSessionId: sessionId,
           subscriptionSessionId: sessionId,
           redirectTarget: '_self'
         });
         return;
       } else if (typeof cashfree.checkout === 'function') {
-        cashfree.checkout({
+        await cashfree.checkout({
           subsSessionId: sessionId,
           subscriptionSessionId: sessionId,
           redirectTarget: '_self'
@@ -473,6 +495,9 @@ Need assistance? Reply directly to this message.`;
   return (
     <div 
       className="sa-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Add New Business Tenant"
       style={{
         position: 'fixed', inset: 0,
         background: 'rgba(5, 20, 11, 0.82)',
@@ -589,7 +614,7 @@ Need assistance? Reply directly to this message.`;
                   Add New Business Tenant
                 </h3>
                 <p style={{ fontSize: '0.74rem', color: '#CBD5E1', margin: '2px 0 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {createdSuccessData ? 'Tenant provisioned successfully' : 'Instant 16-Day Trial, VIP, or Cashfree Mandate Onboarding'}
+                  {createdSuccessData ? 'Tenant provisioned successfully' : `Instant ${defaultTrialDays || 16}-Day Trial, VIP, or Cashfree Mandate Onboarding`}
                 </p>
               </div>
             </div>
@@ -897,7 +922,7 @@ Need assistance? Reply directly to this message.`;
               </div>
               <div>
                 <h4 style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F172A', margin: '0 0 4px' }}>
-                  Secure Cashfree Sandbox Checkout
+                  {checkoutState.data?.environment === 'production' ? 'Secure Cashfree Live Checkout' : 'Secure Cashfree Mandate Checkout'}
                 </h4>
                 <p style={{ fontSize: '0.80rem', color: '#64748B', margin: 0 }}>
                   Connecting to Cashfree recurring mandate gateway...
@@ -920,7 +945,7 @@ Need assistance? Reply directly to this message.`;
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#64748B' }}>Gateway:</span>
                   <span style={{ background: '#EFF6FF', color: '#1D4ED8', padding: '2px 6px', borderRadius: '4px', fontWeight: 800, fontSize: '0.72rem' }}>
-                    Cashfree Sandbox
+                    {checkoutState.data?.environment === 'production' ? 'Cashfree Production' : 'Cashfree Sandbox'}
                   </span>
                 </div>
               </div>
@@ -932,7 +957,14 @@ Need assistance? Reply directly to this message.`;
               {checkoutState.data?.auth_url && (
                 <button
                   type="button"
-                  onClick={() => launchCashfreeCheckout(checkoutState.data)}
+                  onClick={async () => {
+                    try {
+                      await launchCashfreeCheckout(checkoutState.data);
+                    } catch (err) {
+                      setError(err?.message || 'Cashfree SDK error. Please retry.');
+                      setCheckoutState(null);
+                    }
+                  }}
                   className="sa-btn sa-btn-accent"
                   style={{ minHeight: '44px', width: '100%', maxWidth: '340px', fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
                 >
@@ -976,9 +1008,14 @@ Need assistance? Reply directly to this message.`;
                   onChange={e => handleBusinessTypeChange(e.target.value)}
                   style={{ width: '100%', minHeight: '44px', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, outline: 'none', background: '#FFFFFF', boxSizing: 'border-box' }}
                 >
-                  <option value="restaurant">🍽️ Dine-In (Restaurant, Cafe & Dining)</option>
-                  <option value="hotel_resort">🏨 Hotel & Resort (In-Room Dining)</option>
-                  <option value="cinema_theatre">🎬 Cinema & Theatre (Seat Ordering)</option>
+                  {BUSINESS_TYPES.map((bt) => {
+                    const meta = BUSINESS_TYPE_METADATA[bt] || { icon: '🍽️', label: bt };
+                    return (
+                      <option key={bt} value={bt}>
+                        {meta.icon} {meta.label}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -1003,7 +1040,8 @@ Need assistance? Reply directly to this message.`;
                 }}>
                   {formData.service_model === 'hotel' && '🏨 Hotel & Room Dining (Cabins / Rooms)'}
                   {formData.service_model === 'cinema' && '🎬 Cinema & Screen Dining (Screens / Rows / Seats)'}
-                  {formData.service_model === 'dine_in' && '🍽️ Dine-In Table Ordering (Standard Tables)'}
+                  {formData.service_model === 'counter' && '☕ Counter / Quick-Service Ordering'}
+                  {(!formData.service_model || formData.service_model === 'dine_in') && '🍽️ Dine-In Table Ordering (Standard Tables)'}
                 </div>
               </div>
 
@@ -1019,7 +1057,8 @@ Need assistance? Reply directly to this message.`;
                       min="1"
                       max="100"
                       value={formData.total_screens}
-                      onChange={e => setFormData({ ...formData, total_screens: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                      onChange={e => setFormData({ ...formData, total_screens: e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                      onBlur={() => setFormData(prev => ({ ...prev, total_screens: Math.max(1, parseInt(prev.total_screens, 10) || 3) }))}
                       style={{ width: '100%', minHeight: '44px', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, outline: 'none', boxSizing: 'border-box' }}
                     />
                   </div>
@@ -1032,7 +1071,8 @@ Need assistance? Reply directly to this message.`;
                       min="1"
                       max="10000"
                       value={formData.total_seats}
-                      onChange={e => setFormData({ ...formData, total_seats: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                      onChange={e => setFormData({ ...formData, total_seats: e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                      onBlur={() => setFormData(prev => ({ ...prev, total_seats: Math.max(1, parseInt(prev.total_seats, 10) || 150) }))}
                       style={{ width: '100%', minHeight: '44px', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, outline: 'none', boxSizing: 'border-box' }}
                     />
                   </div>
@@ -1047,21 +1087,23 @@ Need assistance? Reply directly to this message.`;
                     min="1"
                     max="1000"
                     value={formData.total_rooms}
-                    onChange={e => setFormData({ ...formData, total_rooms: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                    onChange={e => setFormData({ ...formData, total_rooms: e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                    onBlur={() => setFormData(prev => ({ ...prev, total_rooms: Math.max(1, parseInt(prev.total_rooms, 10) || 20) }))}
                     style={{ width: '100%', minHeight: '44px', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, outline: 'none', boxSizing: 'border-box' }}
                   />
                 </div>
               ) : (
                 <div>
                   <label style={{ fontSize: '0.76rem', fontWeight: 900, color: '#334155', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
-                    TOTAL DINING TABLES
+                    {formData.service_model === 'counter' ? 'TOTAL SERVICE COUNTERS' : 'TOTAL DINING TABLES'}
                   </label>
                   <input
                     type="number"
                     min="1"
                     max="500"
                     value={formData.total_tables}
-                    onChange={e => setFormData({ ...formData, total_tables: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                    onChange={e => setFormData({ ...formData, total_tables: e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                    onBlur={() => setFormData(prev => ({ ...prev, total_tables: Math.max(1, parseInt(prev.total_tables, 10) || 20) }))}
                     style={{ width: '100%', minHeight: '44px', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, outline: 'none', boxSizing: 'border-box' }}
                   />
                 </div>
@@ -1279,7 +1321,9 @@ Need assistance? Reply directly to this message.`;
                 {activePlansCatalog.map(p => {
                   const isSelected = (formData.plan_tier === (p.key || p.id));
                   return (
-                    <div
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
                       key={p.key || p.id}
                       onClick={() => setFormData({ ...formData, plan_tier: p.key || p.id })}
                       style={{
@@ -1289,7 +1333,8 @@ Need assistance? Reply directly to this message.`;
                         background: isSelected ? 'rgba(212, 175, 55, 0.08)' : '#FFFFFF',
                         cursor: 'pointer',
                         textAlign: 'center',
-                        transition: 'all 0.15s ease'
+                        transition: 'all 0.15s ease',
+                        width: '100%'
                       }}
                     >
                       <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#0F172A', marginBottom: '2px' }}>
@@ -1306,7 +1351,7 @@ Need assistance? Reply directly to this message.`;
                             'Pro Operations & Billing';
                         })()}
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -1318,7 +1363,9 @@ Need assistance? Reply directly to this message.`;
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
                   {/* Mode 1: Instant Free Trial (Recommended) */}
-                  <div
+                  <button
+                    type="button"
+                    aria-pressed={formData.onboarding_mode === 'trial'}
                     onClick={() => setFormData({ ...formData, onboarding_mode: 'trial' })}
                     style={{
                       padding: '12px 10px',
@@ -1327,7 +1374,8 @@ Need assistance? Reply directly to this message.`;
                       background: formData.onboarding_mode === 'trial' ? '#EFF6FF' : '#FFFFFF',
                       cursor: 'pointer',
                       textAlign: 'left',
-                      position: 'relative'
+                      position: 'relative',
+                      width: '100%'
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
@@ -1338,10 +1386,12 @@ Need assistance? Reply directly to this message.`;
                     <div style={{ fontSize: '0.64rem', color: '#64748B', marginTop: '4px', lineHeight: 1.3 }}>
                       Live immediately. No card required. Client subscribes later from admin portal.
                     </div>
-                  </div>
+                  </button>
 
                   {/* Mode 2: VIP Access */}
-                  <div
+                  <button
+                    type="button"
+                    aria-pressed={formData.onboarding_mode === 'vip'}
                     onClick={() => setFormData({ ...formData, onboarding_mode: 'vip' })}
                     style={{
                       padding: '12px 10px',
@@ -1349,7 +1399,8 @@ Need assistance? Reply directly to this message.`;
                       border: formData.onboarding_mode === 'vip' ? '2.5px solid #D4AF37' : '1.5px solid #CBD5E1',
                       background: formData.onboarding_mode === 'vip' ? '#FEFCE8' : '#FFFFFF',
                       cursor: 'pointer',
-                      textAlign: 'left'
+                      textAlign: 'left',
+                      width: '100%'
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
@@ -1362,10 +1413,12 @@ Need assistance? Reply directly to this message.`;
                     <div style={{ fontSize: '0.64rem', color: '#64748B', marginTop: '4px', lineHeight: 1.3 }}>
                       Complimentary grant for partners, flagship demos, or enterprise accounts.
                     </div>
-                  </div>
+                  </button>
 
                   {/* Mode 3: Paid Cashfree Mandate */}
-                  <div
+                  <button
+                    type="button"
+                    aria-pressed={formData.onboarding_mode === 'cashfree_paid' || formData.onboarding_mode === 'active'}
                     onClick={() => setFormData({ ...formData, onboarding_mode: 'cashfree_paid' })}
                     style={{
                       padding: '12px 10px',
@@ -1373,7 +1426,8 @@ Need assistance? Reply directly to this message.`;
                       border: (formData.onboarding_mode === 'cashfree_paid' || formData.onboarding_mode === 'active') ? '2.5px solid #10B981' : '1.5px solid #CBD5E1',
                       background: (formData.onboarding_mode === 'cashfree_paid' || formData.onboarding_mode === 'active') ? '#ECFDF5' : '#FFFFFF',
                       cursor: 'pointer',
-                      textAlign: 'left'
+                      textAlign: 'left',
+                      width: '100%'
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
@@ -1384,7 +1438,7 @@ Need assistance? Reply directly to this message.`;
                     <div style={{ fontSize: '0.64rem', color: '#64748B', marginTop: '4px', lineHeight: 1.3 }}>
                       Launches Cashfree recurrent billing checkout for instant payment mandate.
                     </div>
-                  </div>
+                  </button>
                 </div>
 
                 {/* Sub-options for Free Trial */}
@@ -1398,8 +1452,11 @@ Need assistance? Reply directly to this message.`;
                         type="number"
                         min="1"
                         max="365"
-                        value={formData.trial_days || defaultTrialDays || 16}
-                        onChange={(e) => setFormData({ ...formData, trial_days: e.target.value })}
+                        value={formData.trial_days}
+                        onChange={(e) => {
+                          setTrialTouched(true);
+                          setFormData({ ...formData, trial_days: e.target.value });
+                        }}
                         style={{ width: '80px', padding: '6px 10px', borderRadius: '8px', border: '1.5px solid #93C5FD', fontWeight: 900, fontSize: '0.9rem', color: '#1E3A8A' }}
                       />
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -1407,8 +1464,12 @@ Need assistance? Reply directly to this message.`;
                           <button
                             key={d}
                             type="button"
+                            aria-pressed={Number(formData.trial_days || defaultTrialDays || 16) === d}
                             className={`add-biz-chip-btn ${Number(formData.trial_days || defaultTrialDays || 16) === d ? 'active' : ''}`}
-                            onClick={() => setFormData({ ...formData, trial_days: d })}
+                            onClick={() => {
+                              setTrialTouched(true);
+                              setFormData({ ...formData, trial_days: d });
+                            }}
                           >
                             {d} Days
                           </button>
@@ -1529,8 +1590,8 @@ Need assistance? Reply directly to this message.`;
                   </label>
                   <input
                     type="tel"
-                    placeholder="e.g. 9876543210"
-                    value={formData.owner_phone || formData.phone}
+                    placeholder={formData.phone || 'e.g. 9876543210'}
+                    value={formData.owner_phone}
                     onChange={e => setFormData({ ...formData, owner_phone: e.target.value })}
                     style={{ width: '100%', minHeight: '44px', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 600, outline: 'none', boxSizing: 'border-box' }}
                   />
@@ -1563,7 +1624,7 @@ Need assistance? Reply directly to this message.`;
                   <div><strong>Name:</strong> {formData.name}</div>
                   <div><strong>Type:</strong> {BUSINESS_TYPE_METADATA[formData.business_type]?.label || formData.business_type}</div>
                   <div><strong>Service Model:</strong> {formData.service_model}</div>
-                  <div><strong>Space Capacity:</strong> {formData.service_model === 'cinema' ? `${formData.total_screens} Screens · ${formData.total_seats} Seats` : formData.service_model === 'hotel' ? `${formData.total_rooms} Rooms` : `${formData.total_tables} Tables`}</div>
+                  <div><strong>Space Capacity:</strong> {formData.service_model === 'cinema' ? `${formData.total_screens} Screens · ${formData.total_seats} Seats` : formData.service_model === 'hotel' ? `${formData.total_rooms} Rooms` : formData.service_model === 'counter' ? `${formData.total_tables} Counters` : `${formData.total_tables} Tables`}</div>
                   <div><strong>Phone:</strong> {formData.phone || 'N/A'}</div>
                   <div><strong>Location:</strong> {[formData.city, formData.state].filter(Boolean).join(', ') || 'N/A'}</div>
                   <div><strong>GSTIN:</strong> {formData.is_gst_applicable ? (formData.gstin || 'Pending') : 'N/A'}</div>
@@ -1583,7 +1644,7 @@ Need assistance? Reply directly to this message.`;
                   <div><strong>Catalog Price:</strong> ₹{authoritativePrice} / month</div>
                   <div><strong>Mode:</strong> {formData.onboarding_mode === 'trial' ? '🎁 INSTANT FREE TRIAL' : formData.onboarding_mode === 'vip' ? '👑 VIP COMPLIMENTARY' : '💳 CASHFREE MANDATE CHECKOUT'}</div>
                   <div><strong>Duration:</strong> {formData.onboarding_mode === 'vip' ? (formData.vip_duration_days === 'custom' ? `Until ${formData.vip_valid_until || 'Custom'}` : (formData.vip_duration_days === 'lifetime' || !formData.vip_duration_days ? '👑 Lifetime Access' : `${formData.vip_duration_days} Days`)) : (formData.onboarding_mode === 'trial' ? `🎁 ${formData.trial_days || defaultTrialDays || 16} Days Free Trial` : 'Monthly Auto-Renew')}</div>
-                  <div><strong>Gateway:</strong> {(formData.onboarding_mode === 'cashfree_paid' || formData.onboarding_mode === 'active') ? 'Cashfree Sandbox' : 'None (Direct SuperAdmin Provisioning)'}</div>
+                  <div><strong>Gateway:</strong> {(formData.onboarding_mode === 'cashfree_paid' || formData.onboarding_mode === 'active') ? 'Cashfree Recurring Mandate' : 'None (Direct SuperAdmin Provisioning)'}</div>
                 </div>
               </div>
 

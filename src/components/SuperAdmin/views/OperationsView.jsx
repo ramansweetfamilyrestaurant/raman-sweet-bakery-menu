@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Database, Activity, RefreshCw, Server, HardDrive, Radio, Clock,
   Sparkles, CheckCircle, AlertTriangle, ShieldCheck, Settings,
@@ -6,6 +6,7 @@ import {
   ChevronRight, ArrowRight, Sliders, Check, LifeBuoy, MessageSquare,
   QrCode, Search, Image, Copy, Terminal
 } from 'lucide-react';
+import { safeStorageGet } from '../../../utils/chunkRecovery';
 import '../styles/SuperAdmin.css';
 
 export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys = () => { } }) {
@@ -20,19 +21,28 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
   const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'tables', 'maintenance', 'policies'
   const [tableSearch, setTableSearch] = useState('');
   const [copiedReport, setCopiedReport] = useState(false);
+  const isMountedRef = useRef(true);
+  const keysTimerRef = useRef(null);
+  const copyTimerRef = useRef(null);
 
   const resolveToken = () => {
     return token ||
-      localStorage.getItem('saas_super_token') ||
-      localStorage.getItem('touchqr_superadmin_token') ||
-      localStorage.getItem('token') ||
-      sessionStorage.getItem('saas_super_token') ||
-      sessionStorage.getItem('touchqr_superadmin_token');
+      safeStorageGet('saas_super_token') ||
+      safeStorageGet('touchqr_superadmin_token') ||
+      safeStorageGet('token') ||
+      safeStorageGet('saas_super_token', null, 'session') ||
+      safeStorageGet('touchqr_superadmin_token', null, 'session');
   };
 
   useEffect(() => {
+    isMountedRef.current = true;
     fetchTelemetry();
-  }, []);
+    return () => {
+      isMountedRef.current = false;
+      if (keysTimerRef.current) clearTimeout(keysTimerRef.current);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, [token]);
 
   const fetchTelemetry = async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -43,24 +53,30 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
       const authToken = resolveToken();
       const url = isManual ? '/api/superadmin/operations/stats?force=1' : '/api/superadmin/operations/stats';
       const res = await fetch(url, {
-        headers: {
-          'Authorization': `Bearer ${authToken}`
-        }
+        cache: 'no-store',
+        headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {}
       });
+      if (!isMountedRef.current) return;
       if (res.ok) {
         const data = await res.json();
+        if (!isMountedRef.current) return;
         setTelemetry(data);
         setTelemetryError('');
       } else {
         const errData = await res.json().catch(() => ({}));
+        if (!isMountedRef.current) return;
         setTelemetryError(errData.error || errData.message || `Telemetry request failed (Status ${res.status})`);
       }
     } catch (err) {
       console.error('Failed to load operations telemetry:', err);
-      setTelemetryError(err.message || 'Unable to connect to telemetry service');
+      if (isMountedRef.current) {
+        setTelemetryError(err.message || 'Unable to connect to telemetry service');
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
@@ -73,11 +89,12 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${authToken}`
+          ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
         },
         body: JSON.stringify({ daysOld: paymentKeys?.global_order_retention_days || 90 })
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!isMountedRef.current) return;
       if (res.ok) {
         setOptimizeMsg(`✅ ${data.message || 'Database vacuumed, reindexed & optimized successfully!'}`);
         fetchTelemetry(true);
@@ -85,76 +102,115 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
         setOptimizeMsg(`⚠️ ${data.error || 'Optimization completed with notes'}`);
       }
     } catch (err) {
-      setOptimizeMsg(`⚠️ ${err.message || 'Optimization failed'}`);
+      if (isMountedRef.current) {
+        setOptimizeMsg(`⚠️ ${err.message || 'Optimization failed'}`);
+      }
     } finally {
-      setOptimizing(false);
+      if (isMountedRef.current) setOptimizing(false);
     }
   };
 
-  const handleSaveSettings = async () => {
+  const handleSaveSettings = async ({ retentionOnly = false } = {}) => {
+    const retentionRaw = paymentKeys?.global_order_retention_days ?? '90';
+    const trialRaw = paymentKeys?.default_trial_days ?? '16';
+    const retentionDays = Number(retentionRaw);
+    const trialDays = Number(trialRaw);
+    if (!Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650) {
+      setKeysMsg('⚠️ Global order retention days must be a whole number between 1 and 3650.');
+      return;
+    }
+    if (!retentionOnly && (!Number.isInteger(trialDays) || trialDays < 1 || trialDays > 365)) {
+      setKeysMsg('⚠️ Default trial days must be a whole number between 1 and 365.');
+      return;
+    }
+
     setKeysSaving(true);
     setKeysMsg('');
     try {
       const authToken = resolveToken();
       // Only send operational policy keys to prevent Cashfree production password guard triggers
-      const payload = {
-        global_order_retention_days: paymentKeys?.global_order_retention_days || '90',
-        default_trial_days: paymentKeys?.default_trial_days || '16'
-      };
-      const waTrimmed = String(paymentKeys?.support_whatsapp || '').trim();
-      if (waTrimmed) {
-        payload.support_whatsapp = waTrimmed;
+      const payload = retentionOnly
+        ? { global_order_retention_days: String(retentionDays) }
+        : {
+            global_order_retention_days: String(retentionDays),
+            default_trial_days: String(trialDays)
+          };
+      if (!retentionOnly) {
+        const waTrimmed = String(paymentKeys?.support_whatsapp || '').trim();
+        if (waTrimmed) {
+          payload.support_whatsapp = waTrimmed;
+        }
       }
       const res = await fetch('/api/superadmin/settings', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${authToken}`
+          ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
         },
         body: JSON.stringify(payload)
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!isMountedRef.current) return;
       if (res.ok) {
         setKeysMsg(data.message || '✅ System settings & retention policies saved!');
-        setTimeout(() => setKeysMsg(''), 4000);
+        if (keysTimerRef.current) clearTimeout(keysTimerRef.current);
+        keysTimerRef.current = setTimeout(() => {
+          if (isMountedRef.current) setKeysMsg('');
+        }, 4000);
       } else {
         setKeysMsg(`⚠️ ${data.error || data.message || 'Failed to save settings'}`);
       }
     } catch (err) {
-      setKeysMsg(`⚠️ ${err.message || 'Error saving settings'}`);
+      if (isMountedRef.current) {
+        setKeysMsg(`⚠️ ${err.message || 'Error saving settings'}`);
+      }
     } finally {
-      setKeysSaving(false);
+      if (isMountedRef.current) setKeysSaving(false);
     }
   };
 
   const db = telemetry?.database || {
-    status: 'CONNECTED',
-    provider: 'Neon PostgreSQL (Serverless)',
-    version: 'PostgreSQL 16',
-    ping_ms: 18,
-    total_size: 'Serverless Pool',
-    active_connections: 1,
+    status: telemetryError ? 'ERROR' : 'UNAVAILABLE',
+    provider: 'Unavailable',
+    version: 'N/A',
+    ping_ms: 'N/A',
+    total_size: 'Unavailable',
+    active_connections: 0,
     tables: []
   };
+  const dbTables = Array.isArray(db.tables) ? db.tables : [];
 
   const system = telemetry?.system || {
-    node_version: 'v20.x',
-    environment: 'production',
-    uptime_hours: '24.0',
+    node_version: 'N/A',
+    environment: 'unknown',
+    uptime_hours: '0.0',
     memory: {
-      heap_used_mb: 68,
-      heap_total_mb: 124,
-      usage_percent: 54
+      heap_used_mb: 0,
+      heap_total_mb: 0,
+      usage_percent: 0
     },
-    platform: 'win32'
+    platform: 'unknown'
   };
+  const sysMemory = system.memory || { heap_used_mb: 0, heap_total_mb: 0, usage_percent: 0 };
 
   const services = telemetry?.services || {
-    cashfree: { configured: true, env: 'SANDBOX', status: 'ACTIVE' },
-    cloudflare_r2: { status: 'ACTIVE', engine: 'Cloudflare R2 Object Storage' },
-    gemini_ai: { status: 'CONFIGURED', model: 'Google Gemini 1.5 Flash' },
-    subscription_cron: { status: 'SCHEDULED', interval: 'Every 60 Minutes (Automated)' }
+    cashfree: { configured: false, env: 'UNKNOWN', status: 'UNKNOWN' },
+    cloudflare_r2: { status: 'UNKNOWN', engine: 'Unavailable' },
+    gemini_ai: { status: 'UNKNOWN', model: 'Unavailable' },
+    subscription_cron: { status: 'UNKNOWN', interval: 'Unknown' }
   };
+  const cfService = services.cashfree || { configured: false, env: 'UNKNOWN', status: 'UNKNOWN' };
+  const r2Service = services.cloudflare_r2 || { status: 'UNKNOWN', engine: 'Unavailable' };
+  const geminiService = services.gemini_ai || { status: 'UNKNOWN', model: 'Unavailable' };
+  const cronService = services.subscription_cron || { status: 'UNKNOWN', interval: 'Unknown' };
+
+  const isTelemetryDown = Boolean(
+    telemetryError ||
+    !telemetry ||
+    db.status === 'ERROR' ||
+    db.status === 'DISCONNECTED' ||
+    db.status === 'UNAVAILABLE'
+  );
 
   const liveTelemetry = telemetry?.telemetry || {
     active_sessions: { value: 0, active_orders_count: 0 },
@@ -167,7 +223,7 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
     stored_images_binary_pretty: '0 B'
   };
 
-  const handleCopyDiagnosticReport = () => {
+  const handleCopyDiagnosticReport = async () => {
     const report = [
       `TOUCHQR PLATFORM OPERATIONS & DIAGNOSTICS REPORT`,
       `Generated: ${new Date().toISOString()}`,
@@ -183,7 +239,7 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
       `- Node Version: ${system.node_version}`,
       `- Environment: ${system.environment}`,
       `- Worker Uptime: ${system.uptime_hours} hrs`,
-      `- Memory Heap: ${system.memory.heap_used_mb} MB / ${system.memory.heap_total_mb} MB (${system.memory.usage_percent}%)`,
+      `- Memory Heap: ${sysMemory.heap_used_mb ?? 0} MB / ${sysMemory.heap_total_mb ?? 0} MB (${sysMemory.usage_percent ?? 0}%)`,
       ``,
       `PLATFORM REALTIME WORKLOAD:`,
       `- Active Dining Sessions: ${liveTelemetry.active_sessions?.value || 0} (${liveTelemetry.active_sessions?.active_orders_count || 0} active orders)`,
@@ -192,19 +248,28 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
       `- Stored Media: ${storageTelemetry.stored_images_count || 0} items (${storageTelemetry.stored_images_binary_pretty || '0 B'})`,
       ``,
       `INTEGRATED SUBSYSTEMS:`,
-      `- Cashfree Gateway: ${services.cashfree.configured ? 'Configured' : 'Unconfigured'} (${services.cashfree.env})`,
-      `- Storage Engine: ${services.cloudflare_r2.engine}`,
-      `- AI Engine: ${services.gemini_ai.model || 'Google Gemini 1.5 Flash'}`,
-      `- Subscription Maintenance Cron: ${services.subscription_cron.interval || 'Every 60 Minutes'}`
+      `- Cashfree Gateway: ${cfService.configured ? 'Configured' : 'Unconfigured'} (${cfService.env || 'UNKNOWN'})`,
+      `- Storage Engine: ${r2Service.engine || 'Unavailable'}`,
+      `- AI Engine: ${geminiService.model || 'Google Gemini 1.5 Flash'}`,
+      `- Subscription Maintenance Cron: ${cronService.interval || 'Unknown'}`
     ].join('\n');
 
     try {
-      if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(report).catch(() => {});
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API is unavailable in this browser context.');
       }
+      await navigator.clipboard.writeText(report);
+      if (!isMountedRef.current) return;
       setCopiedReport(true);
-      setTimeout(() => setCopiedReport(false), 3000);
-    } catch {}
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        if (isMountedRef.current) setCopiedReport(false);
+      }, 3000);
+    } catch (err) {
+      if (isMountedRef.current) {
+        setKeysMsg(`⚠️ Could not copy diagnostic report: ${err?.message || 'Permission denied'}`);
+      }
+    }
   };
 
   const getTableIcon = (tableName) => {
@@ -284,10 +349,10 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
                 </h2>
                 <span style={{
                   padding: '3px 8px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 900,
-                  background: (telemetryError || db.status === 'ERROR' || db.status === 'DISCONNECTED') ? '#EF4444' : '#10B981',
+                  background: isTelemetryDown ? '#EF4444' : '#10B981',
                   color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px'
                 }}>
-                  {(telemetryError || db.status === 'ERROR' || db.status === 'DISCONNECTED') ? '⚠️ TELEMETRY DEGRADED' : '● LIVE HEALTHY'}
+                  {isTelemetryDown ? '⚠️ TELEMETRY DEGRADED' : '● LIVE HEALTHY'}
                 </span>
               </div>
               <p style={{ margin: '4px 0 0 0', fontSize: '0.78rem', color: '#A7F3D0', fontWeight: 600 }}>
@@ -353,14 +418,14 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
               🟢 {db.total_size} ({db.active_connections} conn)
             </div>
             <div style={{ fontSize: '0.62rem', color: '#CBD5E1', fontWeight: 600, marginTop: '2px' }}>
-              {db.provider.includes('Neon') ? 'Neon Serverless' : 'Local SQLite'}
+              {isTelemetryDown ? 'Telemetry Unavailable' : (String(db.provider || '').includes('Neon') ? 'Neon Serverless' : 'Local SQLite')}
             </div>
           </div>
 
           <div style={{ background: 'rgba(255,255,255,0.07)', padding: '10px 12px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
             <div style={{ fontSize: '0.65rem', color: '#94A3B8', fontWeight: 800, textTransform: 'uppercase' }}>LATENCY / PING</div>
             <div style={{ fontSize: '0.90rem', fontWeight: 900, color: '#FCD34D', marginTop: '2px' }}>
-              ⚡ {db.ping_ms} ms Latency
+              ⚡ {typeof db.ping_ms === 'number' ? `${db.ping_ms} ms Latency` : (db.ping_ms || 'N/A')}
             </div>
             <div style={{ fontSize: '0.62rem', color: '#CBD5E1', fontWeight: 600, marginTop: '2px' }}>
               Roundtrip response
@@ -370,7 +435,7 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
           <div style={{ background: 'rgba(255,255,255,0.07)', padding: '10px 12px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
             <div style={{ fontSize: '0.65rem', color: '#94A3B8', fontWeight: 800, textTransform: 'uppercase' }}>MEMORY / HEAP</div>
             <div style={{ fontSize: '0.90rem', fontWeight: 900, color: '#60A5FA', marginTop: '2px' }}>
-              🧠 {system.memory.heap_used_mb} MB ({system.memory.usage_percent}%)
+              🧠 {sysMemory.heap_used_mb ?? 0} MB ({sysMemory.usage_percent ?? 0}%)
             </div>
             <div style={{ fontSize: '0.62rem', color: '#CBD5E1', fontWeight: 600, marginTop: '2px' }}>
               Node.js V8 Heap
@@ -426,6 +491,12 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
         </div>
       </div>
 
+      {keysMsg && (activeTab === 'overview' || activeTab === 'tables') && (
+        <div role="alert" style={{ padding: '10px 14px', borderRadius: '10px', background: keysMsg.startsWith('⚠️') ? '#FEF2F2' : '#F0FDF4', color: keysMsg.startsWith('⚠️') ? '#DC2626' : '#15803D', border: keysMsg.startsWith('⚠️') ? '1px solid #FECACA' : '1px solid #BBF7D0', fontSize: '0.80rem', fontWeight: 800 }}>
+          {keysMsg}
+        </div>
+      )}
+
       {/* 🧭 2. OPERATIONS FILTER PILLS NAVIGATION */}
       <div
         className="sa-filter-pills-strip"
@@ -436,7 +507,7 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
       >
         {[
           { id: 'overview', label: 'Telemetry & Services', icon: Gauge },
-          { id: 'tables', label: `Database Tables (${db.tables.length})`, icon: Database },
+          { id: 'tables', label: `Database Tables (${dbTables.length})`, icon: Database },
           { id: 'maintenance', label: 'Vacuum & Archival', icon: Zap },
           { id: 'policies', label: 'Operational Policies', icon: Settings }
         ].map(tab => {
@@ -499,15 +570,15 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
             {/* 1. PostgreSQL */}
             <div className="sa-stat-card">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#DCFCE7', color: '#15803D', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: isTelemetryDown ? '#FEF2F2' : '#DCFCE7', color: isTelemetryDown ? '#DC2626' : '#15803D', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <Database size={18} />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: (telemetryError || db.status === 'ERROR' || db.status === 'DISCONNECTED') ? '#DC2626' : '#15803D' }}>
-                    {(telemetryError || db.status === 'ERROR' || db.status === 'DISCONNECTED') ? '🔴 Unavailable' : '🟢 Connected'}
+                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: isTelemetryDown ? '#DC2626' : '#15803D' }}>
+                    {isTelemetryDown ? '🔴 Unavailable' : '🟢 Connected'}
                   </div>
-                  <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--sa-text-main)' }}>{db.provider}</div>
-                  <div style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)' }}>{db.total_size} • {db.ping_ms}ms</div>
+                  <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--sa-text-main)' }}>{db.provider || 'Unavailable'}</div>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)' }}>{db.total_size} • {typeof db.ping_ms === 'number' ? `${db.ping_ms}ms` : db.ping_ms}</div>
                 </div>
               </div>
             </div>
@@ -515,15 +586,15 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
             {/* 2. Cashfree Payment Gateway */}
             <div className="sa-stat-card">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: services.cashfree.configured ? '#DCFCE7' : '#F1F5F9', color: services.cashfree.configured ? '#15803D' : '#64748B', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: isTelemetryDown ? '#FEF2F2' : (cfService.configured ? '#DCFCE7' : '#F1F5F9'), color: isTelemetryDown ? '#DC2626' : (cfService.configured ? '#15803D' : '#64748B'), display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <CreditCard size={18} />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: services.cashfree.configured ? '#15803D' : '#64748B' }}>
-                    {services.cashfree.configured ? '🟢 Active' : '⚪ Setup Needed'}
+                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: isTelemetryDown ? '#DC2626' : (cfService.configured ? '#15803D' : '#64748B') }}>
+                    {isTelemetryDown ? '⚠️ Unavailable' : (cfService.configured ? '🟢 Active' : '⚪ Setup Needed')}
                   </div>
                   <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--sa-text-main)' }}>Cashfree Gateway</div>
-                  <div style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)' }}>Mode: {services.cashfree.env}</div>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)' }}>Mode: {cfService.env || 'UNKNOWN'}</div>
                 </div>
               </div>
             </div>
@@ -531,11 +602,13 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
             {/* 3. Subscription Maintenance Cron */}
             <div className="sa-stat-card">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#DCFCE7', color: '#15803D', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: isTelemetryDown ? '#FEF2F2' : '#DCFCE7', color: isTelemetryDown ? '#DC2626' : '#15803D', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <Clock size={18} />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#15803D' }}>🟢 Scheduled</div>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: isTelemetryDown ? '#DC2626' : '#15803D' }}>
+                    {isTelemetryDown ? '⚠️ Unavailable' : (cronService.status === 'SCHEDULED' ? '🟢 Scheduled' : '⚪ Unknown')}
+                  </div>
                   <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--sa-text-main)' }}>Auto Renewal Cron</div>
                   <div style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)' }}>Every 60 Minutes</div>
                 </div>
@@ -545,11 +618,13 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
             {/* 4. Media Storage Engine */}
             <div className="sa-stat-card">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#EFF6FF', color: '#1D4ED8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: isTelemetryDown ? '#FEF2F2' : '#EFF6FF', color: isTelemetryDown ? '#DC2626' : '#1D4ED8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <HardDrive size={18} />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#1D4ED8' }}>🟢 Dual Engine</div>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: isTelemetryDown ? '#DC2626' : '#1D4ED8' }}>
+                    {isTelemetryDown ? '⚠️ Unavailable' : '🟢 Dual Engine'}
+                  </div>
                   <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--sa-text-main)' }}>Storage (R2 + DB)</div>
                   <div style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)' }}>Cloudflare R2 + DB</div>
                 </div>
@@ -559,12 +634,12 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
             {/* 5. Google Gemini AI Engine */}
             <div className="sa-stat-card">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#F3E8FF', color: '#7E22CE', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: isTelemetryDown ? '#FEF2F2' : '#F3E8FF', color: isTelemetryDown ? '#DC2626' : '#7E22CE', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <Sparkles size={18} />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#7E22CE' }}>
-                    {services.gemini_ai?.status === 'NOT_CONFIGURED' ? '⚪ Not Configured' : '🟢 Configured & Ready'}
+                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: isTelemetryDown ? '#DC2626' : '#7E22CE' }}>
+                    {isTelemetryDown ? '⚠️ Unavailable' : (geminiService.status === 'NOT_CONFIGURED' ? '⚪ Not Configured' : '🟢 Configured & Ready')}
                   </div>
                   <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--sa-text-main)' }}>Gemini 1.5 Flash</div>
                   <div style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)' }}>Auto AI Assistant</div>
@@ -575,13 +650,15 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
             {/* 6. Node.js V8 Runtime */}
             <div className="sa-stat-card">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#FEF3C7', color: '#B45309', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: isTelemetryDown ? '#FEF2F2' : '#FEF3C7', color: isTelemetryDown ? '#DC2626' : '#B45309', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <Cpu size={18} />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#B45309' }}>🟢 {system.node_version}</div>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 900, color: isTelemetryDown ? '#DC2626' : '#B45309' }}>
+                    {isTelemetryDown ? '⚠️ Unavailable' : `🟢 ${system.node_version}`}
+                  </div>
                   <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--sa-text-main)' }}>V8 Engine Core</div>
-                  <div style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)' }}>Memory: {system.memory.heap_used_mb}MB</div>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)' }}>Memory: {sysMemory.heap_used_mb ?? 0}MB</div>
                 </div>
               </div>
             </div>
@@ -596,17 +673,19 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 900, color: 'var(--sa-text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <ShieldCheck size={18} color="#15803D" /> Active Health & Connectivity Audit
+                <ShieldCheck size={18} color={isTelemetryDown ? '#DC2626' : '#15803D'} /> Active Health & Connectivity Audit
               </h3>
               <span style={{ fontSize: '0.72rem', color: 'var(--sa-text-muted)', fontWeight: 600 }}>
-                Last checked: {telemetry?.timestamp ? new Date(telemetry.timestamp).toLocaleTimeString('en-IN') : 'Just now'}
+                Last checked: {telemetry?.timestamp ? (isNaN(new Date(telemetry.timestamp).getTime()) ? 'Unavailable' : new Date(telemetry.timestamp).toLocaleTimeString('en-IN')) : 'Unavailable'}
               </span>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '10px', fontSize: '0.82rem' }}>
               <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
                 <span style={{ fontSize: '0.70rem', color: 'var(--sa-text-muted)', fontWeight: 800, display: 'block' }}>DATABASE CONNECTION</span>
-                <strong style={{ color: '#15803D', marginTop: '2px', display: 'block' }}>✅ Connected ({db.provider})</strong>
+                <strong style={{ color: isTelemetryDown ? '#DC2626' : '#15803D', marginTop: '2px', display: 'block' }}>
+                  {isTelemetryDown ? `❌ Unavailable (${db.provider || 'Backend unreachable'})` : `✅ Connected (${db.provider})`}
+                </strong>
               </div>
 
               <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
@@ -616,12 +695,12 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
 
               <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
                 <span style={{ fontSize: '0.70rem', color: 'var(--sa-text-muted)', fontWeight: 800, display: 'block' }}>STORAGE ENGINES</span>
-                <strong style={{ color: '#1D4ED8', marginTop: '2px', display: 'block' }}>🗄️ {services.cloudflare_r2.engine}</strong>
+                <strong style={{ color: isTelemetryDown ? '#64748B' : '#1D4ED8', marginTop: '2px', display: 'block' }}>🗄️ {r2Service.engine || 'Unavailable'}</strong>
               </div>
 
               <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
                 <span style={{ fontSize: '0.70rem', color: 'var(--sa-text-muted)', fontWeight: 800, display: 'block' }}>BACKGROUND JOBS</span>
-                <strong style={{ color: '#7E22CE', marginTop: '2px', display: 'block' }}>⏳ Subscription Cron Worker (Hourly)</strong>
+                <strong style={{ color: isTelemetryDown ? '#64748B' : '#7E22CE', marginTop: '2px', display: 'block' }}>⏳ {cronService.interval || 'Unavailable'}</strong>
               </div>
             </div>
           </div>
@@ -793,7 +872,7 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
               <button
                 type="button"
                 disabled={keysSaving}
-                onClick={handleSaveSettings}
+                onClick={() => handleSaveSettings({ retentionOnly: true })}
                 className="sa-btn sa-btn-accent"
                 style={{ width: '100%', padding: '12px', fontWeight: 900, borderRadius: '12px' }}
               >
@@ -861,7 +940,7 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
           <button
             type="button"
             disabled={keysSaving}
-            onClick={handleSaveSettings}
+            onClick={() => handleSaveSettings({ retentionOnly: false })}
             className="sa-btn sa-btn-accent"
             style={{ width: '100%', padding: '12px', fontWeight: 900, borderRadius: '12px' }}
           >

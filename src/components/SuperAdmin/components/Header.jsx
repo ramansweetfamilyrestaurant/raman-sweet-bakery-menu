@@ -12,6 +12,7 @@ import {
   X 
 } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
+import { safeStorageGet } from '../../../utils/chunkRecovery';
 
 export default function Header({ 
   username, 
@@ -28,8 +29,7 @@ export default function Header({
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const notifRef = useRef(null);
 
-  let cachedLogo = '';
-  try { cachedLogo = localStorage.getItem('touchqr_platform_logo_url') || ''; } catch {}
+  const cachedLogo = safeStorageGet('touchqr_platform_logo_url') || '';
   const effectiveLogo = logoUrl || cachedLogo || '/api/r2-proxy/superadmin/branding/logo.webp';
   const resolvedLogoUrl = resolveImageUrl(effectiveLogo);
 
@@ -88,7 +88,11 @@ export default function Header({
               <img
                 src={resolvedLogoUrl}
                 alt="TouchQR"
-                onError={() => setLogoErr(true)}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  setLogoErr(true);
+                }}
                 className="sa-header-logo-img"
               />
             ) : (
@@ -303,7 +307,8 @@ export default function Header({
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {/* 1. Support Tickets */}
                       {Number(alerts?.tickets || 0) > 0 && (
-                        <div
+                        <button
+                          type="button"
                           onClick={() => { setIsNotifOpen(false); onNavigate('tickets'); }}
                           style={{
                             display: 'flex',
@@ -315,6 +320,8 @@ export default function Header({
                             border: '1px solid #FECACA',
                             cursor: 'pointer',
                             minHeight: '44px',
+                            width: '100%',
+                            textAlign: 'left',
                             WebkitTapHighlightColor: 'transparent'
                           }}
                           title="Open Support Ticket Desk"
@@ -345,12 +352,13 @@ export default function Header({
                           <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#DC2626', display: 'flex', alignItems: 'center', flexShrink: 0, paddingLeft: '6px' }}>
                             Respond <ChevronRight size={14} />
                           </span>
-                        </div>
+                        </button>
                       )}
 
                       {/* 2. Payment Failed */}
                       {Number(alerts?.failed || 0) > 0 && (
-                        <div
+                        <button
+                          type="button"
                           onClick={() => { setIsNotifOpen(false); onNavigate('tenants', 'failed'); }}
                           style={{
                             display: 'flex',
@@ -362,6 +370,8 @@ export default function Header({
                             border: '1px solid #FDE68A',
                             cursor: 'pointer',
                             minHeight: '44px',
+                            width: '100%',
+                            textAlign: 'left',
                             WebkitTapHighlightColor: 'transparent'
                           }}
                           title="Review failed subscriptions in directory"
@@ -392,12 +402,13 @@ export default function Header({
                           <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#B45309', display: 'flex', alignItems: 'center', flexShrink: 0, paddingLeft: '6px' }}>
                             Review <ChevronRight size={14} />
                           </span>
-                        </div>
+                        </button>
                       )}
 
                       {/* 3. Expiring in 7 Days */}
                       {Number(alerts?.expiring || 0) > 0 && (
-                        <div
+                        <button
+                          type="button"
                           onClick={() => { setIsNotifOpen(false); onNavigate('tenants', 'expiring'); }}
                           style={{
                             display: 'flex',
@@ -409,6 +420,8 @@ export default function Header({
                             border: '1px solid #BFDBFE',
                             cursor: 'pointer',
                             minHeight: '44px',
+                            width: '100%',
+                            textAlign: 'left',
                             WebkitTapHighlightColor: 'transparent'
                           }}
                           title="View shops expiring within 7 days"
@@ -439,12 +452,13 @@ export default function Header({
                           <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#2563EB', display: 'flex', alignItems: 'center', flexShrink: 0, paddingLeft: '6px' }}>
                             Inspect <ChevronRight size={14} />
                           </span>
-                        </div>
+                        </button>
                       )}
 
                       {/* 4. Suspended / Pending Approvals */}
                       {Number(alerts?.pending || 0) > 0 && (
-                        <div
+                        <button
+                          type="button"
                           onClick={() => { setIsNotifOpen(false); onNavigate('tenants', 'suspended'); }}
                           style={{
                             display: 'flex',
@@ -456,6 +470,8 @@ export default function Header({
                             border: '1px solid #BBF7D0',
                             cursor: 'pointer',
                             minHeight: '44px',
+                            width: '100%',
+                            textAlign: 'left',
                             WebkitTapHighlightColor: 'transparent'
                           }}
                           title="View suspended or pending accounts"
@@ -486,7 +502,7 @@ export default function Header({
                           <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#16A34A', display: 'flex', alignItems: 'center', flexShrink: 0, paddingLeft: '6px' }}>
                             View <ChevronRight size={14} />
                           </span>
-                        </div>
+                        </button>
                       )}
                     </div>
                   )}
@@ -502,18 +518,20 @@ export default function Header({
                   justifyContent: 'space-between',
                   flexShrink: 0
                 }}>
-                  <span
+                  <button
+                    type="button"
                     onClick={() => { setIsNotifOpen(false); onNavigate('overview'); }}
-                    style={{ fontSize: '0.74rem', color: '#0A2315', fontWeight: 800, cursor: 'pointer', padding: '4px 0' }}
+                    style={{ background: 'none', border: 'none', fontSize: '0.74rem', color: '#0A2315', fontWeight: 800, cursor: 'pointer', padding: '4px 0' }}
                   >
                     Overview Hub ➔
-                  </span>
-                  <span
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => { setIsNotifOpen(false); onNavigate('activity'); }}
-                    style={{ fontSize: '0.72rem', color: 'var(--sa-text-muted, #64748B)', fontWeight: 700, cursor: 'pointer', padding: '4px 0' }}
+                    style={{ background: 'none', border: 'none', fontSize: '0.72rem', color: 'var(--sa-text-muted, #64748B)', fontWeight: 700, cursor: 'pointer', padding: '4px 0' }}
                   >
                     Audit Activity
-                  </span>
+                  </button>
                 </div>
               </div>
             </>

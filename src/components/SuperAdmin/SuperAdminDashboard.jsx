@@ -3,9 +3,10 @@ import { ChevronRight, Crown, Plus, LogOut, ExternalLink, Trash2, CheckCircle, S
 import { fetchSuperAdminRestaurants, createTenantRestaurant, toggleTenantRestaurantActive, deleteTenantRestaurant, impersonateTenantRestaurant, updateTenantRestaurant, createAnnouncement, fetchSuperAnnouncements, deleteAnnouncement, clearAllAnnouncements, fetchAuditLogs, uploadImage, fetchSaaSPlans, createSaaSPlan, updateSaaSPlan, deleteSaaSPlan, superAdminOptimizeDatabase, updateSuperAdminCredentials, grantFreeAccess, revokeFreeAccess } from '../../api/client';
 import { SAAS_PLANS, getPlanDetails } from '../../config/plans';
 import { resolveImageUrl, getRestaurantLogoUrl } from '../../utils/imageHelper';
-import { BUSINESS_TYPES, BUSINESS_TYPE_METADATA, resolveBusinessProfile, resolveServiceModelForBusinessType } from '../../utils/businessTaxonomy';
+import { BUSINESS_TYPES, BUSINESS_TYPE_METADATA, BUSINESS_TYPE_ALIASES, resolveBusinessProfile, resolveServiceModelForBusinessType } from '../../utils/businessTaxonomy';
 import { calculateTenantMrr, formatTenantPlanDisplay, isLifetimeVipTenant, isVipTenant } from '../../utils/subscriptionState';
 import { formatAuditErrorMessage, computeAuditStats } from '../../utils/auditLogHelpers';
+import { safeStorageGet, safeStorageSet, safeStorageRemove } from '../../utils/chunkRecovery';
 import GrantFreeAccessModal from './modals/GrantFreeAccessModal';
 import RevokeFreeAccessModal from './modals/RevokeFreeAccessModal';
 import AddBusinessModal from './modals/AddBusinessModal';
@@ -36,6 +37,27 @@ const getEventTaxonomy = (action = '') => {
   return { label: 'SYSTEM', bg: '#F3E8FF', color: '#7E22CE' };
 };
 
+const isTenantActiveFlag = (val) => !(val === false || val === 0 || val === '0' || val === 'false');
+
+const parseSaDateSafe = (val) => {
+  if (!val) return null;
+  const raw = String(val).trim();
+  if (!raw || raw.toLowerCase() === 'lifetime') return null;
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(raw)
+    ? raw.replace(' ', 'T') + (/[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? '' : 'Z')
+    : raw;
+  const parsed = new Date(normalized);
+  return isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const copyTextSafe = async (text) => {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    }
+  } catch {}
+};
+
 export default function SuperAdminDashboard({ token, username, onLogout, onReturnToMenu, onImpersonate, onCredentialsUpdated }) {
   const [restaurants, setRestaurants] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -62,6 +84,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   const latestSuperViewRef = useRef(activeView);
   latestSuperViewRef.current = activeView;
   const pendingSuperHistorySyncRef = useRef(false);
+  const togglingTenantIdsRef = useRef(new Set());
 
   useEffect(() => {
     if (pendingSuperHistorySyncRef.current) {
@@ -156,8 +179,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
   // Payment Gateway API Keys & System Settings State
   const [paymentKeys, setPaymentKeys] = useState(() => {
-    let cachedLogo = '';
-    try { cachedLogo = localStorage.getItem('touchqr_platform_logo_url') || ''; } catch {}
+    const cachedLogo = safeStorageGet('touchqr_platform_logo_url') || '';
     return {
       cashfree_app_id: '',
       cashfree_secret_key: '',
@@ -188,10 +210,10 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       if (data && typeof data === 'object') {
         const logoUrlFromBackend = data.platform_logo_url;
         if (typeof logoUrlFromBackend === 'string' && logoUrlFromBackend.trim() !== '') {
-          try { localStorage.setItem('touchqr_platform_logo_url', logoUrlFromBackend); } catch {}
+          safeStorageSet('touchqr_platform_logo_url', logoUrlFromBackend);
           setLogoErr(false);
         } else if (logoUrlFromBackend === '' || logoUrlFromBackend === null) {
-          try { localStorage.removeItem('touchqr_platform_logo_url'); } catch {}
+          safeStorageRemove('touchqr_platform_logo_url');
           setLogoErr(false);
         }
         setPaymentKeys(prev => ({
@@ -338,7 +360,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
   const loadTicketCount = async () => {
     try {
-      const effectiveToken = token || localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token');
+      const effectiveToken = token || safeStorageGet('saas_super_token') || safeStorageGet('touchqr_superadmin_token') || safeStorageGet('token');
       const res = await fetch('/api/superadmin/support/tickets?limit=1', {
         headers: { Authorization: `Bearer ${effectiveToken}` }
       });
@@ -362,7 +384,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
   const loadOperationsTelemetry = async () => {
     try {
-      const effectiveToken = token || localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token');
+      const effectiveToken = token || safeStorageGet('saas_super_token') || safeStorageGet('touchqr_superadmin_token') || safeStorageGet('token');
       const res = await fetch('/api/superadmin/operations/stats', {
         headers: { Authorization: `Bearer ${effectiveToken}` }
       });
@@ -399,6 +421,30 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       clearInterval(ticketInterval);
     };
   }, [token]);
+
+  const closeProdModal = () => {
+    setProdModalOpen(false);
+    setProdPassword('');
+    setProdConfirmChecked(false);
+    setProdError('');
+    setPaymentKeys(prev => ({ ...prev, cashfree_env: prev._saved_env || 'sandbox' }));
+  };
+
+  useEffect(() => {
+    const anyModalOpen = Boolean(editModalData || showWhatsappModal || showAnnounceModal || prodModalOpen || selectedMoreResto || onboardingSuccessData);
+    if (!anyModalOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (prodModalOpen && !keysSaving) { closeProdModal(); return; }
+      if (editModalData && !editSaving) { setEditModalData(null); return; }
+      if (showAnnounceModal && !announceSubmitting) { setShowAnnounceModal(false); return; }
+      if (showWhatsappModal) { setShowWhatsappModal(false); return; }
+      if (onboardingSuccessData) { setOnboardingSuccessData(null); return; }
+      if (selectedMoreResto) { setSelectedMoreResto(null); }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editModalData, editSaving, showWhatsappModal, showAnnounceModal, announceSubmitting, prodModalOpen, keysSaving, selectedMoreResto, onboardingSuccessData]);
 
   useEffect(() => {
     if (activeView === 'activity') {
@@ -522,9 +568,10 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
   const handleDeleteAnnouncement = async (id) => {
     if (!window.confirm('Delete this broadcast announcement? It will be removed from all business dashboards immediately.')) return;
+    setAnnounceSubmitting(true);
     try {
       await deleteAnnouncement(id, token);
-      loadSuperAnnouncements();
+      await loadSuperAnnouncements();
       try {
         if (typeof BroadcastChannel !== 'undefined') {
           const bc = new BroadcastChannel('touchqr_broadcast_channel');
@@ -535,14 +582,18 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       alert('📢 Announcement deleted successfully!');
     } catch (err) {
       alert(err.message || 'Failed to delete announcement');
+      throw err;
+    } finally {
+      setAnnounceSubmitting(false);
     }
   };
 
   const handleClearAllAnnouncements = async () => {
     if (!window.confirm('Clear ALL active broadcast notices across all business dashboards?')) return;
+    setAnnounceSubmitting(true);
     try {
       await clearAllAnnouncements(token);
-      loadSuperAnnouncements();
+      await loadSuperAnnouncements();
       try {
         if (typeof BroadcastChannel !== 'undefined') {
           const bc = new BroadcastChannel('touchqr_broadcast_channel');
@@ -553,15 +604,23 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       alert('✨ All active broadcast notices cleared successfully!');
     } catch (err) {
       alert(err.message || 'Failed to clear announcements');
+      throw err;
+    } finally {
+      setAnnounceSubmitting(false);
     }
   };
 
   const handleCreateAnnouncementSubmit = async (e) => {
     e.preventDefault();
-    if (!announceMsg.trim()) return;
+    const trimmedMsg = announceMsg.trim();
+    if (!trimmedMsg) return;
+    if (trimmedMsg.length > 500) {
+      alert('Announcement message cannot exceed 500 characters.');
+      return;
+    }
     setAnnounceSubmitting(true);
     try {
-      await createAnnouncement(announceMsg.trim(), announceType, token);
+      await createAnnouncement(trimmedMsg, announceType, token);
       try {
         if (typeof BroadcastChannel !== 'undefined') {
           const bc = new BroadcastChannel('touchqr_broadcast_channel');
@@ -580,10 +639,12 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   };
 
   const handleToggleActive = async (id, currentActive) => {
+    if (togglingTenantIdsRef.current.has(id)) return;
+    togglingTenantIdsRef.current.add(id);
     try {
-      const nextActive = !currentActive;
+      const nextActive = !isTenantActiveFlag(currentActive);
       await toggleTenantRestaurantActive(id, nextActive, token);
-      setRestaurants(restaurants.map(r => r.id === id ? { ...r, active: nextActive, subscription_status: nextActive ? (r.underlying_subscription_status || 'active') : 'suspended' } : r));
+      setRestaurants(prev => prev.map(r => r.id === id ? { ...r, active: nextActive, subscription_status: nextActive ? (r.underlying_subscription_status || 'active') : 'suspended' } : r));
       if (selectedTenant360?.id === id) {
         setSelectedTenant360(prev => prev ? { ...prev, active: nextActive, subscription_status: nextActive ? (prev.underlying_subscription_status || 'active') : 'suspended' } : null);
         setTenant360RefreshTick(t => t + 1);
@@ -591,6 +652,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       loadData();
     } catch (err) {
       alert(err.message || 'Failed to update subscription status');
+    } finally {
+      togglingTenantIdsRef.current.delete(id);
     }
   };
 
@@ -598,7 +661,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     if (!window.confirm(`⚠️ WARNING: Are you sure you want to delete '${name}'? This will permanently delete all items, categories, and owner accounts for this business!`)) return;
     try {
       await deleteTenantRestaurant(id, token);
-      setRestaurants(restaurants.filter(r => r.id !== id));
+      setRestaurants(prev => prev.filter(r => r.id !== id));
+      setSelectedTenant360(prev => (prev?.id === id ? null : prev));
     } catch (err) {
       alert(err.message || 'Failed to delete business');
     }
@@ -639,11 +703,11 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       }, token);
 
       if (res && res.token) {
-        localStorage.setItem('saas_super_token', res.token);
-        if (res.username) localStorage.setItem('saas_super_user', res.username);
+        safeStorageSet('saas_super_token', res.token);
+        if (res.username) safeStorageSet('saas_super_user', res.username);
         if (onCredentialsUpdated) onCredentialsUpdated(res.token, res.username);
       } else if (res?.username && onCredentialsUpdated) {
-        localStorage.setItem('saas_super_user', res.username);
+        safeStorageSet('saas_super_user', res.username);
         onCredentialsUpdated(null, res.username);
       }
 
@@ -668,11 +732,32 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   const handleUpdateRestaurant = async (e) => {
     e.preventDefault();
     if (editSaving || !editModalData?.id) return;
+    const trimmedName = String(editModalData.name || '').trim();
+    const trimmedOwnerUser = String(editModalData.owner_username || '').trim();
+    const trimmedResetPass = String(editModalData.owner_password || '').trim();
+    if (!trimmedName) {
+      alert('Shop / Business Name is required.');
+      return;
+    }
+    if (!trimmedOwnerUser) {
+      alert('Owner username is required.');
+      return;
+    }
+    if (editModalData.owner_password && trimmedResetPass.length < 4) {
+      alert('Reset password must be at least 4 non-space characters.');
+      return;
+    }
+    const payload = {
+      ...editModalData,
+      name: trimmedName,
+      owner_username: trimmedOwnerUser,
+      ...(trimmedResetPass ? { owner_password: trimmedResetPass } : { owner_password: '' })
+    };
     setEditSaving(true);
     try {
-      await updateTenantRestaurant(editModalData.id, editModalData, token);
+      await updateTenantRestaurant(editModalData.id, payload, token);
       if (selectedTenant360?.id === editModalData.id) {
-        setSelectedTenant360(prev => prev ? { ...prev, ...editModalData } : null);
+        setSelectedTenant360(prev => prev ? { ...prev, ...payload } : null);
         setTenant360RefreshTick(t => t + 1);
       }
       setEditModalData(null);
@@ -691,8 +776,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
   const getDaysRemaining = (expiryStr) => {
     if (!expiryStr || expiryStr === 'Lifetime' || String(expiryStr).toLowerCase() === 'lifetime') return null;
-    const expiry = new Date(expiryStr);
-    if (isNaN(expiry.getTime())) return null;
+    const expiry = parseSaDateSafe(expiryStr);
+    if (!expiry) return null;
     const now = new Date();
     const diffTime = expiry - now;
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
@@ -717,7 +802,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
           (r.is_complimentary || r.subscription_type === 'ADMIN_GRANTED' || r.mandate_status === 'admin_granted') &&
           r.subscription_status !== 'expired' &&
           r.subscription_status !== 'cancelled' &&
-          (r.access_until === 'Lifetime' || !r.access_until || new Date(r.access_until) >= new Date())
+          (r.access_until === 'Lifetime' || !r.access_until || (parseSaDateSafe(r.access_until)?.getTime() || 0) >= Date.now())
         );
 
     if (isVip) return 'vip';
@@ -742,7 +827,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       return 'pending';
     }
 
-    const isTrial = (r.subscription_status === 'trialing' || r.subscription_status === 'trial' || r.subscription_type === 'TRIAL' || (r.trial_ends_at && new Date(r.trial_ends_at) > new Date()));
+    const isTrial = (r.subscription_status === 'trialing' || r.subscription_status === 'trial' || r.subscription_type === 'TRIAL' || ((parseSaDateSafe(r.trial_ends_at)?.getTime() || 0) > Date.now()));
     if (isTrial) return 'trial';
     return 'active';
   };
@@ -751,7 +836,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     if (!filter || filter === 'all') return true;
     if (filter === 'expiring') {
       const d = getDaysRemaining(r.access_until || r.plan_expires_at);
-      return d !== null && d > 0 && d <= 7 && !isVipTenant(r) && !isLifetimeVipTenant(r) && r.active !== false;
+      return d !== null && d > 0 && d <= 7 && !isVipTenant(r) && !isLifetimeVipTenant(r) && isTenantActiveFlag(r.active);
     }
     if (filter === 'scheduled') {
       return Boolean(r.scheduled_plan_key) && !isVipTenant(r);
@@ -762,8 +847,9 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   // Industry Taxonomy Filter Helper (Strictly 3 Models: Dine-In, Hotel, Cinema)
   const matchesIndustryFilter = (r, filter) => {
     if (!filter || filter === 'all') return true;
-    const bType = (r.business_type || '').toLowerCase();
-    const sModel = (r.service_model || '').toLowerCase();
+    const rawType = String(r.business_type || '').trim().toLowerCase();
+    const bType = BUSINESS_TYPE_ALIASES[rawType] || rawType;
+    const sModel = String(r.service_model || resolveServiceModelForBusinessType(bType) || '').toLowerCase();
     const isHotel = sModel === 'hotel' || bType === 'hotel_resort';
     const isCinema = sModel === 'cinema' || bType === 'cinema_theatre';
     if (filter === 'hotels' || filter === 'hotel') return isHotel;
@@ -939,8 +1025,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       if (sortBy === 'name_asc') return (a.name || '').localeCompare(b.name || '');
       if (sortBy === 'plan') return (parseFloat(b.plan_price) || 0) - (parseFloat(a.plan_price) || 0);
       if (sortBy === 'expiry') {
-        const aExp = a.plan_expires_at ? new Date(a.plan_expires_at).getTime() : 0;
-        const bExp = b.plan_expires_at ? new Date(b.plan_expires_at).getTime() : 0;
+        const aExp = parseSaDateSafe(a.access_until || a.plan_expires_at)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+        const bExp = parseSaDateSafe(b.access_until || b.plan_expires_at)?.getTime() ?? Number.MAX_SAFE_INTEGER;
         return aExp - bExp;
       }
       if (sortBy === 'scans') return (b.scan_count || 0) - (a.scan_count || 0);
@@ -1039,7 +1125,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
         r.owner_email || '',
         planInfo.primaryLabel,
         r.effective_plan_price !== undefined ? r.effective_plan_price : (r.plan_price ?? 999),
-        r.subscription_status || (r.active !== false ? 'active' : 'suspended'),
+        r.subscription_status || (isTenantActiveFlag(r.active) ? 'active' : 'suspended'),
         autoRenewStr,
         accessStr,
         r.scheduled_plan_key || 'None',
@@ -1235,6 +1321,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
           <div className="sa-view-toggle" style={{ display: 'flex', background: 'var(--sa-surface-subtle)', padding: '2px', borderRadius: 'var(--sa-radius-full)', border: '1px solid var(--sa-border)' }}>
             <button
               type="button"
+              aria-pressed={viewMode === 'grid'}
               onClick={() => setViewMode('grid')}
               style={{
                 background: viewMode === 'grid' ? '#FFFFFF' : 'transparent',
@@ -1256,6 +1343,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
             </button>
             <button
               type="button"
+              aria-pressed={viewMode === 'table'}
               onClick={() => setViewMode('table')}
               style={{
                 background: viewMode === 'table' ? '#FFFFFF' : 'transparent',
@@ -1358,33 +1446,36 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 const isVip = isVipTenant(r);
                 const isLifetime = isLifetimeVipTenant(r);
                 const isExpired = (!isLifetime && daysLeft !== null && daysLeft <= 0) || r.subscription_status === 'expired';
-                const isHotel = r.service_model === 'hotel' || r.business_type === 'hotel_resort';
-                const isCinema = r.service_model === 'cinema' || r.business_type === 'cinema_theatre';
-                const bizMeta = isHotel
-                  ? { icon: '🏨', label: 'HOTEL & RESORT' }
-                  : isCinema
-                    ? { icon: '🎬', label: 'CINEMA & THEATRE' }
-                    : { icon: '🍽️', label: 'DINE-IN' };
+                const rawBiz = String(r.business_type || '').trim().toLowerCase();
+                const canonicalBizType = BUSINESS_TYPE_ALIASES[rawBiz] || rawBiz;
+                const bizMeta = BUSINESS_TYPE_METADATA[canonicalBizType] || (
+                  r.service_model === 'hotel'
+                    ? { icon: '🏨', label: 'Hotel & Resort' }
+                    : r.service_model === 'cinema'
+                      ? { icon: '🎬', label: 'Cinema & Theatre' }
+                      : { icon: '🍽️', label: 'Dine-In Restaurant' }
+                );
 
                 return (
                   <tr key={r.id}>
                     <td style={{ minWidth: '240px', maxWidth: '280px' }}>
-                      <div 
+                      <button
+                        type="button"
                         onClick={() => setSelectedTenant360(r)}
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
+                        style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', background: 'none', border: 'none', padding: 0, textAlign: 'left', width: '100%' }}
                         title={r.name}
                       >
                         <img
                           src={getRestaurantLogoUrl(r.logo)}
                           alt={r.name}
-                          onError={(e) => { e.currentTarget.src = '/images/default-logo.webp'; }}
+                          onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
                           style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #D4AF37', flexShrink: 0 }}
                         />
                         <div style={{ minWidth: 0, overflow: 'hidden' }}>
                           <strong style={{ display: 'block', fontSize: '0.86rem', color: 'var(--sa-text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</strong>
                           <span style={{ fontSize: '0.7rem', color: 'var(--sa-accent-hover, #B48F27)', fontWeight: 700, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>/{r.slug}</span>
                         </div>
-                      </div>
+                      </button>
                     </td>
                     <td>
                       <span style={{
@@ -1433,13 +1524,13 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                     <td>
                       <StatusBadge status={getTenantStatus(r)} type={r.subscription_type} active={r.active} />
                     </td>
-                    <td style={{ fontSize: '0.76rem', fontWeight: 700 }} title={r.access_until || r.plan_expires_at ? `Access until: ${new Date(r.access_until || r.plan_expires_at).toLocaleDateString('en-IN')}` : undefined}>
+                    <td style={{ fontSize: '0.76rem', fontWeight: 700 }} title={(r.access_until || r.plan_expires_at) ? `Access until: ${parseSaDateSafe(r.access_until || r.plan_expires_at)?.toLocaleDateString('en-IN') || 'N/A'}` : undefined}>
                       {isLifetime
                         ? '♾️ Lifetime'
                         : daysLeft !== null
                           ? (isExpired ? 'Expired' : `${daysLeft}d left`)
                           : (r.access_until || r.plan_expires_at)
-                            ? new Date(r.access_until || r.plan_expires_at).toLocaleDateString('en-IN')
+                            ? (parseSaDateSafe(r.access_until || r.plan_expires_at)?.toLocaleDateString('en-IN') || 'Active')
                             : 'Active'}
                     </td>
                     <td style={{ fontSize: '0.78rem', fontWeight: 800, color: '#7E22CE' }}>
@@ -1511,13 +1602,15 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
             const isVip = isVipTenant(r);
             const isLifetime = isLifetimeVipTenant(r);
             const isExpired = (!isLifetime && daysLeft !== null && daysLeft <= 0) || r.subscription_status === 'expired';
-            const isHotelModel = r.service_model === 'hotel' || r.business_type === 'hotel_resort';
-            const isCinemaModel = r.service_model === 'cinema' || r.business_type === 'cinema_theatre';
-            const bizMeta = isHotelModel
-              ? { icon: '🏨', label: 'HOTEL & RESORT' }
-              : isCinemaModel
-                ? { icon: '🎬', label: 'CINEMA & THEATRE' }
-                : { icon: '🍽️', label: 'DINE-IN' };
+            const rawBiz = String(r.business_type || '').trim().toLowerCase();
+            const canonicalBizType = BUSINESS_TYPE_ALIASES[rawBiz] || rawBiz;
+            const bizMeta = BUSINESS_TYPE_METADATA[canonicalBizType] || (
+              (r.service_model === 'hotel' || canonicalBizType === 'hotel_resort')
+                ? { icon: '🏨', label: 'Hotel & Resort' }
+                : (r.service_model === 'cinema' || canonicalBizType === 'cinema_theatre')
+                  ? { icon: '🎬', label: 'Cinema & Theatre' }
+                  : { icon: '🍽️', label: 'Dine-In Restaurant' }
+            );
 
             return (
               <div
@@ -1525,7 +1618,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 className="sa-stat-card"
                 style={{
                   padding: '16px',
-                  border: r.active !== false ? '1px solid var(--sa-border)' : '1.5px solid #FCA5A5',
+                  border: isTenantActiveFlag(r.active) ? '1px solid var(--sa-border)' : '1.5px solid #FCA5A5',
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
@@ -1536,15 +1629,16 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 {/* 1. Header: Avatar, Title, Slug & StatusBadge */}
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '8px' }}>
-                    <div 
+                    <button
+                      type="button"
                       onClick={() => setSelectedTenant360(r)}
-                      style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', flex: 1, minWidth: 0 }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', flex: 1, minWidth: 0, background: 'none', border: 'none', padding: 0, textAlign: 'left' }}
                       title="Click to open Shop 360° Profile"
                     >
                       <img
                         src={getRestaurantLogoUrl(r.logo)}
                         alt={r.name}
-                        onError={(e) => { e.currentTarget.src = '/images/default-logo.webp'; }}
+                        onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
                         style={{
                           width: '40px',
                           height: '40px',
@@ -1562,7 +1656,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                           /{r.slug}
                         </span>
                       </div>
-                    </div>
+                    </button>
                     <div style={{ flexShrink: 0 }}>
                       <StatusBadge status={getTenantStatus(r)} type={r.subscription_type} active={r.active} />
                     </div>
@@ -1587,14 +1681,14 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                         fontSize: '0.66rem', 
                         fontWeight: 800 
                       }}
-                      title={r.access_until || r.plan_expires_at ? `Access until: ${new Date(r.access_until || r.plan_expires_at).toLocaleDateString('en-IN')}` : undefined}
+                      title={(r.access_until || r.plan_expires_at) ? `Access until: ${parseSaDateSafe(r.access_until || r.plan_expires_at)?.toLocaleDateString('en-IN') || 'Active'}` : undefined}
                     >
                       {isLifetime 
                         ? '♾️ Lifetime' 
                         : daysLeft !== null 
                           ? (isExpired ? 'Expired' : `${daysLeft}d left`) 
                           : (r.access_until || r.plan_expires_at) 
-                            ? new Date(r.access_until || r.plan_expires_at).toLocaleDateString('en-IN') 
+                            ? (parseSaDateSafe(r.access_until || r.plan_expires_at)?.toLocaleDateString('en-IN') || 'Active')
                             : 'Active'}
                     </span>
 
@@ -1605,10 +1699,12 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
                     <span style={{ background: '#F1F5F9', color: '#334155', padding: '2px 7px', borderRadius: '6px', fontSize: '0.66rem', fontWeight: 800 }}>
                       {r.service_model === 'cinema' || r.business_type === 'cinema_theatre'
-                        ? `🎬 ${r.total_screens || 1} screens · ${r.total_seats || 100} seats`
+                        ? `🎬 ${r.total_screens ?? 0} screens · ${r.total_seats ?? 0} seats`
                         : r.service_model === 'hotel' || r.business_type === 'hotel_resort'
-                          ? `🏨 ${r.total_rooms || 20} rooms`
-                          : `🍽️ ${r.total_tables || 20} tables`}
+                          ? `🏨 ${r.total_rooms ?? 0} rooms`
+                          : r.service_model === 'counter'
+                            ? `🖥️ ${r.total_tables ?? 0} counters`
+                            : `🍽️ ${r.total_tables ?? 0} tables`}
                     </span>
                   </div>
 
@@ -1915,15 +2011,19 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
                     <div className="sa-category-mix-grid">
                       {categories.map(cat => (
-                        <div
+                        <button
                           key={cat.id}
+                          type="button"
                           onClick={() => {
                             setActiveView('tenants');
+                            setStatusFilter('all');
+                            setSearchQuery('');
                             if (cat.id === 'hotel') setIndustryFilter('hotels');
                             else if (cat.id === 'cinema') setIndustryFilter('cinemas');
                             else setIndustryFilter('restaurants');
                           }}
                           className="sa-category-mix-card"
+                          style={{ width: '100%', textAlign: 'left', border: '1px solid var(--sa-border)' }}
                           title={`View ${cat.label}s in directory`}
                         >
                           <div className="sa-category-mix-card-left">
@@ -1933,7 +2033,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                           <span className="sa-category-mix-count">
                             {cat.count}
                           </span>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -2080,12 +2180,14 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                     })()}
                   </div>
 
-                  <span 
+                  <button
+                    type="button"
                     onClick={() => setActiveView('activity')}
                     className="sa-hub-footer-link"
+                    style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}
                   >
                     View All Alerts ➔
-                  </span>
+                  </button>
                 </div>
 
                 {/* RIGHT: PLATFORM HEALTH HUB */}
@@ -2235,12 +2337,13 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                     </h3>
                   </div>
 
-                  <span
+                  <button
+                    type="button"
                     onClick={() => setActiveView('activity')}
-                    style={{ fontSize: '0.74rem', color: '#DC2626', fontWeight: 800, cursor: 'pointer' }}
+                    style={{ background: 'none', border: 'none', padding: 0, fontSize: '0.74rem', color: '#DC2626', fontWeight: 800, cursor: 'pointer' }}
                   >
                     View All Activity ➔
-                  </span>
+                  </button>
                 </div>
 
                 {/* Desktop/Tablet 6-Column Data Table */}
@@ -2265,7 +2368,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                           const ownerName = tenantObj?.owner_username || tenantObj?.owner_name || (log.actor_role === 'superadmin' ? 'Super Admin' : 'System');
                           const ownerSub = tenantObj?.owner_email || (log.actor_role === 'superadmin' ? 'admin@touchqr.in' : 'system@touchqr.in');
                           const ev = getEventTaxonomy(log.action);
-                          const dateFormatted = log.created_at ? new Date(log.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Just now';
+                          const dateFormatted = parseSaDateSafe(log.created_at)?.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) || 'Just now';
 
                           return (
                             <tr key={log.id}>
@@ -2282,7 +2385,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                                     <img
                                       src={getRestaurantLogoUrl(tenantLogo)}
                                       alt={tenantName}
-                                      onError={(e) => { e.currentTarget.src = '/images/default-logo.webp'; }}
+                                      onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
                                       style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover', border: '1px solid #D4AF37' }}
                                     />
                                   ) : (
@@ -2362,7 +2465,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                       const tenantName = tenantObj?.name || log.restaurant_name || (log.actor_role === 'superadmin' ? 'Master Super Admin' : 'Platform System');
                       const tenantLogo = tenantObj?.logo || log.restaurant_logo;
                       const ev = getEventTaxonomy(log.action);
-                      const timeStr = log.created_at ? new Date(log.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Just now';
+                      const timeStr = parseSaDateSafe(log.created_at)?.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) || 'Just now';
 
                       return (
                         <div
@@ -2375,7 +2478,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                               <img
                                 src={getRestaurantLogoUrl(tenantLogo)}
                                 alt={tenantName}
-                                onError={(e) => { e.currentTarget.src = '/images/default-logo.webp'; }}
+                                onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
                                 className="sa-activity-mobile-logo"
                               />
                             ) : (
@@ -2499,7 +2602,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 <div style={{ outline: statusFilter === 'failed' ? '2.5px solid #B45309' : 'none', borderRadius: 'var(--sa-radius-lg)', cursor: 'pointer', transition: 'outline 0.15s ease' }}>
                   <KpiCard
                     label="Past Due / Failed"
-                    value={restaurants.filter(r => r.subscription_status === 'payment_failed' || r.subscription_status === 'past_due').length}
+                    value={restaurants.filter(r => matchesStatusFilter(r, 'failed')).length}
                     icon={CreditCard}
                     color="#B45309"
                     onClick={() => setStatusFilter(prev => prev === 'failed' ? 'all' : 'failed')}
@@ -2511,7 +2614,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 <div style={{ outline: statusFilter === 'autorenew_off' ? '2.5px solid #C2410C' : 'none', borderRadius: 'var(--sa-radius-lg)', cursor: 'pointer', transition: 'outline 0.15s ease' }}>
                   <KpiCard
                     label="Auto-Renew Off"
-                    value={restaurants.filter(r => (r.auto_renew === 0 || r.auto_renew === false || r.cancel_requested_at !== null) && r.active !== false && !r.is_vip && !r.is_complimentary).length}
+                    value={restaurants.filter(r => matchesStatusFilter(r, 'autorenew_off')).length}
                     icon={Clock}
                     color="#C2410C"
                     onClick={() => setStatusFilter(prev => prev === 'autorenew_off' ? 'all' : 'autorenew_off')}
@@ -2550,12 +2653,12 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {/* Row 1: Payment Failures */}
-                  {restaurants.filter(r => r.subscription_status === 'payment_failed' || r.subscription_status === 'past_due').length > 0 && (
+                  {restaurants.filter(r => matchesStatusFilter(r, 'failed')).length > 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', padding: '10px 14px', background: '#FEF2F2', borderRadius: '12px', border: '1px solid #FCA5A5' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 200px' }}>
                         <span style={{ background: '#DC2626', color: '#FFF', padding: '2px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 900, flexShrink: 0 }}>CRITICAL</span>
                         <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#991B1B' }}>
-                          {restaurants.filter(r => r.subscription_status === 'payment_failed' || r.subscription_status === 'past_due').length} Payment Failed / Past Due Accounts
+                          {restaurants.filter(r => matchesStatusFilter(r, 'failed')).length} Payment Failed / Past Due Accounts
                         </span>
                       </div>
                       <button
@@ -2570,12 +2673,12 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   )}
 
                   {/* Row 2: Auto-Renew Off */}
-                  {restaurants.filter(r => (r.auto_renew === 0 || r.auto_renew === false || r.cancel_requested_at !== null) && r.active !== false && !r.is_vip && !r.is_complimentary).length > 0 && (
+                  {restaurants.filter(r => matchesStatusFilter(r, 'autorenew_off')).length > 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', padding: '10px 14px', background: '#FFFBEB', borderRadius: '12px', border: '1px solid #FCD34D' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 200px' }}>
                         <span style={{ background: '#D97706', color: '#FFF', padding: '2px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 900, flexShrink: 0 }}>CANCEL PENDING</span>
                         <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#92400E' }}>
-                          {restaurants.filter(r => (r.auto_renew === 0 || r.auto_renew === false || r.cancel_requested_at !== null) && r.active !== false && !r.is_vip && !r.is_complimentary).length} Accounts with Auto-Renew Disabled
+                          {restaurants.filter(r => matchesStatusFilter(r, 'autorenew_off')).length} Accounts with Auto-Renew Disabled
                         </span>
                       </div>
                       <button
@@ -2590,18 +2693,12 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   )}
 
                   {/* Row 3: Expiring Within 7 Days */}
-                  {restaurants.filter(r => {
-                    const d = getDaysRemaining(r.access_until || r.plan_expires_at);
-                    return d !== null && d > 0 && d <= 7 && !isVipTenant(r) && !isLifetimeVipTenant(r);
-                  }).length > 0 && (
+                  {restaurants.filter(r => matchesStatusFilter(r, 'expiring')).length > 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', padding: '10px 14px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 200px' }}>
                         <span style={{ background: '#64748B', color: '#FFF', padding: '2px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 900, flexShrink: 0 }}>EXPIRING</span>
                         <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#334155' }}>
-                          {restaurants.filter(r => {
-                            const d = getDaysRemaining(r.access_until || r.plan_expires_at);
-                            return d !== null && d > 0 && d <= 7 && !isVipTenant(r) && !isLifetimeVipTenant(r);
-                          }).length} Subscriptions Expiring in &le; 7 Days
+                          {restaurants.filter(r => matchesStatusFilter(r, 'expiring')).length} Subscriptions Expiring in &le; 7 Days
                         </span>
                       </div>
                       <button
@@ -2616,12 +2713,12 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   )}
 
                   {/* Row 4: Scheduled Plan Changes */}
-                  {restaurants.filter(r => Boolean(r.scheduled_plan_key)).length > 0 && (
+                  {restaurants.filter(r => matchesStatusFilter(r, 'scheduled')).length > 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', padding: '10px 14px', background: '#EFF6FF', borderRadius: '12px', border: '1px solid #BFDBFE' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 200px' }}>
                         <span style={{ background: '#2563EB', color: '#FFF', padding: '2px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 900, flexShrink: 0 }}>PLAN SWITCH</span>
                         <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#1E40AF' }}>
-                          {restaurants.filter(r => Boolean(r.scheduled_plan_key)).length} Scheduled Plan Changes at Next Billing Boundary
+                          {restaurants.filter(r => matchesStatusFilter(r, 'scheduled')).length} Scheduled Plan Changes at Next Billing Boundary
                         </span>
                       </div>
                       <button
@@ -2636,10 +2733,10 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   )}
 
                   {/* All Clear State */}
-                  {restaurants.filter(r => r.subscription_status === 'payment_failed' || r.subscription_status === 'past_due').length === 0 &&
-                   restaurants.filter(r => (r.auto_renew === 0 || r.auto_renew === false || r.cancel_requested_at !== null) && r.active !== false && !r.is_vip && !r.is_complimentary).length === 0 &&
+                  {restaurants.filter(r => matchesStatusFilter(r, 'failed')).length === 0 &&
+                   restaurants.filter(r => matchesStatusFilter(r, 'autorenew_off')).length === 0 &&
                    restaurants.filter(r => matchesStatusFilter(r, 'expiring')).length === 0 &&
-                   restaurants.filter(r => Boolean(r.scheduled_plan_key)).length === 0 && (
+                   restaurants.filter(r => matchesStatusFilter(r, 'scheduled')).length === 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '14px', background: '#F0FDF4', borderRadius: '12px', border: '1px solid #86EFAC' }}>
                       <CheckCircle size={20} color="#16A34A" />
                       <div>
@@ -2743,7 +2840,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                               (r.is_complimentary || r.subscription_type === 'ADMIN_GRANTED' || r.mandate_status === 'admin_granted') &&
                               r.subscription_status !== 'expired' &&
                               r.subscription_status !== 'cancelled' &&
-                              (r.access_until === 'Lifetime' || !r.access_until || new Date(r.access_until) >= new Date())
+                              (r.access_until === 'Lifetime' || !r.access_until || (parseSaDateSafe(r.access_until)?.getTime() || 0) >= Date.now())
                             );
 
                         const isLifetime = isLifetimeVipTenant(r);
@@ -2754,22 +2851,23 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                         return (
                           <tr key={r.id}>
                             <td style={{ minWidth: '240px', maxWidth: '280px' }}>
-                              <div
+                              <button
+                                type="button"
                                 onClick={() => setSelectedTenant360(r)}
-                                style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
+                                style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', background: 'none', border: 'none', padding: 0, textAlign: 'left', width: '100%' }}
                                 title={r.name}
                               >
                                 <img
                                   src={getRestaurantLogoUrl(r.logo)}
                                   alt={r.name}
-                                  onError={(e) => { e.currentTarget.src = '/images/default-logo.webp'; }}
+                                  onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
                                   style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #D4AF37', flexShrink: 0 }}
                                 />
                                 <div style={{ minWidth: 0, overflow: 'hidden' }}>
                                   <strong style={{ display: 'block', fontSize: '0.86rem', color: 'var(--sa-text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.name}</strong>
                                   <span style={{ fontSize: '0.7rem', color: 'var(--sa-accent-hover, #B48F27)', fontWeight: 700, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>/{r.slug}</span>
                                 </div>
-                              </div>
+                              </button>
                             </td>
                             <td style={{ minWidth: '160px', maxWidth: '190px' }}>
                               <div style={{ minWidth: 0, overflow: 'hidden' }}>
@@ -2827,9 +2925,9 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                               {isLifetime
                                 ? '♾️ Lifetime'
                                 : (r.access_until && r.access_until !== 'Lifetime')
-                                  ? new Date(r.access_until).toLocaleDateString('en-IN')
+                                  ? (parseSaDateSafe(r.access_until)?.toLocaleDateString('en-IN') || 'Active')
                                   : (r.plan_expires_at && String(r.plan_expires_at).toLowerCase() !== 'lifetime')
-                                    ? new Date(r.plan_expires_at).toLocaleDateString('en-IN')
+                                    ? (parseSaDateSafe(r.plan_expires_at)?.toLocaleDateString('en-IN') || 'Active')
                                     : daysLeft !== null
                                       ? (isExpired ? 'Expired' : `${daysLeft}d left`)
                                       : 'Active'}
@@ -3063,7 +3161,22 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   {/* Alerts */}
                   {securityError && <div style={{ background: '#FEE2E2', color: '#B91C1C', padding: '10px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800 }}>⚠️ {securityError}</div>}
                   {securitySuccess && <div style={{ background: '#ECFDF5', color: '#047857', padding: '10px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800 }}>{securitySuccess}</div>}
-                  {keysMsg && <div style={{ background: '#F0FDF4', color: '#15803D', padding: '10px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800 }}>{keysMsg}</div>}
+                  {keysMsg && (
+                    <div
+                      role="status"
+                      style={{
+                        background: keysMsg.startsWith('⚠️') ? '#FEF2F2' : '#F0FDF4',
+                        color: keysMsg.startsWith('⚠️') ? '#B91C1C' : '#15803D',
+                        border: keysMsg.startsWith('⚠️') ? '1px solid #FECACA' : '1px solid #BBF7D0',
+                        padding: '10px 14px',
+                        borderRadius: '10px',
+                        fontSize: '0.8rem',
+                        fontWeight: 800
+                      }}
+                    >
+                      {keysMsg}
+                    </div>
+                  )}
 
                   {/* 🛡️ TAB 1: MASTER SECURITY */}
                   {secTab === 'security' && (
@@ -3224,9 +3337,13 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                             const res = await fetch('/api/superadmin/settings', {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                              body: JSON.stringify(paymentKeys)
+                              body: JSON.stringify({
+                                cashfree_env: paymentKeys.cashfree_env,
+                                cashfree_app_id: paymentKeys.cashfree_app_id,
+                                cashfree_secret_key: paymentKeys.cashfree_secret_key
+                              })
                             });
-                            const data = await res.json();
+                            const data = await res.json().catch(() => ({}));
                             if (res.ok) {
                               setKeysMsg(data.message || '✅ Gateway credentials saved successfully!');
                               setPaymentKeys(prev => ({ ...prev, _saved_env: prev.cashfree_env }));
@@ -3262,7 +3379,11 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                           <img
                             src={logoPreview || resolveImageUrl(paymentKeys.platform_logo_url)}
                             alt="Logo"
-                            onError={() => setLogoErr(true)}
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              setLogoErr(true);
+                            }}
                             style={{ width: '56px', height: '56px', borderRadius: '12px', objectFit: 'contain', background: '#FFF', padding: '3px', border: '1.5px solid #D4AF37', flexShrink: 0 }}
                           />
                         ) : (
@@ -3313,16 +3434,50 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                                   setPaymentKeys(prev => ({ ...prev, platform_logo_url: newUrl }));
                                   setLogoErr(false);
                                   setLogoPreview(null);
-                                  try { localStorage.setItem('touchqr_platform_logo_url', newUrl); } catch {}
+                                  safeStorageSet('touchqr_platform_logo_url', newUrl);
                                   setKeysMsg('✅ Platform Logo updated successfully!');
                                 } catch (err) {
                                   alert('Logo upload failed: ' + err.message);
                                 } finally {
                                   setUploadingLogo(false);
+                                  e.target.value = '';
                                 }
                               }}
                             />
                           </label>
+                          {paymentKeys.platform_logo_url && (
+                            <button
+                              type="button"
+                              disabled={uploadingLogo || keysSaving}
+                              onClick={async () => {
+                                if (!window.confirm('Reset platform logo back to default?')) return;
+                                setKeysSaving(true);
+                                setKeysMsg('');
+                                try {
+                                  const saveRes = await fetch('/api/superadmin/settings', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                    body: JSON.stringify({ platform_logo_url: '' })
+                                  });
+                                  const saveData = await saveRes.json().catch(() => ({}));
+                                  if (!saveRes.ok) throw new Error(saveData.message || saveData.error || 'Failed to reset logo');
+                                  setPaymentKeys(prev => ({ ...prev, platform_logo_url: '' }));
+                                  setLogoErr(false);
+                                  setLogoPreview(null);
+                                  safeStorageRemove('touchqr_platform_logo_url');
+                                  setKeysMsg('✅ Platform logo reset to default.');
+                                } catch (err) {
+                                  setKeysMsg(`⚠️ ${err.message || 'Failed to reset platform logo'}`);
+                                } finally {
+                                  setKeysSaving(false);
+                                }
+                              }}
+                              className="sa-btn sa-btn-danger sa-btn-sm"
+                              style={{ width: 'fit-content', marginTop: '6px', padding: '5px 10px', fontSize: '0.72rem' }}
+                            >
+                              Reset to Default Logo
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -3378,10 +3533,17 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                           setKeysSaving(true);
                           setKeysMsg('');
                           try {
+                            const supportPayload = {
+                              support_phone: paymentKeys.support_phone || '',
+                              support_email: paymentKeys.support_email || ''
+                            };
+                            if (String(paymentKeys.support_whatsapp || '').trim()) {
+                              supportPayload.support_whatsapp = String(paymentKeys.support_whatsapp).trim();
+                            }
                             const res = await fetch('/api/superadmin/settings', {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                              body: JSON.stringify(paymentKeys)
+                              body: JSON.stringify(supportPayload)
                             });
                             const data = await res.json().catch(() => ({}));
                             if (res.ok) {
@@ -3440,6 +3602,11 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                         type="button"
                         disabled={keysSaving}
                         onClick={async () => {
+                          const trialNum = Number(paymentKeys.default_trial_days);
+                          if (!Number.isInteger(trialNum) || trialNum < 1 || trialNum > 365) {
+                            setKeysMsg('⚠️ Default trial days must be a whole number between 1 and 365.');
+                            return;
+                          }
                           setKeysSaving(true);
                           setKeysMsg('');
                           try {
@@ -3542,7 +3709,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 <img
                   src={resolveImageUrl(paymentKeys.platform_logo_url || '/api/r2-proxy/superadmin/branding/logo.webp')}
                   alt="Super Admin Logo"
-                  onError={() => setLogoErr(true)}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => { e.currentTarget.onerror = null; setLogoErr(true); }}
                   style={{ width: '36px', height: '36px', borderRadius: '9px', objectFit: 'contain', background: '#FFFFFF', padding: '2px', border: '1.5px solid #DFBA67', flexShrink: 0 }}
                 />
               ) : (
@@ -3809,6 +3977,9 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
           className="sa-more-actions-overlay"
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Actions for ${selectedMoreResto.name || 'Restaurant'}`}
             onClick={(e) => e.stopPropagation()}
             className="sa-more-actions-card"
             style={{
@@ -3835,7 +4006,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 <img
                   src={getRestaurantLogoUrl(selectedMoreResto.logo)}
                   alt={selectedMoreResto.name}
-                  onError={(e) => { e.currentTarget.src = '/images/default-logo.webp'; }}
+                  onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
                   style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover', border: '1.5px solid #D4AF37', flexShrink: 0 }}
                 />
                 <div style={{ minWidth: 0, overflow: 'hidden', flex: 1 }}>
@@ -3944,9 +4115,9 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
               {/* 4. Copy Menu URL Link */}
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   const url = `${window.location.origin}/${selectedMoreResto.subdomain || selectedMoreResto.slug}`;
-                  navigator.clipboard.writeText(url);
+                  await copyTextSafe(url);
                   setCopiedId(selectedMoreResto.id + '-menu');
                   setTimeout(() => setCopiedId(null), 2000);
                   setSelectedMoreResto(null);
@@ -3967,12 +4138,12 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   handleToggleActive(selectedMoreResto.id, selectedMoreResto.active);
                   setSelectedMoreResto(null);
                 }}
-                style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', borderRadius: '12px', background: selectedMoreResto.active === false ? '#F0FDF4' : '#FFFBEB', border: selectedMoreResto.active === false ? '1px solid #BBF7D0' : '1px solid #FDE68A', color: selectedMoreResto.active === false ? '#15803D' : '#D97706', fontWeight: 800, fontSize: '0.84rem', cursor: 'pointer', textAlign: 'left' }}
+                style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', borderRadius: '12px', background: !isTenantActiveFlag(selectedMoreResto.active) ? '#F0FDF4' : '#FFFBEB', border: !isTenantActiveFlag(selectedMoreResto.active) ? '1px solid #BBF7D0' : '1px solid #FDE68A', color: !isTenantActiveFlag(selectedMoreResto.active) ? '#15803D' : '#D97706', fontWeight: 800, fontSize: '0.84rem', cursor: 'pointer', textAlign: 'left' }}
               >
-                {selectedMoreResto.active === false ? <ShieldCheck size={18} color="#16A34A" style={{ flexShrink: 0 }} /> : <Shield size={18} color="#D97706" style={{ flexShrink: 0 }} />}
+                {!isTenantActiveFlag(selectedMoreResto.active) ? <ShieldCheck size={18} color="#16A34A" style={{ flexShrink: 0 }} /> : <Shield size={18} color="#D97706" style={{ flexShrink: 0 }} />}
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <strong style={{ display: 'block' }}>{selectedMoreResto.active === false ? 'Reactivate Shop Access' : 'Suspend Shop Access'}</strong>
-                  <span style={{ fontSize: '0.70rem', color: selectedMoreResto.active === false ? '#15803D' : '#B45309', fontWeight: 600 }}>{selectedMoreResto.active === false ? 'Unlock customer menu and ordering' : 'Temporarily disable customer menu access'}</span>
+                  <strong style={{ display: 'block' }}>{!isTenantActiveFlag(selectedMoreResto.active) ? 'Reactivate Shop Access' : 'Suspend Shop Access'}</strong>
+                  <span style={{ fontSize: '0.70rem', color: !isTenantActiveFlag(selectedMoreResto.active) ? '#15803D' : '#B45309', fontWeight: 600 }}>{!isTenantActiveFlag(selectedMoreResto.active) ? 'Unlock customer menu and ordering' : 'Temporarily disable customer menu access'}</span>
                 </div>
               </button>
 
@@ -4009,12 +4180,20 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
       {/* ✅ Modal: TouchQR Verified Onboarding Success */}
       {onboardingSuccessData && (
-        <div style={{
-          position: 'fixed', inset: 0,
-          background: 'rgba(5, 20, 11, 0.82)', backdropFilter: 'blur(8px)',
-          zIndex: 2500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-        }}>
-          <div style={{
+        <div
+          onClick={() => setOnboardingSuccessData(null)}
+          style={{
+            position: 'fixed', inset: 0,
+            background: 'rgba(5, 20, 11, 0.82)', backdropFilter: 'blur(8px)',
+            zIndex: 2500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Business Onboarding Verified"
+            onClick={(e) => e.stopPropagation()}
+            style={{
             background: '#FFFFFF', borderRadius: '24px', maxWidth: '480px', width: '100%',
             maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
             padding: 'clamp(20px, 4vw, 28px) clamp(16px, 4vw, 24px)', boxShadow: '0 25px 60px rgba(0,0,0,0.45)', border: '2px solid #10B981',
@@ -4118,19 +4297,34 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
               <div>
                 <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>BUSINESS TYPE</label>
-                <select
-                  value={editModalData.business_type || 'restaurant'}
-                  onChange={(e) => {
-                    const bType = e.target.value;
-                    const sModel = resolveServiceModelForBusinessType(bType);
-                    setEditModalData({ ...editModalData, business_type: bType, service_model: sModel });
-                  }}
-                  style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '1rem', outline: 'none', background: '#FFFFFF', fontWeight: 700, boxSizing: 'border-box' }}
-                >
-                  <option value="restaurant">🍽️ Dine-In (Restaurant, Cafe & Dining)</option>
-                  <option value="hotel_resort">🏨 Hotel & Resort (In-Room Dining)</option>
-                  <option value="cinema_theatre">🎬 Cinema & Theatre (Seat Ordering)</option>
-                </select>
+                {(() => {
+                  const rawType = String(editModalData.business_type || 'restaurant').trim().toLowerCase();
+                  const aliasedType = BUSINESS_TYPE_ALIASES[rawType] || rawType;
+                  const resolvedModel = resolveServiceModelForBusinessType(aliasedType);
+                  const selectVal = BUSINESS_TYPE_METADATA[aliasedType]
+                    ? aliasedType
+                    : (resolvedModel === 'hotel' ? 'hotel_resort' : resolvedModel === 'cinema' ? 'cinema_theatre' : 'restaurant');
+                  return (
+                    <select
+                      value={selectVal}
+                      onChange={(e) => {
+                        const bType = e.target.value;
+                        const sModel = resolveServiceModelForBusinessType(bType);
+                        setEditModalData({ ...editModalData, business_type: bType, service_model: sModel });
+                      }}
+                      style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '1rem', outline: 'none', background: '#FFFFFF', fontWeight: 700, boxSizing: 'border-box' }}
+                    >
+                      {BUSINESS_TYPES.map((bt) => {
+                        const meta = BUSINESS_TYPE_METADATA[bt] || { icon: '🍽️', label: bt };
+                        return (
+                          <option key={bt} value={bt}>
+                            {meta.icon} {meta.label}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  );
+                })()}
               </div>
 
               {/* Dynamic Capacity Inputs for Hotels, Cinemas, Restaurants */}
@@ -4140,10 +4334,10 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                     <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>AUDITORIUM SCREENS</label>
                     <input
                       type="number"
-                      min="1"
+                      min="0"
                       max="100"
-                      value={editModalData.total_screens !== undefined ? editModalData.total_screens : 3}
-                      onChange={(e) => setEditModalData({ ...editModalData, total_screens: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                      value={editModalData.total_screens ?? 3}
+                      onChange={(e) => setEditModalData({ ...editModalData, total_screens: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) })}
                       style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', boxSizing: 'border-box' }}
                     />
                   </div>
@@ -4151,10 +4345,10 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                     <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>TOTAL SEATS</label>
                     <input
                       type="number"
-                      min="1"
+                      min="0"
                       max="10000"
-                      value={editModalData.total_seats !== undefined ? editModalData.total_seats : 150}
-                      onChange={(e) => setEditModalData({ ...editModalData, total_seats: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                      value={editModalData.total_seats ?? 150}
+                      onChange={(e) => setEditModalData({ ...editModalData, total_seats: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) })}
                       style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', boxSizing: 'border-box' }}
                     />
                   </div>
@@ -4164,22 +4358,24 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>TOTAL GUEST ROOMS / SUITES</label>
                   <input
                     type="number"
-                    min="1"
+                    min="0"
                     max="1000"
-                    value={editModalData.total_rooms !== undefined ? editModalData.total_rooms : 20}
-                    onChange={(e) => setEditModalData({ ...editModalData, total_rooms: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                    value={editModalData.total_rooms ?? 20}
+                    onChange={(e) => setEditModalData({ ...editModalData, total_rooms: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) })}
                     style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', boxSizing: 'border-box' }}
                   />
                 </div>
               ) : (
                 <div>
-                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>TOTAL DINING TABLES</label>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>
+                    {editModalData.service_model === 'counter' ? 'TOTAL SERVICE COUNTERS' : 'TOTAL DINING TABLES'}
+                  </label>
                   <input
                     type="number"
-                    min="1"
+                    min="0"
                     max="500"
-                    value={editModalData.total_tables !== undefined ? editModalData.total_tables : 20}
-                    onChange={(e) => setEditModalData({ ...editModalData, total_tables: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                    value={editModalData.total_tables ?? 20}
+                    onChange={(e) => setEditModalData({ ...editModalData, total_tables: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) })}
                     style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', boxSizing: 'border-box' }}
                   />
                 </div>
@@ -4234,7 +4430,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>RESET PASSWORD (OPTIONAL)</label>
                 <input
                   type="text"
-                  placeholder="Enter new password to reset"
+                  minLength={4}
+                  placeholder="Enter new password to reset (min 4 chars)"
                   value={editModalData.owner_password || ''}
                   onChange={(e) => setEditModalData({ ...editModalData, owner_password: e.target.value })}
                   style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', boxSizing: 'border-box' }}
@@ -4270,12 +4467,20 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
       {/* 💬 WhatsApp Support Modal */}
       {showWhatsappModal && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 10000,
-          background: 'rgba(10, 35, 21, 0.85)', backdropFilter: 'blur(8px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-        }} onClick={() => setShowWhatsappModal(false)}>
-          <div onClick={e => e.stopPropagation()} style={{
+        <div
+          style={{
+            position: 'fixed', inset: 0, zIndex: 10000,
+            background: 'rgba(10, 35, 21, 0.85)', backdropFilter: 'blur(8px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+          }}
+          onClick={() => setShowWhatsappModal(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="WhatsApp Support Portal"
+            onClick={e => e.stopPropagation()}
+            style={{
             background: '#FFFFFF', borderRadius: '24px', maxWidth: '480px', width: '100%',
             maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
             padding: 'clamp(18px, 4vw, 28px) clamp(16px, 4vw, 24px)', boxShadow: '0 25px 60px rgba(0,0,0,0.45)', border: '2px solid #22C55E', position: 'relative'
@@ -4490,12 +4695,20 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       
       {/* 📢 Super Admin 2.2 Luxury Global Broadcast Modal */}
       {showAnnounceModal && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 10000,
-          background: 'rgba(10, 35, 21, 0.82)', backdropFilter: 'blur(10px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '14px'
-        }} onClick={() => setShowAnnounceModal(false)}>
-          <div onClick={e => e.stopPropagation()} style={{
+        <div
+          style={{
+            position: 'fixed', inset: 0, zIndex: 10000,
+            background: 'rgba(10, 35, 21, 0.82)', backdropFilter: 'blur(10px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '14px'
+          }}
+          onClick={() => { if (!announceSubmitting) setShowAnnounceModal(false); }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Global Broadcast Center"
+            onClick={e => e.stopPropagation()}
+            style={{
             background: '#FFFFFF', borderRadius: '20px', maxWidth: '620px', width: '100%',
             padding: 'clamp(16px, 4vw, 24px) clamp(14px, 4vw, 20px)', boxShadow: '0 25px 60px -15px rgba(0,0,0,0.35)', border: '1.5px solid rgba(212, 175, 55, 0.4)',
             maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box', position: 'relative', display: 'flex', flexDirection: 'column', gap: '16px'
@@ -4503,13 +4716,15 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
             {/* Close Button */}
             <button
               type="button"
+              disabled={announceSubmitting}
               onClick={() => setShowAnnounceModal(false)}
               aria-label="Close broadcast modal"
               style={{
                 position: 'absolute', top: '14px', right: '14px', background: '#F1F5F9',
                 border: 'none', width: '38px', height: '38px', borderRadius: '50%',
-                cursor: 'pointer', fontWeight: 800, color: '#64748B', display: 'flex',
-                alignItems: 'center', justifyContent: 'center', zIndex: 10, transition: 'all 0.15s ease'
+                cursor: announceSubmitting ? 'not-allowed' : 'pointer', fontWeight: 800, color: '#64748B', display: 'flex',
+                alignItems: 'center', justifyContent: 'center', zIndex: 10, transition: 'all 0.15s ease',
+                opacity: announceSubmitting ? 0.6 : 1
               }}
             >
               ✕
@@ -4586,6 +4801,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                     <button
                       key={type.id}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => setAnnounceType(type.id)}
                       style={{
                         padding: '9px 8px', fontSize: '0.74rem', fontWeight: 800, borderRadius: '10px',
@@ -4659,7 +4875,13 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   Active Broadcast Banners ({announcementsList.length})
                 </h4>
                 {announcementsList.length > 0 && (
-                  <button type="button" onClick={handleClearAllAnnouncements} className="sa-btn sa-btn-danger sa-btn-sm" style={{ fontSize: '0.70rem', padding: '6px 10px', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    disabled={announceSubmitting}
+                    onClick={handleClearAllAnnouncements}
+                    className="sa-btn sa-btn-danger sa-btn-sm"
+                    style={{ fontSize: '0.70rem', padding: '6px 10px', flexShrink: 0, opacity: announceSubmitting ? 0.65 : 1 }}
+                  >
                     Clear All
                   </button>
                 )}
@@ -4679,7 +4901,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                             {(a.type || 'info').toUpperCase()}
                           </span>
                           <span style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)' }}>
-                            {a.created_at ? new Date(a.created_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : ''}
+                            {parseSaDateSafe(a.created_at)?.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) || ''}
                           </span>
                         </div>
                         <p style={{ margin: 0, fontSize: '0.80rem', fontWeight: 700, color: 'var(--sa-text-main)', wordBreak: 'break-word' }}>
@@ -4730,12 +4952,15 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
       {/* ⚡ Production Switch Confirmation Modal */}
       {prodModalOpen && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0, 0, 0, 0.75)', backdropFilter: 'blur(6px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 99999, padding: '16px'
-        }}>
+        <div
+          onClick={() => { if (!keysSaving) closeProdModal(); }}
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0, 0, 0, 0.75)', backdropFilter: 'blur(6px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 99999, padding: '16px'
+          }}
+        >
           <div
             role="dialog"
             aria-modal="true"
@@ -4788,13 +5013,14 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                   body: JSON.stringify({
-                    ...paymentKeys,
                     cashfree_env: 'production',
+                    cashfree_app_id: paymentKeys.cashfree_app_id || '',
+                    cashfree_secret_key: paymentKeys.cashfree_secret_key || '',
                     currentPassword: prodPassword,
                     confirm_production_switch: true
                   })
                 });
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
                 if (res.ok) {
                   setKeysMsg('✅ Switched to Production mode successfully!');
                   setPaymentKeys(prev => ({ ...prev, cashfree_env: 'production', _saved_env: 'production' }));
@@ -4840,13 +5066,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'flex-end' }}>
                 <button
                   type="button"
-                  onClick={() => {
-                    setProdModalOpen(false);
-                    setProdPassword('');
-                    setProdConfirmChecked(false);
-                    setProdError('');
-                    setPaymentKeys(prev => ({ ...prev, cashfree_env: prev._saved_env || 'sandbox' }));
-                  }}
+                  disabled={keysSaving}
+                  onClick={closeProdModal}
                   className="sa-btn sa-btn-secondary"
                   style={{ padding: '10px 16px', fontWeight: 800 }}
                 >

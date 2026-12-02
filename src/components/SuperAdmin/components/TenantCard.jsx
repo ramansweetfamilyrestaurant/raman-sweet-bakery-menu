@@ -5,7 +5,8 @@ import { BUSINESS_TYPE_METADATA, BUSINESS_TYPE_ALIASES } from '../../../utils/bu
 import { formatTenantPlanDisplay } from '../../../utils/subscriptionState';
 
 export default function TenantCard({ resto, onOpen360, onEdit, onDelete, onImpersonate }) {
-  const canonicalType = BUSINESS_TYPE_ALIASES[resto.business_type] || resto.business_type;
+  const rawType = String(resto.business_type || '').trim().toLowerCase();
+  const canonicalType = BUSINESS_TYPE_ALIASES[rawType] || rawType;
   const bizMeta = BUSINESS_TYPE_METADATA[canonicalType] || { icon: '🏢', label: canonicalType || 'Restaurant' };
   const planInfo = formatTenantPlanDisplay(resto);
 
@@ -42,7 +43,7 @@ export default function TenantCard({ resto, onOpen360, onEdit, onDelete, onImper
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.78rem', color: 'var(--sa-text-muted)' }}>
         <div>
           <strong>Plan:</strong> {planInfo.primaryLabel}
-          {resto.is_vip && <span style={{ marginLeft: 6, color: '#a855f7', fontWeight: 800 }}>★ VIP</span>}
+          {(resto.is_vip === true || Number(resto.is_vip) === 1 || String(resto.is_vip).toLowerCase() === 'true') && <span style={{ marginLeft: 6, color: '#a855f7', fontWeight: 800 }}>★ VIP</span>}
           <span style={{ marginLeft: 6, color: 'var(--sa-text-muted)' }}>
             ({planInfo.secondaryLabel.replace(' (', ' • ').replace(')', '')})
           </span>

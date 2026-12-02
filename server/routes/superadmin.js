@@ -19,6 +19,13 @@ import { fetchPlatformAuditLogs } from '../services/auditLogService.js';
 import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug } from '../utils/qrSecurity.js';
 import auditArchivesRouter from './auditArchives.js';
 
+const parsePositiveInt = (val) => {
+  const s = String(val ?? '').trim();
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isSafeInteger(n) && n > 0 && n <= 2147483647 ? n : null;
+};
+
 function getAppBaseUrl(req) {
   if (process.env.APP_BASE_URL && !process.env.APP_BASE_URL.includes('onrender.com')) {
     return process.env.APP_BASE_URL.replace(/\/$/, '');
@@ -250,13 +257,16 @@ router.get('/restaurants', authenticateToken, requireSuperAdmin, async (req, res
     let restoSql = 'SELECT * FROM restaurants';
     const sqlParams = [];
     if (search) {
-      restoSql += ' WHERE LOWER(name) LIKE $1 OR LOWER(slug) LIKE $1 OR LOWER(phone) LIKE $1';
-      sqlParams.push(`%${search}%`);
+      const escapedSearch = search.replace(/[\\%_]/g, '\\$&');
+      restoSql += " WHERE LOWER(name) LIKE $1 ESCAPE '\\' OR LOWER(slug) LIKE $1 ESCAPE '\\' OR LOWER(COALESCE(phone, '')) LIKE $1 ESCAPE '\\' OR LOWER(COALESCE(owner_email, '')) LIKE $1 ESCAPE '\\'";
+      sqlParams.push(`%${escapedSearch}%`);
     }
     restoSql += ' ORDER BY id DESC';
 
     if (isPaginatedReq) {
-      const countSql = search ? 'SELECT COUNT(*) as count FROM restaurants WHERE LOWER(name) LIKE $1 OR LOWER(slug) LIKE $1 OR LOWER(phone) LIKE $1' : 'SELECT COUNT(*) as count FROM restaurants';
+      const countSql = search
+        ? "SELECT COUNT(*) as count FROM restaurants WHERE LOWER(name) LIKE $1 ESCAPE '\\' OR LOWER(slug) LIKE $1 ESCAPE '\\' OR LOWER(COALESCE(phone, '')) LIKE $1 ESCAPE '\\' OR LOWER(COALESCE(owner_email, '')) LIKE $1 ESCAPE '\\'"
+        : 'SELECT COUNT(*) as count FROM restaurants';
       const countRows = await query(countSql, sqlParams);
       const totalCount = parseInt(countRows[0]?.count || 0, 10);
 
@@ -354,9 +364,8 @@ router.get('/pending-registrations', authenticateToken, requireSuperAdmin, async
 // GET /api/superadmin/restaurants/:id/360 — Complete Consolidated Tenant 360° Profile
 router.get('/restaurants/:id/360', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
-    const restoId = parseInt(id, 10);
-    if (!restoId || isNaN(restoId)) {
+    const restoId = parsePositiveInt(req.params.id);
+    if (!restoId) {
       return res.status(400).json({ error: 'Invalid tenant ID' });
     }
 
@@ -996,7 +1005,10 @@ router.post('/checkout-business', authenticateToken, requireSuperAdmin, async (r
 // PATCH / POST Toggle Restaurant Active Status (Suspend/Activate Subscription)
 const handleToggleRestaurantActive = async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid tenant ID' });
+    }
     const { active } = req.body || {};
     if (active === undefined || active === null) {
       return res.status(400).json({ error: 'Explicit active boolean is required' });
@@ -1028,7 +1040,10 @@ router.post('/restaurants/:id/toggle-active', authenticateToken, requireSuperAdm
 // POST Impersonate Tenant (Super Admin logs in as Tenant Owner in 1 Click)
 router.post('/restaurants/:id/impersonate', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid tenant ID' });
+    }
     const restos = await query('SELECT * FROM restaurants WHERE id = $1', [id]);
     if (!restos || restos.length === 0) {
       return res.status(404).json({ error: 'Restaurant tenant not found' });
@@ -1074,7 +1089,10 @@ router.post('/restaurants/:id/impersonate', authenticateToken, requireSuperAdmin
 // POST Exit Impersonation (Audit Log IMPERSONATION_ENDED)
 router.post('/restaurants/:id/exit-impersonation', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid tenant ID' });
+    }
     const restos = await query('SELECT id, name FROM restaurants WHERE id = $1', [id]);
     const restoName = (restos && restos.length > 0) ? restos[0].name : `Tenant ${id}`;
 
@@ -1090,14 +1108,17 @@ router.post('/restaurants/:id/exit-impersonation', authenticateToken, requireSup
 // PUT Update Tenant Restaurant Details & Reset Owner Credentials
 router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
-    const { 
-      name, tagline, logo, phone, address, fssai_lic_no, owner_username, owner_password, 
-      plan_tier, plan_price, plan_expires_at, trial_ends_at, trial_days, whatsapp_number, whatsapp_enabled, 
-      direct_ordering_enabled, google_reviews_enabled, theme_color, order_retention_days, 
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid tenant ID' });
+    }
+    const {
+      name, tagline, logo, phone, address, fssai_lic_no, owner_username, owner_password,
+      plan_tier, plan_price, plan_expires_at, trial_ends_at, trial_days, whatsapp_number, whatsapp_enabled,
+      direct_ordering_enabled, google_reviews_enabled, theme_color, order_retention_days,
       custom_domain, owner_name, owner_email, business_type, service_model, business_category,
       total_tables, total_rooms, total_seats, total_screens, counter_ordering_enabled
-    } = req.body;
+    } = req.body || {};
 
     // Fetch existing restaurant FIRST for audit comparison & avoid TDZ ReferenceError
     const existingRestoRows = await query('SELECT * FROM restaurants WHERE id = $1', [id]);
@@ -1105,6 +1126,68 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
       return res.status(404).json({ error: 'Restaurant not found' });
     }
     const currentResto = existingRestoRows[0];
+
+    if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
+      return res.status(400).json({ error: 'Restaurant name must be a non-empty string' });
+    }
+
+    let validPlanPrice = null;
+    if (plan_price !== undefined && plan_price !== null && String(plan_price).trim() !== '') {
+      if (typeof plan_price === 'boolean') {
+        return res.status(400).json({ error: 'Plan price must be a non-negative number' });
+      }
+      const parsedPrice = Number(plan_price);
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+        return res.status(400).json({ error: 'Plan price must be a non-negative number' });
+      }
+      validPlanPrice = parsedPrice;
+    }
+
+    // Validate capacity bounds & owner credential changes BEFORE mutating DB
+    const parseOptCapacity = (val, label) => {
+      if (val === undefined || val === null) return undefined;
+      if (typeof val === 'boolean') {
+        const e = new Error(`${label} must be a non-negative integer`);
+        e.httpStatus = 400;
+        throw e;
+      }
+      if (typeof val === 'string' && val.trim() === '') return undefined;
+      const n = Number(val);
+      if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+        const e = new Error(`${label} must be a non-negative integer`);
+        e.httpStatus = 400;
+        throw e;
+      }
+      return n;
+    };
+    const validTables = parseOptCapacity(total_tables, 'Total tables');
+    const validRooms = parseOptCapacity(total_rooms, 'Total rooms');
+    const validSeats = parseOptCapacity(total_seats, 'Total seats');
+    const validScreens = parseOptCapacity(total_screens, 'Total screens');
+
+    let cleanOwnerUser = null;
+    if (owner_username !== undefined && owner_username !== null && !(typeof owner_username === 'string' && owner_username.trim() === '')) {
+      if (typeof owner_username !== 'string') {
+        return res.status(400).json({ error: 'Owner username must be a valid string' });
+      }
+      cleanOwnerUser = owner_username.trim();
+      const userCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND (restaurant_id IS NULL OR restaurant_id != $2)', [cleanOwnerUser, id]);
+      if (userCheck && userCheck.length > 0) {
+        return res.status(400).json({ error: `Username '${cleanOwnerUser}' is already taken by another restaurant owner!` });
+      }
+    }
+    let cleanOwnerPassHash = null;
+    if (owner_password !== undefined && owner_password !== null && !(typeof owner_password === 'string' && owner_password.trim() === '')) {
+      if (typeof owner_password !== 'string') {
+        return res.status(400).json({ error: 'Reset password must be a valid string' });
+      }
+      const trimmedPass = owner_password.trim();
+      if (trimmedPass.length < 4) {
+        return res.status(400).json({ error: 'Reset password must be at least 4 characters long' });
+      }
+      const salt = await bcrypt.genSalt(10);
+      cleanOwnerPassHash = await bcrypt.hash(trimmedPass, salt);
+    }
 
     let cleanDomain = null;
     if (custom_domain !== undefined) {
@@ -1148,105 +1231,108 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
       effectiveTrialEndsAt = new Date(Date.now() + parseInt(trial_days, 10) * 86400 * 1000).toISOString();
     }
 
-    // Update restaurant info & Feature Control Matrix & Capacities
-    await query(`
-      UPDATE restaurants
-      SET name = $1, tagline = $2, logo = $3, phone = $4, address = $5, fssai_lic_no = $6,
-          plan_tier = $7, plan_price = $8, plan_expires_at = $9, whatsapp_number = $10,
-          whatsapp_enabled = $11, direct_ordering_enabled = $12, google_reviews_enabled = $13, theme_color = $14,
-          order_retention_days = $15, custom_domain = $16,
-          owner_name = COALESCE($17, owner_name),
-          owner_email = CASE WHEN $18::boolean THEN $19 ELSE owner_email END,
-          service_model = COALESCE($20, service_model),
-          business_category = COALESCE($20, business_category),
-          business_type = COALESCE($21, business_type),
-          total_tables = COALESCE($22, total_tables),
-          total_rooms = COALESCE($23, total_rooms),
-          total_seats = COALESCE($24, total_seats),
-          total_screens = COALESCE($25, total_screens),
-          trial_ends_at = COALESCE($26, trial_ends_at),
-          counter_ordering_enabled = COALESCE($27, counter_ordering_enabled)
-      WHERE id = $28
-    `, [
-      name || currentResto.name,
-      tagline !== undefined ? tagline : (currentResto.tagline || ''),
-      (logo !== undefined && logo !== null && logo !== '') ? logo : (currentResto.logo || ''),
-      phone !== undefined ? phone : (currentResto.phone || ''),
-      address !== undefined ? address : (currentResto.address || ''),
-      fssai_lic_no !== undefined ? fssai_lic_no : (currentResto.fssai_lic_no || ''),
-      plan_tier !== undefined && plan_tier !== null && plan_tier !== '' ? plan_tier : (currentResto.plan_tier || 'pro'),
-      plan_price !== undefined && plan_price !== null && plan_price !== '' ? parseFloat(plan_price) : (currentResto.plan_price !== undefined && currentResto.plan_price !== null ? parseFloat(currentResto.plan_price) : (currentResto.subscription_type === 'ADMIN_GRANTED' ? 0 : 999)),
-      plan_expires_at !== undefined ? (plan_expires_at || null) : (currentResto.plan_expires_at || null),
-      whatsapp_number !== undefined ? (whatsapp_number || phone || '') : (currentResto.whatsapp_number || phone || ''),
-      whatsapp_enabled !== undefined ? (whatsapp_enabled !== false && whatsapp_enabled !== 0 && whatsapp_enabled !== 'false' ? 1 : 0) : (currentResto.whatsapp_enabled !== undefined && currentResto.whatsapp_enabled !== null ? (currentResto.whatsapp_enabled ? 1 : 0) : 1),
-      direct_ordering_enabled !== undefined ? (direct_ordering_enabled !== false && direct_ordering_enabled !== 0 && direct_ordering_enabled !== 'false' ? 1 : 0) : (currentResto.direct_ordering_enabled ? 1 : 0),
-      google_reviews_enabled !== undefined ? (google_reviews_enabled !== false && google_reviews_enabled !== 0 && google_reviews_enabled !== 'false' ? 1 : 0) : (currentResto.google_reviews_enabled !== undefined && currentResto.google_reviews_enabled !== null ? (currentResto.google_reviews_enabled ? 1 : 0) : 1),
-      theme_color || currentResto.theme_color || 'gold',
-      order_retention_days ? parseInt(order_retention_days, 10) : (currentResto.order_retention_days || 90),
-      cleanDomain !== null ? cleanDomain : (custom_domain !== undefined ? '' : currentResto.custom_domain || null),
-      owner_name !== undefined ? owner_name : null,
-      cleanOwnerEmail !== undefined,
-      cleanOwnerEmail !== undefined ? cleanOwnerEmail : null,
-      cleanCategory !== undefined ? cleanCategory : null,
-      cleanBusinessType !== undefined ? cleanBusinessType : null,
-      total_tables !== undefined ? Number(total_tables) : null,
-      total_rooms !== undefined ? Number(total_rooms) : null,
-      total_seats !== undefined ? Number(total_seats) : null,
-      total_screens !== undefined ? Number(total_screens) : null,
-      effectiveTrialEndsAt,
-      counter_ordering_enabled !== undefined ? (counter_ordering_enabled !== false && counter_ordering_enabled !== 0 && counter_ordering_enabled !== 'false' ? 1 : 0) : null,
-      id
-    ]);
+    // Update restaurant info, subscriptions & admin user atomically
+    await withTransaction(async (txQuery) => {
+      await txQuery(`
+        UPDATE restaurants
+        SET name = $1, tagline = $2, logo = $3, phone = $4, address = $5, fssai_lic_no = $6,
+            plan_tier = $7, plan_price = $8, plan_expires_at = $9, whatsapp_number = $10,
+            whatsapp_enabled = $11, direct_ordering_enabled = $12, google_reviews_enabled = $13, theme_color = $14,
+            order_retention_days = $15, custom_domain = $16,
+            owner_name = COALESCE($17, owner_name),
+            owner_email = CASE WHEN $18::boolean THEN $19 ELSE owner_email END,
+            service_model = COALESCE($20, service_model),
+            business_category = COALESCE($20, business_category),
+            business_type = COALESCE($21, business_type),
+            total_tables = COALESCE($22, total_tables),
+            total_rooms = COALESCE($23, total_rooms),
+            total_seats = COALESCE($24, total_seats),
+            total_screens = COALESCE($25, total_screens),
+            trial_ends_at = COALESCE($26, trial_ends_at),
+            counter_ordering_enabled = COALESCE($27, counter_ordering_enabled)
+        WHERE id = $28
+      `, [
+        (typeof name === 'string' && name.trim()) ? name.trim() : currentResto.name,
+        tagline !== undefined ? tagline : (currentResto.tagline || ''),
+        (logo !== undefined && logo !== null && logo !== '') ? logo : (currentResto.logo || ''),
+        phone !== undefined ? phone : (currentResto.phone || ''),
+        address !== undefined ? address : (currentResto.address || ''),
+        fssai_lic_no !== undefined ? fssai_lic_no : (currentResto.fssai_lic_no || ''),
+        (typeof plan_tier === 'string' && plan_tier.trim() !== '') ? plan_tier.trim().toLowerCase() : (currentResto.plan_tier || 'pro'),
+        validPlanPrice !== null ? validPlanPrice : (currentResto.plan_price !== undefined && currentResto.plan_price !== null && !Number.isNaN(Number(currentResto.plan_price)) ? Number(currentResto.plan_price) : (currentResto.subscription_type === 'ADMIN_GRANTED' ? 0 : 999)),
+        plan_expires_at !== undefined ? (plan_expires_at || null) : (currentResto.plan_expires_at || null),
+        whatsapp_number !== undefined ? (whatsapp_number || phone || '') : (currentResto.whatsapp_number || phone || ''),
+        whatsapp_enabled !== undefined ? (whatsapp_enabled !== false && whatsapp_enabled !== 0 && whatsapp_enabled !== 'false' ? 1 : 0) : (currentResto.whatsapp_enabled !== undefined && currentResto.whatsapp_enabled !== null ? (currentResto.whatsapp_enabled ? 1 : 0) : 1),
+        direct_ordering_enabled !== undefined ? (direct_ordering_enabled !== false && direct_ordering_enabled !== 0 && direct_ordering_enabled !== 'false' ? 1 : 0) : (currentResto.direct_ordering_enabled ? 1 : 0),
+        google_reviews_enabled !== undefined ? (google_reviews_enabled !== false && google_reviews_enabled !== 0 && google_reviews_enabled !== 'false' ? 1 : 0) : (currentResto.google_reviews_enabled !== undefined && currentResto.google_reviews_enabled !== null ? (currentResto.google_reviews_enabled ? 1 : 0) : 1),
+        theme_color || currentResto.theme_color || 'gold',
+        order_retention_days ? parseInt(order_retention_days, 10) : (currentResto.order_retention_days || 90),
+        cleanDomain !== null ? cleanDomain : (custom_domain !== undefined ? '' : currentResto.custom_domain || null),
+        owner_name !== undefined ? owner_name : null,
+        cleanOwnerEmail !== undefined,
+        cleanOwnerEmail !== undefined ? cleanOwnerEmail : null,
+        cleanCategory !== undefined ? cleanCategory : null,
+        cleanBusinessType !== undefined ? cleanBusinessType : null,
+        validTables !== undefined ? validTables : null,
+        validRooms !== undefined ? validRooms : null,
+        validSeats !== undefined ? validSeats : null,
+        validScreens !== undefined ? validScreens : null,
+        effectiveTrialEndsAt,
+        counter_ordering_enabled !== undefined ? (counter_ordering_enabled !== false && counter_ordering_enabled !== 0 && counter_ordering_enabled !== 'false' ? 1 : 0) : null,
+        id
+      ]);
 
-    // Keep active subscriptions table record in sync with edited plan / price / expiry dates,
-    // without overwriting preserved paid subscription if tenant has an active admin-granted VIP pass or if updating to VIP
-    const effectiveTier = (plan_tier !== undefined ? plan_tier : currentResto.plan_tier || 'pro').toLowerCase();
-    const isVipTier = effectiveTier.includes('vip') || currentResto.subscription_type === 'ADMIN_GRANTED';
-    if (!isVipTier && (plan_tier !== undefined || plan_price !== undefined || plan_expires_at !== undefined || trial_ends_at !== undefined || trial_days !== undefined)) {
-      const effectivePrice = (plan_price !== undefined && plan_price !== null && plan_price !== '' && !Number.isNaN(Number(plan_price)))
-        ? Number(plan_price)
-        : Number(currentResto.plan_price || 0);
-      const targetPlanRows = await query('SELECT id FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [effectiveTier]);
-      const targetPlanId = targetPlanRows.length > 0 ? targetPlanRows[0].id : null;
-      const syncPeriodEnd = plan_expires_at !== undefined ? (plan_expires_at || null) : null;
-      const syncTrialEnd = (trial_ends_at !== undefined || trial_days !== undefined) ? effectiveTrialEndsAt : null;
-      await query(`
-        UPDATE subscriptions 
-        SET amount = $1, 
-            plan_id = COALESCE($2, plan_id),
-            current_period_end = COALESCE($3, current_period_end),
-            trial_end = COALESCE($4, trial_end),
-            updated_at = CURRENT_TIMESTAMP
-        WHERE restaurant_id = $5 AND status IN ('active', 'trialing')
-      `, [effectivePrice, targetPlanId, syncPeriodEnd, syncTrialEnd, id]).catch(() => {});
-    }
+      // Keep active subscriptions table record in sync with edited plan / price / expiry dates,
+      // without overwriting preserved paid subscription if tenant has an active admin-granted VIP pass or if updating to VIP
+      const effectiveTier = ((typeof plan_tier === 'string' && plan_tier.trim() !== '') ? plan_tier.trim() : String(currentResto.plan_tier || 'pro')).toLowerCase();
+      const isVipTier = effectiveTier.includes('vip') || currentResto.subscription_type === 'ADMIN_GRANTED';
+      if (!isVipTier && ( (typeof plan_tier === 'string' && plan_tier.trim() !== '') || validPlanPrice !== null || plan_expires_at !== undefined || trial_ends_at !== undefined || trial_days !== undefined)) {
+        const effectivePrice = validPlanPrice !== null
+          ? validPlanPrice
+          : Number(currentResto.plan_price || 0);
+        const targetPlanRows = await txQuery('SELECT id FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [effectiveTier]);
+        const targetPlanId = targetPlanRows.length > 0 ? targetPlanRows[0].id : null;
+        const toValidIsoTimestamp = (val) => {
+          if (!val || String(val).trim().toLowerCase() === 'lifetime') return null;
+          const d = new Date(val);
+          return isNaN(d.getTime()) ? null : d.toISOString();
+        };
+        const clearPeriodEnd = plan_expires_at === null || plan_expires_at === '';
+        const syncPeriodEnd = plan_expires_at !== undefined ? toValidIsoTimestamp(plan_expires_at) : null;
+        const syncTrialEnd = (trial_ends_at !== undefined || trial_days !== undefined) ? toValidIsoTimestamp(effectiveTrialEndsAt) : null;
+        await txQuery(`
+          UPDATE subscriptions
+          SET amount = $1,
+              plan_id = COALESCE($2, plan_id),
+              current_period_end = CASE WHEN $5::boolean THEN NULL ELSE COALESCE($3, current_period_end) END,
+              trial_end = COALESCE($4, trial_end),
+              updated_at = CURRENT_TIMESTAMP
+          WHERE restaurant_id = $6 AND status IN ('active', 'trialing')
+        `, [effectivePrice, targetPlanId, syncPeriodEnd, syncTrialEnd, clearPeriodEnd, id]);
+      }
+
+      if (cleanOwnerUser) {
+        if (cleanOwnerPassHash) {
+          await txQuery(`
+            UPDATE admins SET username = $1, password_hash = $2 WHERE restaurant_id = $3 AND role = 'restaurant_admin'
+          `, [cleanOwnerUser, cleanOwnerPassHash, id]);
+        } else {
+          await txQuery(`
+            UPDATE admins SET username = $1 WHERE restaurant_id = $2 AND role = 'restaurant_admin'
+          `, [cleanOwnerUser, id]);
+        }
+      } else if (cleanOwnerPassHash) {
+        await txQuery(`
+          UPDATE admins SET password_hash = $1 WHERE restaurant_id = $2 AND role = 'restaurant_admin'
+        `, [cleanOwnerPassHash, id]);
+      }
+    });
 
     // Invalidate subscription status & public catalog caches for immediate consistency
     clearSubStatusCache(id);
     if (currentResto.slug) {
       clearRestoResolveCache(currentResto.slug);
       clearMenuBundleCache(currentResto.slug);
-    }
-
-    // Update owner admin user if username or password provided
-    if (owner_username && owner_username.trim()) {
-      const cleanOwnerUser = owner_username.trim();
-      const userCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND (restaurant_id IS NULL OR restaurant_id != $2)', [cleanOwnerUser, id]);
-      if (userCheck && userCheck.length > 0) {
-        return res.status(400).json({ error: `Username '${cleanOwnerUser}' is already taken by another restaurant owner!` });
-      }
-
-      if (owner_password && owner_password.trim() !== '') {
-        const salt = await bcrypt.genSalt(10);
-        const hash = await bcrypt.hash(owner_password, salt);
-        await query(`
-          UPDATE admins SET username = $1, password_hash = $2 WHERE restaurant_id = $3 AND role = 'restaurant_admin'
-        `, [cleanOwnerUser, hash, id]);
-      } else {
-        await query(`
-          UPDATE admins SET username = $1 WHERE restaurant_id = $2 AND role = 'restaurant_admin'
-        `, [cleanOwnerUser, id]);
-      }
     }
 
     if (cleanOwnerEmail !== undefined && cleanOwnerEmail !== (currentResto.owner_email || null)) {
@@ -1257,6 +1343,9 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
 
     res.json({ success: true, message: 'Tenant restaurant details updated successfully' });
   } catch (err) {
+    if (err?.httpStatus === 400) {
+      return res.status(400).json({ error: err.message });
+    }
     console.error('Update tenant restaurant error:', err);
     res.status(500).json({ error: 'Failed to update tenant restaurant' });
   }
@@ -1265,8 +1354,11 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
 // POST Grant Free Sponsored Access (Super Admin Only - No Cashfree charge)
 router.post('/restaurants/:id/grant-free-access', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
-    const { plan_key, plan_id, duration_days, valid_until, is_lifetime, notes, admin_notes, extend_mode } = req.body;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid tenant ID' });
+    }
+    const { plan_key, plan_id, duration_days, valid_until, is_lifetime, notes, admin_notes, extend_mode } = req.body || {};
     const noteText = notes || admin_notes || 'Super Admin granted free sponsored access';
 
     const restoRows = await query('SELECT * FROM restaurants WHERE id = $1', [id]);
@@ -1402,7 +1494,10 @@ router.post('/restaurants/:id/grant-free-access', authenticateToken, requireSupe
 // POST Revoke Free Access (Super Admin Only)
 router.post('/restaurants/:id/revoke-free-access', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid tenant ID' });
+    }
     const nowISO = new Date().toISOString();
 
     const restoRows = await query('SELECT * FROM restaurants WHERE id = $1', [id]);
@@ -1515,8 +1610,11 @@ router.post('/restaurants/:id/revoke-free-access', authenticateToken, requireSup
 // DELETE Restaurant Tenant (Full Automatic Cleanup & URL Purge)
 router.delete('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
-    if (String(id) === '1') {
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid tenant ID' });
+    }
+    if (id === 1) {
       return res.status(400).json({ error: 'Primary default restaurant cannot be deleted!' });
     }
 
@@ -1527,29 +1625,37 @@ router.delete('/restaurants/:id', authenticateToken, requireSuperAdmin, async (r
     const deletedSlug = targetResto[0]?.slug || '';
     const deletedName = targetResto[0]?.name || '';
 
-    // Cascade delete all restaurant child data completely
-    await query('DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE restaurant_id = $1)', [id]).catch(() => {});
-    await query('DELETE FROM orders WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM service_requests WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM dishes WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM categories WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM combos WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM offer_items WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM offers WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM daily_sales_summaries WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM table_location_verifications WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM stored_images WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM qr_scan_events WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM dish_reviews WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM menu_analytics WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM support_ticket_messages WHERE ticket_id IN (SELECT id FROM support_tickets WHERE restaurant_id = $1)', [id]).catch(() => {});
-    await query('DELETE FROM support_tickets WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM payments WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM subscriptions WHERE restaurant_id = $1', [id]).catch(() => {});
-    await query('DELETE FROM admins WHERE restaurant_id = $1', [id]).catch(() => {});
-
-    // Permanently delete restaurant tenant & purge its URL slug caches
-    await query('DELETE FROM restaurants WHERE id = $1', [id]);
+    // Cascade delete all restaurant child data + tenant atomically
+    await withTransaction(async (txQuery) => {
+      for (const delSql of [
+        'DELETE FROM orders WHERE restaurant_id = $1',
+        'DELETE FROM service_requests WHERE restaurant_id = $1',
+        'DELETE FROM restaurant_cinema_seats WHERE restaurant_id = $1',
+        'DELETE FROM restaurant_cinema_screens WHERE restaurant_id = $1',
+        'DELETE FROM push_subscriptions WHERE restaurant_id = $1',
+        'DELETE FROM day_closings WHERE restaurant_id = $1',
+        'DELETE FROM print_jobs WHERE restaurant_id = $1',
+        'DELETE FROM restaurant_printers WHERE restaurant_id = $1',
+        'DELETE FROM coupon_redemptions WHERE restaurant_id = $1',
+        'DELETE FROM dishes WHERE restaurant_id = $1',
+        'DELETE FROM categories WHERE restaurant_id = $1',
+        'DELETE FROM combos WHERE restaurant_id = $1',
+        'DELETE FROM offer_items WHERE restaurant_id = $1',
+        'DELETE FROM offers WHERE restaurant_id = $1',
+        'DELETE FROM daily_sales_summaries WHERE restaurant_id = $1',
+        'DELETE FROM table_location_verifications WHERE restaurant_id = $1',
+        'DELETE FROM stored_images WHERE restaurant_id = $1',
+        'DELETE FROM qr_scan_events WHERE restaurant_id = $1',
+        'DELETE FROM support_ticket_messages WHERE ticket_id IN (SELECT id FROM support_tickets WHERE restaurant_id = $1)',
+        'DELETE FROM support_tickets WHERE restaurant_id = $1',
+        'DELETE FROM payments WHERE restaurant_id = $1',
+        'DELETE FROM subscriptions WHERE restaurant_id = $1',
+        'DELETE FROM admins WHERE restaurant_id = $1',
+        'DELETE FROM restaurants WHERE id = $1'
+      ]) {
+        await txQuery(delSql, [id]);
+      }
+    });
     clearSubStatusCache(id);
     if (deletedSlug) {
       clearRestoResolveCache(deletedSlug);
@@ -1578,18 +1684,25 @@ router.get('/announcements', authenticateToken, requireSuperAdmin, async (req, r
 // POST Create Global System Announcement
 router.post('/announcements', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const { message, type, audience } = req.body;
-    if (!message || !message.trim()) {
+    const { message, type, audience } = req.body || {};
+    const cleanMsg = typeof message === 'string' ? message.trim() : '';
+    if (!cleanMsg) {
       return res.status(400).json({ error: 'Announcement message is required' });
     }
-
-    // Optional: deactivate old active announcements if wanted or keep all
-    try {
-      await query('INSERT INTO announcements (message, type, audience, active) VALUES ($1, $2, $3, 1)', [message.trim(), type || 'info', audience || 'all']);
-    } catch {
-      await query('INSERT INTO announcements (message, type, active) VALUES ($1, $2, 1)', [message.trim(), type || 'info']);
+    if (cleanMsg.length > 500) {
+      return res.status(400).json({ error: 'Announcement message cannot exceed 500 characters' });
     }
-    await logAudit(null, 'superadmin', 'Post Announcement', `Posted announcement: "${message.substring(0, 50)}..."`);
+    const allowedTypes = new Set(['info', 'success', 'warning', 'error']);
+    const cleanType = allowedTypes.has(String(type || 'info').toLowerCase()) ? String(type || 'info').toLowerCase() : 'info';
+    const allowedAudiences = new Set(['all', 'active', 'trial']);
+    const cleanAudience = allowedAudiences.has(String(audience || 'all').toLowerCase()) ? String(audience || 'all').toLowerCase() : 'all';
+
+    try {
+      await query('INSERT INTO announcements (message, type, audience, active) VALUES ($1, $2, $3, 1)', [cleanMsg, cleanType, cleanAudience]);
+    } catch {
+      await query('INSERT INTO announcements (message, type, active) VALUES ($1, $2, 1)', [cleanMsg, cleanType]);
+    }
+    await logAudit(null, 'superadmin', 'Post Announcement', `Posted announcement: "${cleanMsg.substring(0, 50)}..."`);
     res.json({ success: true, message: 'System announcement broadcasted successfully!' });
   } catch (err) {
     console.error('Post announcement error:', err);
@@ -1600,7 +1713,14 @@ router.post('/announcements', authenticateToken, requireSuperAdmin, async (req, 
 // DELETE Single Announcement
 router.delete('/announcements/:id', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) {
+      return res.status(400).json({ error: 'Invalid announcement ID' });
+    }
+    const existing = await query('SELECT id FROM announcements WHERE id = $1', [id]);
+    if (!existing || existing.length === 0) {
+      return res.status(404).json({ error: 'Announcement not found' });
+    }
     await query('DELETE FROM announcements WHERE id = $1', [id]);
     await logAudit(null, 'superadmin', 'Delete Announcement', `Deleted announcement ID ${id}`);
     res.json({ success: true, message: 'Announcement deleted successfully' });
@@ -2178,10 +2298,12 @@ router.get('/operations/stats', authenticateToken, requireSuperAdmin, async (req
     // 1. Live Postgres/SQLite Ping & Version
     let pgVersion = isPg ? 'PostgreSQL Serverless' : 'SQLite Local';
     let pingMs = 0;
+    let dbConnected = false;
     try {
       const pingSql = isPg ? 'SELECT 1 AS ping, version()' : 'SELECT 1 AS ping, sqlite_version() AS version';
       const pingRes = await query(pingSql);
       pingMs = Date.now() - startPing;
+      dbConnected = true;
       if (pingRes && pingRes[0]) {
         if (isPg) {
           pgVersion = pingRes[0].version ? pingRes[0].version.split(' on ')[0] : 'PostgreSQL Serverless';
@@ -2191,6 +2313,7 @@ router.get('/operations/stats', authenticateToken, requireSuperAdmin, async (req
       }
     } catch (e) {
       pingMs = Date.now() - startPing;
+      dbConnected = false;
     }
 
     // 2. Database Total Size
@@ -2342,9 +2465,9 @@ router.get('/operations/stats', authenticateToken, requireSuperAdmin, async (req
 
     // 4. Detailed Table Breakdown (Executed Concurrently via Promise.all)
     const targetTables = [
-      'restaurants', 'dishes', 'categories', 'orders', 'order_items', 
-      'payments', 'audit_logs', 'admins', 'saas_plans', 'support_tickets', 
-      'ticket_messages', 'stored_images', 'system_settings'
+      'restaurants', 'dishes', 'categories', 'orders',
+      'payments', 'audit_logs', 'admins', 'saas_plans', 'support_tickets',
+      'support_ticket_messages', 'stored_images', 'system_settings'
     ];
 
     const tableStats = await Promise.all(targetTables.map(async (t) => {
@@ -2391,10 +2514,10 @@ router.get('/operations/stats', authenticateToken, requireSuperAdmin, async (req
     }
 
     const payload = {
-      success: true,
+      success: dbConnected,
       timestamp: new Date().toISOString(),
       database: {
-        status: 'CONNECTED',
+        status: dbConnected ? 'CONNECTED' : 'DISCONNECTED',
         provider: isPg ? 'Neon PostgreSQL (Serverless)' : 'SQLite Local (Embedded)',
         version: pgVersion,
         ping_ms: pingMs,
@@ -2442,14 +2565,14 @@ router.get('/operations/stats', authenticateToken, requireSuperAdmin, async (req
           heap_used_mb: heapUsedMB,
           heap_total_mb: heapTotalMB,
           rss_mb: rssMB,
-          usage_percent: Math.min(100, Math.round((heapUsedMB / heapTotalMB) * 100))
+          usage_percent: heapTotalMB > 0 ? Math.min(100, Math.round((heapUsedMB / heapTotalMB) * 100)) : 0
         },
         platform: process.platform
       },
       services: {
         cashfree: {
-          configured: !!(settings.cashfree_app_id && settings.cashfree_secret_key),
-          env: (settings.cashfree_env || 'sandbox').toUpperCase(),
+          configured: !!(settings.cashfree_app_id && (settings.cashfree_secret_key || settings.cashfree_client_secret)),
+          env: (settings.cashfree_environment || settings.cashfree_env || 'sandbox').toUpperCase(),
           status: 'ACTIVE'
         },
         cloudflare_r2: {
@@ -2467,8 +2590,13 @@ router.get('/operations/stats', authenticateToken, requireSuperAdmin, async (req
       }
     };
 
-    operationsStatsCache = payload;
-    operationsStatsCacheTime = Date.now();
+    if (dbConnected) {
+      operationsStatsCache = payload;
+      operationsStatsCacheTime = Date.now();
+    } else {
+      operationsStatsCache = null;
+      operationsStatsCacheTime = 0;
+    }
     res.json(payload);
   } catch (err) {
     console.error('Operations stats fetch error:', err);
@@ -2497,8 +2625,8 @@ router.post('/optimize-db', authenticateToken, requireSuperAdmin, async (req, re
 // PUT Change Super Admin Username & Password
 router.put('/change-credentials', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const { currentPassword, newUsername, newPassword } = req.body;
-    if (!currentPassword) {
+    const { currentPassword, newUsername, newPassword } = req.body || {};
+    if (typeof currentPassword !== 'string' || !currentPassword) {
       return res.status(400).json({ error: 'Current password is required to verify identity' });
     }
 
@@ -2514,7 +2642,10 @@ router.put('/change-credentials', authenticateToken, requireSuperAdmin, async (r
     }
 
     let updatedUsername = admin.username;
-    if (newUsername && newUsername.trim()) {
+    if (newUsername !== undefined && newUsername !== null && !(typeof newUsername === 'string' && newUsername.trim() === '')) {
+      if (typeof newUsername !== 'string') {
+        return res.status(400).json({ error: 'Username must be a valid string' });
+      }
       updatedUsername = newUsername.trim();
       if (updatedUsername !== admin.username) {
         const existingUser = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND id != $2', [updatedUsername, admin.id]);
@@ -2525,9 +2656,16 @@ router.put('/change-credentials', authenticateToken, requireSuperAdmin, async (r
     }
 
     let updatedHash = admin.password_hash;
-    if (newPassword && newPassword.trim()) {
+    if (newPassword !== undefined && newPassword !== null && !(typeof newPassword === 'string' && newPassword.trim() === '')) {
+      if (typeof newPassword !== 'string') {
+        return res.status(400).json({ error: 'New password must be a valid string' });
+      }
+      const cleanNewPass = newPassword.trim();
+      if (cleanNewPass.length < 4) {
+        return res.status(400).json({ error: 'New password must be at least 4 characters long' });
+      }
       const salt = await bcrypt.genSalt(10);
-      updatedHash = await bcrypt.hash(newPassword.trim(), salt);
+      updatedHash = await bcrypt.hash(cleanNewPass, salt);
     }
 
     await query(
@@ -2709,17 +2847,26 @@ router.get('/settings', authenticateToken, requireSuperAdmin, async (req, res) =
 // POST Update System Settings for Super Admin (Safe Secret & Protected Production Switch)
 router.post('/settings', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    invalidateSettingsCache();
     const payload = req.body || {};
 
-    // 1. Protected Operation: Check if switching Cashfree environment to PRODUCTION
-    const targetEnv = (payload.cashfree_env || payload.cashfree_environment || '').toLowerCase().trim();
-    if (targetEnv === 'production') {
-      const existingEnvRows = await query("SELECT value FROM system_settings WHERE key IN ('cashfree_env', 'cashfree_environment')");
+    // 1. Protected Operation: Check BOTH cashfree_env and cashfree_environment before any writes
+    const envCandidates = [payload.cashfree_environment, payload.cashfree_env]
+      .filter((v) => v !== undefined && v !== null)
+      .map((v) => (typeof v === 'string' ? v.toLowerCase().trim() : '__INVALID__'));
+    if (envCandidates.includes('__INVALID__') || envCandidates.some((v) => v !== '' && v !== 'sandbox' && v !== 'production')) {
+      return res.status(400).json({ error: 'INVALID_ENV', message: 'Cashfree environment must be sandbox or production.' });
+    }
+
+    const switchingToProduction = envCandidates.includes('production');
+    let productionSwitchAuditNeeded = false;
+    if (switchingToProduction) {
+      const existingEnvRows = await query(
+        "SELECT key, value FROM system_settings WHERE key IN ('cashfree_environment', 'cashfree_env') ORDER BY CASE WHEN key = 'cashfree_environment' THEN 0 ELSE 1 END LIMIT 1"
+      );
       const currentDbEnv = (existingEnvRows[0]?.value || 'sandbox').toLowerCase().trim();
 
       if (currentDbEnv !== 'production') {
-        if (!payload.currentPassword) {
+        if (typeof payload.currentPassword !== 'string' || !payload.currentPassword) {
           return res.status(400).json({
             error: 'PASSWORD_REQUIRED',
             message: 'Super Admin password verification is required to switch Cashfree payment gateway to Production mode.'
@@ -2746,11 +2893,10 @@ router.post('/settings', authenticateToken, requireSuperAdmin, async (req, res) 
           });
         }
 
-        await logAudit(null, 'superadmin', 'CASHFREE_ENVIRONMENT_CHANGED', 'Switched Cashfree gateway environment from sandbox to production');
+        productionSwitchAuditNeeded = true;
       }
     }
 
-    // Keys to ignore from raw saving
     const ignoredKeys = new Set([
       'currentPassword',
       'confirm_production_switch',
@@ -2762,88 +2908,138 @@ router.post('/settings', authenticateToken, requireSuperAdmin, async (req, res) 
       'db_status',
       'r2_status'
     ]);
+    const ALLOWED_SYSTEM_SETTINGS_KEYS = new Set([
+      'cashfree_app_id',
+      'cashfree_secret_key',
+      'cashfree_client_secret',
+      'cashfree_env',
+      'cashfree_environment',
+      'support_whatsapp',
+      'support_phone',
+      'support_email',
+      'default_trial_days',
+      'global_order_retention_days',
+      'platform_logo_url'
+    ]);
 
     let updatedPaymentKeys = false;
+    let shouldPurgeLogoAssets = false;
+    const validatedUpdates = [];
 
-    for (let [k, v] of Object.entries(payload)) {
-      if (ignoredKeys.has(k)) continue;
-      if (typeof v === 'object' && v !== null) continue; // Never serialize complex objects to [object Object]
+    // 2. Validate & transform ALL inputs BEFORE touching system_settings or R2
+    for (const [k, v] of Object.entries(payload)) {
+      if (ignoredKeys.has(k) || !ALLOWED_SYSTEM_SETTINGS_KEYS.has(k)) continue;
+      if (v === undefined || v === null || typeof v === 'object') continue;
 
-      if (v !== undefined && v !== null) {
-        let strVal = String(v).trim().replace(/^['"]+|['"]+$/g, '');
+      let strVal = String(v).trim().replace(/^['"]+|['"]+$/g, '');
 
-        // 2. Safe Secret Handling: If user sent masked dots "••••••••", keep existing secret in database!
-        if (isSensitiveSettingKey(k)) {
-          if (strVal === '••••••••' || strVal.includes('••••') || strVal === '') {
-            // Keep existing stored secret intact
-            continue;
-          }
-          updatedPaymentKeys = true;
+      if (isSensitiveSettingKey(k)) {
+        if (strVal === '••••••••' || strVal.includes('••••') || strVal === '') {
+          continue;
         }
+        updatedPaymentKeys = true;
+      }
 
-        if (k === 'support_whatsapp') {
-          const digits = strVal.replace(/[^0-9]/g, '');
-          if (digits.length === 10 && /^[6-9]/.test(digits)) {
-            strVal = `91${digits}`;
-          } else if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
-            strVal = digits;
+      if (k === 'cashfree_env' || k === 'cashfree_environment') {
+        strVal = strVal.toLowerCase();
+        if (strVal !== 'sandbox' && strVal !== 'production') {
+          return res.status(400).json({ error: 'INVALID_ENV', message: 'Cashfree environment must be sandbox or production.' });
+        }
+      }
+
+      if (k === 'default_trial_days') {
+        const parsedDays = Number(strVal);
+        if (!strVal || !Number.isInteger(parsedDays) || parsedDays < 1 || parsedDays > 365) {
+          return res.status(400).json({ error: 'INVALID_TRIAL_DAYS', message: 'Default free trial duration must be an integer between 1 and 365 days.' });
+        }
+        strVal = String(parsedDays);
+      }
+
+      if (k === 'global_order_retention_days') {
+        const parsedRet = Number(strVal);
+        if (!strVal || !Number.isInteger(parsedRet) || parsedRet < 1 || parsedRet > 3650) {
+          return res.status(400).json({ error: 'INVALID_RETENTION_DAYS', message: 'Global order retention must be an integer between 1 and 3650 days.' });
+        }
+        strVal = String(parsedRet);
+      }
+
+      if (k === 'support_whatsapp') {
+        const digits = strVal.replace(/[^0-9]/g, '');
+        if (digits.length === 10 && /^[6-9]/.test(digits)) {
+          strVal = `91${digits}`;
+        } else if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
+          strVal = digits;
+        } else {
+          return res.status(400).json({
+            error: 'INVALID_PHONE',
+            message: 'Enter a valid 10-digit Indian mobile number.'
+          });
+        }
+      }
+
+      if (k === 'platform_logo_url') {
+        if (strVal !== '') {
+          const isExternalHttp = strVal.startsWith('http://') || strVal.startsWith('https://');
+          const isSafeRelative = strVal.startsWith('/');
+          if (!isExternalHttp && !isSafeRelative) {
+            return res.status(400).json({ error: 'INVALID_LOGO_URL', message: 'Platform logo URL must be a valid HTTP(S) or relative image path.' });
+          }
+          if (isExternalHttp) {
+            try {
+              strVal = await mirrorExternalLogoToR2(strVal);
+            } catch (logoErr) {
+              return res.status(400).json({
+                error: 'INVALID_LOGO_URL',
+                message: logoErr.message || 'Blocked unsafe external logo URL.'
+              });
+            }
           } else {
-            return res.status(400).json({
-              error: 'INVALID_PHONE',
-              message: 'Enter a valid 10-digit Indian mobile number.'
-            });
+            strVal = strVal.split('?')[0];
           }
-        }
-
-        if (k === 'platform_logo_url') {
-          strVal = strVal.split('?')[0];
           purgeLocalR2DiskCache('logo.webp');
           purgeLocalR2DiskCache('superadmin/branding/logo.webp');
           purgeLocalR2DiskCache(strVal);
+        } else {
+          purgeLocalR2DiskCache('logo.webp');
+          purgeLocalR2DiskCache('superadmin/branding/logo.webp');
+          shouldPurgeLogoAssets = true;
         }
+      }
 
-        // Auto-mirror external image URLs to R2 & Neon DB with restaurant_id = NULL (SSRF protected)
-        if (k === 'platform_logo_url' && (strVal.startsWith('http://') || strVal.startsWith('https://'))) {
-          try {
-            strVal = await mirrorExternalLogoToR2(strVal);
-          } catch (logoErr) {
-            return res.status(400).json({
-              error: 'INVALID_LOGO_URL',
-              message: logoErr.message || 'Blocked unsafe external logo URL.'
-            });
-          }
-        }
+      validatedUpdates.push([k, strVal]);
+    }
 
-        // Deep R2 & Neon DB deletion when logo is reset to empty string
-        if (k === 'platform_logo_url' && strVal === '') {
-          try {
-            if (isR2Active()) {
-              await deleteImageFromR2('superadmin/branding/logo.webp');
-            }
-          } catch (r2DelErr) {
-            console.warn('Notice deleting superadmin logo from R2:', r2DelErr.message);
-          }
-
-          try {
-            await query("DELETE FROM stored_images WHERE image_key LIKE 'superadmin/%' OR filename LIKE 'logo-external-%'");
-          } catch (dbDelErr) {
-            console.warn('Notice purging superadmin logo from stored_images DB:', dbDelErr.message);
-          }
-        }
-
-        try {
-          await query(
+    // 3. Persist validated updates atomically inside a transaction
+    if (validatedUpdates.length > 0) {
+      await withTransaction(async (txQuery) => {
+        for (const [k, strVal] of validatedUpdates) {
+          await txQuery(
             'INSERT INTO system_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
             [k, strVal]
           );
-        } catch (err1) {
-          try {
-            await query('INSERT OR REPLACE INTO system_settings (key, value) VALUES ($1, $2)', [k, strVal]);
-          } catch (err2) {
-            console.error(`[DB SAVE ERROR] Failed to save system_setting ${k}:`, err2.message);
-          }
         }
+      });
+    }
+
+    if (shouldPurgeLogoAssets) {
+      try {
+        if (isR2Active()) {
+          await deleteImageFromR2('superadmin/branding/logo.webp');
+        }
+      } catch (r2DelErr) {
+        console.warn('Notice deleting superadmin logo from R2:', r2DelErr.message);
       }
+      try {
+        await query("DELETE FROM stored_images WHERE image_key LIKE 'superadmin/%' OR filename LIKE 'logo-external-%'");
+      } catch (dbDelErr) {
+        console.warn('Notice purging superadmin logo from stored_images DB:', dbDelErr.message);
+      }
+    }
+
+    invalidateSettingsCache();
+
+    if (productionSwitchAuditNeeded) {
+      await logAudit(null, 'superadmin', 'CASHFREE_ENVIRONMENT_CHANGED', 'Switched Cashfree gateway environment from sandbox to production');
     }
 
     if (updatedPaymentKeys) {

@@ -10,6 +10,7 @@ import Drawer from '../components/Drawer';
 import StatusBadge from '../components/StatusBadge';
 import { BUSINESS_TYPE_METADATA, BUSINESS_TYPE_ALIASES } from '../../../utils/businessTaxonomy';
 import { formatTenantPlanDisplay, isLifetimeVipTenant } from '../../../utils/subscriptionState';
+import { safeStorageGet } from '../../../utils/chunkRecovery';
 import '../styles/SuperAdmin.css';
 
 const getRestaurantLogoUrl = (logo) => {
@@ -47,12 +48,10 @@ export default function TenantDetailsView({
     if (isOpen && resto?.id) {
       setLoading(true);
       setFetchErr('');
-      const authToken = token || localStorage.getItem('saas_super_token') || localStorage.getItem('touchqr_superadmin_token') || localStorage.getItem('token') || sessionStorage.getItem('saas_super_token') || sessionStorage.getItem('touchqr_superadmin_token');
+      const authToken = token || safeStorageGet('saas_super_token') || safeStorageGet('touchqr_superadmin_token') || safeStorageGet('token') || safeStorageGet('saas_super_token', null, 'session') || safeStorageGet('touchqr_superadmin_token', null, 'session');
       fetch(`/api/superadmin/restaurants/${resto.id}/360`, {
         cache: 'no-store',
-        headers: {
-          'Authorization': `Bearer ${authToken}`
-        }
+        headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {}
       })
         .then(async (res) => {
           if (!res.ok) throw new Error(`Failed to load 360 data (Status ${res.status})`);
@@ -94,16 +93,30 @@ export default function TenantDetailsView({
 
   if (!resto) return null;
 
+  const isTenantActiveValue = (val) => !(val === false || val === 0 || val === '0' || val === 'false');
+
+  const parseSaDateSafe = (val) => {
+    if (!val) return null;
+    const raw = String(val).trim();
+    if (!raw || raw.toLowerCase() === 'lifetime') return null;
+    const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(raw)
+      ? raw.replace(' ', 'T') + (/[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? '' : 'Z')
+      : raw;
+    const parsed = new Date(normalized);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  };
+
   const formatSafeDate = (val, fallback = 'N/A') => {
     if (!val) return fallback;
     if (String(val).toLowerCase() === 'lifetime') return '♾️ Lifetime';
-    const parsed = new Date(val);
-    return isNaN(parsed.getTime()) ? fallback : parsed.toLocaleDateString('en-IN');
+    const parsed = parseSaDateSafe(val);
+    return !parsed ? fallback : parsed.toLocaleDateString('en-IN');
   };
 
   const tenant = t360Data?.tenant || resto;
-  const canonicalBizType = BUSINESS_TYPE_ALIASES[tenant.business_type] || tenant.business_type;
-  const bizMeta = BUSINESS_TYPE_METADATA[canonicalBizType] || { icon: '🏢', label: canonicalBizType || 'Restaurant', description: 'TouchQR Digital Menu Venue' };
+  const rawBizType = String(tenant.business_type || '').trim().toLowerCase();
+  const canonicalBizType = BUSINESS_TYPE_ALIASES[rawBizType] || rawBizType;
+  const bizMeta = BUSINESS_TYPE_METADATA[canonicalBizType] || { icon: '🏢', label: canonicalBizType || 'Restaurant', desc: 'TouchQR Digital Menu Venue' };
   const owner = t360Data?.owner || {
     owner_name: resto.owner_name,
     phone: resto.phone,
@@ -116,7 +129,7 @@ export default function TenantDetailsView({
     plan_tier: isVipFallback ? 'enterprise' : (resto.effective_plan_tier || resto.plan_tier || 'pro'),
     plan_name: isVipFallback ? 'Enterprise VIP Access' : (resto.plan_name || `${(resto.plan_tier || 'pro').toUpperCase()} Plan`),
     plan_price: isVipFallback ? 0 : ((resto.effective_plan_price !== undefined && resto.effective_plan_price !== null) ? Number(resto.effective_plan_price) : ((resto.plan_price !== undefined && resto.plan_price !== null) ? Number(resto.plan_price) : 999)),
-    status: isSuspendedFallback ? 'suspended' : (resto.subscription_status || (resto.active !== false ? 'active' : 'expired')),
+    status: isSuspendedFallback ? 'suspended' : (resto.subscription_status || (isTenantActiveValue(resto.active) ? 'active' : 'expired')),
     subscription_type: isVipFallback ? 'ADMIN_GRANTED' : (resto.subscription_type || 'PAID'),
     auto_renew: resto.auto_renew !== 0 && resto.auto_renew !== false,
     access_until: resto.access_until || resto.plan_expires_at,
@@ -131,7 +144,7 @@ export default function TenantDetailsView({
     ((sub.subscription_type === 'ADMIN_GRANTED' || resto.subscription_type === 'ADMIN_GRANTED' || resto.mandate_status === 'admin_granted') &&
       sub.status !== 'expired' &&
       sub.status !== 'cancelled' &&
-      (sub.access_until === 'Lifetime' || !sub.access_until || new Date(sub.access_until) >= new Date()))
+      (sub.access_until === 'Lifetime' || !sub.access_until || (parseSaDateSafe(sub.access_until)?.getTime() || 0) >= Date.now()))
   );
   const planInfo = formatTenantPlanDisplay({
     ...tenant,
@@ -169,7 +182,7 @@ export default function TenantDetailsView({
   };
   const activity = t360Data?.activity || [];
   const security = t360Data?.security || {
-    account_status: resto.active !== false ? 'ACTIVE' : 'SUSPENDED',
+    account_status: isTenantActiveValue(resto.active) ? 'ACTIVE' : 'SUSPENDED',
     impersonation_allowed: true,
     auto_renew_enabled: sub.auto_renew
   };
@@ -177,7 +190,7 @@ export default function TenantDetailsView({
     notes: "Internal shop operational profile active and healthy."
   };
 
-  const isFiniteExpiry = Boolean(sub.access_until && sub.access_until !== 'Lifetime' && !isNaN(new Date(sub.access_until).getTime()));
+  const isFiniteExpiry = Boolean(sub.access_until && sub.access_until !== 'Lifetime' && parseSaDateSafe(sub.access_until));
   const isLifetime = isVipAuthoritative ? isLifetimeVipTenant({
     ...resto,
     ...sub,
@@ -254,7 +267,7 @@ export default function TenantDetailsView({
             <img
               src={getRestaurantLogoUrl(tenant.logo)}
               alt={tenant.name}
-              onError={(e) => { e.currentTarget.src = '/images/default-logo.webp'; }}
+              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
               style={{
                 width: '54px', height: '54px', borderRadius: '14px',
                 objectFit: 'cover', background: '#FFFFFF', padding: '2px',
@@ -269,10 +282,10 @@ export default function TenantDetailsView({
                 </h3>
                 <span style={{
                   padding: '3px 8px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 900,
-                  background: tenant.active !== false ? '#10B981' : '#EF4444', color: '#FFFFFF',
+                  background: isTenantActiveValue(tenant.active) ? '#10B981' : '#EF4444', color: '#FFFFFF',
                   display: 'inline-flex', alignItems: 'center', gap: '4px'
                 }}>
-                  {tenant.active !== false ? '🟢 ACTIVE' : '🔴 SUSPENDED'}
+                  {isTenantActiveValue(tenant.active) ? '🟢 ACTIVE' : '🔴 SUSPENDED'}
                 </span>
                 <span style={{
                   padding: '3px 8px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 900,
@@ -330,8 +343,8 @@ export default function TenantDetailsView({
         }}>
           <div style={{ background: 'rgba(255,255,255,0.07)', padding: '10px 12px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
             <div style={{ fontSize: '0.65rem', color: '#94A3B8', fontWeight: 800, textTransform: 'uppercase' }}>SUBSCRIPTION STATUS</div>
-            <div style={{ fontSize: '0.86rem', fontWeight: 900, color: (tenant.active === false || sub.status === 'suspended') ? '#EF4444' : (sub.status === 'active' ? '#34D399' : '#FBBF24'), textTransform: 'uppercase', marginTop: '2px' }}>
-              {(tenant.active === false || sub.status === 'suspended') ? 'SUSPENDED' : (sub.status || 'ACTIVE')}
+            <div style={{ fontSize: '0.86rem', fontWeight: 900, color: (!isTenantActiveValue(tenant.active) || sub.status === 'suspended') ? '#EF4444' : (sub.status === 'active' ? '#34D399' : '#FBBF24'), textTransform: 'uppercase', marginTop: '2px' }}>
+              {(!isTenantActiveValue(tenant.active) || sub.status === 'suspended') ? 'SUSPENDED' : (sub.status || 'ACTIVE')}
             </div>
           </div>
 
@@ -360,6 +373,8 @@ export default function TenantDetailsView({
 
       {/* 🧭 2. ENHANCED LUXURY NAVIGATION TAB STRIP */}
       <div
+        role="tablist"
+        aria-label="Tenant 360 profile sections"
         className="sa-filter-pills-strip"
         style={{
           display: 'flex', gap: '6px',
@@ -381,6 +396,8 @@ export default function TenantDetailsView({
             <button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => setActiveTab(tab.id)}
               className="sa-filter-pill-btn"
               style={{
@@ -468,7 +485,7 @@ export default function TenantDetailsView({
                     {bizMeta.label || 'Restaurant'}
                   </strong>
                   <span style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)', display: 'block' }}>
-                    {bizMeta.description || 'TouchQR Digital Menu Venue'}
+                    {bizMeta.desc || bizMeta.description || 'TouchQR Digital Menu Venue'}
                   </span>
                 </div>
               </div>
@@ -501,24 +518,29 @@ export default function TenantDetailsView({
               <span style={{ fontSize: '0.70rem', color: 'var(--sa-text-muted)', fontWeight: 800, display: 'block' }}>CONTACT MOBILE</span>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginTop: '2px' }}>
                 <strong style={{ fontSize: '0.88rem', color: 'var(--sa-text-main)' }}>{owner.phone || 'Not Provided'}</strong>
-                {owner.phone && (
-                  <div style={{ display: 'flex', gap: '6px' }}>
-                    <a
-                      href={`https://wa.me/${owner.phone.replace(/[^0-9]/g, '')}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ fontSize: '0.70rem', color: '#16A34A', background: '#DCFCE7', padding: '2px 8px', borderRadius: '6px', fontWeight: 800, textDecoration: 'none' }}
-                    >
-                      💬 WhatsApp
-                    </a>
-                    <a
-                      href={`tel:${owner.phone}`}
-                      style={{ fontSize: '0.70rem', color: '#2563EB', background: '#EFF6FF', padding: '2px 8px', borderRadius: '6px', fontWeight: 800, textDecoration: 'none' }}
-                    >
-                      📞 Call
-                    </a>
-                  </div>
-                )}
+                {owner.phone && (() => {
+                  const phoneDigits = String(owner.phone).replace(/[^0-9]/g, '');
+                  return (
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      {phoneDigits.length >= 7 && (
+                        <a
+                          href={`https://wa.me/${phoneDigits}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ fontSize: '0.70rem', color: '#16A34A', background: '#DCFCE7', padding: '2px 8px', borderRadius: '6px', fontWeight: 800, textDecoration: 'none' }}
+                        >
+                          💬 WhatsApp
+                        </a>
+                      )}
+                      <a
+                        href={`tel:${owner.phone}`}
+                        style={{ fontSize: '0.70rem', color: '#2563EB', background: '#EFF6FF', padding: '2px 8px', borderRadius: '6px', fontWeight: 800, textDecoration: 'none' }}
+                      >
+                        📞 Call
+                      </a>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -540,7 +562,15 @@ export default function TenantDetailsView({
             <div style={{ background: 'var(--sa-surface-subtle)', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--sa-border)', minWidth: 0 }}>
               <span style={{ fontSize: '0.70rem', color: 'var(--sa-text-muted)', fontWeight: 800, display: 'block' }}>BUSINESS / CUISINE TYPE</span>
               <strong style={{ textTransform: 'capitalize', fontSize: '0.88rem', color: 'var(--sa-text-main)', marginTop: '2px', display: 'block', wordBreak: 'break-word' }}>
-                🍴 {tenant.service_model === 'hotel' || tenant.business_type === 'hotel_resort' ? 'Hotel & Resort (In-Room Dining)' : tenant.service_model === 'cinema' || tenant.business_type === 'cinema_theatre' ? 'Cinema & Theatre (Seat Ordering)' : 'Dine-In Restaurant'}
+                {bizMeta?.icon && bizMeta?.label
+                  ? `${bizMeta.icon} ${bizMeta.label}`
+                  : (tenant.service_model === 'hotel' || canonicalBizType === 'hotel_resort')
+                    ? '🏨 Hotel & Resort (In-Room Dining)'
+                    : (tenant.service_model === 'cinema' || canonicalBizType === 'cinema_theatre')
+                      ? '🎬 Cinema & Theatre (Seat Ordering)'
+                      : tenant.service_model === 'counter'
+                        ? '☕ Counter / Quick-Service Ordering'
+                        : '🍴 Dine-In Restaurant'}
               </strong>
             </div>
 
@@ -548,11 +578,13 @@ export default function TenantDetailsView({
             <div style={{ background: 'var(--sa-surface-subtle)', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--sa-border)', minWidth: 0 }}>
               <span style={{ fontSize: '0.70rem', color: 'var(--sa-text-muted)', fontWeight: 800, display: 'block' }}>FACILITY SPACES</span>
               <strong style={{ color: 'var(--sa-text-main)', fontSize: '0.88rem', marginTop: '2px', display: 'block' }}>
-                {tenant.service_model === 'hotel'
+                {(tenant.service_model === 'hotel' || canonicalBizType === 'hotel_resort')
                   ? `🏨 ${usage.rooms?.current ?? (typeof usage.rooms === 'number' ? usage.rooms : Number(tenant.total_rooms || 0))} Rooms • 🪑 ${usage.tables?.current ?? (typeof usage.tables === 'number' ? usage.tables : Number(tenant.total_tables || 0))} Dining Tables`
-                  : tenant.service_model === 'cinema'
-                    ? `🎬 ${usage.screens?.current ?? (typeof usage.screens === 'number' ? usage.screens : Number(tenant.total_screens || 1))} Screens • 🎟️ ${usage.seats?.current ?? (typeof usage.seats === 'number' ? usage.seats : Number(tenant.total_seats || 150))} Seats`
-                    : `🪑 ${usage.tables?.current ?? (typeof usage.tables === 'number' ? usage.tables : Number(tenant.total_tables || 0))} Tables • 🚪 ${usage.cabins?.current ?? (typeof usage.cabins === 'number' ? usage.cabins : Number(tenant.total_cabins || 0))} Cabins`}
+                  : (tenant.service_model === 'cinema' || canonicalBizType === 'cinema_theatre')
+                    ? `🎬 ${usage.screens?.current ?? (typeof usage.screens === 'number' ? usage.screens : Number(tenant.total_screens || 0))} Screens • 🎟️ ${usage.seats?.current ?? (typeof usage.seats === 'number' ? usage.seats : Number(tenant.total_seats || 0))} Seats`
+                    : tenant.service_model === 'counter'
+                      ? `🖥️ ${usage.counters?.current ?? (typeof usage.counters === 'number' ? usage.counters : Number(tenant.total_tables || 0))} Counters`
+                      : `🪑 ${usage.tables?.current ?? (typeof usage.tables === 'number' ? usage.tables : Number(tenant.total_tables || 0))} Tables • 🚪 ${usage.cabins?.current ?? (typeof usage.cabins === 'number' ? usage.cabins : Number(tenant.total_cabins || 0))} Cabins`}
               </strong>
             </div>
           </div>
@@ -775,6 +807,7 @@ export default function TenantDetailsView({
               <button
                 key={f}
                 type="button"
+                aria-pressed={paymentFilter === f}
                 onClick={() => setPaymentFilter(f)}
                 style={{
                   padding: '5px 12px', borderRadius: '20px', fontSize: '0.74rem', fontWeight: 800,
@@ -818,13 +851,18 @@ export default function TenantDetailsView({
                         {tx.payment_type || 'Subscription'}
                       </td>
                       <td style={{ padding: '10px 14px' }}>
-                        <span style={{
-                          padding: '3px 8px', borderRadius: '6px', fontSize: '0.70rem', fontWeight: 900,
-                          background: (tx.status === 'SUCCESS' || tx.status === 'PAID') ? '#DCFCE7' : '#FEE2E2',
-                          color: (tx.status === 'SUCCESS' || tx.status === 'PAID') ? '#15803D' : '#DC2626'
-                        }}>
-                          {tx.status}
-                        </span>
+                        {(() => {
+                          const isPaidTx = ['SUCCESS', 'PAID', 'COMPLETED'].includes(String(tx.status || '').toUpperCase());
+                          return (
+                            <span style={{
+                              padding: '3px 8px', borderRadius: '6px', fontSize: '0.70rem', fontWeight: 900,
+                              background: isPaidTx ? '#DCFCE7' : '#FEE2E2',
+                              color: isPaidTx ? '#15803D' : '#DC2626'
+                            }}>
+                              {tx.status || 'UNKNOWN'}
+                            </span>
+                          );
+                        })()}
                       </td>
                     </tr>
                   ))}
@@ -884,9 +922,9 @@ export default function TenantDetailsView({
               const spaceObj = isHotel ? (usage.rooms || usage.tables) : isCinema ? (usage.seats || usage.tables) : usage.tables;
               const spaceLabel = isHotel ? 'Hotel Rooms' : isCinema ? 'Auditorium Seats' : 'Dine-In Tables';
               const spaceColor = isHotel ? '#0284C7' : isCinema ? '#7C3AED' : '#D97706';
-              const currentCount = spaceObj?.current ?? (isHotel ? Number(tenant.total_rooms || 0) : Number(tenant.total_tables || 0));
+              const currentCount = spaceObj?.current ?? (isHotel ? Number(tenant.total_rooms || 0) : isCinema ? Number(tenant.total_seats || 0) : Number(tenant.total_tables || 0));
               const limitVal = spaceObj?.limit ?? 9999;
-              const percentage = limitVal >= 9999 ? 100 : (spaceObj?.percentage || Math.min(100, Math.round((currentCount / limitVal) * 100)));
+              const percentage = limitVal >= 9999 ? 100 : (spaceObj?.percentage ?? (limitVal > 0 ? Math.min(100, Math.round((currentCount / limitVal) * 100)) : 0));
 
               return (
                 <div>
@@ -991,6 +1029,7 @@ export default function TenantDetailsView({
               <button
                 key={f}
                 type="button"
+                aria-pressed={activityFilter === f}
                 onClick={() => setActivityFilter(f)}
                 style={{
                   padding: '4px 10px', borderRadius: '20px', fontSize: '0.72rem', fontWeight: 800,
@@ -1023,7 +1062,7 @@ export default function TenantDetailsView({
                       {act.action}
                     </strong>
                     <span style={{ fontSize: '0.70rem', color: 'var(--sa-text-muted)', fontWeight: 600 }}>
-                      {act.timestamp ? new Date(act.timestamp).toLocaleString('en-IN') : 'N/A'}
+                      {parseSaDateSafe(act.timestamp)?.toLocaleString('en-IN') || 'N/A'}
                     </span>
                   </div>
                   <div style={{ color: '#475569', fontSize: '0.78rem', lineHeight: 1.35, wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
@@ -1126,10 +1165,10 @@ export default function TenantDetailsView({
             <button
               type="button"
               onClick={() => { onClose(); onToggleActive(tenant.id, tenant.active); }}
-              className={`sa-btn ${tenant.active === false ? 'sa-btn-primary' : 'sa-btn-danger'}`}
+              className={`sa-btn ${!isTenantActiveValue(tenant.active) ? 'sa-btn-primary' : 'sa-btn-danger'}`}
               style={{ width: '100%', justifyContent: 'flex-start', padding: '12px 16px', borderRadius: '12px' }}
             >
-              {tenant.active === false ? (
+              {!isTenantActiveValue(tenant.active) ? (
                 <><CheckCircle size={18} /> 🟢 Unsuspend & Activate Business</>
               ) : (
                 <><XCircle size={18} /> 🔴 Suspend Business Access</>

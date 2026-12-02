@@ -1,12 +1,12 @@
 import React from 'react';
 import { LayoutDashboard, Store, CreditCard, Layers, Database, History, Megaphone, Settings, MessageSquare, LogOut, ChevronLeft, ChevronRight } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
+import { safeStorageGet } from '../../../utils/chunkRecovery';
 
 export default function Sidebar({ activeView, setActiveView, collapsed, setCollapsed, onLogout, logoUrl, onOpenSupport, onOpenBroadcast, badgeCounts = {} }) {
   const [logoErr, setLogoErr] = React.useState(false);
 
-  let cachedLogo = '';
-  try { cachedLogo = localStorage.getItem('touchqr_platform_logo_url') || ''; } catch { }
+  const cachedLogo = safeStorageGet('touchqr_platform_logo_url') || '';
   const effectiveLogoUrl = logoUrl || cachedLogo || '/api/r2-proxy/superadmin/branding/logo.webp';
   const resolvedUrl = resolveImageUrl(effectiveLogoUrl);
 
@@ -37,7 +37,10 @@ export default function Sidebar({ activeView, setActiveView, collapsed, setColla
                 src={resolvedUrl}
                 alt="Super Admin Logo"
                 referrerPolicy="no-referrer"
-                onError={() => setLogoErr(true)}
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  setLogoErr(true);
+                }}
                 style={{
                   maxHeight: '36px', maxWidth: collapsed ? '36px' : '120px', width: 'auto', height: 'auto', borderRadius: '8px',
                   objectFit: 'contain', background: '#FFF', flexShrink: 0, padding: '2px'

@@ -1,21 +1,72 @@
 import React, { useState } from 'react';
 import { Megaphone, Send, Trash2, Sparkles, AlertTriangle, ShieldAlert, Info, Users, Crown, Gift } from 'lucide-react';
 
+const parseSaDateSafe = (val) => {
+  if (!val) return null;
+  const raw = String(val).trim();
+  if (!raw) return null;
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(raw)
+    ? raw.replace(' ', 'T') + (/[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? '' : 'Z')
+    : raw;
+  const parsed = new Date(normalized);
+  return isNaN(parsed.getTime()) ? null : parsed;
+};
+
 export default function CommunicationView({ announcementsList = [], onSendAnnouncement, onDeleteAnnouncement, onClearAll }) {
   const [message, setMessage] = useState('');
   const [type, setType] = useState('info');
   const [targetAudience, setTargetAudience] = useState('all');
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [deletingId, setDeletingId] = useState(null);
+  const [clearingAll, setClearingAll] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!message.trim()) return;
+    const trimmed = message.trim();
+    if (!trimmed) {
+      setFormError('Please enter an announcement message before broadcasting.');
+      return;
+    }
     setSubmitting(true);
+    setFormError('');
     try {
-      await onSendAnnouncement({ message, type, audience: targetAudience });
-      setMessage('');
+      const ok = await onSendAnnouncement?.({ message: trimmed, type, audience: targetAudience });
+      if (ok === false) {
+        setFormError('Failed to broadcast announcement. Please verify your session and try again.');
+      } else {
+        setMessage('');
+      }
+    } catch (err) {
+      setFormError(err?.message || 'Failed to broadcast announcement.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDeleteClick = async (id) => {
+    if (deletingId !== null || clearingAll) return;
+    setDeletingId(id);
+    setFormError('');
+    try {
+      await onDeleteAnnouncement?.(id);
+    } catch (err) {
+      setFormError(err?.message || 'Failed to delete announcement.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleClearAllClick = async () => {
+    if (clearingAll || deletingId !== null) return;
+    setClearingAll(true);
+    setFormError('');
+    try {
+      await onClearAll?.();
+    } catch (err) {
+      setFormError(err?.message || 'Failed to clear announcements.');
+    } finally {
+      setClearingAll(false);
     }
   };
 
@@ -197,6 +248,7 @@ export default function CommunicationView({ announcementsList = [], onSendAnnoun
                   <button
                     key={card.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setType(card.id)}
                     style={{
                       display: 'flex',
@@ -239,6 +291,7 @@ export default function CommunicationView({ announcementsList = [], onSendAnnoun
                   <button
                     key={aud.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setTargetAudience(aud.id)}
                     style={{
                       display: 'flex',
@@ -310,6 +363,12 @@ export default function CommunicationView({ announcementsList = [], onSendAnnoun
             </div>
           )}
 
+          {formError && (
+            <div role="alert" style={{ padding: '10px 14px', borderRadius: '10px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', fontSize: '0.82rem', fontWeight: 700 }}>
+              ⚠️ {formError}
+            </div>
+          )}
+
           {/* Submit Button */}
           <button
             type="submit"
@@ -335,8 +394,14 @@ export default function CommunicationView({ announcementsList = [], onSendAnnoun
             </span>
           </div>
           {announcementsList.length > 0 && (
-            <button onClick={onClearAll} className="sa-btn sa-btn-danger sa-btn-sm" style={{ fontSize: '0.72rem', padding: '5px 12px' }}>
-              Clear All Broadcasts
+            <button
+              type="button"
+              disabled={clearingAll || deletingId !== null}
+              onClick={handleClearAllClick}
+              className="sa-btn sa-btn-danger sa-btn-sm"
+              style={{ fontSize: '0.72rem', padding: '5px 12px', opacity: clearingAll ? 0.65 : 1 }}
+            >
+              {clearingAll ? 'Clearing...' : 'Clear All Broadcasts'}
             </button>
           )}
         </div>
@@ -369,7 +434,7 @@ export default function CommunicationView({ announcementsList = [], onSendAnnoun
                         {a.audience === 'trial' ? '🎁 Free Trial Only' : a.audience === 'active' ? '🟢 Paid & VIP Only' : '👥 All Businesses'}
                       </span>
                       <span style={{ fontSize: '0.70rem', color: 'var(--sa-text-muted)', fontWeight: 600 }}>
-                        {a.created_at ? new Date(a.created_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : ''}
+                        {parseSaDateSafe(a.created_at)?.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) || ''}
                       </span>
                     </div>
                     <p style={{ margin: 0, fontSize: '0.85rem', fontWeight: 700, color: 'var(--sa-text-main)', wordBreak: 'break-word', lineHeight: 1.4 }}>
@@ -378,10 +443,12 @@ export default function CommunicationView({ announcementsList = [], onSendAnnoun
                   </div>
                   <button
                     type="button"
-                    onClick={() => onDeleteAnnouncement(a.id)}
+                    disabled={deletingId === a.id || clearingAll}
+                    onClick={() => handleDeleteClick(a.id)}
                     className="sa-btn sa-btn-danger sa-btn-sm"
-                    style={{ padding: '7px 11px', fontSize: '0.74rem', flexShrink: 0 }}
+                    style={{ padding: '7px 11px', fontSize: '0.74rem', flexShrink: 0, opacity: deletingId === a.id ? 0.6 : 1 }}
                     title="Delete announcement"
+                    aria-label="Delete announcement"
                   >
                     <Trash2 size={14} />
                   </button>
