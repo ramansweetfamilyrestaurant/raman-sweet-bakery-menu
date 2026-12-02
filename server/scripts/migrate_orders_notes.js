@@ -203,12 +203,15 @@ export async function runOrdersNotesMigration(options = {}) {
 }
 
 // CLI Execution Handler
-if (process.argv[1] && process.argv[1].endsWith('migrate_orders_notes.js')) {
+if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('migrate_orders_notes.js')) {
   const args = process.argv.slice(2);
   const dryRun = args.includes('--dry-run');
   const rollback = args.includes('--rollback');
-  const urlArg = args.find(a => a.startsWith('--url='));
-  const migrationUrl = urlArg ? urlArg.split('=')[1] : process.env.MIGRATION_DATABASE_URL;
+  const urlEqArg = args.find(a => a.startsWith('--url='));
+  const urlSpaceIdx = args.indexOf('--url');
+  const migrationUrl = urlEqArg
+    ? (urlEqArg.slice('--url='.length).trim() || process.env.MIGRATION_DATABASE_URL)
+    : ((urlSpaceIdx !== -1 && args[urlSpaceIdx + 1] && !args[urlSpaceIdx + 1].startsWith('--')) ? args[urlSpaceIdx + 1].trim() : process.env.MIGRATION_DATABASE_URL);
 
   console.log('======================================================================');
   console.log('🛡️  TOUCHQR ORDERS NOTES COLUMN MIGRATION RUNNER');

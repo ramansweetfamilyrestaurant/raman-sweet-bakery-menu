@@ -159,9 +159,23 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('bootstrap_s
     process.exit(1);
   }
 
-  for (const arg of args) {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
     if (arg.startsWith('--username=')) {
-      cliUsername = arg.split('=')[1];
+      const val = arg.slice('--username='.length).trim();
+      if (!val) {
+        console.error('\n❌ CLI ERROR: Flag \'--username=\' requires a non-empty username.\n');
+        process.exit(1);
+      }
+      cliUsername = val;
+    } else if (arg === '--username') {
+      const next = args[i + 1];
+      if (!next || next.startsWith('--') || !next.trim()) {
+        console.error('\n❌ CLI ERROR: Flag \'--username\' requires a non-empty username.\n');
+        process.exit(1);
+      }
+      cliUsername = next.trim();
+      i++;
     }
   }
 

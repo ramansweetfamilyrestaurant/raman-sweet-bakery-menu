@@ -204,9 +204,11 @@ export async function executeHistoricalPendingPasswordCleanup(customQuery = quer
 
       const cleanedJson = JSON.stringify(payloadObj);
 
+      const finalColumnHash = existingCanonicalHash || targetColumnHash;
+
       await tx(
-        'UPDATE pending_registrations SET payload = $1, password_hash = COALESCE(password_hash, $2), updated_at = CURRENT_TIMESTAMP WHERE id = $3',
-        [cleanedJson, targetColumnHash, row.id]
+        'UPDATE pending_registrations SET payload = $1, password_hash = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3',
+        [cleanedJson, finalColumnHash, row.id]
       );
       sanitizedCount++;
     }
@@ -216,7 +218,7 @@ export async function executeHistoricalPendingPasswordCleanup(customQuery = quer
 }
 
 // Standalone CLI runner
-if (process.argv[1] && process.argv[1].endsWith('cleanup_historical_pending_passwords.js')) {
+if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('cleanup_historical_pending_passwords.js')) {
   const isExecute = process.argv.includes('--execute');
 
   (async () => {

@@ -63,8 +63,14 @@ export const PHASE1_MIGRATION_DDL = Object.freeze([
 ]);
 
 export function getCliUrl(argv = process.argv) {
+  if (!Array.isArray(argv)) return null;
+  const eqArg = argv.find(a => typeof a === 'string' && a.startsWith('--url='));
+  if (eqArg) {
+    const val = eqArg.slice('--url='.length).trim();
+    return val || null;
+  }
   const idx = argv.indexOf('--url');
-  if (idx !== -1 && argv[idx + 1]) {
+  if (idx !== -1 && argv[idx + 1] && !String(argv[idx + 1]).startsWith('--')) {
     return argv[idx + 1].trim();
   }
   return null;
@@ -79,8 +85,13 @@ export function getStagingHostAllowlist(options = {}, argv = process.argv) {
     options.allowedStagingHosts.forEach(h => allowlist.add(String(h).trim().toLowerCase()));
   }
   if (Array.isArray(argv)) {
+    const eqArg = argv.find(a => typeof a === 'string' && a.startsWith('--staging-host='));
+    if (eqArg) {
+      const val = eqArg.slice('--staging-host='.length).trim().toLowerCase();
+      if (val) allowlist.add(val);
+    }
     const idx = argv.indexOf('--staging-host');
-    if (idx !== -1 && argv[idx + 1]) {
+    if (idx !== -1 && argv[idx + 1] && !String(argv[idx + 1]).startsWith('--')) {
       allowlist.add(argv[idx + 1].trim().toLowerCase());
     }
   }
@@ -258,14 +269,17 @@ export async function runPhase1Migration(options = {}) {
   console.log(`Target Host        : ${host} (${isLocal ? 'LOCAL' : 'REMOTE/PRODUCTION'})`);
   console.log(`Dry Run Mode       : ${isDryRun ? 'YES (Inspection only)' : 'NO (Applying DDL)'}`);
 
+  const isLocalOrNoSsl = isLocal || url.includes('sslmode=disable');
   const pool = new Pool({
     connectionString: url,
+    ssl: isLocalOrNoSsl ? false : { rejectUnauthorized: false },
     connectionTimeoutMillis: 5000,
     statement_timeout: 120000
   });
 
-  const client = await pool.connect();
+  let client = null;
   try {
+    client = await pool.connect();
     // 0. Authoritatively resolve the exact relation schemas for 'orders' and 'restaurants' in the search path
     const { ordersSchema, restaurantsSchema } = await resolveAuthoritativeRelationSchemas(client);
 
@@ -348,16 +362,18 @@ export async function runPhase1Migration(options = {}) {
     console.log('✅ Post-migration verification passed. Phase 1 schema is ready.\n');
     return { success: true, appliedCount: pendingOps.length };
   } catch (err) {
-    try { await client.query('ROLLBACK'); } catch (_) {}
+    if (client) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+    }
     console.error(`❌ Migration failed: ${err.message}`);
     throw err;
   } finally {
-    client.release();
-    await pool.end();
+    if (client) client.release();
+    await pool.end().catch(() => {});
   }
 }
 
-if (process.argv[1]?.endsWith('migrate_phase1_counter_and_tracking.js')) {
+if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('migrate_phase1_counter_and_tracking.js')) {
   runPhase1Migration()
     .then(() => process.exit(0))
     .catch((err) => {

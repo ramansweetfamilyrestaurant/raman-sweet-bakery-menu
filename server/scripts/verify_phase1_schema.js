@@ -23,8 +23,14 @@ dotenv.config();
 const { Pool } = pg;
 
 export function getCliUrl(argv = process.argv) {
+  if (!Array.isArray(argv)) return null;
+  const eqArg = argv.find(a => typeof a === 'string' && a.startsWith('--url='));
+  if (eqArg) {
+    const val = eqArg.slice('--url='.length).trim();
+    return val || null;
+  }
   const idx = argv.indexOf('--url');
-  if (idx !== -1 && argv[idx + 1]) {
+  if (idx !== -1 && argv[idx + 1] && !String(argv[idx + 1]).startsWith('--')) {
     return argv[idx + 1].trim();
   }
   return null;
@@ -39,8 +45,13 @@ export function getStagingHostAllowlist(options = {}, argv = process.argv) {
     options.allowedStagingHosts.forEach(h => allowlist.add(String(h).trim().toLowerCase()));
   }
   if (Array.isArray(argv)) {
+    const eqArg = argv.find(a => typeof a === 'string' && a.startsWith('--staging-host='));
+    if (eqArg) {
+      const val = eqArg.slice('--staging-host='.length).trim().toLowerCase();
+      if (val) allowlist.add(val);
+    }
     const idx = argv.indexOf('--staging-host');
-    if (idx !== -1 && argv[idx + 1]) {
+    if (idx !== -1 && argv[idx + 1] && !String(argv[idx + 1]).startsWith('--')) {
       allowlist.add(argv[idx + 1].trim().toLowerCase());
     }
   }
@@ -146,9 +157,11 @@ export async function verifyPhase1Schema(options = {}, poolOverride = null) {
   console.log(`==================================================`);
   console.log(`Target Host        : ${host} (${isLocal ? 'LOCAL' : 'REMOTE/PRODUCTION'})`);
 
+  const isLocalOrNoSsl = isLocal || url.includes('sslmode=disable');
   const isExternalPool = Boolean(poolOverride || options.pool);
   const pool = poolOverride || options.pool || new Pool({
     connectionString: url,
+    ssl: isLocalOrNoSsl ? false : { rejectUnauthorized: false },
     connectionTimeoutMillis: 5000
   });
 
@@ -213,7 +226,7 @@ export async function verifyPhase1Schema(options = {}, poolOverride = null) {
   }
 }
 
-if (process.argv[1]?.endsWith('verify_phase1_schema.js')) {
+if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('verify_phase1_schema.js')) {
   verifyPhase1Schema()
     .then(res => {
       if (!res.verified) process.exit(1);

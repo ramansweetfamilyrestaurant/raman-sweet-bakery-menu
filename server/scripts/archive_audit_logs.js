@@ -81,13 +81,14 @@ export function parseArchiveCliArgs(rawArgs = []) {
       continue;
     }
     if (arg.startsWith('--url=') || arg.startsWith('--db-url=')) {
-      dbUrl = arg.split('=')[1];
+      const eqIdx = arg.indexOf('=');
+      dbUrl = arg.slice(eqIdx + 1);
       continue;
     }
 
     if (arg === '--archive-id' || arg === '--id') {
       const next = args[i + 1];
-      if (!next || isNaN(parseInt(next, 10))) {
+      if (!next || !/^\d+$/.test(next.trim())) {
         throw new Error(`CLI_ERROR: Flag '${arg}' requires an integer archive ID.`);
       }
       archiveId = parseInt(next, 10);
@@ -95,8 +96,8 @@ export function parseArchiveCliArgs(rawArgs = []) {
       continue;
     }
     if (arg.startsWith('--archive-id=') || arg.startsWith('--id=')) {
-      const val = arg.split('=')[1];
-      if (!val || isNaN(parseInt(val, 10))) {
+      const val = arg.slice(arg.indexOf('=') + 1);
+      if (!val || !/^\d+$/.test(val.trim())) {
         throw new Error(`CLI_ERROR: Flag '${arg}' requires an integer archive ID.`);
       }
       archiveId = parseInt(val, 10);
@@ -105,7 +106,7 @@ export function parseArchiveCliArgs(rawArgs = []) {
 
     if (arg === '--cutoff-days') {
       const next = args[i + 1];
-      if (!next || isNaN(parseInt(next, 10))) {
+      if (!next || !/^\d+$/.test(next.trim())) {
         throw new Error(`CLI_ERROR: Flag '${arg}' requires an integer number of days.`);
       }
       cutoffDays = parseInt(next, 10);
@@ -113,8 +114,8 @@ export function parseArchiveCliArgs(rawArgs = []) {
       continue;
     }
     if (arg.startsWith('--cutoff-days=')) {
-      const val = arg.split('=')[1];
-      if (!val || isNaN(parseInt(val, 10))) {
+      const val = arg.slice('--cutoff-days='.length);
+      if (!val || !/^\d+$/.test(val.trim())) {
         throw new Error(`CLI_ERROR: Flag '${arg}' requires an integer number of days.`);
       }
       cutoffDays = parseInt(val, 10);
@@ -414,8 +415,9 @@ Options:
     connectionTimeoutMillis: 10000
   });
 
-  const client = await pool.connect();
+  let client = null;
   try {
+    client = await pool.connect();
     // Multi-layer Database Identity Verification before any operation
     const identity = await assertNonProductionDatabaseIdentity(client, dbUrl);
 
@@ -433,13 +435,13 @@ Options:
     console.log(`\n${res.summary}`);
     return res;
   } finally {
-    client.release();
-    await pool.end();
+    if (client) client.release();
+    await pool.end().catch(() => {});
   }
 }
 
 // Direct CLI execution guard
-if (process.argv[1] && process.argv[1].endsWith('archive_audit_logs.js')) {
+if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('archive_audit_logs.js')) {
   runArchiveAuditLogsCli(process.argv.slice(2))
     .then(() => process.exit(0))
     .catch(err => {

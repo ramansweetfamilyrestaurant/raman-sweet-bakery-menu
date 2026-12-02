@@ -227,9 +227,9 @@ export async function runAuditLogArchivalMigration(options = {}) {
     connectionTimeoutMillis: 10000
   });
 
-  const client = await pool.connect();
-
+  let client = null;
   try {
+    client = await pool.connect();
     // 3. Live Database Identity Check
     const idRes = await client.query('SELECT current_database() as db_name, current_user as user_name, version() as version');
     const { db_name, user_name, version } = idRes.rows[0];
@@ -360,19 +360,22 @@ export async function runAuditLogArchivalMigration(options = {}) {
       inspected
     };
   } finally {
-    client.release();
+    if (client) client.release();
     await pool.end().catch(() => {});
   }
 }
 
 // CLI Execution Entrypoint
-if (process.argv[1] && process.argv[1].endsWith('migrate_audit_log_archival.js')) {
+if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('migrate_audit_log_archival.js')) {
   const args = process.argv.slice(2);
   const dryRun = args.includes('--dry-run');
   const rollback = args.includes('--rollback');
   const confirmProduction = args.includes('--confirm-production');
+  const urlEqArg = args.find(a => a.startsWith('--url='));
   const urlArgIndex = args.indexOf('--url');
-  const migrationUrl = urlArgIndex !== -1 ? args[urlArgIndex + 1] : process.env.MIGRATION_DATABASE_URL;
+  const migrationUrl = urlEqArg
+    ? (urlEqArg.slice('--url='.length).trim() || process.env.MIGRATION_DATABASE_URL)
+    : ((urlArgIndex !== -1 && args[urlArgIndex + 1] && !args[urlArgIndex + 1].startsWith('--')) ? args[urlArgIndex + 1].trim() : process.env.MIGRATION_DATABASE_URL);
 
   runAuditLogArchivalMigration({
     migrationUrl,

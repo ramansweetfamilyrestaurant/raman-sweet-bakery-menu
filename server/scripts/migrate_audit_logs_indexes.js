@@ -379,13 +379,16 @@ export async function runAuditLogsIndexMigration(options = {}) {
 }
 
 // CLI Execution Entry Point
-if (process.argv[1] && process.argv[1].endsWith('migrate_audit_logs_indexes.js')) {
+if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('migrate_audit_logs_indexes.js')) {
   const isDryRun = process.argv.includes('--dry-run');
   const isRollback = process.argv.includes('--rollback');
   const isConfirm = process.argv.includes('--confirm-production');
   const isAllowMismatched = process.argv.includes('--allow-mismatched-rebuild');
-  const urlArg = process.argv.find(a => a.startsWith('--url='));
-  const explicitUrl = urlArg ? urlArg.split('=')[1] : null;
+  const urlEqArg = process.argv.find(a => a.startsWith('--url='));
+  const urlSpaceIdx = process.argv.indexOf('--url');
+  const explicitUrl = urlEqArg
+    ? (urlEqArg.slice('--url='.length).trim() || null)
+    : (urlSpaceIdx !== -1 && process.argv[urlSpaceIdx + 1] && !process.argv[urlSpaceIdx + 1].startsWith('--') ? process.argv[urlSpaceIdx + 1].trim() : null);
 
   runAuditLogsIndexMigration({
     migrationUrl: explicitUrl,
