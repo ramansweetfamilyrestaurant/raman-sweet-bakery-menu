@@ -137,10 +137,10 @@ function buildTenantFeaturePermissions(resto = {}, saasPlan = {}) {
     : resolveWithToggle(saasPlan.google_reviews_enabled, resto.google_reviews_enabled, planTierKey !== 'basic');
   const multiLanguageEnabled = resolveWithToggle(saasPlan.multi_language_enabled, resto.multi_language_enabled, true);
   const modifiersEnabled = resolveWithToggle(saasPlan.modifiers_enabled, resto.modifiers_enabled, true);
-  const watermarkRemovalEnabled = isFieldTrue(saasPlan.watermark_removal_enabled, true);
+  const watermarkRemovalEnabled = isComplimentary ? true : isFieldTrue(saasPlan.watermark_removal_enabled, true);
   const customDomainEnabled = isComplimentary ? true : isFieldTrue(saasPlan.custom_domain_enabled, isUnlimited);
-  const analyticsExportEnabled = isFieldTrue(saasPlan.analytics_export_enabled, true);
-  const gstInvoiceEnabled = isFieldTrue(saasPlan.gst_invoice_enabled, true);
+  const analyticsExportEnabled = isComplimentary ? true : isFieldTrue(saasPlan.analytics_export_enabled, true);
+  const gstInvoiceEnabled = isComplimentary ? true : isFieldTrue(saasPlan.gst_invoice_enabled, true);
   const aiReviewEnabled = isComplimentary ? true : isFieldTrue(saasPlan.ai_review_enabled, true);
   const kdsEnabled = isComplimentary ? true : isFieldTrue(saasPlan.kds_enabled, isUnlimited);
   const bluetoothKotEnabled = isComplimentary ? true : isFieldTrue(saasPlan.bluetooth_kot_enabled, isUnlimited);
@@ -978,12 +978,12 @@ function extractScanSpace(req) {
   let tableNumber = null;
 
   if (req.query.space_type) {
-    spaceType = String(req.query.space_type).toLowerCase().trim();
+    spaceType = normalizeSpaceType(req.query.space_type);
   } else if (req.query.cinema || req.query.seat || (req.query.screen && req.query.row)) {
     spaceType = 'cinema_seat';
   } else if (req.query.room) {
     spaceType = 'room';
-  } else if (req.query.counter) {
+  } else if ('counter' in req.query || String(req.query.space_number || '').trim().toLowerCase() === 'counter') {
     spaceType = 'counter';
   } else if (req.query.cabin) {
     spaceType = 'cabin';
@@ -1012,8 +1012,10 @@ function extractScanSpace(req) {
     tableNumber = String(req.query.vip).trim();
   } else if (req.query.table || req.query.t || req.query.tableno || req.query.tbl) {
     tableNumber = String(req.query.table || req.query.t || req.query.tableno || req.query.tbl).trim();
-  } else if (req.query.counter) {
+  } else if ('counter' in req.query || spaceType === 'counter') {
     tableNumber = 'COUNTER';
+  } else if (req.query.space_number) {
+    tableNumber = String(req.query.space_number).trim();
   }
 
   return {

@@ -44,14 +44,11 @@ export const SERVICE_MODELS = Object.freeze([
 ]);
 
 export const BUSINESS_TYPE_ALIASES = Object.freeze({
-  'bakery': 'restaurant',
-  'bakery_confectionery': 'restaurant',
-  'sweets': 'restaurant',
-  'sweet_shop': 'restaurant',
-  'sweet': 'restaurant',
-  'fast_food': 'restaurant',
-  'fast_food_qsr': 'restaurant',
-  'qsr': 'restaurant',
+  'bakery': 'bakery_confectionery',
+  'sweets': 'sweet_shop',
+  'sweet': 'sweet_shop',
+  'fast_food': 'fast_food_qsr',
+  'qsr': 'fast_food_qsr',
   'hotel': 'hotel_resort',
   'resort': 'hotel_resort',
   'cinema': 'cinema_theatre',
@@ -213,6 +210,10 @@ export function isServiceModelValidForBusinessType(businessType, serviceModel) {
  * @returns {string}
  */
 export function resolveServiceModelForBusinessType(businessType, currentServiceModel = null) {
+  if (currentServiceModel && isServiceModelValidForBusinessType(businessType, currentServiceModel)) {
+    const cleanService = String(currentServiceModel).trim().toLowerCase();
+    return SERVICE_MODEL_ALIASES[cleanService] || cleanService;
+  }
   return resolveBusinessCategoryFromType(businessType);
 }
 
@@ -238,6 +239,10 @@ export function resolveBusinessProfile(restaurant = {}) {
     business_type = rawBiz;
   } else if (rawBiz && BUSINESS_TYPE_ALIASES[rawBiz]) {
     business_type = BUSINESS_TYPE_ALIASES[rawBiz];
+  } else if (!rawBiz && (SERVICE_MODEL_ALIASES[rawService] || rawService) === 'hotel') {
+    business_type = 'hotel_resort';
+  } else if (!rawBiz && (SERVICE_MODEL_ALIASES[rawService] || rawService) === 'cinema') {
+    business_type = 'cinema_theatre';
   } else if (legacyResto === 'bakery') {
     business_type = 'bakery_confectionery';
   } else if (legacyResto === 'cafe') {
@@ -283,7 +288,7 @@ export function resolveBusinessProfile(restaurant = {}) {
     business_type,
     food_type,
     service_model,
-    legacy_resto_type: safeResto.resto_type || 'pure_veg',
+    legacy_resto_type: safeResto.resto_type || food_type || 'veg_nonveg',
     is_pure_veg
   };
 }
@@ -366,8 +371,8 @@ export function getAvailableSpaceTypesForBusiness(businessType, serviceModel, op
  * @returns {{ id: string, label: string, singular: string, plural: string, badge: string, param: string }}
  */
 export function getSpaceConfig(prefix = 'table') {
-  const t = String(prefix || 'table').toLowerCase();
-  if (t === 'cinema_seat' || t === 'cinema') {
+  const t = String(prefix || 'table').trim().toLowerCase();
+  if (t === 'cinema_seat' || t === 'cinema' || t === 'seat' || t.includes('cinema')) {
     return { id: 'cinema_seat', label: '🎬 Cinema Seat', singular: 'Cinema Seat', plural: 'Cinema Seats', badge: 'CINEMA SEAT', param: 'cinema' };
   }
   if (t === 'cabin') {
@@ -378,6 +383,9 @@ export function getSpaceConfig(prefix = 'table') {
   }
   if (t === 'vip' || t === 'lounge') {
     return { id: 'vip', label: '👑 VIP Lounge', singular: 'VIP Lounge', plural: 'VIP Lounges', badge: 'VIP LOUNGE', param: 'vip' };
+  }
+  if (t === 'counter' || t === 'takeaway' || t === 'billing_counter') {
+    return { id: 'counter', label: '⚡ Billing Counter', singular: 'Counter', plural: 'Counters', badge: 'BILLING COUNTER', param: 'counter' };
   }
   return { id: 'table', label: '🍽️ Dining Table', singular: 'Table', plural: 'Tables', badge: 'TABLE NO.', param: 'table' };
 }

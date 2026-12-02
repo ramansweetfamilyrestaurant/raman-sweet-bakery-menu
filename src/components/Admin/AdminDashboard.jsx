@@ -337,7 +337,9 @@ export default function AdminDashboard({
         ai_review_enabled: infoData.ai_review_enabled === 1 || infoData.ai_review_enabled === true || infoData.ai_review_enabled === '1',
         bluetooth_kot_enabled: infoData.bluetooth_kot_enabled === 1 || infoData.bluetooth_kot_enabled === true || infoData.bluetooth_kot_enabled === '1',
         kds_enabled: (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === 1 || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === true || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === '1',
-        kds_screen_enabled: infoData.kds_screen_enabled !== undefined ? infoData.kds_screen_enabled : 1,
+        kds_screen_enabled: infoData.kds_screen_enabled !== undefined
+          ? infoData.kds_screen_enabled
+          : (((infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === 1 || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === true || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === '1') ? 1 : 0),
         dual_printer_enabled: (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === 1 || (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === true || (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === '1',
         theme_color: infoData.theme_color || 'gold',
         table_verification_mode: infoData.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
@@ -398,6 +400,8 @@ export default function AdminDashboard({
       filters_visibility: defaultVis
     };
   });
+  const settingsFormRef = useRef(settingsForm);
+  settingsFormRef.current = settingsForm;
 
   const [combos, setCombos] = useState(() => getInitialAdminState('combos', []));
   const [comboModalData, setComboModalData] = useState(null);
@@ -2725,29 +2729,45 @@ export default function AdminDashboard({
   };
 
   const handleAddTable = async (customCount = null, targetPrefix = null) => {
-    const prefix = targetPrefix || settingsForm.table_prefix || 'table';
+    const latestForm = settingsFormRef.current || settingsForm || {};
+    const prefix = targetPrefix || latestForm.table_prefix || 'table';
+    const prevPrefix = latestForm.table_prefix || 'table';
     const field = getSpaceField(prefix);
     const spaceInfo = getSpaceConfig(prefix);
-    const currentCount = Number(settingsForm[field]) || 0;
+    const currentCount = Number(latestForm[field]) || 0;
     const newCount = customCount !== null ? Math.max(0, Number(customCount)) : (currentCount + 1);
-    const updatedForm = { ...settingsForm, [field]: newCount, table_prefix: prefix };
+    const updatedForm = { ...latestForm, [field]: newCount, table_prefix: prefix };
+    settingsFormRef.current = updatedForm;
     setSettingsForm(updatedForm);
     setRestaurantInfo(prev => prev ? ({ ...prev, [field]: newCount, table_prefix: prefix }) : prev);
     setTableNumber(String(Math.max(1, newCount)));
     showToast(`✅ Total ${spaceInfo.plural}: ${newCount}`, 2000);
 
     const currentSlug = propSlug || localStorage.getItem('touchqr_admin_slug') || (restaurantInfo && restaurantInfo.slug) || '';
+    const restoreAddCache = () => {
+      if (!currentSlug) return;
+      try {
+        localStorage.setItem(`touchqr_table_prefix_${currentSlug}`, prevPrefix);
+        const cached = localStorage.getItem(`admin_cache_${currentSlug}_info`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          parsed[field] = currentCount;
+          parsed.table_prefix = prevPrefix;
+          localStorage.setItem(`admin_cache_${currentSlug}_info`, JSON.stringify(parsed));
+        }
+      } catch { }
+    };
     if (currentSlug) {
-      localStorage.setItem(`touchqr_table_prefix_${currentSlug}`, prefix);
-      const cached = localStorage.getItem(`admin_cache_${currentSlug}_info`);
-      if (cached) {
-        try {
+      try {
+        localStorage.setItem(`touchqr_table_prefix_${currentSlug}`, prefix);
+        const cached = localStorage.getItem(`admin_cache_${currentSlug}_info`);
+        if (cached) {
           const parsed = JSON.parse(cached);
           parsed[field] = newCount;
           parsed.table_prefix = prefix;
           localStorage.setItem(`admin_cache_${currentSlug}_info`, JSON.stringify(parsed));
-        } catch { }
-      }
+        }
+      } catch { }
     }
 
     try {
@@ -2761,36 +2781,37 @@ export default function AdminDashboard({
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        // Revert local optimistic state upon rejection
-        setSettingsForm(prev => ({ ...prev, [field]: currentCount }));
-        setRestaurantInfo(prev => prev ? ({ ...prev, [field]: currentCount }) : prev);
-        if (currentSlug) {
-          const cached = localStorage.getItem(`admin_cache_${currentSlug}_info`);
-          if (cached) {
-            try {
-              const parsed = JSON.parse(cached);
-              parsed[field] = currentCount;
-              localStorage.setItem(`admin_cache_${currentSlug}_info`, JSON.stringify(parsed));
-            } catch { }
-          }
-        }
+        setSettingsForm(prev => {
+          const rolled = { ...(prev || {}), [field]: currentCount, table_prefix: prevPrefix };
+          settingsFormRef.current = rolled;
+          return rolled;
+        });
+        setRestaurantInfo(prev => prev ? ({ ...prev, [field]: currentCount, table_prefix: prevPrefix }) : prev);
+        restoreAddCache();
         alert(errData.message || errData.error || 'Cannot update space count. Plan limit reached or feature locked.');
         return false;
       }
       return true;
     } catch (err) {
       console.error('Failed to add space unit:', err);
-      setSettingsForm(prev => ({ ...prev, [field]: currentCount }));
-      setRestaurantInfo(prev => prev ? ({ ...prev, [field]: currentCount }) : prev);
+      setSettingsForm(prev => {
+        const rolled = { ...(prev || {}), [field]: currentCount, table_prefix: prevPrefix };
+        settingsFormRef.current = rolled;
+        return rolled;
+      });
+      setRestaurantInfo(prev => prev ? ({ ...prev, [field]: currentCount, table_prefix: prevPrefix }) : prev);
+      restoreAddCache();
       return false;
     }
   };
 
   const handleDeleteTable = async (tableNumToDelete = null, targetPrefix = null) => {
-    const prefix = targetPrefix || settingsForm.table_prefix || 'table';
+    const latestForm = settingsFormRef.current || settingsForm || {};
+    const prefix = targetPrefix || latestForm.table_prefix || 'table';
+    const prevPrefix = latestForm.table_prefix || 'table';
     const field = getSpaceField(prefix);
     const spaceInfo = getSpaceConfig(prefix);
-    const currentCount = Number(settingsForm[field]) || 0;
+    const currentCount = Number(latestForm[field]) || 0;
     if (currentCount <= 0) {
       showToast(`⚠️ No ${spaceInfo.plural.toLowerCase()} to remove!`, 2000);
       return false;
@@ -2827,31 +2848,55 @@ export default function AdminDashboard({
     }
 
     const newCount = Math.max(0, currentCount - 1);
-    let nextInactive = settingsForm.inactive_spaces || '';
+    const prevInactive = latestForm.inactive_spaces || '';
     const keyToRemove = `${prefix}:${targetNum}`.toLowerCase();
-    if (nextInactive.includes(keyToRemove)) {
-      nextInactive = nextInactive.split(',').filter(k => k.trim().toLowerCase() !== keyToRemove).join(',');
-    }
+    const numOnlyToRemove = String(targetNum).trim().toLowerCase();
+    const nextInactive = String(prevInactive)
+      .split(',')
+      .map(k => k.trim())
+      .filter(Boolean)
+      .filter(k => {
+        const kl = k.toLowerCase();
+        if (kl === keyToRemove) return false;
+        if (prefix === 'table' && kl === numOnlyToRemove) return false;
+        return true;
+      })
+      .join(',');
 
-    const updatedForm = { ...settingsForm, [field]: newCount, table_prefix: prefix, inactive_spaces: nextInactive };
+    const updatedForm = { ...latestForm, [field]: newCount, table_prefix: prefix, inactive_spaces: nextInactive };
+    settingsFormRef.current = updatedForm;
     setSettingsForm(updatedForm);
     setRestaurantInfo(prev => prev ? ({ ...prev, [field]: newCount, table_prefix: prefix, inactive_spaces: nextInactive }) : prev);
     setTableNumber(String(Math.max(1, Math.min(Number(tableNumber || 1), newCount))));
     showToast(`🗑️ ${spaceInfo.singular} ${targetNum} removed. Total: ${newCount}`, 2000);
 
     const currentSlug = propSlug || localStorage.getItem('touchqr_admin_slug') || (restaurantInfo && restaurantInfo.slug) || '';
+    const restoreDeleteCache = () => {
+      if (!currentSlug) return;
+      try {
+        localStorage.setItem(`touchqr_table_prefix_${currentSlug}`, prevPrefix);
+        const cached = localStorage.getItem(`admin_cache_${currentSlug}_info`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          parsed[field] = currentCount;
+          parsed.table_prefix = prevPrefix;
+          parsed.inactive_spaces = prevInactive;
+          localStorage.setItem(`admin_cache_${currentSlug}_info`, JSON.stringify(parsed));
+        }
+      } catch { }
+    };
     if (currentSlug) {
-      localStorage.setItem(`touchqr_table_prefix_${currentSlug}`, prefix);
-      const cached = localStorage.getItem(`admin_cache_${currentSlug}_info`);
-      if (cached) {
-        try {
+      try {
+        localStorage.setItem(`touchqr_table_prefix_${currentSlug}`, prefix);
+        const cached = localStorage.getItem(`admin_cache_${currentSlug}_info`);
+        if (cached) {
           const parsed = JSON.parse(cached);
           parsed[field] = newCount;
           parsed.table_prefix = prefix;
           parsed.inactive_spaces = nextInactive;
           localStorage.setItem(`admin_cache_${currentSlug}_info`, JSON.stringify(parsed));
-        } catch { }
-      }
+        }
+      } catch { }
     }
 
     try {
@@ -2865,16 +2910,26 @@ export default function AdminDashboard({
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        setSettingsForm(prev => ({ ...prev, [field]: currentCount, inactive_spaces: settingsForm.inactive_spaces || '' }));
-        setRestaurantInfo(prev => prev ? ({ ...prev, [field]: currentCount, inactive_spaces: settingsForm.inactive_spaces || '' }) : prev);
+        setSettingsForm(prev => {
+          const rolled = { ...(prev || {}), [field]: currentCount, table_prefix: prevPrefix, inactive_spaces: prevInactive };
+          settingsFormRef.current = rolled;
+          return rolled;
+        });
+        setRestaurantInfo(prev => prev ? ({ ...prev, [field]: currentCount, table_prefix: prevPrefix, inactive_spaces: prevInactive }) : prev);
+        restoreDeleteCache();
         alert(errData.message || errData.error || 'Cannot remove space while active orders exist or server rejected request.');
         return false;
       }
       return true;
     } catch (err) {
       console.error('Failed to delete space unit:', err);
-      setSettingsForm(prev => ({ ...prev, [field]: currentCount, inactive_spaces: settingsForm.inactive_spaces || '' }));
-      setRestaurantInfo(prev => prev ? ({ ...prev, [field]: currentCount, inactive_spaces: settingsForm.inactive_spaces || '' }) : prev);
+      setSettingsForm(prev => {
+        const rolled = { ...(prev || {}), [field]: currentCount, table_prefix: prevPrefix, inactive_spaces: prevInactive };
+        settingsFormRef.current = rolled;
+        return rolled;
+      });
+      setRestaurantInfo(prev => prev ? ({ ...prev, [field]: currentCount, table_prefix: prevPrefix, inactive_spaces: prevInactive }) : prev);
+      restoreDeleteCache();
       return false;
     }
   };
@@ -2882,37 +2937,36 @@ export default function AdminDashboard({
   // ⏸️ / 🟢 Toggle Space Active / Paused State
   const handleToggleSpaceActive = async (spaceKey) => {
     if (!spaceKey) return;
-    const prevInactiveStr = settingsForm.inactive_spaces || '';
-    const currentInactive = String(prevInactiveStr).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    const latestForm = settingsFormRef.current || settingsForm || {};
+    const prevInactiveStr = latestForm.inactive_spaces || '';
     const keyLower = String(spaceKey).trim().toLowerCase();
-    let nextInactiveList;
-    let isNowActive;
-
-    if (currentInactive.includes(keyLower)) {
-      nextInactiveList = currentInactive.filter(k => k !== keyLower);
-      isNowActive = true;
-    } else {
-      nextInactiveList = [...currentInactive, keyLower];
-      isNowActive = false;
-    }
-
+    const currentInactive = String(prevInactiveStr).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    const isNowActive = currentInactive.includes(keyLower);
+    const nextInactiveList = isNowActive
+      ? currentInactive.filter(k => k !== keyLower)
+      : [...currentInactive, keyLower];
     const nextInactiveStr = nextInactiveList.join(',');
-    setSettingsForm(prev => ({ ...prev, inactive_spaces: nextInactiveStr }));
+
+    const nextForm = { ...latestForm, inactive_spaces: nextInactiveStr };
+    settingsFormRef.current = nextForm;
+    setSettingsForm(nextForm);
     setRestaurantInfo(prev => prev ? ({ ...prev, inactive_spaces: nextInactiveStr }) : prev);
 
     showToast(isNowActive ? `🟢 ${spaceKey} is now Active (Online)` : `⏸️ ${spaceKey} is now Paused (Offline)`, 2500);
 
     const currentSlug = propSlug || localStorage.getItem('touchqr_admin_slug') || (restaurantInfo && restaurantInfo.slug) || '';
-    if (currentSlug) {
-      const cached = localStorage.getItem(`admin_cache_${currentSlug}_info`);
-      if (cached) {
-        try {
+    const writeInactiveCache = (valStr) => {
+      if (!currentSlug) return;
+      try {
+        const cached = localStorage.getItem(`admin_cache_${currentSlug}_info`);
+        if (cached) {
           const parsed = JSON.parse(cached);
-          parsed.inactive_spaces = nextInactiveStr;
+          parsed.inactive_spaces = valStr;
           localStorage.setItem(`admin_cache_${currentSlug}_info`, JSON.stringify(parsed));
-        } catch { }
-      }
-    }
+        }
+      } catch { }
+    };
+    writeInactiveCache(nextInactiveStr);
 
     try {
       const res = await fetch('/api/admin/settings', {
@@ -2924,14 +2978,24 @@ export default function AdminDashboard({
         body: JSON.stringify({ inactive_spaces: nextInactiveStr })
       });
       if (!res.ok) {
-        setSettingsForm(prev => ({ ...prev, inactive_spaces: prevInactiveStr }));
+        setSettingsForm(prev => {
+          const rolled = { ...(prev || {}), inactive_spaces: prevInactiveStr };
+          settingsFormRef.current = rolled;
+          return rolled;
+        });
         setRestaurantInfo(prev => prev ? ({ ...prev, inactive_spaces: prevInactiveStr }) : prev);
+        writeInactiveCache(prevInactiveStr);
         showToast('❌ Failed to update space status on server.', 2500);
       }
     } catch (err) {
       console.error('Failed to toggle space status:', err);
-      setSettingsForm(prev => ({ ...prev, inactive_spaces: prevInactiveStr }));
+      setSettingsForm(prev => {
+        const rolled = { ...(prev || {}), inactive_spaces: prevInactiveStr };
+        settingsFormRef.current = rolled;
+        return rolled;
+      });
       setRestaurantInfo(prev => prev ? ({ ...prev, inactive_spaces: prevInactiveStr }) : prev);
+      writeInactiveCache(prevInactiveStr);
     }
   };
 
@@ -3083,7 +3147,9 @@ export default function AdminDashboard({
           ai_require_approval: (infoData.ai_require_approval !== undefined && infoData.ai_require_approval !== null) ? Boolean(infoData.ai_require_approval === 1 || infoData.ai_require_approval === true) : true,
           bluetooth_kot_enabled: infoData.bluetooth_kot_enabled === 1 || infoData.bluetooth_kot_enabled === true || infoData.bluetooth_kot_enabled === '1',
           kds_enabled: (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === 1 || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === true || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === '1',
-          kds_screen_enabled: infoData.kds_screen_enabled !== undefined ? infoData.kds_screen_enabled : 1,
+          kds_screen_enabled: infoData.kds_screen_enabled !== undefined
+            ? infoData.kds_screen_enabled
+            : (((infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === 1 || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === true || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === '1') ? 1 : 0),
           dual_printer_enabled: (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === 1 || (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === true || (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === '1',
           theme_color: infoData.theme_color || 'gold',
           table_verification_mode: infoData.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',

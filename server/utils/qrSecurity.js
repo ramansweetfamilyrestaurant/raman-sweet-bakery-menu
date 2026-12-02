@@ -101,10 +101,10 @@ export function resolveRequestSpaceType(spaceType, rawTable, resto = {}) {
     return normalizeSpaceType(explicit);
   }
   const tableStr = String(rawTable || '').trim();
-  if (
-    /^(?:screen\s*\d+|s?\d+[\-_:][a-z0-9]+[\-_:]\d+)/i.test(tableStr) ||
-    /(?:table|tbl|cinema|seat|cabin|room|vip|counter)/i.test(tableStr)
-  ) {
+  if (/^(?:screen\s*\d+|s?\d+[\-_:][a-z0-9]+[\-_:]\d+)/i.test(tableStr)) {
+    return 'cinema_seat';
+  }
+  if (/(?:table|tbl|cinema|seat|cabin|room|vip|counter)/i.test(tableStr)) {
     return normalizeSpaceType(tableStr);
   }
   const prefix = String(resto?.table_prefix || '').trim();
@@ -128,10 +128,10 @@ export function normalizeSpaceNumber(num) {
   if (!s) return '';
 
   const strippedEmoji = s.replace(/^(?:🍽️|🛋️|🏨|👑|🎬|🧾|\s)+/gu, '').trim();
-  if (strippedEmoji.toLowerCase() === 'counter') return 'COUNTER';
+  if (/^counter(?:\s*[:#\-]\s*counter)?$/i.test(strippedEmoji)) return 'COUNTER';
 
   // Standardize cinema seat pattern: Screen 1 - Row A - Seat 12, S1-A-12, Screen 1, Row A, Seat 12 (supports alphanumeric rows like A1)
-  const cinemaMatch = s.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z0-9]+)[\-_:](\d+))/i);
+  const cinemaMatch = strippedEmoji.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z0-9]+)[\-_:](\d+))/i);
   if (cinemaMatch) {
     const screen = String(parseInt(cinemaMatch[1] || cinemaMatch[4], 10));
     const row = (cinemaMatch[2] || cinemaMatch[5]).toUpperCase();
@@ -139,8 +139,8 @@ export function normalizeSpaceNumber(num) {
     return `S${screen}-${row}-${seat}`;
   }
 
-  // Strip common label prefixes at word/delimiter boundaries (avoids corrupting names like "Seattle")
-  const cleaned = s.replace(/^(?:(?:table|cabin|room|vip|counter|tbl|seat)(?:[\s#.\-:]+|(?=\d|$))|#(?=\d)|🍽️|🛋️|🏨|👑|🎬|🧾|\s)+/i, '').trim();
+  // Strip common label prefixes at word/delimiter boundaries (avoids corrupting names like "Seattle" or "T-Lounge")
+  const cleaned = s.replace(/^(?:(?:vip\s+lounge|hotel\s+room|private\s+cabin|table|cabin|room|vip|counter|tbl|seat|t(?=[-.\s#]*\d))(?:[\s#.\-:]+|(?=\d|$))|#(?=\d)|🍽️|🛋️|🏨|👑|🎬|🧾|\s)+/i, '').trim();
   if (!cleaned) return '';
 
   // If numeric, strip leading zeroes (e.g. "05" -> "5")

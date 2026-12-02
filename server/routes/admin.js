@@ -359,15 +359,18 @@ async function processExternalImageUrl(imageUrl, restaurantId, entityType = 'dis
   if (!imageUrl || typeof imageUrl !== 'string' || (!restaurantId && entityType !== 'superadmin' && entityType !== 'branding')) return imageUrl;
 
   const trimmedUrl = imageUrl.trim();
+  const lowerUrl = trimmedUrl.toLowerCase();
   if (trimmedUrl.startsWith('/api/r2-proxy/') || trimmedUrl === '/uploads/logo.jpg' || trimmedUrl.startsWith('/uploads/') || trimmedUrl.startsWith('/images/')) {
     return trimmedUrl;
   }
 
-  if (trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://')) {
-    if (trimmedUrl.includes('.r2.dev/restaurants/')) {
-      const idx = trimmedUrl.indexOf('restaurants/');
-      return `/api/r2-proxy/${trimmedUrl.substring(idx)}`;
-    }
+  if (lowerUrl.startsWith('http://') || lowerUrl.startsWith('https://')) {
+    try {
+      const parsedR2 = new URL(trimmedUrl);
+      if (parsedR2.hostname.toLowerCase().endsWith('.r2.dev') && parsedR2.pathname.startsWith('/restaurants/')) {
+        return `/api/r2-proxy/${parsedR2.pathname.slice(1)}`;
+      }
+    } catch (_) { }
 
     try {
       console.log(`🌐 [AUTO R2 PIPELINE] Intercepted external URL: ${trimmedUrl}`);
@@ -707,20 +710,20 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       max_categories: (r.max_categories !== undefined && r.max_categories !== null) ? Number(r.max_categories) : ((saasPlan.max_categories !== undefined && saasPlan.max_categories !== null) ? Number(saasPlan.max_categories) : (isUnlimitedPlan ? 9999 : ((saasPlan.category_limit !== undefined && saasPlan.category_limit !== null) ? Number(saasPlan.category_limit) : (tierKey === 'basic' ? 10 : 50)))),
       max_combos: (r.max_combos !== undefined && r.max_combos !== null) ? Number(r.max_combos) : ((saasPlan.max_combos !== undefined && saasPlan.max_combos !== null) ? Number(saasPlan.max_combos) : (isUnlimitedPlan ? 9999 : (tierKey === 'basic' ? 3 : 10))),
       max_tables: (r.max_tables !== undefined && r.max_tables !== null) ? Number(r.max_tables) : ((saasPlan.max_tables !== undefined && saasPlan.max_tables !== null) ? Number(saasPlan.max_tables) : (isUnlimitedPlan ? 9999 : ((saasPlan.table_limit !== undefined && saasPlan.table_limit !== null) ? Number(saasPlan.table_limit) : (tierKey === 'basic' ? 20 : 100)))),
-      tables_enabled: isValTrue(saasPlan.tables_enabled, true),
-      cabins_enabled: isValTrue(saasPlan.cabins_enabled, tierKey !== 'basic'),
+      tables_enabled: isComplimentary ? true : isValTrue(saasPlan.tables_enabled, true),
+      cabins_enabled: isComplimentary ? true : isValTrue(saasPlan.cabins_enabled, tierKey !== 'basic'),
       max_cabins: isUnlimitedPlan ? 9999 : ((saasPlan.max_cabins !== undefined && saasPlan.max_cabins !== null) ? Number(saasPlan.max_cabins) : (tierKey === 'basic' ? 0 : 4)),
-      vip_enabled: isValTrue(saasPlan.vip_enabled, tierKey !== 'basic'),
+      vip_enabled: isComplimentary ? true : isValTrue(saasPlan.vip_enabled, tierKey !== 'basic'),
       max_vip: isUnlimitedPlan ? 9999 : ((saasPlan.max_vip !== undefined && saasPlan.max_vip !== null) ? Number(saasPlan.max_vip) : (tierKey === 'basic' ? 0 : 2)),
-      rooms_enabled: isValTrue(saasPlan.rooms_enabled, true),
-      screens_enabled: isValTrue(saasPlan.screens_enabled, true),
-      seats_enabled: isValTrue(saasPlan.seats_enabled, true),
+      rooms_enabled: isComplimentary ? true : isValTrue(saasPlan.rooms_enabled, true),
+      screens_enabled: isComplimentary ? true : isValTrue(saasPlan.screens_enabled, true),
+      seats_enabled: isComplimentary ? true : isValTrue(saasPlan.seats_enabled, true),
       max_staff_accounts: isUnlimitedPlan ? 9999 : ((r.max_staff_accounts !== undefined && r.max_staff_accounts !== null) ? Number(r.max_staff_accounts) : ((saasPlan.max_staff_accounts !== undefined && saasPlan.max_staff_accounts !== null) ? Number(saasPlan.max_staff_accounts) : (tierKey === 'basic' ? 2 : 5))),
       order_retention_days: (isUnlimitedPlan || isComplimentary) ? 365 : ((saasPlan.order_retention_days !== undefined && saasPlan.order_retention_days !== null && Number(saasPlan.order_retention_days) > 0) ? Number(saasPlan.order_retention_days) : ((r.order_retention_days !== undefined && r.order_retention_days !== null && Number(r.order_retention_days) > 0) ? Number(r.order_retention_days) : (tierKey === 'basic' ? 30 : 90))),
-      modifiers_enabled: isValTrue(saasPlan.modifiers_enabled, true),
-      staff_roles_enabled: isValTrue(saasPlan.staff_roles_enabled, true),
-      whatsapp_enabled: isValTrue(saasPlan.whatsapp_ordering_enabled ?? saasPlan.whatsapp_enabled, tierKey !== 'basic'),
-      direct_ordering_enabled: isValTrue(saasPlan.direct_ordering_enabled, isUnlimitedPlan),
+      modifiers_enabled: isComplimentary ? true : isValTrue(saasPlan.modifiers_enabled, true),
+      staff_roles_enabled: isComplimentary ? true : isValTrue(saasPlan.staff_roles_enabled, true),
+      whatsapp_enabled: isComplimentary ? true : isValTrue(saasPlan.whatsapp_ordering_enabled ?? saasPlan.whatsapp_enabled, tierKey !== 'basic'),
+      direct_ordering_enabled: isComplimentary ? true : isValTrue(saasPlan.direct_ordering_enabled, isUnlimitedPlan),
       counter_ordering_enabled: (() => {
         if (isComplimentary) return true;
         const isPlanAllowed = (saasPlan.counter_ordering_enabled !== undefined && saasPlan.counter_ordering_enabled !== null)
@@ -731,27 +734,27 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
         // If SaaS Plan has it ON, it's allowed! If OFF, it's blocked!
         return Boolean(isPlanAllowed);
       })(),
-      audio_alarm_enabled: isValTrue(saasPlan.audio_alarm_enabled, true),
-      order_status_whatsapp_enabled: isValTrue(saasPlan.order_status_whatsapp_enabled, true),
-      kds_enabled: isValTrue(saasPlan.kds_enabled, isUnlimitedPlan),
-      bluetooth_kot_enabled: isValTrue(saasPlan.bluetooth_kot_enabled, isUnlimitedPlan),
+      audio_alarm_enabled: isComplimentary ? true : isValTrue(saasPlan.audio_alarm_enabled, true),
+      order_status_whatsapp_enabled: isComplimentary ? true : isValTrue(saasPlan.order_status_whatsapp_enabled, true),
+      kds_enabled: isComplimentary ? true : isValTrue(saasPlan.kds_enabled, isUnlimitedPlan),
+      bluetooth_kot_enabled: isComplimentary ? true : isValTrue(saasPlan.bluetooth_kot_enabled, isUnlimitedPlan),
       google_reviews_enabled: isComplimentary ? true : isValTrue(saasPlan.google_reviews_enabled, tierKey !== 'basic'),
       ai_review_enabled: isComplimentary ? true : isValTrue(saasPlan.ai_review_enabled, true),
-      stories_enabled: isValTrue(saasPlan.stories_enabled, true),
-      gst_invoice_enabled: isValTrue(saasPlan.gst_invoice_enabled, true),
+      stories_enabled: isComplimentary ? true : isValTrue(saasPlan.stories_enabled, true),
+      gst_invoice_enabled: isComplimentary ? true : isValTrue(saasPlan.gst_invoice_enabled, true),
       analytics_export_enabled: resolvePlanAnalyticsExport(isComplimentary, planRows && planRows.length > 0 ? planRows[0] : null),
-      multi_language_enabled: isValTrue(saasPlan.multi_language_enabled, true),
-      watermark_removal_enabled: isValTrue(saasPlan.watermark_removal_enabled, true),
-      custom_domain_enabled: isValTrue(saasPlan.custom_domain_enabled, isUnlimitedPlan),
-      dual_printer_enabled: isValTrue(saasPlan.dual_printer_enabled, isUnlimitedPlan),
-      max_rooms: (r.max_rooms !== undefined && r.max_rooms !== null) ? Number(r.max_rooms) : ((saasPlan.max_rooms !== undefined && saasPlan.max_rooms !== null) ? Number(saasPlan.max_rooms) : 9999),
-      max_screens: (r.max_screens !== undefined && r.max_screens !== null) ? Number(r.max_screens) : ((saasPlan.max_screens !== undefined && saasPlan.max_screens !== null) ? Number(saasPlan.max_screens) : 9999),
-      max_seats: (r.max_seats !== undefined && r.max_seats !== null) ? Number(r.max_seats) : ((saasPlan.max_seats !== undefined && saasPlan.max_seats !== null) ? Number(saasPlan.max_seats) : 9999),
-      amenities_booking_enabled: isValTrue(saasPlan.amenities_booking_enabled, true),
-      seat_runner_dispatch_enabled: isValTrue(saasPlan.seat_runner_dispatch_enabled, true),
-      interval_rush_mode_enabled: isValTrue(saasPlan.interval_rush_mode_enabled, true),
+      multi_language_enabled: isComplimentary ? true : isValTrue(saasPlan.multi_language_enabled, true),
+      watermark_removal_enabled: isComplimentary ? true : isValTrue(saasPlan.watermark_removal_enabled, true),
+      custom_domain_enabled: isComplimentary ? true : isValTrue(saasPlan.custom_domain_enabled, isUnlimitedPlan),
+      dual_printer_enabled: isComplimentary ? true : isValTrue(saasPlan.dual_printer_enabled, isUnlimitedPlan),
+      max_rooms: isUnlimitedPlan ? 9999 : ((r.max_rooms !== undefined && r.max_rooms !== null) ? Number(r.max_rooms) : ((saasPlan.max_rooms !== undefined && saasPlan.max_rooms !== null) ? Number(saasPlan.max_rooms) : 9999)),
+      max_screens: isUnlimitedPlan ? 9999 : ((r.max_screens !== undefined && r.max_screens !== null) ? Number(r.max_screens) : ((saasPlan.max_screens !== undefined && saasPlan.max_screens !== null) ? Number(saasPlan.max_screens) : 9999)),
+      max_seats: isUnlimitedPlan ? 9999 : ((r.max_seats !== undefined && r.max_seats !== null) ? Number(r.max_seats) : ((saasPlan.max_seats !== undefined && saasPlan.max_seats !== null) ? Number(saasPlan.max_seats) : 9999)),
+      amenities_booking_enabled: isComplimentary ? true : isValTrue(saasPlan.amenities_booking_enabled, true),
+      seat_runner_dispatch_enabled: isComplimentary ? true : isValTrue(saasPlan.seat_runner_dispatch_enabled, true),
+      interval_rush_mode_enabled: isComplimentary ? true : isValTrue(saasPlan.interval_rush_mode_enabled, true),
       industry: saasPlan.industry || (tierKey.startsWith('hotel_') ? 'hotel' : tierKey.startsWith('cinema_') ? 'cinema' : 'restaurant'),
-      allowed_themes: (saasPlan.allowed_themes || (tierKey === 'basic' ? 'gold' : tierKey === 'pro' ? 'gold,emerald,crimson,navy' : 'ALL'))
+      allowed_themes: isComplimentary ? 'ALL' : (saasPlan.allowed_themes || (tierKey === 'basic' ? 'gold' : tierKey === 'pro' ? 'gold,emerald,crimson,navy' : 'ALL'))
     };
 
     const now = new Date();
@@ -2067,6 +2070,7 @@ const handleUpdateSettings = async (req, res) => {
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
+    req.body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
 
     const { name, tagline, logo, phone, address, openingHours, google_review_url, google_maps_url, google_reviews_enabled, filters_visibility, currency_symbol, fssai_lic_no, resto_type, business_type, food_type, service_model, business_category, whatsapp_number, whatsapp_enabled, theme_color, latitude, longitude, max_distance_meters, gst_enabled, gstin_number, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats, table_prefix, order_retention_days, custom_domain, location_initialized, owner_name, owner_email, city, state, pincode, table_verification_mode, staff_verification_timeout_seconds, counter_ordering_enabled, inactive_spaces, upi_id, upi_payee_name, print_upi_qr, ai_review_tone, ai_review_language, ai_brand_instructions, ai_auto_replies, ai_require_approval, order_alarm_enabled, kds_screen_enabled, menu_preferences } = req.body;
 
@@ -2147,7 +2151,7 @@ const handleUpdateSettings = async (req, res) => {
         const retResto = retRestoRows?.[0] || {};
         const isCompRet = isAuthoritativeComplimentaryTenant(retResto);
         const retTier = String(retResto.plan_tier || 'basic').toLowerCase();
-        const isUnlRet = retTier === 'enterprise' || retTier === 'vip_ultra' || retTier === 'vip_ultra_plan' || retTier === 'vip';
+        const isUnlRet = retTier.includes('enterprise') || retTier === 'vip_ultra' || retTier === 'vip_ultra_plan' || retTier === 'vip';
         if (!isCompRet && !isUnlRet) {
           const planRetRows = await query('SELECT order_retention_days FROM saas_plans WHERE LOWER(key) = $1', [retTier]);
           const planRetVal = planRetRows?.[0]?.order_retention_days;
@@ -2260,6 +2264,23 @@ const handleUpdateSettings = async (req, res) => {
           return res.status(400).json({ error: 'Please enter a valid UPI ID / VPA (e.g. merchant@upi or 9876543210@paytm)!' });
         }
         cleanUpiId = trimmed || null;
+      } else {
+        return res.status(400).json({ error: 'Please enter a valid UPI ID / VPA (e.g. merchant@upi or 9876543210@paytm)!' });
+      }
+    }
+
+    let cleanFssaiLicNo = undefined;
+    if (fssai_lic_no !== undefined) {
+      if (fssai_lic_no === null || fssai_lic_no === '') {
+        cleanFssaiLicNo = '';
+      } else if (typeof fssai_lic_no !== 'string') {
+        return res.status(400).json({ error: 'FSSAI license number must be a valid text string.' });
+      } else {
+        const trimmedFssai = fssai_lic_no.trim();
+        if (trimmedFssai.length > 100 || /[\r\n\0<>]/.test(trimmedFssai)) {
+          return res.status(400).json({ error: 'FSSAI license number must be 100 characters or fewer and contain no invalid characters.' });
+        }
+        cleanFssaiLicNo = trimmedFssai;
       }
     }
 
@@ -2310,12 +2331,17 @@ const handleUpdateSettings = async (req, res) => {
           return res.status(400).json({ error: 'Please enter a valid email address (e.g. owner@example.com)!' });
         }
         cleanOwnerEmail = trimmed;
+      } else {
+        return res.status(400).json({ error: 'Please enter a valid email address (e.g. owner@example.com)!' });
       }
     }
 
     let cleanDomain = null;
     let isCustomDomainAllowed = true;
     if (custom_domain !== undefined) {
+      if (custom_domain !== null && typeof custom_domain !== 'string') {
+        return res.status(400).json({ error: 'Custom domain must be a valid string.' });
+      }
       cleanDomain = (custom_domain || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
 
       // 🌐 AUTHORITATIVE SAAS PLAN CUSTOM DOMAIN ENFORCEMENT
@@ -2325,12 +2351,12 @@ const handleUpdateSettings = async (req, res) => {
       }
       const isComplimentary = isAuthoritativeComplimentaryTenant(restoRows[0]);
       const currentPlanTier = (restoRows[0]?.plan_tier || 'basic').toLowerCase();
-      isCustomDomainAllowed = isComplimentary;
+      isCustomDomainAllowed = req.user?.role === 'superadmin' || isComplimentary;
       if (!isCustomDomainAllowed) {
         const planRows = await query('SELECT custom_domain_enabled FROM saas_plans WHERE LOWER(key) = $1', [currentPlanTier]);
         isCustomDomainAllowed = planRows && planRows.length > 0
-          ? (planRows[0].custom_domain_enabled === 1 || planRows[0].custom_domain_enabled === true || planRows[0].custom_domain_enabled === '1')
-          : false;
+          ? (planRows[0].custom_domain_enabled === 1 || planRows[0].custom_domain_enabled === true || planRows[0].custom_domain_enabled === '1' || planRows[0].custom_domain_enabled === 'true')
+          : (currentPlanTier.includes('enterprise') || currentPlanTier === 'vip_ultra' || currentPlanTier === 'vip_ultra_plan' || currentPlanTier === 'vip');
       }
 
       if (cleanDomain && !isCustomDomainAllowed) {
@@ -2403,7 +2429,26 @@ const handleUpdateSettings = async (req, res) => {
       }
     }
 
-    const visJson = typeof filters_visibility === 'object' ? JSON.stringify(filters_visibility) : filters_visibility;
+    let visJson = undefined;
+    if (filters_visibility !== undefined) {
+      if (filters_visibility === null) {
+        visJson = null;
+      } else if (typeof filters_visibility === 'object' && !Array.isArray(filters_visibility)) {
+        visJson = JSON.stringify(filters_visibility);
+      } else if (typeof filters_visibility === 'string') {
+        try {
+          const parsedVis = JSON.parse(filters_visibility);
+          if (!parsedVis || typeof parsedVis !== 'object' || Array.isArray(parsedVis)) {
+            return res.status(400).json({ error: 'filters_visibility must be a JSON object.' });
+          }
+          visJson = filters_visibility;
+        } catch (_) {
+          return res.status(400).json({ error: 'Invalid filters_visibility JSON payload.' });
+        }
+      } else {
+        return res.status(400).json({ error: 'Invalid filters_visibility format.' });
+      }
+    }
 
     let processedLogo = null;
     if (logo !== undefined) {
@@ -2532,9 +2577,12 @@ const handleUpdateSettings = async (req, res) => {
 
       const parseSpaceInput = (val, existingVal, fieldName) => {
         if (val === undefined || val === null) return Number(existingVal) || 0;
-        const num = Number(val);
-        if (isNaN(num) || num < 0 || !Number.isInteger(num)) {
+        if (typeof val === 'boolean' || (typeof val === 'string' && val.trim() === '')) {
           throw new Error(`${fieldName} count must be a non-negative integer`);
+        }
+        const num = Number(val);
+        if (isNaN(num) || num < 0 || num > 9999 || !Number.isInteger(num)) {
+          throw new Error(`${fieldName} count must be a non-negative integer between 0 and 9999`);
         }
         return num;
       };
@@ -2875,7 +2923,7 @@ const handleUpdateSettings = async (req, res) => {
       cleanReviewUrlRes.provided ? cleanReviewUrlRes.value : null,
       visJson !== undefined ? visJson : null,
       resolvedCurrencySymbol !== undefined ? resolvedCurrencySymbol : null,
-      fssai_lic_no !== undefined ? fssai_lic_no : null,
+      cleanFssaiLicNo !== undefined ? cleanFssaiLicNo : null,
       resto_type !== undefined ? resto_type : null,
       whatsapp_number !== undefined ? whatsapp_number : null,
       whatsapp_enabled !== undefined ? (whatsapp_enabled !== false && whatsapp_enabled !== 0 ? 1 : 0) : null,
@@ -3125,6 +3173,7 @@ router.post('/qr/generate', authenticateToken, requireActiveSubscription, async 
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) return res.status(401).json({ error: 'Restaurant identity missing from authentication context' });
+    req.body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
 
     // Ensure authorized admin cannot sign tokens for another tenant
     if (req.body.restaurant_id && Number(req.body.restaurant_id) !== Number(targetId) && req.user?.role !== 'superadmin') {
@@ -3139,6 +3188,8 @@ router.post('/qr/generate', authenticateToken, requireActiveSubscription, async 
     if (!resto.qr_secret || String(resto.qr_secret).trim() === '') {
       resto.qr_secret = generateRestaurantQrSecret();
       await query('UPDATE restaurants SET qr_secret = $1 WHERE id = $2', [resto.qr_secret, resto.id]);
+      clearSubStatusCache(targetId);
+      clearRestoResolveCache();
     }
 
     const generateSingle = (rawType, rawNum) => {
@@ -3162,16 +3213,20 @@ router.post('/qr/generate', authenticateToken, requireActiveSubscription, async 
 
     const { space_type, space_number, spaces } = req.body;
 
-    if (Array.isArray(spaces) && spaces.length > 0) {
+    if (Array.isArray(spaces)) {
+      if (spaces.length === 0) {
+        return res.status(400).json({ error: 'At least one space is required to generate QR tokens.' });
+      }
       if (spaces.length > 200) {
         return res.status(400).json({ error: 'Cannot generate more than 200 QR tokens in a single batch.' });
       }
       const results = spaces.map(sp => {
-        const item = generateSingle(sp.space_type || sp.spaceType, sp.space_number || sp.spaceNumber || sp.identifier);
+        const safeSp = (sp && typeof sp === 'object') ? sp : {};
+        const item = generateSingle(safeSp.space_type || safeSp.spaceType, safeSp.space_number || safeSp.spaceNumber || safeSp.identifier);
         return {
           ...item,
-          original_space_type: sp.space_type || sp.spaceType,
-          original_space_number: sp.space_number || sp.spaceNumber || sp.identifier
+          original_space_type: safeSp.space_type || safeSp.spaceType,
+          original_space_number: safeSp.space_number || safeSp.spaceNumber || safeSp.identifier
         };
       });
       return res.json({ success: true, count: results.length, items: results });
@@ -3258,12 +3313,28 @@ router.get('/cinema/screens', authenticateToken, requireActiveSubscription, asyn
       ORDER BY s.screen_number ASC
     `, [targetId]);
 
-    res.json({ success: true, screens: screens || [] });
+    const normalized = (screens || []).map(s => ({
+      ...s,
+      seat_count: Number(s.seat_count) || 0
+    }));
+    res.json({ success: true, screens: normalized });
   } catch (err) {
     console.error('Fetch cinema screens error:', err);
     res.status(500).json({ error: 'Failed to fetch cinema screens' });
   }
 });
+
+// Helper: invalidate tenant resolve & menu bundle caches after cinema structural mutations
+async function invalidateTenantCinemaCache(targetId) {
+  clearSubStatusCache(targetId);
+  clearRestoResolveCache();
+  try {
+    const slugRows = await query('SELECT slug FROM restaurants WHERE id = $1', [targetId]);
+    if (slugRows?.[0]?.slug) {
+      clearMenuBundleCache(slugRows[0].slug);
+    }
+  } catch (_) { }
+}
 
 // POST /api/admin/cinema/screens - Create a new screen
 router.post('/cinema/screens', authenticateToken, requireActiveSubscription, async (req, res) => {
@@ -3271,12 +3342,12 @@ router.post('/cinema/screens', authenticateToken, requireActiveSubscription, asy
     const targetId = req.user?.restaurant_id;
     if (!targetId) return res.status(401).json({ error: 'Restaurant identity is missing' });
 
-    const { screen_number, name } = req.body;
+    const { screen_number, name } = (req.body && typeof req.body === 'object') ? req.body : {};
     const num = parseInt(screen_number, 10);
-    if (isNaN(num) || num <= 0) {
-      return res.status(400).json({ error: 'invalid_screen_number', message: 'Screen number must be a positive integer' });
+    if (isNaN(num) || num <= 0 || num > 999) {
+      return res.status(400).json({ error: 'invalid_screen_number', message: 'Screen number must be a positive integer between 1 and 999' });
     }
-    const cleanName = String(name || `Screen ${num}`).trim().substring(0, 100);
+    const cleanName = ((name !== undefined && name !== null && String(name).trim()) || `Screen ${num}`).trim().substring(0, 100);
 
     // 🛡️ AUTHORITATIVE SAAS PLAN MAX_SCREENS QUOTA CHECK
     const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
@@ -3325,6 +3396,9 @@ router.post('/cinema/screens', authenticateToken, requireActiveSubscription, asy
       RETURNING *
     `, [targetId, num, cleanName]);
 
+    await invalidateTenantCinemaCache(targetId);
+    await logAudit(targetId, req.user?.role || 'restaurant_admin', 'CINEMA_SCREEN_CREATED', `Created Screen ${num} (${cleanName})`);
+
     res.json({ success: true, screen: result[0] });
   } catch (err) {
     console.error('Create cinema screen error:', err);
@@ -3338,7 +3412,83 @@ router.put('/cinema/screens/:id', authenticateToken, requireActiveSubscription, 
     const targetId = req.user?.restaurant_id;
     const screenId = parsePositiveInt(req.params.id);
     if (!screenId) return res.status(400).json({ error: 'Valid screen ID is required' });
-    const { name, active } = req.body;
+    const { name, active } = (req.body && typeof req.body === 'object') ? req.body : {};
+
+    let activeBool = null;
+    if (active !== undefined && active !== null) {
+      if (active === true || active === 1 || active === '1' || String(active).toLowerCase() === 'true') {
+        activeBool = true;
+      } else if (active === false || active === 0 || active === '0' || String(active).toLowerCase() === 'false') {
+        activeBool = false;
+      } else {
+        return res.status(400).json({ error: 'invalid_input', message: 'Screen active flag must be a boolean' });
+      }
+    }
+
+    const existingRows = await query(
+      'SELECT * FROM restaurant_cinema_screens WHERE id = $1 AND restaurant_id = $2',
+      [screenId, targetId]
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ error: 'Screen not found' });
+    }
+    const existingScreen = existingRows[0];
+    const wasActive = existingScreen.active === true || existingScreen.active === 1 || existingScreen.active === '1' || String(existingScreen.active).toLowerCase() === 'true';
+
+    if (activeBool === true && !wasActive) {
+      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+      const currentResto = restoRows[0] || {};
+      const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
+      if (!isComplimentary) {
+        const planTier = (currentResto.plan_tier || 'cinema_pro').toLowerCase();
+        const planRows = await query('SELECT max_screens, screens_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
+        const planRow = planRows?.[0] || {};
+        if (planRow.screens_enabled === 0 || planRow.screens_enabled === false) {
+          return res.status(403).json({
+            success: false,
+            error: 'feature_locked',
+            feature: 'screens_enabled',
+            message: 'Cinema screens are disabled in your current SaaS plan.'
+          });
+        }
+        const maxScreensAllowed = (planRow.max_screens !== undefined && planRow.max_screens !== null) ? Number(planRow.max_screens) : 9999;
+        const countRes = await query('SELECT COUNT(*) as count FROM restaurant_cinema_screens WHERE restaurant_id = $1 AND active = true AND id != $2', [targetId, screenId]);
+        const activeScreens = Number(countRes[0]?.count) || 0;
+        if (activeScreens >= maxScreensAllowed) {
+          return res.status(403).json({
+            success: false,
+            error: 'plan_limit_reached',
+            resource: 'screens',
+            limit: maxScreensAllowed,
+            current_count: activeScreens,
+            message: `Your current SaaS plan allows a maximum of ${maxScreensAllowed} active Audi Screen${maxScreensAllowed > 1 ? 's' : ''}.`
+          });
+        }
+      }
+    }
+
+    if (activeBool === false && wasActive) {
+      const screenPattern = `S${existingScreen.screen_number}-%`;
+      const activeOrders = await query(
+        `SELECT id, table_number FROM orders
+         WHERE restaurant_id = $1
+           AND UPPER(COALESCE(table_number, '')) LIKE $2
+           AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled')
+           AND COALESCE(is_settled, 0) = 0
+         LIMIT 1`,
+        [targetId, screenPattern]
+      );
+      if (activeOrders && activeOrders.length > 0) {
+        return res.status(409).json({
+          error: 'active_orders_exist',
+          message: `Cannot deactivate Screen ${existingScreen.screen_number} while active unsettled orders exist on ${activeOrders[0].table_number}.`
+        });
+      }
+    }
+
+    const cleanName = (name !== undefined && name !== null && String(name).trim() !== '')
+      ? String(name).trim().substring(0, 100)
+      : null;
 
     const result = await query(`
       UPDATE restaurant_cinema_screens
@@ -3347,11 +3497,10 @@ router.put('/cinema/screens/:id', authenticateToken, requireActiveSubscription, 
           updated_at = CURRENT_TIMESTAMP
       WHERE id = $3 AND restaurant_id = $4
       RETURNING *
-    `, [name ? String(name).trim() : null, typeof active === 'boolean' ? active : null, screenId, targetId]);
+    `, [cleanName, activeBool, screenId, targetId]);
 
-    if (!result || result.length === 0) {
-      return res.status(404).json({ error: 'Screen not found' });
-    }
+    await invalidateTenantCinemaCache(targetId);
+    await logAudit(targetId, req.user?.role || 'restaurant_admin', 'CINEMA_SCREEN_UPDATED', `Updated Screen ${existingScreen.screen_number} (ID: ${screenId})`);
 
     res.json({ success: true, screen: result[0] });
   } catch (err) {
@@ -3367,6 +3516,31 @@ router.delete('/cinema/screens/:id', authenticateToken, requireActiveSubscriptio
     const screenId = parsePositiveInt(req.params.id);
     if (!screenId) return res.status(400).json({ error: 'Valid screen ID is required' });
 
+    const existingRows = await query(
+      'SELECT id, screen_number, name FROM restaurant_cinema_screens WHERE id = $1 AND restaurant_id = $2',
+      [screenId, targetId]
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ error: 'Screen not found' });
+    }
+    const existingScreen = existingRows[0];
+
+    const activeOrders = await query(
+      `SELECT id, table_number FROM orders
+       WHERE restaurant_id = $1
+         AND UPPER(COALESCE(table_number, '')) LIKE $2
+         AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled')
+         AND COALESCE(is_settled, 0) = 0
+       LIMIT 1`,
+      [targetId, `S${existingScreen.screen_number}-%`]
+    );
+    if (activeOrders && activeOrders.length > 0) {
+      return res.status(409).json({
+        error: 'active_orders_exist',
+        message: `Cannot delete Screen ${existingScreen.screen_number} while active unsettled orders exist on ${activeOrders[0].table_number}.`
+      });
+    }
+
     const result = await query(
       'DELETE FROM restaurant_cinema_screens WHERE id = $1 AND restaurant_id = $2 RETURNING id',
       [screenId, targetId]
@@ -3375,6 +3549,9 @@ router.delete('/cinema/screens/:id', authenticateToken, requireActiveSubscriptio
     if (!result || result.length === 0) {
       return res.status(404).json({ error: 'Screen not found' });
     }
+
+    await invalidateTenantCinemaCache(targetId);
+    await logAudit(targetId, req.user?.role || 'restaurant_admin', 'CINEMA_SCREEN_DELETED', `Deleted Screen ${existingScreen.screen_number} (${existingScreen.name || screenId})`);
 
     res.json({ success: true, message: 'Screen and seats deleted successfully' });
   } catch (err) {
@@ -3420,14 +3597,14 @@ router.get('/cinema/seats', authenticateToken, requireActiveSubscription, async 
 router.post('/cinema/seats/batch', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
-    const { screen_id, row_label, seat_start = 1, seat_end = 10 } = req.body;
+    const { screen_id, row_label, seat_start = 1, seat_end = 10 } = (req.body && typeof req.body === 'object') ? req.body : {};
     const sid = parseInt(screen_id, 10);
     const row = String(row_label || '').trim().toUpperCase();
     const start = parseInt(seat_start, 10);
     const end = parseInt(seat_end, 10);
 
-    if (!sid || !row || isNaN(start) || isNaN(end) || start > end || start < 1 || end > 100) {
-      return res.status(400).json({ error: 'invalid_input', message: 'Valid screen, row label (e.g. A), and seat range (1 to 100) required.' });
+    if (!sid || !row || !/^[A-Z0-9]{1,8}$/.test(row) || isNaN(start) || isNaN(end) || start > end || start < 1 || end > 100) {
+      return res.status(400).json({ error: 'invalid_input', message: 'Valid screen, alphanumeric row label (e.g. A, max 8 chars), and seat range (1 to 100) required.' });
     }
 
     const screenCheck = await query(
@@ -3493,6 +3670,9 @@ router.post('/cinema/seats/batch', authenticateToken, requireActiveSubscription,
       if (ins && ins.length > 0) addedCount++;
     }
 
+    await invalidateTenantCinemaCache(targetId);
+    await logAudit(targetId, req.user?.role || 'restaurant_admin', 'CINEMA_SEATS_BATCH_ADDED', `Configured ${addedCount} seats in Screen ${screenNum} Row ${row} (${start}-${end})`);
+
     res.json({ success: true, message: `Successfully configured ${addedCount} seats in Row ${row}.` });
   } catch (err) {
     console.error('Batch add cinema seats error:', err);
@@ -3507,6 +3687,35 @@ router.delete('/cinema/seats/:id', authenticateToken, requireActiveSubscription,
     const seatId = parsePositiveInt(req.params.id);
     if (!seatId) return res.status(400).json({ error: 'Valid seat ID is required' });
 
+    const existingRows = await query(
+      `SELECT st.id, st.seat_code, st.row_label, st.seat_number, sc.screen_number
+       FROM restaurant_cinema_seats st
+       JOIN restaurant_cinema_screens sc ON st.screen_id = sc.id
+       WHERE st.id = $1 AND st.restaurant_id = $2`,
+      [seatId, targetId]
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ error: 'Seat not found' });
+    }
+    const seatRow = existingRows[0];
+    const canonicalCode = `S${seatRow.screen_number}-${String(seatRow.row_label || '').toUpperCase()}-${seatRow.seat_number}`;
+
+    const activeOrders = await query(
+      `SELECT id, table_number FROM orders
+       WHERE restaurant_id = $1
+         AND UPPER(COALESCE(table_number, '')) IN ($2, $3)
+         AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled')
+         AND COALESCE(is_settled, 0) = 0
+       LIMIT 1`,
+      [targetId, canonicalCode.toUpperCase(), String(seatRow.seat_code || canonicalCode).toUpperCase()]
+    );
+    if (activeOrders && activeOrders.length > 0) {
+      return res.status(409).json({
+        error: 'active_orders_exist',
+        message: `Cannot delete seat ${canonicalCode} while an active unsettled order exists.`
+      });
+    }
+
     const result = await query(
       'DELETE FROM restaurant_cinema_seats WHERE id = $1 AND restaurant_id = $2 RETURNING id',
       [seatId, targetId]
@@ -3515,6 +3724,9 @@ router.delete('/cinema/seats/:id', authenticateToken, requireActiveSubscription,
     if (!result || result.length === 0) {
       return res.status(404).json({ error: 'Seat not found' });
     }
+
+    await invalidateTenantCinemaCache(targetId);
+    await logAudit(targetId, req.user?.role || 'restaurant_admin', 'CINEMA_SEAT_DELETED', `Deleted seat ${canonicalCode} (ID: ${seatId})`);
 
     res.json({ success: true, message: 'Seat deleted successfully' });
   } catch (err) {
@@ -3929,8 +4141,8 @@ router.post('/printers/test', authenticateToken, requireActiveSubscription, asyn
   }
 });
 
-// Change Admin Password
-router.post('/change-password', authenticateToken, async (req, res) => {
+// Change Admin Username / Password (supports both POST /change-password and PUT /change-credentials)
+const handleChangeCredentials = async (req, res) => {
   try {
     const { currentPassword, newUsername, newPassword } = req.body || {};
     if (typeof currentPassword !== 'string' || !currentPassword) {
@@ -3950,8 +4162,14 @@ router.post('/change-password', authenticateToken, async (req, res) => {
     }
 
     let updatedUsername = admin.username;
-    if (newUsername && typeof newUsername === 'string' && newUsername.trim() !== '') {
+    if (newUsername !== undefined && newUsername !== null && String(newUsername).trim() !== '') {
+      if (typeof newUsername !== 'string') {
+        return res.status(400).json({ error: 'New username must be a valid string' });
+      }
       const cleanNewUser = newUsername.trim();
+      if (cleanNewUser.length > 100 || /[\r\n\0<>]/.test(cleanNewUser)) {
+        return res.status(400).json({ error: 'Username must be 100 characters or fewer and contain no invalid characters' });
+      }
       const userCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND id != $2', [cleanNewUser, adminId]);
       if (userCheck.length > 0) {
         return res.status(400).json({ error: 'Username already in use' });
@@ -3973,6 +4191,12 @@ router.post('/change-password', authenticateToken, async (req, res) => {
 
     await query('UPDATE admins SET username = $1, password_hash = $2 WHERE id = $3', [updatedUsername, updatedHash, adminId]);
 
+    const token = jwt.sign(
+      { id: admin.id, username: updatedUsername, role: admin.role || 'restaurant_admin', restaurant_id: admin.restaurant_id },
+      JWT_SECRET,
+      { expiresIn: '30d' }
+    );
+
     const targetId = admin.restaurant_id || req.user?.restaurant_id;
     const changeSummary = [];
     if (passwordUpdated) changeSummary.push('password updated');
@@ -3988,12 +4212,14 @@ router.post('/change-password', authenticateToken, async (req, res) => {
       detailsMsg
     );
 
-    res.json({ success: true, username: updatedUsername });
+    res.json({ success: true, username: updatedUsername, token, message: 'Credentials updated successfully!' });
   } catch (err) {
-    console.error('Change password error:', err);
-    res.status(500).json({ error: 'Failed to update password' });
+    console.error('Change credentials error:', err);
+    res.status(500).json({ error: 'Failed to update credentials' });
   }
-});
+};
+router.post('/change-password', authenticateToken, handleChangeCredentials);
+router.put('/change-credentials', authenticateToken, handleChangeCredentials);
 
 // POST /api/admin/pos-order (Dedicated Counter POS Quick-Billing Endpoint)
 router.post('/pos-order', authenticateToken, requireActiveSubscription, async (req, res) => {

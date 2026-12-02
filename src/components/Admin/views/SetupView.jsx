@@ -67,6 +67,21 @@ const restaurantMarkerIcon = L.divIcon({
   popupAnchor: [0, -36]
 });
 
+function escapeSetupHtml(str) {
+  if (str === undefined || str === null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const isSetupFlagOn = (val, fallback = false) => {
+  if (val === undefined || val === null) return fallback;
+  return val !== false && val !== 0 && val !== '0' && String(val).trim().toLowerCase() !== 'false';
+};
+
 function EmbeddedLocationMap({ lat, lng, radius, restaurantName, onLocationChange }) {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
@@ -98,7 +113,7 @@ function EmbeddedLocationMap({ lat, lng, radius, restaurantName, onLocationChang
       }).addTo(map);
 
       if (restaurantName) {
-        marker.bindPopup(`<strong>${restaurantName}</strong><br><span style="font-size:11px;color:#64748B">Business Location</span>`);
+        marker.bindPopup(`<strong>${escapeSetupHtml(restaurantName)}</strong><br><span style="font-size:11px;color:#64748B">Business Location</span>`);
       }
 
       const circle = L.circle([safeLat, safeLng], {
@@ -539,31 +554,24 @@ export default function SetupView({
 
   // Location & GPS Full-Page State
   const [hasUnsavedLocation, setHasUnsavedLocation] = useState(false);
-  const [initialLocationSnapshot, setInitialLocationSnapshot] = useState({
-    address: settingsForm?.address || '',
-    latitude: settingsForm?.latitude || 26.6500,
-    longitude: settingsForm?.longitude || 84.5800,
-    max_distance_meters: settingsForm?.max_distance_meters || 500,
-    require_location_verification: settingsForm?.require_location_verification !== false,
-    verify_before_table_ordering: settingsForm?.verify_before_table_ordering !== false,
-    allow_outside_geofence: settingsForm?.allow_outside_geofence === true,
-    show_permission_explanation: settingsForm?.show_permission_explanation !== false,
-    outside_geofence_action: settingsForm?.outside_geofence_action || 'block'
+  const buildLocationSnapshot = (form) => ({
+    address: form?.address || '',
+    latitude: form?.latitude || 26.6500,
+    longitude: form?.longitude || 84.5800,
+    max_distance_meters: form?.max_distance_meters || 500,
+    require_location_verification: form?.require_location_verification !== false,
+    verify_before_table_ordering: form?.verify_before_table_ordering !== false,
+    allow_outside_geofence: form?.allow_outside_geofence === true,
+    show_permission_explanation: form?.show_permission_explanation !== false,
+    outside_geofence_action: form?.outside_geofence_action || 'block',
+    table_verification_mode: form?.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
+    staff_verification_timeout_seconds: Math.min(600, Math.max(30, parseInt(form?.staff_verification_timeout_seconds, 10) || 120))
   });
+  const [initialLocationSnapshot, setInitialLocationSnapshot] = useState(() => buildLocationSnapshot(settingsForm));
 
   useEffect(() => {
     if (hasUnsavedLocation) return;
-    setInitialLocationSnapshot({
-      address: settingsForm?.address || '',
-      latitude: settingsForm?.latitude || 26.6500,
-      longitude: settingsForm?.longitude || 84.5800,
-      max_distance_meters: settingsForm?.max_distance_meters || 500,
-      require_location_verification: settingsForm?.require_location_verification !== false,
-      verify_before_table_ordering: settingsForm?.verify_before_table_ordering !== false,
-      allow_outside_geofence: settingsForm?.allow_outside_geofence === true,
-      show_permission_explanation: settingsForm?.show_permission_explanation !== false,
-      outside_geofence_action: settingsForm?.outside_geofence_action || 'block'
-    });
+    setInitialLocationSnapshot(buildLocationSnapshot(settingsForm));
   }, [
     hasUnsavedLocation,
     settingsForm?.id,
@@ -575,7 +583,9 @@ export default function SetupView({
     settingsForm?.verify_before_table_ordering,
     settingsForm?.allow_outside_geofence,
     settingsForm?.show_permission_explanation,
-    settingsForm?.outside_geofence_action
+    settingsForm?.outside_geofence_action,
+    settingsForm?.table_verification_mode,
+    settingsForm?.staff_verification_timeout_seconds
   ]);
 
   const [testLocationState, setTestLocationState] = useState({
@@ -647,15 +657,7 @@ export default function SetupView({
   const handleDiscardLocationChanges = () => {
     setSettingsForm(prev => ({
       ...prev,
-      address: initialLocationSnapshot.address,
-      latitude: initialLocationSnapshot.latitude,
-      longitude: initialLocationSnapshot.longitude,
-      max_distance_meters: initialLocationSnapshot.max_distance_meters,
-      require_location_verification: initialLocationSnapshot.require_location_verification,
-      verify_before_table_ordering: initialLocationSnapshot.verify_before_table_ordering,
-      allow_outside_geofence: initialLocationSnapshot.allow_outside_geofence,
-      show_permission_explanation: initialLocationSnapshot.show_permission_explanation,
-      outside_geofence_action: initialLocationSnapshot.outside_geofence_action
+      ...initialLocationSnapshot
     }));
     setHasUnsavedLocation(false);
   };
@@ -664,22 +666,23 @@ export default function SetupView({
     if (savingForm) return;
     setSavingForm(true);
     try {
-      await handleSaveSettings({
-        ...settingsForm,
-        location_initialized: true
-      });
-      setHasUnsavedLocation(false);
-      setInitialLocationSnapshot({
+      const locationPatch = {
         address: settingsForm.address || '',
-        latitude: settingsForm.latitude || 26.6500,
-        longitude: settingsForm.longitude || 84.5800,
+        latitude: Number.isFinite(Number(settingsForm.latitude)) ? Number(settingsForm.latitude) : 26.6500,
+        longitude: Number.isFinite(Number(settingsForm.longitude)) ? Number(settingsForm.longitude) : 84.5800,
         max_distance_meters: settingsForm.max_distance_meters || 500,
         require_location_verification: settingsForm.require_location_verification !== false,
         verify_before_table_ordering: settingsForm.verify_before_table_ordering !== false,
         allow_outside_geofence: settingsForm.allow_outside_geofence === true,
         show_permission_explanation: settingsForm.show_permission_explanation !== false,
-        outside_geofence_action: settingsForm.outside_geofence_action || 'block'
-      });
+        outside_geofence_action: settingsForm.outside_geofence_action || 'block',
+        table_verification_mode: settingsForm.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
+        staff_verification_timeout_seconds: Math.min(600, Math.max(30, parseInt(settingsForm.staff_verification_timeout_seconds, 10) || 120)),
+        location_initialized: true
+      };
+      await handleSaveSettings(locationPatch);
+      setHasUnsavedLocation(false);
+      setInitialLocationSnapshot(buildLocationSnapshot(locationPatch));
       setSaveSuccessMsg('✓ Location & GPS settings saved successfully!');
       setTimeout(() => setSaveSuccessMsg(''), 4000);
     } catch (err) {
@@ -694,7 +697,8 @@ export default function SetupView({
     '$ USD': '$',
     '€ EUR': '€',
     '£ GBP': '£',
-    AED: 'د.إ'
+    AED: 'د.إ',
+    NONE: ''
   };
   const SYMBOL_TO_PREF_CURRENCY = {
     '₹': '₹ INR',
@@ -702,10 +706,17 @@ export default function SetupView({
     '€': '€ EUR',
     '£': '£ GBP',
     'د.إ': 'AED',
-    AED: 'AED'
+    AED: 'AED',
+    '': 'NONE'
   };
-  const resolvePrefCurrencyFromSettings = (form) =>
-    form?.currency || SYMBOL_TO_PREF_CURRENCY[form?.currency_symbol] || '₹ INR';
+  const resolvePrefCurrencyFromSettings = (form) => {
+    if (form?.currency_symbol === '') return 'NONE';
+    if (form?.currency && PREF_CURRENCY_TO_SYMBOL[form.currency] !== undefined) return form.currency;
+    if (form?.currency_symbol !== undefined && form?.currency_symbol !== null && SYMBOL_TO_PREF_CURRENCY[form.currency_symbol] !== undefined) {
+      return SYMBOL_TO_PREF_CURRENCY[form.currency_symbol];
+    }
+    return '₹ INR';
+  };
   const formatTaxRateLabel = (rate) => {
     if (rate == null || rate === '') return '5% GST';
     const num = Number(rate);
@@ -838,7 +849,7 @@ export default function SetupView({
     setPrefSeoRichSnippets(settingsForm?.seo_rich_snippets ?? true);
     setPrefSocialCards(settingsForm?.social_share_cards ?? true);
     setPrefFiltersVisibility({ ...defaultFiltersVis, ...(settingsForm?.filters_visibility || {}) });
-  }, [settingsForm?.id, settingsForm?.currency_symbol, settingsForm?.menu_preferences, settingsForm?.filters_visibility]);
+  }, [settingsForm?.id, settingsForm?.currency_symbol, settingsForm?.menu_preferences, settingsForm?.filters_visibility, settingsForm?.food_type, settingsForm?.service_model, settingsForm?.tax_rate]);
 
   useEffect(() => {
     setDeviceOrderAlarm(resolveOrderAlarmEnabled(settingsForm));
@@ -918,7 +929,9 @@ export default function SetupView({
     try {
       const parsedGst = parseInt(prefGst, 10);
       const resolvedTaxRate = Number.isNaN(parsedGst) ? 5 : parsedGst;
-      const resolvedSymbol = PREF_CURRENCY_TO_SYMBOL[prefCurrency] || settingsForm.currency_symbol || '₹';
+      const resolvedSymbol = PREF_CURRENCY_TO_SYMBOL[prefCurrency] !== undefined
+        ? PREF_CURRENCY_TO_SYMBOL[prefCurrency]
+        : (settingsForm.currency_symbol != null ? settingsForm.currency_symbol : '₹');
       const prefPayload = {
         currency: prefCurrency,
         tax_rate: resolvedTaxRate,
@@ -943,8 +956,7 @@ export default function SetupView({
         seo_rich_snippets: prefSeoRichSnippets,
         social_share_cards: prefSocialCards
       };
-      const updated = {
-        ...settingsForm,
+      const updatedPatch = {
         food_type: prefFoodType,
         resto_type: prefFoodType === 'pure_veg' ? 'pure_veg' : prefFoodType === 'non_veg' ? 'non_veg' : 'veg_nonveg',
         service_model: prefServiceModel,
@@ -954,18 +966,13 @@ export default function SetupView({
         filters_visibility: prefFiltersVisibility
       };
       if (handleSaveSettings) {
-        await handleSaveSettings(updated);
+        await handleSaveSettings(updatedPatch);
       }
       if (setSettingsForm) {
         setSettingsForm(prev => ({
           ...(prev || {}),
-          food_type: prefFoodType,
-          resto_type: prefFoodType === 'pure_veg' ? 'pure_veg' : prefFoodType === 'non_veg' ? 'non_veg' : 'veg_nonveg',
-          service_model: prefServiceModel,
-          currency_symbol: resolvedSymbol,
-          ...prefPayload,
-          menu_preferences: { ...((prev && prev.menu_preferences) || {}), ...prefPayload },
-          filters_visibility: prefFiltersVisibility
+          ...updatedPatch,
+          menu_preferences: { ...((prev && prev.menu_preferences) || {}), ...prefPayload }
         }));
       }
       setPrefSaveSuccess(true);
@@ -977,13 +984,68 @@ export default function SetupView({
     }
   };
 
+  const syncPrintersToServer = async (deviceCfg) => {
+    if (!token) return;
+    const printerMode = deviceCfg.printer_mode || 'single';
+    const connType = deviceCfg.connection_type || 'browser_dialog';
+    const paperWidth = deviceCfg.printer_paper_width || '80mm';
+    const autoKot = deviceCfg.auto_print_kot ? 1 : 0;
+    const autoBill = deviceCfg.auto_print_bill ? 1 : 0;
+    const kotTarget = deviceCfg.kot_printer_target || '';
+    const billTarget = deviceCfg.bill_printer_target || '';
+    const printersPayload = [
+      {
+        role: 'main',
+        name: deviceCfg.main_printer || 'Main Receipt Printer',
+        connection_type: connType,
+        paper_width: paperWidth,
+        auto_print_kot: autoKot,
+        auto_print_bill: autoBill
+      },
+      ...((printerMode === 'dual' || kotTarget) ? [{
+        role: 'kitchen',
+        name: 'Kitchen KOT Printer',
+        connection_type: connType,
+        target_address: kotTarget,
+        paper_width: paperWidth,
+        auto_print_kot: autoKot
+      }] : []),
+      ...((printerMode === 'dual' || billTarget) ? [{
+        role: 'billing',
+        name: 'Customer Bill Printer',
+        connection_type: connType,
+        target_address: billTarget,
+        paper_width: paperWidth,
+        auto_print_bill: autoBill
+      }] : [])
+    ];
+    const printRes = await fetch('/api/admin/printers', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        printer_mode: printerMode,
+        auto_print_kot: autoKot,
+        auto_print_bill: autoBill,
+        printer_paper_width: paperWidth,
+        printers: printersPayload
+      })
+    });
+    const printData = await printRes.json().catch(() => ({}));
+    if (!printRes.ok) {
+      throw new Error(printData.message || printData.error || 'Failed to save printer configuration');
+    }
+  };
+
   const handleSaveDeviceSettings = async (e) => {
     if (e) e.preventDefault();
     setSavingForm(true);
     try {
       const deviceFields = {
         order_alarm_enabled: Boolean(deviceOrderAlarm),
-        kds_screen_enabled: deviceKdsScreen ? 1 : 0,
+        ...(isKdsPlanAllowed || !deviceKdsScreen ? { kds_screen_enabled: deviceKdsScreen ? 1 : 0 } : {}),
         printer_mode: devicePrinterMode,
         main_printer: deviceMainPrinter,
         printer_paper_width: devicePaperWidth,
@@ -996,61 +1058,10 @@ export default function SetupView({
         upi_id: deviceUpiId ? deviceUpiId.trim() : '',
         upi_payee_name: deviceUpiPayeeName ? deviceUpiPayeeName.trim() : ''
       };
-      const updated = {
-        ...settingsForm,
-        ...deviceFields
-      };
       if (handleSaveSettings) {
-        await handleSaveSettings(updated);
+        await handleSaveSettings(deviceFields);
       }
-      if (token) {
-        const printersPayload = [
-          {
-            role: 'main',
-            name: deviceMainPrinter || 'Main Receipt Printer',
-            connection_type: deviceConnectionType || 'browser_dialog',
-            paper_width: devicePaperWidth || '80mm',
-            auto_print_kot: deviceAutoPrintKot ? 1 : 0,
-            auto_print_bill: deviceAutoPrintBill ? 1 : 0
-          },
-          ...((devicePrinterMode === 'dual' || deviceKotTarget) ? [{
-            role: 'kitchen',
-            name: 'Kitchen KOT Printer',
-            connection_type: deviceConnectionType || 'browser_dialog',
-            target_address: deviceKotTarget || '',
-            paper_width: devicePaperWidth || '80mm',
-            auto_print_kot: deviceAutoPrintKot ? 1 : 0
-          }] : []),
-          ...((devicePrinterMode === 'dual' || deviceBillTarget) ? [{
-            role: 'billing',
-            name: 'Customer Bill Printer',
-            connection_type: deviceConnectionType || 'browser_dialog',
-            target_address: deviceBillTarget || '',
-            paper_width: devicePaperWidth || '80mm',
-            auto_print_bill: deviceAutoPrintBill ? 1 : 0
-          }] : [])
-        ];
-        const printRes = await fetch('/api/admin/printers', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`
-          },
-          body: JSON.stringify({
-            printer_mode: devicePrinterMode,
-            auto_print_kot: deviceAutoPrintKot ? 1 : 0,
-            auto_print_bill: deviceAutoPrintBill ? 1 : 0,
-            printer_paper_width: devicePaperWidth,
-            printers: printersPayload
-          })
-        });
-        const printData = await printRes.json().catch(() => ({}));
-        if (!printRes.ok) {
-          const msg = printData.message || printData.error || 'Failed to save printer configuration';
-          alert(msg);
-          throw new Error(msg);
-        }
-      }
+      await syncPrintersToServer(deviceFields);
       if (setSettingsForm) {
         setSettingsForm(prev => ({ ...(prev || {}), ...deviceFields }));
       }
@@ -1058,6 +1069,8 @@ export default function SetupView({
       setTimeout(() => setDeviceSaveSuccess(false), 3500);
     } catch (err) {
       console.error('Error saving device settings:', err);
+      setSaveSuccessMsg('⚠️ ' + (err?.message || 'Failed to save device settings'));
+      setTimeout(() => setSaveSuccessMsg(''), 4000);
     } finally {
       setSavingForm(false);
     }
@@ -1262,16 +1275,13 @@ export default function SetupView({
     }
   }, [historyRestoreSeq]);
 
+  const isCustomDomainPlanAllowed = Boolean(
+    isSetupFlagOn(settingsForm?.custom_domain_enabled, false) ||
+    isSetupFlagOn(restaurantInfo?.custom_domain_enabled, false) ||
+    restaurantInfo?.permissions?.custom_domain_enabled === true
+  );
+
   const renderCustomDomainField = () => {
-    const isCustomDomainPlanAllowed = Boolean(
-      settingsForm?.custom_domain_enabled === 1 ||
-      settingsForm?.custom_domain_enabled === true ||
-      settingsForm?.custom_domain_enabled === '1' ||
-      restaurantInfo?.custom_domain_enabled === 1 ||
-      restaurantInfo?.custom_domain_enabled === true ||
-      restaurantInfo?.custom_domain_enabled === '1' ||
-      restaurantInfo?.permissions?.custom_domain_enabled === true
-    );
     if (!isCustomDomainPlanAllowed) return null;
 
     return (
@@ -1323,8 +1333,15 @@ export default function SetupView({
         fetchCinemaScreens(token).catch(() => ({ success: false, screens: [] })),
         fetchCinemaSeats(token).catch(() => ({ success: false, seats: [] }))
       ]);
-      setCinemaScreens(screensRes?.screens || []);
-      setCinemaSeats(seatsRes?.seats || []);
+      const nextScreens = screensRes?.screens || [];
+      const nextSeats = seatsRes?.seats || [];
+      setCinemaScreens(nextScreens);
+      setCinemaSeats(nextSeats);
+      const activeScreenCount = nextScreens.filter(s => isSetupFlagOn(s.active, true)).length;
+      const activeSeatCount = nextSeats.filter(st => isSetupFlagOn(st.active, true)).length;
+      if (setSettingsForm) {
+        setSettingsForm(prev => prev ? ({ ...prev, total_screens: activeScreenCount, total_seats: activeSeatCount }) : prev);
+      }
     } catch (err) {
       console.error('Error loading cinema data:', err);
     } finally {
@@ -1333,10 +1350,10 @@ export default function SetupView({
   };
 
   useEffect(() => {
-    if (isCinema && token) {
+    if (isCinema && token && (openDrawer === 'cinema' || cinemaScreens.length === 0)) {
       loadCinemaData();
     }
-  }, [isCinema, token]);
+  }, [isCinema, token, openDrawer]);
 
   const handleOpenAddScreen = () => {
     const nextNum = cinemaScreens.length > 0
@@ -1350,7 +1367,7 @@ export default function SetupView({
 
   const handleOpenEditScreen = (screen) => {
     setEditingScreen(screen);
-    setScreenForm({ screen_number: String(screen.screen_number), name: screen.name || `Screen ${screen.screen_number}`, active: screen.active !== false });
+    setScreenForm({ screen_number: String(screen.screen_number), name: screen.name || `Screen ${screen.screen_number}`, active: isSetupFlagOn(screen.active, true) });
     setShowScreenModal(true);
     setCinemaMsg(null);
   };
@@ -1457,6 +1474,23 @@ export default function SetupView({
     }
   };
 
+  useEffect(() => {
+    if (!activePrefModal && !activeBpModal && !securityModal && !dbConfirmType && !showScreenModal && !showCancelModal && !planToChange && !showPrinterPairingModal) return;
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (showScreenModal && !savingScreen) setShowScreenModal(false);
+      else if (securityModal && !secSaving) setSecurityModal(null);
+      else if (dbConfirmType && !dbRunningAction) setDbConfirmType(null);
+      else if (showPrinterPairingModal) setShowPrinterPairingModal(false);
+      else if (activePrefModal) setActivePrefModal(null);
+      else if (activeBpModal) setActiveBpModal(null);
+      else if (showCancelModal && !actionLoading) setShowCancelModal(false);
+      else if (planToChange && !actionLoading) setPlanToChange(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activePrefModal, activeBpModal, securityModal, secSaving, dbConfirmType, dbRunningAction, showScreenModal, savingScreen, showCancelModal, planToChange, actionLoading, showPrinterPairingModal]);
+
   const handleFormSave = async (e) => {
     if (e) e.preventDefault();
     if (savingForm) return;
@@ -1467,28 +1501,94 @@ export default function SetupView({
         if (rawRooms !== undefined && rawRooms !== null && rawRooms !== '') {
           const num = Number(rawRooms);
           if (isNaN(num) || num < 0 || !Number.isInteger(num)) {
-            alert('Total Guest Rooms must be a non-negative whole integer (0 or more).');
+            setSaveSuccessMsg('⚠️ Total Guest Rooms must be a non-negative whole integer (0 or more).');
             setSavingForm(false);
             return;
           }
         }
       }
 
-      const updated = {
-        ...settingsForm,
-        ...(isHotel ? { total_rooms: settingsForm.total_rooms !== undefined && settingsForm.total_rooms !== '' ? Math.max(0, parseInt(settingsForm.total_rooms, 10) || 0) : 0 } : {})
-      };
+      let scopedPatch;
+      if (openDrawer === 'profile') {
+        const nextDomain = (settingsForm.custom_domain || '').trim();
+        const prevDomain = (restaurantInfo?.custom_domain || '').trim();
+        scopedPatch = {
+          name: settingsForm.name,
+          tagline: settingsForm.tagline,
+          theme_color: settingsForm.theme_color || settingsForm.theme,
+          logo: settingsForm.logo,
+          owner_name: settingsForm.owner_name,
+          owner_email: settingsForm.owner_email,
+          phone: settingsForm.phone,
+          fssai_lic_no: settingsForm.fssai_lic_no,
+          openingHours: settingsForm.openingHours,
+          address: settingsForm.address,
+          google_maps_url: settingsForm.google_maps_url,
+          ...((isCustomDomainPlanAllowed || nextDomain !== prevDomain) ? { custom_domain: nextDomain } : {}),
+          ...(isHotel ? { total_rooms: settingsForm.total_rooms !== undefined && settingsForm.total_rooms !== '' ? Math.max(0, parseInt(settingsForm.total_rooms, 10) || 0) : 0 } : {})
+        };
+      } else if (openDrawer === 'devices') {
+        scopedPatch = {
+          order_alarm_enabled: resolveOrderAlarmEnabled(settingsForm),
+          ...(isKdsPlanAllowed || !isSetupFlagOn(settingsForm.kds_screen_enabled, false)
+            ? { kds_screen_enabled: isSetupFlagOn(settingsForm.kds_screen_enabled, false) ? 1 : 0 }
+            : {}),
+          printer_mode: settingsForm.printer_mode || 'single',
+          main_printer: settingsForm.main_printer || 'Main Receipt Printer',
+          printer_paper_width: settingsForm.printer_paper_width || '80mm',
+          connection_type: settingsForm.connection_type || 'browser_dialog',
+          auto_print_kot: Boolean(settingsForm.auto_print_kot),
+          auto_print_bill: Boolean(settingsForm.auto_print_bill),
+          kot_printer_target: settingsForm.kot_printer_target || '',
+          bill_printer_target: settingsForm.bill_printer_target || '',
+          print_upi_qr: isSetupFlagOn(settingsForm.print_upi_qr, true) ? 1 : 0,
+          upi_id: (settingsForm.upi_id || '').trim(),
+          upi_payee_name: (settingsForm.upi_payee_name || '').trim()
+        };
+      } else if (openDrawer === 'menu') {
+        const gstOn = isSetupFlagOn(settingsForm.gst_enabled, false);
+        const gstinVal = (settingsForm.gstin_number || '').trim().toUpperCase();
+        const sym = settingsForm.currency_symbol != null ? settingsForm.currency_symbol : '₹';
+        const resolvedCurr = SYMBOL_TO_PREF_CURRENCY[sym] ?? 'NONE';
+        scopedPatch = {
+          food_type: settingsForm.food_type,
+          resto_type: settingsForm.resto_type,
+          currency_symbol: sym,
+          currency: resolvedCurr,
+          menu_preferences: { ...(settingsForm.menu_preferences || {}), currency: resolvedCurr },
+          gst_enabled: gstOn ? 1 : 0,
+          gstin_number: gstOn ? gstinVal : '',
+          print_upi_qr: isSetupFlagOn(settingsForm.print_upi_qr, true) ? 1 : 0,
+          upi_id: settingsForm.upi_id || '',
+          upi_payee_name: settingsForm.upi_payee_name || '',
+          counter_ordering_enabled: isSetupFlagOn(settingsForm.counter_ordering_enabled, true) ? 1 : 0,
+          filters_visibility: settingsForm.filters_visibility
+        };
+      } else {
+        const { kds_screen_enabled: _omitKds, ...safeRest } = settingsForm || {};
+        scopedPatch = {
+          ...safeRest,
+          ...(isKdsPlanAllowed || !isSetupFlagOn(settingsForm.kds_screen_enabled, false)
+            ? { kds_screen_enabled: isSetupFlagOn(settingsForm.kds_screen_enabled, false) ? 1 : 0 }
+            : {}),
+          ...(isHotel ? { total_rooms: settingsForm.total_rooms !== undefined && settingsForm.total_rooms !== '' ? Math.max(0, parseInt(settingsForm.total_rooms, 10) || 0) : 0 } : {})
+        };
+      }
+
       if (handleSaveSettings) {
-        await handleSaveSettings(updated);
+        await handleSaveSettings(scopedPatch);
+      }
+      if (openDrawer === 'devices') {
+        await syncPrintersToServer(scopedPatch);
       }
       if (setSettingsForm) {
-        setSettingsForm(prev => ({ ...(prev || {}), ...updated }));
+        setSettingsForm(prev => ({ ...(prev || {}), ...scopedPatch }));
       }
       setSaveSuccessMsg('✅ Settings saved successfully!');
       setTimeout(() => setSaveSuccessMsg(''), 3000);
       setOpenDrawer(null);
     } catch (err) {
-      // Alert already triggered by handleSaveSettings
+      // Error surfaced cleanly by handleSaveSettings
     } finally {
       setSavingForm(false);
     }
@@ -1505,17 +1605,27 @@ export default function SetupView({
   const handleLogoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setSaveSuccessMsg('⚠️ Logo file exceeds the 2MB maximum size limit.');
+      setTimeout(() => setSaveSuccessMsg(''), 4000);
+      e.target.value = '';
+      return;
+    }
 
     setUploadingLogo(true);
     try {
       const url = await uploadImage(file, token, 'logos');
       if (url && setSettingsForm) {
         setSettingsForm(prev => ({ ...prev, logo: url }));
+        setSaveSuccessMsg('✓ Logo uploaded! Click Save to persist profile changes.');
+        setTimeout(() => setSaveSuccessMsg(''), 3500);
       }
     } catch (err) {
-      alert('Logo upload failed: ' + err.message);
+      setSaveSuccessMsg('⚠️ Logo upload failed: ' + (err?.message || 'Unknown error'));
+      setTimeout(() => setSaveSuccessMsg(''), 4000);
     } finally {
       setUploadingLogo(false);
+      e.target.value = '';
     }
   };
 
@@ -1641,6 +1751,7 @@ export default function SetupView({
           location_initialized: true
         }));
       }
+      setHasUnsavedLocation(true);
 
       if (accuracy <= 50) {
         setGpsSuccessMsg(`✓ GPS Location captured (Accuracy: ±${Math.round(accuracy)}m)`);
@@ -1806,7 +1917,7 @@ export default function SetupView({
         iframe.contentWindow.print();
       } catch (err) {
         console.error('Sample print iframe error, fallback to window:', err);
-        const win = window.open('', '_blank');
+        const win = window.open('', '_blank', 'noopener,noreferrer');
         if (win) {
           win.document.open();
           win.document.write(htmlContent);
@@ -1839,7 +1950,7 @@ export default function SetupView({
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Sample Thermal Bill - ${bizName}</title>
+  <title>Sample Thermal Bill - ${escapeSetupHtml(bizName)}</title>
   <style>
     @page { size: 80mm auto; margin: 2mm; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Courier New", monospace; font-size: 12px; margin: 0; padding: 10px; color: #000; width: 280px; }
@@ -1857,9 +1968,9 @@ export default function SetupView({
 </head>
 <body>
   <div class="header">
-    <div class="title">${bizName}</div>
-    ${bizAddress ? `<div>${bizAddress}</div>` : ''}
-    ${bizPhone ? `<div>Tel: ${bizPhone}</div>` : ''}
+    <div class="title">${escapeSetupHtml(bizName)}</div>
+    ${bizAddress ? `<div>${escapeSetupHtml(bizAddress)}</div>` : ''}
+    ${bizPhone ? `<div>Tel: ${escapeSetupHtml(bizPhone)}</div>` : ''}
     <div class="bold" style="margin-top: 4px;">*** SAMPLE TEST BILL ***</div>
   </div>
   <div class="token text-center">TOKEN TK-01</div>
@@ -1925,7 +2036,7 @@ export default function SetupView({
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Sample Kitchen Ticket (KOT) - ${bizName}</title>
+  <title>Sample Kitchen Ticket (KOT) - ${escapeSetupHtml(bizName)}</title>
   <style>
     @page { size: 80mm auto; margin: 2mm; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Courier New", monospace; font-size: 13px; margin: 0; padding: 10px; color: #000; width: 280px; }
@@ -1944,7 +2055,7 @@ export default function SetupView({
 <body>
   <div class="header">
     <div class="title">KITCHEN ORDER TICKET (KOT)</div>
-    <div>${bizName}</div>
+    <div>${escapeSetupHtml(bizName)}</div>
   </div>
   <div class="kot-box">TABLE #04 • DINE-IN</div>
   <div>KOT #: KOT-088</div>
@@ -2468,6 +2579,9 @@ export default function SetupView({
 
     return (
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={modalTitle || 'Business Profile Option'}
         onClick={closeModal}
         style={{
           position: 'fixed',
@@ -2586,7 +2700,7 @@ export default function SetupView({
           if (rawRooms !== undefined && rawRooms !== null && rawRooms !== '') {
             const num = Number(rawRooms);
             if (isNaN(num) || num < 0 || !Number.isInteger(num)) {
-              alert('Total Guest Rooms must be a non-negative whole integer (0 or more).');
+              setSaveSuccessMsg('⚠️ Total Guest Rooms must be a non-negative whole integer (0 or more).');
               setSavingForm(false);
               return;
             }
@@ -2594,18 +2708,38 @@ export default function SetupView({
         }
 
         const rawGstin = (settingsForm.gstin_number || settingsForm.gst_number || settingsForm.gstin || '').trim().toUpperCase();
-        const updated = {
-          ...settingsForm,
+        const nextDomain = (settingsForm.custom_domain || '').trim();
+        const prevDomain = (restaurantInfo?.custom_domain || '').trim();
+        const profilePatch = {
+          name: settingsForm.name,
+          tagline: settingsForm.tagline,
+          logo: settingsForm.logo,
+          theme_color: settingsForm.theme_color || settingsForm.theme,
+          food_type: settingsForm.food_type,
+          resto_type: settingsForm.resto_type,
+          owner_name: settingsForm.owner_name,
+          phone: settingsForm.phone,
+          owner_email: settingsForm.owner_email,
+          openingHours: settingsForm.openingHours,
+          address: settingsForm.address,
+          city: settingsForm.city,
+          state: settingsForm.state,
+          pincode: settingsForm.pincode,
+          fssai_lic_no: settingsForm.fssai_lic_no,
+          google_maps_url: settingsForm.google_maps_url,
+          google_review_url: settingsForm.google_review_url,
+          cuisines: settingsForm.cuisines,
           is_gst_registered: isGstRegistered,
           gst_enabled: isGstRegistered ? 1 : 0,
           gstin_number: isGstRegistered ? rawGstin : '',
           gst_number: isGstRegistered ? rawGstin : '',
+          ...((isCustomDomainPlanAllowed || nextDomain !== prevDomain) ? { custom_domain: nextDomain } : {}),
           ...(isHotel ? { total_rooms: settingsForm.total_rooms !== undefined && settingsForm.total_rooms !== '' ? Math.max(0, parseInt(settingsForm.total_rooms, 10) || 0) : 0 } : {})
         };
         if (handleSaveSettings) {
-          await handleSaveSettings(updated);
+          await handleSaveSettings(profilePatch);
         }
-        if (setSettingsForm) setSettingsForm(updated);
+        if (setSettingsForm) setSettingsForm(prev => ({ ...(prev || {}), ...profilePatch }));
         setBpSaveSuccess(true);
         setTimeout(() => setBpSaveSuccess(false), 3500);
       } catch (err) {
@@ -2710,6 +2844,20 @@ export default function SetupView({
             </div>
           </div>
         </div>
+
+        {saveSuccessMsg && (
+          <div style={{
+            background: saveSuccessMsg.startsWith('⚠️') ? '#FEF2F2' : '#DCFCE7',
+            color: saveSuccessMsg.startsWith('⚠️') ? '#B91C1C' : '#15803D',
+            border: saveSuccessMsg.startsWith('⚠️') ? '1px solid #FECACA' : '1px solid #86EFAC',
+            padding: '10px 14px',
+            borderRadius: '12px',
+            fontSize: '0.8rem',
+            fontWeight: 800
+          }}>
+            {saveSuccessMsg}
+          </div>
+        )}
 
         {/* SECTION 1 — BUSINESS IDENTITY */}
         <div>
@@ -2929,6 +3077,34 @@ export default function SetupView({
                 </div>
               </div>
 
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {isHotel && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: '8px', padding: '4px 10px' }}>
+                    <label htmlFor="profile-total-rooms-input" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', whiteSpace: 'nowrap' }}>
+                      Total Rooms:
+                    </label>
+                    <input
+                      id="profile-total-rooms-input"
+                      type="number"
+                      min={0}
+                      max={resolvedCaps?.max_rooms || 9999}
+                      value={settingsForm.total_rooms ?? ''}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setSettingsForm({ ...settingsForm, total_rooms: '' });
+                          return;
+                        }
+                        const parsed = parseInt(raw, 10);
+                        if (!isNaN(parsed)) {
+                          setSettingsForm({ ...settingsForm, total_rooms: Math.max(0, parsed) });
+                        }
+                      }}
+                      style={{ width: '68px', border: 'none', outline: 'none', fontWeight: 800, fontSize: '0.84rem', color: '#0F172A', textAlign: 'center' }}
+                    />
+                  </div>
+                )}
+
               {(isCinema || onNavigate) && (
                 <button
                   type="button"
@@ -2958,6 +3134,7 @@ export default function SetupView({
                   ⚡ Manage in QR Standees →
                 </button>
               )}
+              </div>
             </div>
           </div>
         </div>
@@ -3710,7 +3887,8 @@ export default function SetupView({
         { code: '$ USD', label: 'US Dollar ($)', symbol: '$' },
         { code: '€ EUR', label: 'Euro (€)', symbol: '€' },
         { code: '£ GBP', label: 'British Pound (£)', symbol: '£' },
-        { code: 'AED', label: 'UAE Dirham (AED)', symbol: 'د.إ' }
+        { code: 'AED', label: 'UAE Dirham (AED)', symbol: 'د.إ' },
+        { code: 'NONE', label: 'None — No Currency Symbol', symbol: '' }
       ];
       content = (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -4606,26 +4784,26 @@ export default function SetupView({
               padding: '13px 16px',
               borderBottom: '1px solid #F1F5F9',
               minHeight: '52px',
-              opacity: (settingsForm.food_type || 'pure_veg') === 'pure_veg' ? 0.65 : 1
+              opacity: prefFoodType === 'pure_veg' ? 0.65 : 1
             }}>
               <div>
                 <strong style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>
-                  🍗 Non-Veg Filter {(settingsForm.food_type || 'pure_veg') === 'pure_veg' && (
+                  🍗 Non-Veg Filter {prefFoodType === 'pure_veg' && (
                     <span style={{ fontSize: '0.68rem', color: '#16A34A', fontWeight: 700, marginLeft: '6px' }}>
                       (Auto-hidden: Pure Veg)
                     </span>
                   )}
                 </strong>
                 <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                  {(settingsForm.food_type || 'pure_veg') === 'pure_veg'
+                  {prefFoodType === 'pure_veg'
                     ? 'Restaurant profile is set to Pure Veg — non-veg filter is automatically hidden from customer menu.'
                     : 'Show Non-Veg filter pill in customer menu top bar'}
                 </span>
               </div>
               <ToggleSwitch
-                checked={(settingsForm.food_type || 'pure_veg') === 'pure_veg' ? false : (prefFiltersVisibility?.nonveg ?? true)}
+                checked={prefFoodType === 'pure_veg' ? false : (prefFiltersVisibility?.nonveg ?? true)}
                 onChange={(val) => {
-                  if ((settingsForm.food_type || 'pure_veg') === 'pure_veg') return;
+                  if (prefFoodType === 'pure_veg') return;
                   setPrefFiltersVisibility(prev => ({ ...prev, nonveg: val }));
                 }}
               />
@@ -5119,6 +5297,9 @@ export default function SetupView({
             }}
           >
             <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Printer Pairing Guide"
               onClick={(e) => e.stopPropagation()}
               style={{
                 background: '#FFFFFF',
@@ -7047,10 +7228,15 @@ export default function SetupView({
                   <input
                     type="number"
                     step="any"
-                    value={settingsForm.latitude || ''}
+                    value={settingsForm.latitude ?? ''}
                     onChange={(e) => {
-                      setSettingsForm(prev => ({ ...prev, latitude: parseFloat(e.target.value) || 0 }));
+                      const raw = e.target.value;
+                      setSettingsForm(prev => ({ ...prev, latitude: raw }));
                       setHasUnsavedLocation(true);
+                    }}
+                    onBlur={(e) => {
+                      const n = parseFloat(e.target.value);
+                      setSettingsForm(prev => ({ ...prev, latitude: Number.isFinite(n) ? n : '' }));
                     }}
                     placeholder="e.g. 26.6500"
                     style={{
@@ -7073,10 +7259,15 @@ export default function SetupView({
                   <input
                     type="number"
                     step="any"
-                    value={settingsForm.longitude || ''}
+                    value={settingsForm.longitude ?? ''}
                     onChange={(e) => {
-                      setSettingsForm(prev => ({ ...prev, longitude: parseFloat(e.target.value) || 0 }));
+                      const raw = e.target.value;
+                      setSettingsForm(prev => ({ ...prev, longitude: raw }));
                       setHasUnsavedLocation(true);
+                    }}
+                    onBlur={(e) => {
+                      const n = parseFloat(e.target.value);
+                      setSettingsForm(prev => ({ ...prev, longitude: Number.isFinite(n) ? n : '' }));
                     }}
                     placeholder="e.g. 84.5800"
                     style={{
@@ -7455,6 +7646,92 @@ export default function SetupView({
                     }}
                   />
                 </div>
+
+                {/* Setting 5: Table Verification Mode & Staff Approval Timeout */}
+                <div style={{
+                  padding: '12px 14px',
+                  background: '#FAF8F5',
+                  borderRadius: '12px',
+                  border: '1px solid #EAE5DF',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px'
+                }}>
+                  <div>
+                    <label htmlFor="table-verification-mode-select" style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>
+                      Table Presence Verification Mode
+                    </label>
+                    <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
+                      Choose how guests verify they are at your venue before placing orders.
+                    </span>
+                  </div>
+                  <select
+                    id="table-verification-mode-select"
+                    value={settingsForm.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK'}
+                    onChange={(e) => {
+                      setSettingsForm(prev => ({ ...prev, table_verification_mode: e.target.value }));
+                      setHasUnsavedLocation(true);
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid #CBD5E1',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      color: '#0F172A',
+                      background: '#FFFFFF'
+                    }}
+                  >
+                    <option value="GPS_WITH_STAFF_FALLBACK">GPS Geofence + Staff Fallback (Recommended)</option>
+                    <option value="GPS_ONLY">Strict GPS Geofence Only</option>
+                    <option value="QR_ONLY">Signed QR Token Only (No GPS Required)</option>
+                    <option value="STAFF_ONLY">Manual Staff Approval Only</option>
+                  </select>
+
+                  {['GPS_WITH_STAFF_FALLBACK', 'STAFF_ONLY'].includes(settingsForm.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK') && (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', paddingTop: '4px' }}>
+                      <label htmlFor="staff-verification-timeout-input" style={{ fontSize: '0.74rem', fontWeight: 700, color: '#334155' }}>
+                        Staff Approval Request Timeout (30–600 sec):
+                      </label>
+                      <input
+                        id="staff-verification-timeout-input"
+                        type="number"
+                        min={30}
+                        max={600}
+                        value={settingsForm.staff_verification_timeout_seconds ?? 120}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === '') {
+                            setSettingsForm(prev => ({ ...prev, staff_verification_timeout_seconds: '' }));
+                            setHasUnsavedLocation(true);
+                            return;
+                          }
+                          const parsed = parseInt(raw, 10);
+                          if (!isNaN(parsed)) {
+                            setSettingsForm(prev => ({ ...prev, staff_verification_timeout_seconds: parsed }));
+                            setHasUnsavedLocation(true);
+                          }
+                        }}
+                        onBlur={(e) => {
+                          const parsed = parseInt(e.target.value, 10);
+                          const clamped = Math.min(600, Math.max(30, isNaN(parsed) ? 120 : parsed));
+                          setSettingsForm(prev => ({ ...prev, staff_verification_timeout_seconds: clamped }));
+                        }}
+                        style={{
+                          width: '90px',
+                          padding: '6px 10px',
+                          borderRadius: '8px',
+                          border: '1px solid #CBD5E1',
+                          fontSize: '0.84rem',
+                          fontWeight: 800,
+                          textAlign: 'center',
+                          color: '#0F172A'
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -7528,7 +7805,10 @@ export default function SetupView({
                           type="radio"
                           name="outside_geofence_action"
                           checked={isSelected}
-                          onChange={() => { }}
+                          onChange={() => {
+                            setSettingsForm(prev => ({ ...prev, outside_geofence_action: opt.key }));
+                            setHasUnsavedLocation(true);
+                          }}
                           style={{ accentColor: '#064E3B', cursor: 'pointer' }}
                         />
                         <div>
@@ -8642,7 +8922,12 @@ export default function SetupView({
             MODAL 1: CHANGE USERNAME
            =================================================================== */}
         {securityModal === 'username' && (
-          <div style={{
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Change Admin Username"
+            onClick={() => !secSaving && setSecurityModal(null)}
+            style={{
             position: 'fixed',
             top: 0,
             left: 0,
@@ -8657,7 +8942,7 @@ export default function SetupView({
             padding: '16px',
             boxSizing: 'border-box'
           }}>
-            <div style={{
+            <div onClick={(e) => e.stopPropagation()} style={{
               background: '#FFFFFF',
               borderRadius: '20px',
               maxWidth: '460px',
@@ -8740,7 +9025,12 @@ export default function SetupView({
             MODAL 2: CHANGE PASSWORD
            =================================================================== */}
         {securityModal === 'password' && (
-          <div style={{
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Change Admin Password"
+            onClick={() => !secSaving && setSecurityModal(null)}
+            style={{
             position: 'fixed',
             top: 0,
             left: 0,
@@ -8755,7 +9045,7 @@ export default function SetupView({
             padding: '16px',
             boxSizing: 'border-box'
           }}>
-            <div style={{
+            <div onClick={(e) => e.stopPropagation()} style={{
               background: '#FFFFFF',
               borderRadius: '20px',
               maxWidth: '480px',
@@ -9032,7 +9322,12 @@ export default function SetupView({
             MODAL 4: CONFIRM SIGN OUT ALL DEVICES
            =================================================================== */}
         {securityModal === 'signout_all' && (
-          <div style={{
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Sign out all other devices"
+            onClick={() => setSecurityModal(null)}
+            style={{
             position: 'fixed',
             top: 0,
             left: 0,
@@ -9047,7 +9342,7 @@ export default function SetupView({
             padding: '16px',
             boxSizing: 'border-box'
           }}>
-            <div style={{
+            <div onClick={(e) => e.stopPropagation()} style={{
               background: '#FFFFFF',
               borderRadius: '20px',
               maxWidth: '440px',
@@ -9765,7 +10060,12 @@ export default function SetupView({
             CONFIRMATION MODAL
            =================================================================== */}
         {dbConfirmType && (
-          <div style={{
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Database Maintenance Confirmation"
+            onClick={() => !dbRunningAction && setDbConfirmType(null)}
+            style={{
             position: 'fixed',
             top: 0,
             left: 0,
@@ -9780,7 +10080,7 @@ export default function SetupView({
             padding: '16px',
             boxSizing: 'border-box'
           }}>
-            <div style={{
+            <div onClick={(e) => e.stopPropagation()} style={{
               background: '#FFFFFF',
               borderRadius: '20px',
               maxWidth: '460px',
@@ -11429,6 +11729,7 @@ export default function SetupView({
           <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'center' }}>
             <button
               onClick={handleFormSave}
+              disabled={savingForm}
               style={{
                 width: '100%',
                 height: '50px',
@@ -11438,7 +11739,8 @@ export default function SetupView({
                 color: '#FFFFFF',
                 fontWeight: 800,
                 fontSize: '0.94rem',
-                cursor: 'pointer',
+                cursor: savingForm ? 'wait' : 'pointer',
+                opacity: savingForm ? 0.75 : 1,
                 boxShadow: '0 4px 14px rgba(6, 78, 59, 0.3)',
                 display: 'flex',
                 alignItems: 'center',
@@ -11448,7 +11750,7 @@ export default function SetupView({
               }}
             >
               <Check size={18} />
-              <span>Save Changes</span>
+              <span>{savingForm ? 'Saving Changes...' : 'Save Changes'}</span>
             </button>
             <span style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 600 }}>
               All changes are saved securely
@@ -11457,6 +11759,19 @@ export default function SetupView({
         )}
       >
         <form onSubmit={handleFormSave} style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontSize: '0.84rem' }}>
+          {saveSuccessMsg && (
+            <div style={{
+              background: saveSuccessMsg.startsWith('⚠️') ? '#FEF2F2' : '#DCFCE7',
+              color: saveSuccessMsg.startsWith('⚠️') ? '#B91C1C' : '#15803D',
+              border: saveSuccessMsg.startsWith('⚠️') ? '1px solid #FECACA' : '1px solid #86EFAC',
+              padding: '10px 14px',
+              borderRadius: '10px',
+              fontSize: '0.78rem',
+              fontWeight: 800
+            }}>
+              {saveSuccessMsg}
+            </div>
+          )}
 
           {/* 1. BUSINESS IDENTITY */}
           <div style={{
@@ -11796,6 +12111,44 @@ export default function SetupView({
                 }}
               />
             </div>
+
+            {isHotel && (
+              <div>
+                <label htmlFor="drawer-total-rooms-input" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                  Total Guest Rooms (In-Room Dining Standees)
+                </label>
+                <input
+                  id="drawer-total-rooms-input"
+                  type="number"
+                  min={0}
+                  max={resolvedCaps?.max_rooms || 9999}
+                  value={settingsForm.total_rooms ?? ''}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === '') {
+                      setSettingsForm({ ...settingsForm, total_rooms: '' });
+                      return;
+                    }
+                    const parsed = parseInt(raw, 10);
+                    if (!isNaN(parsed)) {
+                      setSettingsForm({ ...settingsForm, total_rooms: Math.max(0, parsed) });
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    height: '46px',
+                    padding: '0 14px',
+                    borderRadius: '10px',
+                    border: '1px solid #E2E8F0',
+                    background: '#FFFFFF',
+                    fontSize: '0.84rem',
+                    fontWeight: 700,
+                    color: '#0F172A',
+                    boxSizing: 'border-box'
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           {/* 5. ONLINE PRESENCE */}
@@ -12048,6 +12401,7 @@ export default function SetupView({
         footer={(
           <button
             onClick={handleFormSave}
+            disabled={savingForm}
             style={{
               width: '100%',
               padding: '12px',
@@ -12057,11 +12411,12 @@ export default function SetupView({
               color: '#FFFFFF',
               fontWeight: 900,
               fontSize: '0.90rem',
-              cursor: 'pointer',
+              cursor: savingForm ? 'wait' : 'pointer',
+              opacity: savingForm ? 0.75 : 1,
               boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
             }}
           >
-            Save Device Settings
+            {savingForm ? 'Saving Device Settings...' : 'Save Device Settings'}
           </button>
         )}
       >
@@ -12151,7 +12506,7 @@ export default function SetupView({
               {isKdsPlanAllowed ? (
                 <input
                   type="checkbox"
-                  checked={settingsForm.kds_screen_enabled !== false && settingsForm.kds_screen_enabled !== 0}
+                  checked={isSetupFlagOn(settingsForm.kds_screen_enabled, true)}
                   onChange={(e) => setSettingsForm({ ...settingsForm, kds_screen_enabled: e.target.checked ? 1 : 0 })}
                   style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
                 />
@@ -12297,7 +12652,7 @@ export default function SetupView({
                           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
                             <input
                               type="checkbox"
-                              checked={settingsForm.print_upi_qr !== 0}
+                              checked={isSetupFlagOn(settingsForm.print_upi_qr, true)}
                               onChange={(e) => {
                                 const val = e.target.checked ? 1 : 0;
                                 setSettingsForm({ ...settingsForm, print_upi_qr: val });
@@ -12306,7 +12661,7 @@ export default function SetupView({
                             />
                             <span>Print dynamic UPI payment QR on customer bills</span>
                           </label>
-                          {settingsForm.print_upi_qr !== 0 && (
+                          {isSetupFlagOn(settingsForm.print_upi_qr, true) && (
                             <div style={{ marginTop: '8px', padding: '10px 12px', background: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                               <div>
                                 <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '2px' }}>
@@ -12452,6 +12807,7 @@ export default function SetupView({
         footer={(
           <button
             onClick={handleFormSave}
+            disabled={savingForm}
             style={{
               width: '100%',
               padding: '12px',
@@ -12461,11 +12817,12 @@ export default function SetupView({
               color: '#FFFFFF',
               fontWeight: 900,
               fontSize: '0.90rem',
-              cursor: 'pointer',
+              cursor: savingForm ? 'wait' : 'pointer',
+              opacity: savingForm ? 0.75 : 1,
               boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
             }}
           >
-            Save Menu & Tax Settings
+            {savingForm ? 'Saving Menu & Tax...' : 'Save Menu & Tax Settings'}
           </button>
         )}
       >
@@ -12666,7 +13023,7 @@ export default function SetupView({
 
           {/* Card 3: GST Configuration */}
           <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: settingsForm.gst_enabled ? '12px' : '0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isSetupFlagOn(settingsForm.gst_enabled, false) ? '12px' : '0' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
                   🏷️
@@ -12681,9 +13038,9 @@ export default function SetupView({
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={Boolean(settingsForm.gst_enabled)}
+                  aria-checked={isSetupFlagOn(settingsForm.gst_enabled, false)}
                   aria-label="Toggle 5% GST Tax Billing"
-                  onClick={() => setSettingsForm({ ...settingsForm, gst_enabled: !settingsForm.gst_enabled })}
+                  onClick={() => setSettingsForm({ ...settingsForm, gst_enabled: isSetupFlagOn(settingsForm.gst_enabled, false) ? 0 : 1 })}
                   style={{
                     width: '48px',
                     height: '28px',
@@ -12692,7 +13049,7 @@ export default function SetupView({
                     padding: '2px',
                     borderRadius: '14px',
                     border: 'none',
-                    background: settingsForm.gst_enabled ? '#059669' : '#CBD5E1',
+                    background: isSetupFlagOn(settingsForm.gst_enabled, false) ? '#059669' : '#CBD5E1',
                     cursor: 'pointer',
                     position: 'relative',
                     transition: 'background-color 0.2s ease',
@@ -12708,7 +13065,7 @@ export default function SetupView({
                       borderRadius: '50%',
                       background: '#FFFFFF',
                       boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                      transform: settingsForm.gst_enabled ? 'translateX(20px)' : 'translateX(0px)',
+                      transform: isSetupFlagOn(settingsForm.gst_enabled, false) ? 'translateX(20px)' : 'translateX(0px)',
                       transition: 'transform 0.2s ease',
                       display: 'block'
                     }}
@@ -12721,7 +13078,7 @@ export default function SetupView({
               )}
             </div>
 
-            {settingsForm.gst_enabled && (
+            {isSetupFlagOn(settingsForm.gst_enabled, false) && (
               <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px' }}>
                 <label htmlFor="admin-gstin-number" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   GSTIN Number:
@@ -12741,7 +13098,7 @@ export default function SetupView({
 
           {/* Card 3B: Direct Dynamic UPI Payment QR on Bills */}
           <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: (settingsForm.print_upi_qr !== 0) ? '12px' : '0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isSetupFlagOn(settingsForm.print_upi_qr, true) ? '12px' : '0' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#DBEAFE', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
                   📱
@@ -12755,9 +13112,9 @@ export default function SetupView({
               <button
                 type="button"
                 role="switch"
-                aria-checked={Boolean(settingsForm.print_upi_qr !== 0)}
+                aria-checked={isSetupFlagOn(settingsForm.print_upi_qr, true)}
                 aria-label="Toggle Dynamic UPI QR on Bills"
-                onClick={() => setSettingsForm({ ...settingsForm, print_upi_qr: (settingsForm.print_upi_qr !== 0) ? 0 : 1 })}
+                onClick={() => setSettingsForm({ ...settingsForm, print_upi_qr: isSetupFlagOn(settingsForm.print_upi_qr, true) ? 0 : 1 })}
                 style={{
                   width: '48px',
                   height: '28px',
@@ -12766,7 +13123,7 @@ export default function SetupView({
                   padding: '2px',
                   borderRadius: '14px',
                   border: 'none',
-                  background: (settingsForm.print_upi_qr !== 0) ? '#2563EB' : '#CBD5E1',
+                  background: isSetupFlagOn(settingsForm.print_upi_qr, true) ? '#2563EB' : '#CBD5E1',
                   cursor: 'pointer',
                   position: 'relative',
                   transition: 'background-color 0.2s ease',
@@ -12782,7 +13139,7 @@ export default function SetupView({
                     borderRadius: '50%',
                     background: '#FFFFFF',
                     boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                    transform: (settingsForm.print_upi_qr !== 0) ? 'translateX(20px)' : 'translateX(0px)',
+                    transform: isSetupFlagOn(settingsForm.print_upi_qr, true) ? 'translateX(20px)' : 'translateX(0px)',
                     transition: 'transform 0.2s ease',
                     display: 'block'
                   }}
@@ -12790,7 +13147,7 @@ export default function SetupView({
               </button>
             </div>
 
-            {(settingsForm.print_upi_qr !== 0) && (
+            {isSetupFlagOn(settingsForm.print_upi_qr, true) && (
               <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div>
                   <label htmlFor="admin-upi-id" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
@@ -13159,7 +13516,8 @@ export default function SetupView({
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       {cinemaScreens.map(screen => {
-                        const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(screen.id) && st.active !== false);
+                        const screenActive = isSetupFlagOn(screen.active, true);
+                        const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(screen.id) && isSetupFlagOn(st.active, true));
                         const seatCount = screenSeats.length;
                         return (
                           <div
@@ -13182,8 +13540,8 @@ export default function SetupView({
                                 width: '38px',
                                 height: '38px',
                                 borderRadius: '10px',
-                                background: screen.active !== false ? '#F1F5F9' : '#FEE2E2',
-                                color: screen.active !== false ? '#0F172A' : '#EF4444',
+                                background: screenActive ? '#F1F5F9' : '#FEE2E2',
+                                color: screenActive ? '#0F172A' : '#EF4444',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -13202,10 +13560,10 @@ export default function SetupView({
                                     fontWeight: 800,
                                     padding: '1px 6px',
                                     borderRadius: '10px',
-                                    background: screen.active !== false ? '#DCFCE7' : '#F3F4F6',
-                                    color: screen.active !== false ? '#15803D' : '#6B7280'
+                                    background: screenActive ? '#DCFCE7' : '#F3F4F6',
+                                    color: screenActive ? '#15803D' : '#6B7280'
                                   }}>
-                                    {screen.active !== false ? 'Active' : 'Inactive'}
+                                    {screenActive ? 'Active' : 'Inactive'}
                                   </span>
                                 </div>
                                 <span style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 600 }}>
@@ -13308,7 +13666,10 @@ export default function SetupView({
                           min={1}
                           max={100}
                           value={bulkSeatForm.seat_start}
-                          onChange={(e) => setBulkSeatForm({ ...bulkSeatForm, seat_start: parseInt(e.target.value, 10) || 1 })}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setBulkSeatForm({ ...bulkSeatForm, seat_start: raw === '' ? '' : Math.min(100, Math.max(1, parseInt(raw, 10) || 1)) });
+                          }}
                           style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem' }}
                         />
                       </div>
@@ -13322,7 +13683,10 @@ export default function SetupView({
                           min={bulkSeatForm.seat_start || 1}
                           max={100}
                           value={bulkSeatForm.seat_end}
-                          onChange={(e) => setBulkSeatForm({ ...bulkSeatForm, seat_end: parseInt(e.target.value, 10) || 1 })}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setBulkSeatForm({ ...bulkSeatForm, seat_end: raw === '' ? '' : Math.min(100, Math.max(1, parseInt(raw, 10) || 1)) });
+                          }}
                           style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem' }}
                         />
                       </div>
@@ -13354,7 +13718,7 @@ export default function SetupView({
                     </strong>
 
                     {(() => {
-                      const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(selectedScreenForSeats.id) && st.active !== false);
+                      const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(selectedScreenForSeats.id) && isSetupFlagOn(st.active, true));
                       if (screenSeats.length === 0) {
                         return (
                           <div style={{ padding: '18px', background: '#F8FAFC', borderRadius: '10px', border: '1px dashed #CBD5E1', textAlign: 'center', fontSize: '0.8rem', color: '#64748B' }}>
@@ -13460,7 +13824,12 @@ export default function SetupView({
 
               {/* ADD / EDIT SCREEN MODAL */}
               {showScreenModal && (
-                <div style={{
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={editingScreen ? 'Edit Cinema Screen' : 'Add Cinema Screen'}
+                  onClick={() => !savingScreen && setShowScreenModal(false)}
+                  style={{
                   position: 'fixed',
                   top: 0,
                   left: 0,
@@ -13473,7 +13842,7 @@ export default function SetupView({
                   zIndex: 99999,
                   padding: '16px'
                 }}>
-                  <div style={{
+                  <div onClick={(e) => e.stopPropagation()} style={{
                     background: '#FFFFFF',
                     borderRadius: '16px',
                     width: '100%',
@@ -13493,12 +13862,27 @@ export default function SetupView({
                       </strong>
                       <button
                         type="button"
-                        onClick={() => setShowScreenModal(false)}
+                        aria-label="Close screen modal"
+                        onClick={() => !savingScreen && setShowScreenModal(false)}
                         style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
                       >
                         <X size={18} />
                       </button>
                     </div>
+
+                    {cinemaMsg && (
+                      <div style={{
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        fontSize: '0.80rem',
+                        fontWeight: 700,
+                        background: cinemaMsg.type === 'success' ? '#F0FDF4' : '#FEF2F2',
+                        border: `1px solid ${cinemaMsg.type === 'success' ? '#BBF7D0' : '#FECACA'}`,
+                        color: cinemaMsg.type === 'success' ? '#166534' : '#991B1B'
+                      }}>
+                        {cinemaMsg.text}
+                      </div>
+                    )}
 
                     <form onSubmit={handleSaveScreen} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                       <div>
@@ -13588,12 +13972,17 @@ export default function SetupView({
       {/* Modal: Confirm Cancel Auto-Renew */}
       {
         showCancelModal && (
-          <div style={{
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm Cancel Auto-Renew"
+            onClick={() => !actionLoading && setShowCancelModal(false)}
+            style={{
             position: 'fixed', inset: 0, zIndex: 11000,
             background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
           }}>
-            <div style={{
+            <div onClick={(e) => e.stopPropagation()} style={{
               background: '#FFFFFF', borderRadius: '20px', maxWidth: '440px', width: '100%', maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
               padding: '24px', boxShadow: '0 20px 40px rgba(0,0,0,0.25)', animation: 'fadeIn 0.2s ease-out'
             }}>
@@ -13657,12 +14046,17 @@ export default function SetupView({
       {/* Modal: Confirm Plan Change (Upgrade / Downgrade) */}
       {
         planToChange && (
-          <div style={{
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm Subscription Plan Change"
+            onClick={() => !actionLoading && setPlanToChange(null)}
+            style={{
             position: 'fixed', inset: 0, zIndex: 11000,
             background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(4px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
           }}>
-            <div style={{
+            <div onClick={(e) => e.stopPropagation()} style={{
               background: '#FFFFFF', borderRadius: '18px', border: '1px solid #EAE5DF', maxWidth: '460px', width: '100%',
               padding: '24px', boxShadow: '0 20px 40px rgba(0,0,0,0.15)', animation: 'fadeIn 0.2s ease-out'
             }}>
@@ -13787,7 +14181,6 @@ export default function SetupView({
             max_distance_meters: coords.max_distance_meters,
             location_initialized: true
           };
-          if (setSettingsForm) setSettingsForm(nextForm);
           if (handleSaveSettings) {
             try {
               await handleSaveSettings({
@@ -13796,11 +14189,15 @@ export default function SetupView({
                 max_distance_meters: coords.max_distance_meters,
                 location_initialized: true
               });
+              if (setSettingsForm) setSettingsForm(nextForm);
               setGpsSuccessMsg(`✓ Coordinates updated (${Number(coords.latitude).toFixed(4)}, ${Number(coords.longitude).toFixed(4)})`);
               setTimeout(() => setGpsSuccessMsg(''), 6000);
             } catch (e) {
               console.error('Failed saving picked coordinates:', e);
+              throw e;
             }
+          } else if (setSettingsForm) {
+            setSettingsForm(nextForm);
           }
         }}
       />

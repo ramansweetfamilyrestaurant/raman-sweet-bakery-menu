@@ -1032,6 +1032,9 @@ export async function optimizeDatabase(param1, param2) {
   } else if (typeof param2 === 'number') {
     daysOld = param2;
   }
+  if (!token || typeof token !== 'string') {
+    throw new Error('Authentication required');
+  }
   const res = await fetch(`${API_BASE}/admin/optimize-db`, {
     method: 'POST',
     headers: {
@@ -1283,13 +1286,14 @@ export async function generateQrTokensApi(token, payload) {
   return handleResponse(res, 'Failed to generate secure QR token');
 }
 
-export async function rotateQrSecretApi(token) {
+export async function rotateQrSecretApi(token, options = {}) {
   const res = await fetch(`${API_BASE}/admin/qr/rotate-secret`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`
-    }
+    },
+    body: JSON.stringify({ immediate: Boolean(options?.immediate) })
   });
   return handleResponse(res, 'Failed to rotate QR secret');
 }

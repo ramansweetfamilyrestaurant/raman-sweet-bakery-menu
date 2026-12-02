@@ -64,7 +64,10 @@ export default function LocationPickerModal({
   const [lng, setLng] = useState(() => parseFiniteCoord(initialLng, 86.5800));
   const [latInput, setLatInput] = useState(() => String(parseFiniteCoord(initialLat, 26.6500)));
   const [lngInput, setLngInput] = useState(() => String(parseFiniteCoord(initialLng, 86.5800)));
-  const [radiusMeters, setRadiusMeters] = useState(() => parseFiniteCoord(initialRadius, 500));
+  const [radiusMeters, setRadiusMeters] = useState(() => {
+    const r = parseFiniteCoord(initialRadius, 500);
+    return r > 0 ? r : 500;
+  });
   const [accuracyMeters, setAccuracyMeters] = useState(null);
   const [acquisitionState, setAcquisitionState] = useState('idle'); // 'idle' | 'detecting' | 'improving' | 'success' | 'warning' | 'error'
   const [statusMsg, setStatusMsg] = useState('');
@@ -95,9 +98,13 @@ export default function LocationPickerModal({
     isOpenRef.current = Boolean(isOpen);
   }, [isOpen]);
 
+  const wasOpenRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+
   // Synchronize incoming initial props & clean up Leaflet map / timers on close
   useEffect(() => {
     if (!isOpen) {
+      wasOpenRef.current = false;
       gpsSeqRef.current += 1;
       searchSeqRef.current += 1;
       if (gpsWatchIdRef.current !== null && navigator.geolocation) {
@@ -127,9 +134,15 @@ export default function LocationPickerModal({
       return;
     }
 
+    if (wasOpenRef.current) {
+      return;
+    }
+    wasOpenRef.current = true;
+
     const nextLat = parseFiniteCoord(initialLat, 26.6500);
     const nextLng = parseFiniteCoord(initialLng, 86.5800);
-    const nextRadius = parseFiniteCoord(initialRadius, 500);
+    const rawRadius = parseFiniteCoord(initialRadius, 500);
+    const nextRadius = rawRadius > 0 ? rawRadius : 500;
     setLat(nextLat);
     setLng(nextLng);
     setLatInput(String(nextLat));
@@ -143,17 +156,18 @@ export default function LocationPickerModal({
     setStatusMsg('');
     setAccuracyMeters(null);
     setIsManualAdjusted(false);
+    setSaving(false);
     setSamplesProgress({ current: 0, total: 6, bestAcc: 999 });
   }, [isOpen, initialLat, initialLng, initialRadius, initialAddress]);
 
   useEffect(() => {
     if (!isOpen) return;
     const handleEsc = (e) => {
-      if (e.key === 'Escape' && onClose) onClose();
+      if (e.key === 'Escape' && !saving && onClose) onClose();
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [isOpen, onClose]);
+  }, [isOpen, saving, onClose]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -267,7 +281,7 @@ export default function LocationPickerModal({
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [isOpen, initialLat, initialLng, initialRadius]);
+  }, [isOpen]);
 
   // Keep geofence circle radius in sync without resetting map pan/zoom
   useEffect(() => {
@@ -574,7 +588,8 @@ export default function LocationPickerModal({
     }
   };
 
-  const handleConfirmSave = () => {
+  const handleConfirmSave = async () => {
+    if (saving) return;
     const parsedLat = parseFloat(latInput);
     const parsedLng = parseFloat(lngInput);
     if (
@@ -586,16 +601,24 @@ export default function LocationPickerModal({
       setStatusMsg('⚠️ Please enter valid non-zero Latitude (-90 to 90) and Longitude (-180 to 180).');
       return;
     }
-    if (onSave) {
-      onSave({
-        latitude: parsedLat,
-        longitude: parsedLng,
-        max_distance_meters: radiusMeters,
-        accuracy_meters: accuracyMeters,
-        location_initialized: true
-      });
+    setSaving(true);
+    try {
+      if (onSave) {
+        await onSave({
+          latitude: parsedLat,
+          longitude: parsedLng,
+          max_distance_meters: radiusMeters,
+          accuracy_meters: accuracyMeters,
+          location_initialized: true
+        });
+      }
+      if (onClose) onClose();
+    } catch (err) {
+      setAcquisitionState('error');
+      setStatusMsg(`⚠️ Failed to save location: ${err?.message || 'Please try again.'}`);
+    } finally {
+      if (isMountedRef.current) setSaving(false);
     }
-    if (onClose) onClose();
   };
 
   if (!isOpen) return null;
@@ -623,6 +646,7 @@ export default function LocationPickerModal({
       role="dialog"
       aria-modal="true"
       aria-label="Pin Restaurant Exact Location"
+      onClick={() => !saving && onClose && onClose()}
       style={{
       position: 'fixed', inset: 0, zIndex: 99999,
       background: 'rgba(5, 20, 11, 0.88)',
@@ -631,7 +655,9 @@ export default function LocationPickerModal({
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       padding: '16px'
     }}>
-      <div style={{
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
         background: '#0B2014',
         border: '2px solid #DFBA67',
         borderRadius: '24px',
@@ -663,7 +689,8 @@ export default function LocationPickerModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            disabled={saving}
+            onClick={() => !saving && onClose && onClose()}
             aria-label="Close modal"
             style={{
               background: 'rgba(255,255,255,0.1)', border: 'none', color: '#E2E8F0',
@@ -903,6 +930,11 @@ export default function LocationPickerModal({
                 <option value={500} style={{ background: '#0B2014', color: '#FFF' }}>500 meters (Neighborhood / Complex)</option>
                 <option value={1000} style={{ background: '#0B2014', color: '#FFF' }}>1,000 meters (1 km Zone)</option>
                 <option value={2000} style={{ background: '#0B2014', color: '#FFF' }}>2,000 meters (2 km Zone)</option>
+                {![50, 100, 250, 500, 1000, 2000].includes(radiusMeters) && (
+                  <option value={radiusMeters} style={{ background: '#0B2014', color: '#FFF' }}>
+                    {radiusMeters} meters (Custom Radius)
+                  </option>
+                )}
               </select>
             </div>
           </div>
@@ -931,11 +963,12 @@ export default function LocationPickerModal({
         }}>
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
             style={{
               background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.2)',
               color: '#E2E8F0', padding: '10px 18px', borderRadius: '12px', minHeight: '42px',
-              fontWeight: 700, fontSize: '0.86rem', cursor: 'pointer'
+              fontWeight: 700, fontSize: '0.86rem', cursor: saving ? 'not-allowed' : 'pointer'
             }}
           >
             Cancel
@@ -943,17 +976,19 @@ export default function LocationPickerModal({
 
           <button
             type="button"
+            disabled={saving}
             onClick={handleConfirmSave}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: '8px',
               padding: '11px 22px', borderRadius: '14px', border: 'none', minHeight: '44px',
               background: 'linear-gradient(135deg, #DFBA67 0%, #C89F43 100%)',
-              color: '#0A2315', fontWeight: 900, fontSize: '0.9rem', cursor: 'pointer',
+              color: '#0A2315', fontWeight: 900, fontSize: '0.9rem', cursor: saving ? 'wait' : 'pointer',
+              opacity: saving ? 0.75 : 1,
               boxShadow: '0 4px 15px rgba(223, 186, 103, 0.4)'
             }}
           >
-            <Check size={18} />
-            Confirm & Save Coordinates
+            {saving ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
+            {saving ? 'Saving Location...' : 'Confirm & Save Coordinates'}
           </button>
         </div>
       </div>

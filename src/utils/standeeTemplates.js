@@ -254,27 +254,29 @@ export const STANDEE_FRAMES = {
  * Builds HTML string for a single standee card markup.
  */
 export function buildStandeeCardHtml({
-  space,
+  space = {},
   restaurant = {},
   themeId = 'emerald',
   frameStyle = 'acrylic',
   qrDataUrl = '',
   showReassurance = true
-}) {
+} = {}) {
+  const safeSpace = (space && typeof space === 'object') ? space : {};
+  const safeRestaurant = (restaurant && typeof restaurant === 'object') ? restaurant : {};
   const theme = STANDEE_THEMES[themeId] || STANDEE_THEMES.emerald;
   const frame = STANDEE_FRAMES[frameStyle] || STANDEE_FRAMES.acrylic;
 
-  const currentName = restaurant.name || 'Digital Menu';
-  const isCinema = space.spaceType === 'cinema_seat' || space.spaceType === 'cinema';
-  const isHotel = space.spaceType === 'room';
-  const isCounter = space.spaceType === 'counter';
-  const currentTagline = restaurant.tagline || (
+  const currentName = safeRestaurant.name || 'Digital Menu';
+  const isCinema = safeSpace.spaceType === 'cinema_seat' || safeSpace.spaceType === 'cinema';
+  const isHotel = safeSpace.spaceType === 'room';
+  const isCounter = safeSpace.spaceType === 'counter';
+  const currentTagline = safeRestaurant.tagline || (
     isCinema ? 'In-Seat Food Ordering' :
     isHotel ? 'In-Room Guest Dining' :
     isCounter ? 'Takeaway & Express Billing' :
     'Scan QR Code for Digital Menu'
   );
-  const badgeLabel = space.badge || space.label || (isCounter ? 'BILLING COUNTER' : 'TABLE');
+  const badgeLabel = safeSpace.badge || safeSpace.label || (isCounter ? 'BILLING COUNTER' : 'TABLE');
 
   const innerFrameHtml = frame.hasInnerFrame
     ? `<div class="inner-frame" style="border-color: ${theme.innerBorder};"></div>`
@@ -288,13 +290,13 @@ export function buildStandeeCardHtml({
     ? `<div class="reassurance" style="color: ${theme.accentColor};">⚡ Instant Digital Menu • No App Required</div>`
     : '';
 
-  const watermarkHtml = !restaurant.watermark_removal_enabled
+  const watermarkHtml = !safeRestaurant.watermark_removal_enabled
     ? `<div class="touchqr-watermark" style="color: ${theme.subtitleColor}; font-weight: 800; font-size: 0.65rem; margin-top: 4px;">⚡ Powered by TouchQR</div>`
     : '';
 
   const footerContact = [
-    restaurant.address,
-    restaurant.phone ? `Phone: ${restaurant.phone}` : null
+    safeRestaurant.address,
+    safeRestaurant.phone ? `Phone: ${safeRestaurant.phone}` : null
   ].filter(Boolean).join(' • ');
 
   return `
@@ -326,7 +328,7 @@ export function buildStandeeCardHtml({
         ">
           ${isCinema ? 'DELIVER TO SEAT' : isHotel ? 'IN-ROOM DINING' : isCounter ? 'TAKEAWAY / COUNTER' : 'SCAN TO ORDER'}
         </div>
-        <img src="${qrDataUrl}" alt="${escapeHtml(badgeLabel)} QR Code" />
+        <img src="${escapeHtml(qrDataUrl)}" alt="${escapeHtml(badgeLabel)} QR Code" />
       </div>
       <div class="instruction-en" style="color: ${theme.instructionEn};">📱 POINT CAMERA AT QR TO ORDER</div>
       <div class="instruction-hi" style="color: ${theme.instructionHi};">${
@@ -388,21 +390,24 @@ export function generateStandeePrintDocument({
   frameStyle = 'acrylic',
   showReassurance = true,
   isBulk = false
-}) {
-  const currentName = restaurant.name || 'Digital Menu';
+} = {}) {
+  const safeCards = Array.isArray(cards) ? cards : [];
+  const safeRestaurant = (restaurant && typeof restaurant === 'object') ? restaurant : {};
+  const currentName = safeRestaurant.name || 'Digital Menu';
+  const theme = STANDEE_THEMES[themeId] || STANDEE_THEMES.emerald;
 
   // Group cards: 2 cards per A4 page to guarantee no page slicing
   const pagesHtml = [];
   const cardsPerPage = 2;
 
-  for (let i = 0; i < cards.length; i += cardsPerPage) {
-    const chunk = cards.slice(i, i + cardsPerPage);
+  for (let i = 0; i < safeCards.length; i += cardsPerPage) {
+    const chunk = safeCards.slice(i, i + cardsPerPage);
     const chunkMarkup = chunk.map(c => buildStandeeCardHtml({
-      space: c.space,
-      restaurant,
+      space: c?.space || {},
+      restaurant: safeRestaurant,
       themeId,
       frameStyle,
-      qrDataUrl: c.qrDataUrl,
+      qrDataUrl: c?.qrDataUrl || '',
       showReassurance
     })).join('\n');
 
@@ -578,7 +583,7 @@ export function generateStandeePrintDocument({
       }
 
       .footer-info {
-        border-top: 1px solid rgba(0,0,0,0.08);
+        border-top: 1px solid ${theme.isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)'};
         padding-top: 8px;
         font-size: 0.65rem;
         line-height: 1.35;
@@ -747,7 +752,7 @@ export function wrapCanvasText(ctx, text, maxWidth) {
  * Matches live preview hierarchy, balanced vertical rhythm, and text wrapping.
  */
 export async function renderStandeeToCanvas(canvas, {
-  space,
+  space = {},
   restaurant = {},
   themeId = 'emerald',
   frameStyle = 'acrylic',
@@ -755,7 +760,9 @@ export async function renderStandeeToCanvas(canvas, {
   targetWidth = 1200,
   targetHeight = 1650,
   showReassurance = true
-}) {
+} = {}) {
+  const safeSpace = (space && typeof space === 'object') ? space : {};
+  const safeRestaurant = (restaurant && typeof restaurant === 'object') ? restaurant : {};
   const theme = STANDEE_THEMES[themeId] || STANDEE_THEMES.emerald;
   const frame = STANDEE_FRAMES[frameStyle] || STANDEE_FRAMES.acrylic;
   canvas.width = targetWidth;
@@ -820,7 +827,7 @@ export async function renderStandeeToCanvas(canvas, {
   // Measure Restaurant Title & Wrap
   // Adaptive sizing targeting ~50 * scale (approx 75px at 1200px width / ~6.25% prominence)
   // to match live preview while ensuring zero border collision and strict safe-width containment.
-  const rawName = restaurant.name || 'Digital Menu';
+  const rawName = safeRestaurant.name || 'Digital Menu';
   let targetFontSize;
   if (rawName.length > 42) {
     targetFontSize = Math.round(32 * scale);
@@ -857,10 +864,10 @@ export async function renderStandeeToCanvas(canvas, {
   const titleLineHeight = Math.round(titleFontSize * 1.25);
 
   // Measure Tagline & Wrap
-  const isCinema = space.spaceType === 'cinema_seat' || space.spaceType === 'cinema';
-  const isHotel = space.spaceType === 'room';
-  const isCounter = space.spaceType === 'counter';
-  const taglineText = restaurant.tagline || (
+  const isCinema = safeSpace.spaceType === 'cinema_seat' || safeSpace.spaceType === 'cinema';
+  const isHotel = safeSpace.spaceType === 'room';
+  const isCounter = safeSpace.spaceType === 'counter';
+  const taglineText = safeRestaurant.tagline || (
     isCinema ? 'IN-SEAT FOOD ORDERING' :
     isHotel ? 'IN-ROOM GUEST DINING' :
     isCounter ? 'TAKEAWAY & EXPRESS BILLING' :
@@ -873,8 +880,8 @@ export async function renderStandeeToCanvas(canvas, {
 
   // Measure Contact & Wrap
   const contactParts = [
-    restaurant.address,
-    restaurant.phone ? `Phone: ${restaurant.phone}` : null
+    safeRestaurant.address,
+    safeRestaurant.phone ? `Phone: ${safeRestaurant.phone}` : null
   ].filter(Boolean);
   const contactText = contactParts.join(' • ');
   const contactFontSize = 15.5 * scale;
@@ -892,7 +899,7 @@ export async function renderStandeeToCanvas(canvas, {
   const instructionEnHeight = 26 * scale;
   const instructionHiHeight = 21 * scale;
   const reassuranceHeight = showReassurance ? (18 * scale) : 0;
-  const watermarkHeight = !restaurant.watermark_removal_enabled ? (18 * scale) : 0;
+  const watermarkHeight = !safeRestaurant.watermark_removal_enabled ? (18 * scale) : 0;
 
   // Intrinsic Group Heights
   const headerGaps = (18 * scale) + (14 * scale) + (14 * scale);
@@ -911,12 +918,12 @@ export async function renderStandeeToCanvas(canvas, {
 
   // Total Intrinsic Content Height
   const totalContentHeight = headerHeight + qrHeight + instructionsHeight + footerHeight;
-  const totalGapsAvailable = targetHeight - totalContentHeight;
+  const totalGapsAvailable = Math.max(40 * scale, targetHeight - totalContentHeight);
 
   // Proportional Vertical Gap Allocation (Matches live preview compactness)
-  const topMargin = Math.max(50 * scale, Math.round(totalGapsAvailable * 0.27));
-  const bottomMargin = Math.max(55 * scale, Math.round(totalGapsAvailable * 0.27));
-  const remainingInternal = Math.max(50 * scale, totalGapsAvailable - topMargin - bottomMargin);
+  const topMargin = Math.max(36 * scale, Math.round(totalGapsAvailable * 0.27));
+  const bottomMargin = Math.max(36 * scale, Math.round(totalGapsAvailable * 0.27));
+  const remainingInternal = Math.max(36 * scale, totalGapsAvailable - topMargin - bottomMargin);
 
   // Compact spacing between reassurance and footer divider to closely match live preview
   const gapInstructionsToFooter = Math.round(Math.min(22 * scale, Math.max(16 * scale, remainingInternal * 0.18)));
@@ -930,10 +937,17 @@ export async function renderStandeeToCanvas(canvas, {
   // -------------------------------------------------------------
   let curY = topMargin;
 
-  // 5. Space Badge Pill
-  const badgeText = `✦ ${space.badge || space.label || 'TABLE'} ✦`;
-  ctx.font = `bold ${22 * scale}px "Plus Jakarta Sans", sans-serif`;
-  const badgeWidth = ctx.measureText(badgeText).width + (48 * scale);
+  // 5. Space Badge Pill (clamped with responsive font shrink to prevent overflow)
+  const badgeText = `✦ ${safeSpace.badge || safeSpace.label || (isCounter ? 'BILLING COUNTER' : 'TABLE')} ✦`;
+  let badgeFontSize = 22 * scale;
+  ctx.font = `bold ${badgeFontSize}px "Plus Jakarta Sans", sans-serif`;
+  let measuredBadgeW = ctx.measureText(badgeText).width + (48 * scale);
+  while (measuredBadgeW > maxSafeTextWidth && badgeFontSize > 12 * scale) {
+    badgeFontSize -= 0.5 * scale;
+    ctx.font = `bold ${badgeFontSize}px "Plus Jakarta Sans", sans-serif`;
+    measuredBadgeW = ctx.measureText(badgeText).width + (48 * scale);
+  }
+  const badgeWidth = Math.min(measuredBadgeW, maxSafeTextWidth);
   const badgeX = (targetWidth - badgeWidth) / 2;
 
   ctx.fillStyle = theme.badgeBg;
@@ -948,7 +962,7 @@ export async function renderStandeeToCanvas(canvas, {
   ctx.fillStyle = theme.badgeText;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(badgeText, targetWidth / 2, curY + (badgeHeight / 2));
+  ctx.fillText(badgeText, targetWidth / 2, curY + (badgeHeight / 2), badgeWidth - (20 * scale));
 
   curY += badgeHeight + (18 * scale);
 
@@ -995,34 +1009,43 @@ export async function renderStandeeToCanvas(canvas, {
   drawRoundRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 26 * scale);
   ctx.stroke();
 
-  // Draw QR Image (reject on broken image or timeout so broken blank PNGs are never exported)
-  if (qrDataUrl) {
-    const qrImg = new Image();
-    qrImg.src = qrDataUrl;
-    await new Promise((resolve, reject) => {
-      let settled = false;
-      const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        reject(new Error('QR code image render timed out'));
-      }, 2500);
-      qrImg.onload = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        const qrX = (targetWidth - qrImgSize) / 2;
-        const qrY = qrBoxY + ((qrBoxSize - qrImgSize) / 2) + (6 * scale);
-        ctx.drawImage(qrImg, qrX, qrY, qrImgSize, qrImgSize);
-        resolve();
-      };
-      qrImg.onerror = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(new Error('QR code image failed to render onto canvas'));
-      };
-    });
+  // Draw QR Image (reject on missing or broken image so blank PNGs are never exported)
+  if (!qrDataUrl) {
+    throw new Error('QR code data URL is missing');
   }
+  const qrImg = new Image();
+  qrImg.crossOrigin = 'anonymous';
+  await new Promise((resolve, reject) => {
+    let settled = false;
+    const clearHandlers = () => {
+      qrImg.onload = null;
+      qrImg.onerror = null;
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      clearHandlers();
+      reject(new Error('QR code image render timed out'));
+    }, 2500);
+    qrImg.onload = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearHandlers();
+      const qrX = (targetWidth - qrImgSize) / 2;
+      const qrY = qrBoxY + ((qrBoxSize - qrImgSize) / 2) + (6 * scale);
+      ctx.drawImage(qrImg, qrX, qrY, qrImgSize, qrImgSize);
+      resolve();
+    };
+    qrImg.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearHandlers();
+      reject(new Error('QR code image failed to render onto canvas'));
+    };
+    qrImg.src = qrDataUrl;
+  });
 
   // Pill (Dynamic per vertical including Counter)
   const pillText = isCinema ? 'DELIVER TO SEAT' : isHotel ? 'IN-ROOM DINING' : isCounter ? 'TAKEAWAY / COUNTER' : 'SCAN TO ORDER';
@@ -1127,7 +1150,8 @@ export async function renderStandeeToCanvas(canvas, {
   curY += footerLineHeight;
 
   if (contactLines.length > 0) {
-    const safeContactStep = Math.min(contactLineHeight, Math.max(14 * scale, (targetHeight - curY - (watermarkHeight > 0 ? watermarkHeight + 36 * scale : 28 * scale)) / contactLines.length));
+    const reservedWatermark = watermarkHeight > 0 ? watermarkHeight + (28 * scale) : (20 * scale);
+    const safeContactStep = Math.min(contactLineHeight, Math.max(17 * scale, (targetHeight - curY - reservedWatermark) / contactLines.length));
     curY += (14 * scale);
     ctx.fillStyle = theme.isDark ? '#94A3B8' : '#64748B';
     ctx.font = `bold ${contactFontSize}px "Plus Jakarta Sans", sans-serif`;
@@ -1135,18 +1159,20 @@ export async function renderStandeeToCanvas(canvas, {
     ctx.textBaseline = 'middle';
     for (let i = 0; i < contactLines.length; i++) {
       const lineY = curY + (i * safeContactStep) + (safeContactStep / 2);
-      ctx.fillText(contactLines[i], targetWidth / 2, lineY);
+      ctx.fillText(contactLines[i], targetWidth / 2, lineY, maxSafeTextWidth);
     }
     curY += (contactLines.length * safeContactStep);
   }
 
-  if (!restaurant.watermark_removal_enabled) {
-    const watermarkY = Math.min(curY + (contactLines.length > 0 ? (12 * scale) : (14 * scale)), targetHeight - (30 * scale) - (watermarkHeight / 2));
+  if (!safeRestaurant.watermark_removal_enabled) {
+    const minWatermarkY = curY + (12 * scale);
+    const maxWatermarkY = targetHeight - (22 * scale) - (watermarkHeight / 2);
+    const watermarkY = Math.max(minWatermarkY, Math.min(minWatermarkY, maxWatermarkY));
     ctx.fillStyle = theme.subtitleColor;
     ctx.font = `bold ${15 * scale}px "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('⚡ Powered by TouchQR', targetWidth / 2, watermarkY);
+    ctx.fillText('⚡ Powered by TouchQR', targetWidth / 2, Math.min(watermarkY, targetHeight - (18 * scale)));
   }
 }
 
