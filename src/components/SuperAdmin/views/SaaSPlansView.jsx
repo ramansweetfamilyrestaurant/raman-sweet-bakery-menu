@@ -196,6 +196,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
   };
 
   const handlePlanValueChange = async (planKey, field, val) => {
+    const previousPlan = plansRef.current.find(p => p.key === planKey);
     setHasUnsavedChanges(true);
     updatePlanLocalState(planKey, field, val);
 
@@ -221,11 +222,23 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
           setMsg(`⚡ Saved: '${payload.name}' ${fieldLabel} ${val ? 'Enabled' : 'Disabled'}!`);
           setTimeout(() => setMsg(''), 3000);
         } else {
+          if (previousPlan) {
+            const reverted = plansRef.current.map(p => (p.key === planKey ? previousPlan : p));
+            plansRef.current = reverted;
+            setPlans(reverted);
+            setHasUnsavedChanges(false);
+          }
           const errData = await res.json().catch(() => ({}));
           setErrorMsg(errData.error || `Failed to update '${payload.name}'`);
         }
       }
     } catch (e) {
+      if (previousPlan) {
+        const reverted = plansRef.current.map(p => (p.key === planKey ? previousPlan : p));
+        plansRef.current = reverted;
+        setPlans(reverted);
+        setHasUnsavedChanges(false);
+      }
       console.warn('Auto-save plan error:', e);
       setErrorMsg(e.message || 'Auto-save failed');
     }

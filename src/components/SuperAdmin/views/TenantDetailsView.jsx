@@ -30,7 +30,8 @@ export default function TenantDetailsView({
   onRevokeFree,
   onToggleActive,
   onDelete,
-  token
+  token,
+  refreshKey = 0
 }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [t360Data, setT360Data] = useState(null);
@@ -80,7 +81,7 @@ export default function TenantDetailsView({
     return () => {
       isCurrent = false;
     };
-  }, [isOpen, resto?.id, token]);
+  }, [isOpen, resto?.id, token, refreshKey]);
 
   const copyToClipboard = (text, key) => {
     if (!text) return;

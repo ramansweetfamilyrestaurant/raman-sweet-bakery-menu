@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import { query, runAutoDataSummarization, logAudit, saveR2ImageToDb, saveImageToDb, purgeLocalR2DiskCache, withTransaction, getDbType } from '../db.js';
 import { authenticateToken, clearSubStatusCache } from '../middleware/auth.js';
 import { clearRestoResolveCache, clearMenuBundleCache } from './api.js';
+import { fetchBoundedExternalImageBuffer } from './admin.js';
 import { isR2Active, uploadImageToR2, deleteImageFromR2 } from '../services/r2ImageService.js';
 import { createCashfreeSubscriptionSession, getCashfreeConfigAsync } from '../services/cashfree.js';
 import { JWT_SECRET } from '../config/jwt.js';
@@ -679,7 +680,7 @@ router.post('/restaurants', authenticateToken, requireSuperAdmin, async (req, re
       owner_name, city, state, pincode, trade_license_number, fssai_lic_no
     } = req.body;
 
-    if (!name || !slug || !owner_username || !owner_password) {
+    if (!name || !String(name).trim() || !slug || !String(slug).trim() || !owner_username || !String(owner_username).trim() || !owner_password || !String(owner_password).trim()) {
       return res.status(400).json({ error: 'Business Name, URL Slug, Owner Username and Password are required' });
     }
 
@@ -996,11 +997,22 @@ router.post('/checkout-business', authenticateToken, requireSuperAdmin, async (r
 const handleToggleRestaurantActive = async (req, res) => {
   try {
     const { id } = req.params;
-    const { active } = req.body;
-    const activeBool = active === true || active === 1 || active === 'true';
+    const { active } = req.body || {};
+    if (active === undefined || active === null) {
+      return res.status(400).json({ error: 'Explicit active boolean is required' });
+    }
+    const existingRows = await query('SELECT id, slug FROM restaurants WHERE id = $1', [id]);
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ error: 'Restaurant tenant not found' });
+    }
+    const activeBool = active === true || active === 1 || active === '1' || active === 'true';
 
     await query('UPDATE restaurants SET active = $1 WHERE id = $2', [activeBool, id]);
     clearSubStatusCache(id);
+    if (existingRows[0].slug) {
+      clearRestoResolveCache(existingRows[0].slug);
+      clearMenuBundleCache(existingRows[0].slug);
+    }
     await logAudit(id, 'superadmin', activeBool ? 'Activate Tenant' : 'Suspend Tenant', `Tenant ID ${id} active status set to ${activeBool}`);
     res.json({ success: true, active: activeBool });
   } catch (err) {
@@ -1191,7 +1203,9 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
     const effectiveTier = (plan_tier !== undefined ? plan_tier : currentResto.plan_tier || 'pro').toLowerCase();
     const isVipTier = effectiveTier.includes('vip') || currentResto.subscription_type === 'ADMIN_GRANTED';
     if (!isVipTier && (plan_tier !== undefined || plan_price !== undefined || plan_expires_at !== undefined || trial_ends_at !== undefined || trial_days !== undefined)) {
-      const effectivePrice = plan_price !== undefined ? parseFloat(plan_price) : parseFloat(currentResto.plan_price || 0);
+      const effectivePrice = (plan_price !== undefined && plan_price !== null && plan_price !== '' && !Number.isNaN(Number(plan_price)))
+        ? Number(plan_price)
+        : Number(currentResto.plan_price || 0);
       const targetPlanRows = await query('SELECT id FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [effectiveTier]);
       const targetPlanId = targetPlanRows.length > 0 ? targetPlanRows[0].id : null;
       const syncPeriodEnd = plan_expires_at !== undefined ? (plan_expires_at || null) : null;
@@ -1207,8 +1221,12 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
       `, [effectivePrice, targetPlanId, syncPeriodEnd, syncTrialEnd, id]).catch(() => {});
     }
 
-    // Invalidate subscription status cache for immediate consistency
+    // Invalidate subscription status & public catalog caches for immediate consistency
     clearSubStatusCache(id);
+    if (currentResto.slug) {
+      clearRestoResolveCache(currentResto.slug);
+      clearMenuBundleCache(currentResto.slug);
+    }
 
     // Update owner admin user if username or password provided
     if (owner_username && owner_username.trim()) {
@@ -1234,7 +1252,7 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
     if (cleanOwnerEmail !== undefined && cleanOwnerEmail !== (currentResto.owner_email || null)) {
       await logAudit(id, 'superadmin', 'OWNER_EMAIL_UPDATED', `Owner email updated from '${currentResto.owner_email || 'none'}' to '${cleanOwnerEmail || 'none'}' for tenant ID ${id}`);
     } else {
-      await logAudit(id, 'superadmin', 'Update Tenant', `Updated details for tenant ID ${id} (${name})`);
+      await logAudit(id, 'superadmin', 'Update Tenant', `Updated details for tenant ID ${id} (${name || currentResto.name})`);
     }
 
     res.json({ success: true, message: 'Tenant restaurant details updated successfully' });
@@ -1359,6 +1377,10 @@ router.post('/restaurants/:id/grant-free-access', authenticateToken, requireSupe
     );
 
     clearSubStatusCache(id);
+    if (currentResto.slug) {
+      clearRestoResolveCache(currentResto.slug);
+      clearMenuBundleCache(currentResto.slug);
+    }
 
     res.json({
       success: true,
@@ -1457,6 +1479,10 @@ router.post('/restaurants/:id/revoke-free-access', authenticateToken, requireSup
     }
 
     clearSubStatusCache(id);
+    if (currentResto.slug) {
+      clearRestoResolveCache(currentResto.slug);
+      clearMenuBundleCache(currentResto.slug);
+    }
 
     const revokeMetadata = {
       previous_plan_tier: currentResto.plan_tier || 'pro',
@@ -1495,6 +1521,9 @@ router.delete('/restaurants/:id', authenticateToken, requireSuperAdmin, async (r
     }
 
     const targetResto = await query('SELECT slug, name FROM restaurants WHERE id = $1', [id]);
+    if (!targetResto || targetResto.length === 0) {
+      return res.status(404).json({ error: 'Restaurant tenant not found' });
+    }
     const deletedSlug = targetResto[0]?.slug || '';
     const deletedName = targetResto[0]?.name || '';
 
@@ -1509,15 +1538,23 @@ router.delete('/restaurants/:id', authenticateToken, requireSuperAdmin, async (r
     await query('DELETE FROM offers WHERE restaurant_id = $1', [id]).catch(() => {});
     await query('DELETE FROM daily_sales_summaries WHERE restaurant_id = $1', [id]).catch(() => {});
     await query('DELETE FROM table_location_verifications WHERE restaurant_id = $1', [id]).catch(() => {});
+    await query('DELETE FROM stored_images WHERE restaurant_id = $1', [id]).catch(() => {});
+    await query('DELETE FROM qr_scan_events WHERE restaurant_id = $1', [id]).catch(() => {});
+    await query('DELETE FROM dish_reviews WHERE restaurant_id = $1', [id]).catch(() => {});
+    await query('DELETE FROM menu_analytics WHERE restaurant_id = $1', [id]).catch(() => {});
     await query('DELETE FROM support_ticket_messages WHERE ticket_id IN (SELECT id FROM support_tickets WHERE restaurant_id = $1)', [id]).catch(() => {});
     await query('DELETE FROM support_tickets WHERE restaurant_id = $1', [id]).catch(() => {});
     await query('DELETE FROM payments WHERE restaurant_id = $1', [id]).catch(() => {});
     await query('DELETE FROM subscriptions WHERE restaurant_id = $1', [id]).catch(() => {});
     await query('DELETE FROM admins WHERE restaurant_id = $1', [id]).catch(() => {});
 
-    // Permanently delete restaurant tenant & purge its URL slug
+    // Permanently delete restaurant tenant & purge its URL slug caches
     await query('DELETE FROM restaurants WHERE id = $1', [id]);
     clearSubStatusCache(id);
+    if (deletedSlug) {
+      clearRestoResolveCache(deletedSlug);
+      clearMenuBundleCache(deletedSlug);
+    }
 
     await logAudit(id, 'superadmin', 'Delete Tenant', `Deleted tenant "${deletedName}" (slug: ${deletedSlug})`);
     res.json({ success: true, message: `Tenant "${deletedName}" (${deletedSlug}) deleted completely.` });
@@ -1675,7 +1712,24 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
     } = req.body;
     if (!name || !name.trim()) return res.status(400).json({ error: 'Plan name is required' });
 
-    const cleanKey = (key || name.toLowerCase().replace(/[^a-z0-9]/g, '_')).trim();
+    const cleanKey = (key || name.toLowerCase().replace(/[^a-z0-9]/g, '_')).trim().toLowerCase();
+    if (!cleanKey) return res.status(400).json({ error: 'Valid plan key is required' });
+
+    const duplicateRows = await query('SELECT id FROM saas_plans WHERE LOWER(key) = LOWER($1) LIMIT 1', [cleanKey]);
+    if (duplicateRows && duplicateRows.length > 0) {
+      return res.status(400).json({ error: `SaaS Plan with key '${cleanKey}' already exists` });
+    }
+
+    const numericPrice = (price !== undefined && price !== null && price !== '') ? Number(price) : 999;
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+      return res.status(400).json({ error: 'Plan price must be a non-negative number' });
+    }
+    const numericOriginalPrice = (original_price !== undefined && original_price !== null && original_price !== '')
+      ? Number(original_price)
+      : (numericPrice > 0 ? numericPrice * 2 - 1 : 0);
+    if (!Number.isFinite(numericOriginalPrice) || numericOriginalPrice < 0) {
+      return res.status(400).json({ error: 'Plan original price must be a non-negative number' });
+    }
 
     const toBoolInt = (val, def = 1) => {
       if (val === undefined || val === null) return def;
@@ -1706,10 +1760,8 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
     `, [
       cleanKey,
       name.trim(),
-      (price !== undefined && price !== null && price !== '' && !Number.isNaN(Number(price))) ? parseFloat(price) : 999,
-      (original_price !== undefined && original_price !== null && original_price !== '' && !Number.isNaN(Number(original_price)))
-        ? parseFloat(original_price)
-        : ((price !== undefined && price !== null && price !== '' && !Number.isNaN(Number(price))) ? (parseFloat(price) > 0 ? parseFloat(price) * 2 - 1 : 0) : 1999),
+      numericPrice,
+      numericOriginalPrice,
       badge || '👑 CUSTOM',
       description || '',
       wVal,
@@ -1785,6 +1837,15 @@ router.put('/plans/batch', authenticateToken, requireSuperAdmin, async (req, res
     (allExistingPlans || []).forEach(p => {
       if (p.key) planMap.set(p.key.toLowerCase(), p);
     });
+
+    for (const p of plans) {
+      if (p && p.price !== undefined && p.price !== null && p.price !== '') {
+        const numP = Number(p.price);
+        if (!Number.isFinite(numP) || numP < 0) {
+          return res.status(400).json({ error: `Invalid negative or non-numeric price for plan '${p.key || 'unknown'}'` });
+        }
+      }
+    }
 
     // Execute all plan updates concurrently in parallel
     await Promise.all(plans.map(async (p) => {
@@ -1910,9 +1971,21 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
       return (val === 1 || val === true || val === '1' || val === 'true') ? 1 : 0;
     };
 
+    let resolvedPrice = existingPlan.price ?? 999;
+    if (price !== undefined) {
+      if (price === null || price === '' || typeof price === 'boolean') {
+        return res.status(400).json({ error: 'Plan price must be a non-negative number' });
+      }
+      const parsedP = Number(price);
+      if (!Number.isFinite(parsedP) || parsedP < 0) {
+        return res.status(400).json({ error: 'Plan price must be a non-negative number' });
+      }
+      resolvedPrice = parsedP;
+    }
+
     const queryParams = [
       name || existingPlan.name || key,
-      price !== undefined ? parseFloat(price) : (existingPlan.price ?? 999),
+      resolvedPrice,
       badge || existingPlan.badge || '👑 PRO',
       description !== undefined ? description : (existingPlan.description || ''),
       max_dishes !== undefined ? parseInt(max_dishes, 10) : (existingPlan.max_dishes ?? 9999),
@@ -2053,6 +2126,9 @@ router.delete('/plans/:key', authenticateToken, requireSuperAdmin, async (req, r
     }
 
     const targetPlanRows = await query('SELECT industry, name FROM saas_plans WHERE LOWER(key) = LOWER($1)', [key]);
+    if (!targetPlanRows || targetPlanRows.length === 0) {
+      return res.status(404).json({ error: `SaaS Plan '${key}' not found` });
+    }
     const planIndustry = (targetPlanRows[0]?.industry || 'restaurant').toLowerCase();
     const fallbackTier = planIndustry === 'hotel' ? 'hotel_pro' : (planIndustry === 'cinema' ? 'cinema_pro' : 'pro');
 
@@ -2061,6 +2137,8 @@ router.delete('/plans/:key', authenticateToken, requireSuperAdmin, async (req, r
     await query('DELETE FROM saas_plans WHERE LOWER(key) = LOWER($1)', [key]);
     invalidatePlansCache();
     clearSubStatusCache();
+    clearRestoResolveCache();
+    clearMenuBundleCache();
     await logAudit(null, 'superadmin', 'Delete SaaS Plan', `Deleted SaaS Plan '${key}' (businesses migrated to '${fallbackTier}')`);
     res.json({ success: true, message: `Plan '${key}' deleted successfully. Assigned businesses safely migrated to ${fallbackTier} plan.` });
   } catch (err) {
@@ -2475,45 +2553,52 @@ router.put('/change-credentials', authenticateToken, requireSuperAdmin, async (r
 async function mirrorExternalLogoToR2(externalUrl) {
   if (!externalUrl || typeof externalUrl !== 'string') return externalUrl;
   const url = externalUrl.trim();
-  if (!url.startsWith('http')) return url;
+  if (!url.startsWith('http://') && !url.startsWith('https://')) return url;
   if (url.includes('/api/r2-proxy/')) return url;
 
+  let inputBuffer;
   try {
-    const fetchRes = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-      signal: AbortSignal.timeout(10000)
-    });
-    if (!fetchRes.ok) return url;
-    
-    const arrayBuf = await fetchRes.arrayBuffer();
-    const inputBuffer = Buffer.from(arrayBuf);
-    if (!inputBuffer || inputBuffer.length === 0) return url;
+    inputBuffer = await fetchBoundedExternalImageBuffer(url);
+  } catch (err) {
+    if (err?.isSsrfBlocked) {
+      throw err;
+    }
+    console.warn('[MIRROR LOGO NOTICE] External logo fetch notice:', err.message);
+    return url;
+  }
+  if (!inputBuffer || inputBuffer.length === 0) return url;
 
-    const mimeType = fetchRes.headers.get('content-type') || 'image/jpeg';
+  try {
     const timestamp = Date.now();
     const filename = `logo-external-${timestamp}.webp`;
+    const sharp = await getSharp();
 
     if (isR2Active()) {
-      const webpBuffer = await sharp(inputBuffer)
-        .resize(1000, 1000, { fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 85 })
-        .toBuffer();
+      let uploadBuf = inputBuffer;
+      let uploadMime = 'image/jpeg';
+      if (sharp) {
+        uploadBuf = await sharp(inputBuffer)
+          .resize(1000, 1000, { fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 85 })
+          .toBuffer();
+        uploadMime = 'image/webp';
+      }
 
       const r2Result = await uploadImageToR2({
-        buffer: webpBuffer,
-        mimeType: 'image/webp',
+        buffer: uploadBuf,
+        mimeType: uploadMime,
         restaurantId: null,
         entityType: 'superadmin'
       });
 
       if (r2Result && r2Result.objectKey) {
         const proxyUrl = `/api/r2-proxy/${r2Result.objectKey}`;
-        await saveR2ImageToDb(filename, 'image/webp', r2Result.objectKey, r2Result.publicUrl || proxyUrl, null, webpBuffer);
+        await saveR2ImageToDb(filename, uploadMime, r2Result.objectKey, r2Result.publicUrl || proxyUrl, null, uploadBuf);
         console.log('[MIRROR LOGO SUCCESS] Saved external logo URL to R2 and Neon DB:', proxyUrl);
         return proxyUrl;
       }
     } else {
-      await saveImageToDb(filename, mimeType, inputBuffer);
+      await saveImageToDb(filename, 'image/jpeg', inputBuffer);
       const localUrl = `/uploads/${filename}`;
       console.log('[MIRROR LOGO SUCCESS] Saved external logo URL to local uploads and Neon DB:', localUrl);
       return localUrl;
@@ -2713,9 +2798,16 @@ router.post('/settings', authenticateToken, requireSuperAdmin, async (req, res) 
           purgeLocalR2DiskCache(strVal);
         }
 
-        // Auto-mirror external image URLs to R2 & Neon DB with restaurant_id = NULL
-        if (k === 'platform_logo_url' && strVal.startsWith('http')) {
-          strVal = await mirrorExternalLogoToR2(strVal);
+        // Auto-mirror external image URLs to R2 & Neon DB with restaurant_id = NULL (SSRF protected)
+        if (k === 'platform_logo_url' && (strVal.startsWith('http://') || strVal.startsWith('https://'))) {
+          try {
+            strVal = await mirrorExternalLogoToR2(strVal);
+          } catch (logoErr) {
+            return res.status(400).json({
+              error: 'INVALID_LOGO_URL',
+              message: logoErr.message || 'Blocked unsafe external logo URL.'
+            });
+          }
         }
 
         // Deep R2 & Neon DB deletion when logo is reset to empty string

@@ -73,6 +73,22 @@ export default function GrantFreeAccessModal({ resto, plansList, isOpen, onClose
     }
   }, [resto, isOpen, availablePlans, isAlreadyVip, isCurrentlyExpired]);
 
+  const handleSafeClose = () => {
+    if (submitting) return;
+    onClose();
+  };
+
+  useEffect(() => {
+    if (!isOpen || !resto) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !submitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, resto, submitting, onClose]);
+
   if (!isOpen || !resto) return null;
 
   const handleConfirm = async () => {
@@ -100,13 +116,18 @@ export default function GrantFreeAccessModal({ resto, plansList, isOpen, onClose
       position: 'fixed', inset: 0, zIndex: 10000,
       background: 'rgba(10, 35, 21, 0.85)', backdropFilter: 'blur(8px)',
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-    }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{
+    }} onClick={handleSafeClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isAlreadyVip ? 'Extend or Update VIP Access' : 'Grant VIP Complimentary Access'}
+        onClick={(e) => e.stopPropagation()}
+        style={{
         background: '#FFFFFF', borderRadius: '24px', maxWidth: '540px', width: '100%',
         maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
         padding: 'clamp(18px, 4vw, 28px) clamp(16px, 4vw, 24px)', boxShadow: '0 20px 60px rgba(0,0,0,0.4)', border: '2px solid #7C3AED', position: 'relative'
       }}>
-        <button onClick={onClose} aria-label="Close modal" style={{ position: 'absolute', top: '14px', right: '14px', background: '#F3F4F6', border: 'none', width: '38px', height: '38px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#4B5563' }}>
+        <button onClick={handleSafeClose} disabled={submitting} aria-label="Close modal" style={{ position: 'absolute', top: '14px', right: '14px', background: '#F3F4F6', border: 'none', width: '38px', height: '38px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: submitting ? 'not-allowed' : 'pointer', color: '#4B5563' }}>
           <X size={18} />
         </button>
 

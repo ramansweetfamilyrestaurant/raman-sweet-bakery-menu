@@ -42,6 +42,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editModalData, setEditModalData] = useState(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [tenant360RefreshTick, setTenant360RefreshTick] = useState(0);
   const [copiedId, setCopiedId] = useState(null);
   const [grantModalResto, setGrantModalResto] = useState(null);
   const [revokeModalResto, setRevokeModalResto] = useState(null);
@@ -343,7 +345,9 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       if (res.ok) {
         const data = await res.json();
         if (data?.metrics) {
-          const totalOpen = Number(data.metrics.open_count || 0) + Number(data.metrics.in_progress_count || 0) + Number(data.metrics.waiting_on_tenant_count || 0);
+          const totalOpen = Number(data.metrics.open ?? data.metrics.total_open ?? data.metrics.open_count ?? 0)
+            + Number(data.metrics.in_progress ?? data.metrics.total_in_progress ?? data.metrics.in_progress_count ?? 0)
+            + Number(data.metrics.waiting_on_tenant ?? data.metrics.total_waiting_tenant ?? data.metrics.waiting_on_tenant_count ?? 0);
           setOpenTicketsCount(totalOpen);
         } else {
           const list = Array.isArray(data) ? data : (data.tickets || []);
@@ -582,6 +586,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       setRestaurants(restaurants.map(r => r.id === id ? { ...r, active: nextActive, subscription_status: nextActive ? (r.underlying_subscription_status || 'active') : 'suspended' } : r));
       if (selectedTenant360?.id === id) {
         setSelectedTenant360(prev => prev ? { ...prev, active: nextActive, subscription_status: nextActive ? (prev.underlying_subscription_status || 'active') : 'suspended' } : null);
+        setTenant360RefreshTick(t => t + 1);
       }
       loadData();
     } catch (err) {
@@ -662,8 +667,14 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
   const handleUpdateRestaurant = async (e) => {
     e.preventDefault();
+    if (editSaving || !editModalData?.id) return;
+    setEditSaving(true);
     try {
       await updateTenantRestaurant(editModalData.id, editModalData, token);
+      if (selectedTenant360?.id === editModalData.id) {
+        setSelectedTenant360(prev => prev ? { ...prev, ...editModalData } : null);
+        setTenant360RefreshTick(t => t + 1);
+      }
       setEditModalData(null);
       loadData();
     } catch (err) {
@@ -673,6 +684,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
         return;
       }
       alert(err.message || 'Failed to update shop info');
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -3290,15 +3303,14 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                                   const uploadedData = await uploadImage(file, token, 'superadmin');
                                   const newUrl = typeof uploadedData === 'string' ? uploadedData : (uploadedData?.r2ProxyUrl || uploadedData?.url || uploadedData?.path);
                                   if (!newUrl) throw new Error('Image upload did not return a valid URL');
-                                  const updated = { ...paymentKeys, platform_logo_url: newUrl };
                                   const saveRes = await fetch('/api/superadmin/settings', {
                                     method: 'POST',
                                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                                    body: JSON.stringify(updated)
+                                    body: JSON.stringify({ platform_logo_url: newUrl })
                                   });
                                   const saveData = await saveRes.json().catch(() => ({}));
                                   if (!saveRes.ok) throw new Error(saveData.message || saveData.error || 'Failed to persist logo setting');
-                                  setPaymentKeys(updated);
+                                  setPaymentKeys(prev => ({ ...prev, platform_logo_url: newUrl }));
                                   setLogoErr(false);
                                   setLogoPreview(null);
                                   try { localStorage.setItem('touchqr_platform_logo_url', newUrl); } catch {}
@@ -3434,11 +3446,11 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                             const res = await fetch('/api/superadmin/settings', {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                              body: JSON.stringify(paymentKeys)
+                              body: JSON.stringify({ default_trial_days: paymentKeys.default_trial_days })
                             });
-                            const data = await res.json();
+                            const data = await res.json().catch(() => ({}));
                             if (res.ok) setKeysMsg(data.message || '✅ Free trial terms saved successfully!');
-                            else setKeysMsg(data.error || '⚠️ Failed to save free trial terms');
+                            else setKeysMsg(`⚠️ ${data.message || data.error || 'Failed to save free trial terms'}`);
                           } catch {
                             setKeysMsg('⚠️ Failed to save free trial terms');
                           } finally {
@@ -4063,16 +4075,25 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
       {/* ✏️ Modal: Edit Shop / Restaurant Info */}
       {editModalData && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)',
-          zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-        }}>
-          <div style={{
-            background: '#FFFFFF', borderRadius: '24px', maxWidth: '540px', width: '100%',
-            padding: 'clamp(18px, 4vw, 28px) clamp(16px, 4vw, 24px)', boxShadow: '0 20px 60px rgba(0,0,0,0.4)', border: '2px solid #D4AF37',
-            maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box'
-          }}>
+        <div
+          onClick={() => { if (!editSaving) setEditModalData(null); }}
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)',
+            zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Edit Shop ${editModalData.name || ''}`}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#FFFFFF', borderRadius: '24px', maxWidth: '540px', width: '100%',
+              padding: 'clamp(18px, 4vw, 28px) clamp(16px, 4vw, 24px)', boxShadow: '0 20px 60px rgba(0,0,0,0.4)', border: '2px solid #D4AF37',
+              maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box'
+            }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '18px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
                 <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#B45309', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -4080,7 +4101,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 </div>
                 <h3 style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--primary-emerald)', margin: 0, overflowWrap: 'break-word', minWidth: 0 }}>Edit Shop: {editModalData.name}</h3>
               </div>
-              <button type="button" onClick={() => setEditModalData(null)} aria-label="Close modal" style={{ background: '#F3F4F6', border: 'none', width: '38px', height: '38px', borderRadius: '50%', fontSize: '1.1rem', fontWeight: 700, cursor: 'pointer', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>✕</button>
+              <button type="button" disabled={editSaving} onClick={() => setEditModalData(null)} aria-label="Close modal" style={{ background: '#F3F4F6', border: 'none', width: '38px', height: '38px', borderRadius: '50%', fontSize: '1.1rem', fontWeight: 700, cursor: editSaving ? 'not-allowed' : 'pointer', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>✕</button>
             </div>
 
             <form onSubmit={handleUpdateRestaurant} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -4239,8 +4260,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '14px' }}>
-                <button type="button" onClick={() => setEditModalData(null)} className="sa-btn sa-btn-secondary" style={{ flex: '1 1 130px' }}>Cancel</button>
-                <button type="submit" className="sa-btn sa-btn-accent" style={{ flex: '1 1 150px' }}>💾 Save Changes</button>
+                <button type="button" disabled={editSaving} onClick={() => setEditModalData(null)} className="sa-btn sa-btn-secondary" style={{ flex: '1 1 130px' }}>Cancel</button>
+                <button type="submit" disabled={editSaving} className="sa-btn sa-btn-accent" style={{ flex: '1 1 150px' }}>{editSaving ? 'Saving...' : '💾 Save Changes'}</button>
               </div>
             </form>
           </div>
@@ -4445,6 +4466,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
               effective_plan_price: 0,
               access_until: res?.access_until || prev.access_until
             } : null);
+            setTenant360RefreshTick(t => t + 1);
           }
           return res;
         }}
@@ -4454,6 +4476,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       <TenantDetailsView
         resto={selectedTenant360}
         isOpen={Boolean(selectedTenant360)}
+        refreshKey={tenant360RefreshTick}
         onClose={() => setSelectedTenant360(null)}
         onImpersonate={handleImpersonate}
         onEdit={(r) => setEditModalData(r)}
@@ -4699,6 +4722,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
               plan_name: `${(prev.plan_tier || 'pro').toUpperCase()} Plan`,
               effective_plan_price: prev.plan_price || 999
             } : null);
+            setTenant360RefreshTick(t => t + 1);
           }
           return res;
         }}
@@ -4712,11 +4736,17 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 99999, padding: '16px'
         }}>
-          <div style={{
-            background: '#FFFFFF', borderRadius: '18px', maxWidth: '520px', width: '100%',
-            maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
-            padding: 'clamp(16px, 4vw, 24px)', boxShadow: '0 20px 40px rgba(0,0,0,0.3)', border: '2px solid #F59E0B'
-          }}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Enable Cashfree Production Mode"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#FFFFFF', borderRadius: '18px', maxWidth: '520px', width: '100%',
+              maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
+              padding: 'clamp(16px, 4vw, 24px)', boxShadow: '0 20px 40px rgba(0,0,0,0.3)', border: '2px solid #F59E0B'
+            }}
+          >
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
               <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF3C7', color: '#B45309', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.4rem', flexShrink: 0 }}>
                 ⚡

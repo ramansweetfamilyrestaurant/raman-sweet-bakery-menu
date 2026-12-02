@@ -218,7 +218,7 @@ function isPrivateOrBlockedIp(ipRaw) {
   return !net.isIPv6(ip);
 }
 
-async function validatePublicExternalImageUrl(rawUrl) {
+export async function validatePublicExternalImageUrl(rawUrl) {
   if (typeof rawUrl !== 'string') return { ok: false, error: 'Image URL must be a string' };
   const trimmed = rawUrl.trim();
   if (!trimmed || trimmed.length > 2000 || /[\r\n\0]/.test(trimmed)) {
@@ -260,7 +260,7 @@ async function validatePublicExternalImageUrl(rawUrl) {
   }
 }
 
-async function fetchBoundedExternalImageBuffer(rawUrl, maxBytes = MAX_EXTERNAL_IMAGE_BYTES) {
+export async function fetchBoundedExternalImageBuffer(rawUrl, maxBytes = MAX_EXTERNAL_IMAGE_BYTES) {
   const ssrfCheck = await validatePublicExternalImageUrl(rawUrl);
   if (!ssrfCheck.ok) {
     const err = new Error(ssrfCheck.error);

@@ -39,6 +39,11 @@ export default function SubscriptionsView({ restaurants = [], onSelectTenant, on
   // Export CSV
   const handleExportCsv = () => {
     if (!filteredSubs.length) return;
+    const escapeCsvCell = (val) => {
+      const raw = String(val ?? '');
+      const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
     const headers = ['ID', 'Business Name', 'Slug', 'Plan', 'Price (INR)', 'Status', 'Auto Renew', 'Access Until', 'Scheduled Switch'];
     const rows = filteredSubs.map(r => {
       const planInfo = formatTenantPlanDisplay(r);
@@ -47,25 +52,27 @@ export default function SubscriptionsView({ restaurants = [], onSelectTenant, on
       const accessStr = isLifetime ? 'Lifetime' : (r.access_until || r.plan_expires_at || 'Active');
       return [
         r.id,
-        `"${(r.name || '').replace(/"/g, '""')}"`,
+        r.name || '',
         r.slug || '',
-        `"${planInfo.primaryLabel}"`,
+        planInfo.primaryLabel,
         r.effective_plan_price !== undefined ? r.effective_plan_price : (r.plan_price || 999),
         r.subscription_status || (r.active !== false ? 'active' : 'suspended'),
         isVip ? 'OFF (VIP)' : (r.auto_renew === 0 || r.auto_renew === false ? 'OFF' : 'ON'),
-        `"${accessStr}"`,
+        accessStr,
         r.scheduled_plan_key || 'None'
       ];
     });
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = '\uFEFF' + [headers.map(escapeCsvCell).join(','), ...rows.map(row => row.map(escapeCsvCell).join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.href = url;
     link.setAttribute('download', `touchqr_subscriptions_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // WhatsApp Outreach

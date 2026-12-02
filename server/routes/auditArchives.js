@@ -204,43 +204,58 @@ router.post('/:id/search', archiveRateLimiter, async (req, res) => {
     }));
 
     const gunzip = zlib.createGunzip();
+    const stream = s3Res.Body.pipe(gunzip);
+    let streamErr = null;
+    const onStreamErr = (err) => {
+      if (!streamErr) streamErr = err;
+    };
+    s3Res.Body.on('error', onStreamErr);
+    gunzip.on('error', onStreamErr);
+
     const rl = readline.createInterface({
-      input: s3Res.Body.pipe(gunzip),
+      input: stream,
       crlfDelay: Infinity
     });
 
     const matches = [];
     const qLower = searchQuery ? String(searchQuery).toLowerCase().trim() : '';
 
-    for await (const line of rl) {
-      if (!line || !line.trim()) continue;
-      try {
-        const record = JSON.parse(line);
+    try {
+      for await (const line of rl) {
+        if (!line || !line.trim()) continue;
+        try {
+          const record = JSON.parse(line);
 
-        // Apply filters
-        if (restaurant_id && String(record.restaurant_id) !== String(restaurant_id)) {
-          continue;
-        }
-        if (action && String(record.action) !== String(action)) {
-          continue;
-        }
-        if (qLower) {
-          const matched = 
-            (record.action && record.action.toLowerCase().includes(qLower)) ||
-            (record.details && record.details.toLowerCase().includes(qLower)) ||
-            (record.actor_role && record.actor_role.toLowerCase().includes(qLower)) ||
-            (String(record.id).includes(qLower));
-          if (!matched) continue;
-        }
+          // Apply filters
+          if (restaurant_id && String(record.restaurant_id) !== String(restaurant_id)) {
+            continue;
+          }
+          if (action && String(record.action) !== String(action)) {
+            continue;
+          }
+          if (qLower) {
+            const matched =
+              (record.action && record.action.toLowerCase().includes(qLower)) ||
+              (record.details && record.details.toLowerCase().includes(qLower)) ||
+              (record.actor_role && record.actor_role.toLowerCase().includes(qLower)) ||
+              (String(record.id).includes(qLower));
+            if (!matched) continue;
+          }
 
-        matches.push(record);
-        if (matches.length >= maxLimit) {
-          rl.close();
-          break;
+          matches.push(record);
+          if (matches.length >= maxLimit) {
+            rl.close();
+            break;
+          }
+        } catch (parseErr) {
+          // Skip malformed line
         }
-      } catch (parseErr) {
-        // Skip malformed line
       }
+    } finally {
+      rl.close();
+    }
+    if (streamErr) {
+      throw streamErr;
     }
 
     res.json({
@@ -304,32 +319,47 @@ router.post('/:id/restore', archiveRateLimiter, async (req, res) => {
     }));
 
     const gunzip = zlib.createGunzip();
+    const stream = s3Res.Body.pipe(gunzip);
+    let streamErr = null;
+    const onStreamErr = (err) => {
+      if (!streamErr) streamErr = err;
+    };
+    s3Res.Body.on('error', onStreamErr);
+    gunzip.on('error', onStreamErr);
+
     const rl = readline.createInterface({
-      input: s3Res.Body.pipe(gunzip),
+      input: stream,
       crlfDelay: Infinity
     });
 
     let restoredCount = 0;
-    for await (const line of rl) {
-      if (!line || !line.trim()) continue;
-      try {
-        const r = JSON.parse(line);
-        await query(`
-          INSERT INTO audit_logs_archive_staging (id, restaurant_id, actor_role, action, details, created_at, restored_from_archive_id)
-          VALUES ($1, $2, $3, $4, $5, $6, $7)
-          ON CONFLICT (id) DO UPDATE SET
-            restaurant_id = EXCLUDED.restaurant_id,
-            actor_role = EXCLUDED.actor_role,
-            action = EXCLUDED.action,
-            details = EXCLUDED.details,
-            created_at = EXCLUDED.created_at,
-            restored_from_archive_id = EXCLUDED.restored_from_archive_id,
-            restored_at = CURRENT_TIMESTAMP
-        `, [r.id, r.restaurant_id, r.actor_role, r.action, r.details, r.created_at, id]);
-        restoredCount++;
-      } catch (insertErr) {
-        // Skip conflict or log
+    try {
+      for await (const line of rl) {
+        if (!line || !line.trim()) continue;
+        try {
+          const r = JSON.parse(line);
+          await query(`
+            INSERT INTO audit_logs_archive_staging (id, restaurant_id, actor_role, action, details, created_at, restored_from_archive_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            ON CONFLICT (id) DO UPDATE SET
+              restaurant_id = EXCLUDED.restaurant_id,
+              actor_role = EXCLUDED.actor_role,
+              action = EXCLUDED.action,
+              details = EXCLUDED.details,
+              created_at = EXCLUDED.created_at,
+              restored_from_archive_id = EXCLUDED.restored_from_archive_id,
+              restored_at = CURRENT_TIMESTAMP
+          `, [r.id, r.restaurant_id, r.actor_role, r.action, r.details, r.created_at, id]);
+          restoredCount++;
+        } catch (insertErr) {
+          // Skip conflict or log
+        }
       }
+    } finally {
+      rl.close();
+    }
+    if (streamErr) {
+      throw streamErr;
     }
 
     res.json({

@@ -61,6 +61,22 @@ export default function AuditArchivesView({
     fetchArchives(1);
   }, []);
 
+  const handleCloseSearchModal = () => {
+    if (searchLoading || restoreLoading) return;
+    setSearchModalOpen(false);
+  };
+
+  useEffect(() => {
+    if (!searchModalOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !searchLoading && !restoreLoading) {
+        setSearchModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [searchModalOpen, searchLoading, restoreLoading]);
+
   const handleCopy = (text, id) => {
     navigator.clipboard.writeText(text);
     setCopiedKey(id);
@@ -324,17 +340,26 @@ export default function AuditArchivesView({
 
       {/* Search / Inspect Modal */}
       {searchModalOpen && selectedArchive && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(3px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          zIndex: 9999, padding: '14px'
-        }}>
-          <div style={{
-            background: '#FFFFFF', borderRadius: '20px', width: '100%', maxWidth: '850px',
-            maxHeight: '90dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxSizing: 'border-box',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.25)'
-          }}>
+        <div
+          onClick={handleCloseSearchModal}
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(3px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 9999, padding: '14px'
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Inspect Archive ${selectedArchive.id}`}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#FFFFFF', borderRadius: '20px', width: '100%', maxWidth: '850px',
+              maxHeight: '90dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxSizing: 'border-box',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.25)'
+            }}
+          >
             {/* Modal Header */}
             <div style={{
               padding: 'clamp(14px, 3vw, 18px) clamp(14px, 4vw, 24px)', background: '#0F172A', color: '#FFFFFF',
@@ -350,9 +375,10 @@ export default function AuditArchivesView({
               </div>
               <button
                 type="button"
-                onClick={() => setSearchModalOpen(false)}
+                disabled={searchLoading || restoreLoading}
+                onClick={handleCloseSearchModal}
                 aria-label="Close modal"
-                style={{ background: 'rgba(255,255,255,0.12)', border: 'none', color: '#FFFFFF', cursor: 'pointer', width: '38px', height: '38px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                style={{ background: 'rgba(255,255,255,0.12)', border: 'none', color: '#FFFFFF', cursor: (searchLoading || restoreLoading) ? 'not-allowed' : 'pointer', width: '38px', height: '38px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
               >
                 <X size={18} />
               </button>
