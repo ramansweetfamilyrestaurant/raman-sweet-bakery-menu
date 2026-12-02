@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { isFlagEnabled } from '../utils/customerHelpers';
 import { getDishImageUrl } from '../utils/imageHelper';
@@ -9,12 +9,31 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
   const hasHalfPrice = dish.price_half !== null && dish.price_half !== undefined && Number(dish.price_half) > 0;
   const [selectedPortion, setSelectedPortion] = useState(hasHalfPrice ? 'half' : 'full');
 
-  const isVeg = dish.type !== 'nonveg' && dish.type !== 'egg';
-  const isEgg = dish.type === 'egg';
+  useEffect(() => {
+    setSelectedPortion(hasHalfPrice ? 'half' : 'full');
+  }, [dish?.id, hasHalfPrice]);
+
+  const dishType = String(dish.type || '').trim().toLowerCase();
+  const isNonVeg = dishType === 'nonveg' || dishType === 'non_veg' || dishType === 'non-veg';
+  const isEgg = dishType === 'egg';
+  const isVeg = !isNonVeg && !isEgg;
   const dotColor = isVeg ? 'var(--veg-green, #16A34A)' : (isEgg ? '#D97706' : '#DC2626');
-  const dietTitle = isVeg ? 'Vegetarian' : (isEgg ? 'Contains Egg' : 'Non-Vegetarian');
-  const halfLabel = dish.portion_half_label || (lang === 'hi' ? 'हाफ' : 'Half');
-  const fullLabel = dish.portion_full_label || (lang === 'hi' ? 'फुल' : 'Full');
+  const dietTitle = isVeg
+    ? (lang === 'hi' ? 'शाकाहारी' : 'Vegetarian')
+    : isEgg
+      ? (lang === 'hi' ? 'अंडा युक्त' : 'Contains Egg')
+      : (lang === 'hi' ? 'मांसाहारी' : 'Non-Vegetarian');
+  const hasValidFullOffer = dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price);
+  const showOfferBadge = Boolean((dish.offer_badge || dish.offer?.offer_badge) && hasValidFullOffer && (!hasHalfPrice || selectedPortion === 'full'));
+  const normalizePortionLabel = (lbl, fallbackEn, fallbackHi) => {
+    const clean = String(lbl || '').trim();
+    if (!clean || clean.toLowerCase() === fallbackEn.toLowerCase() || clean.toLowerCase() === `${fallbackEn.toLowerCase()} portion`) {
+      return lang === 'hi' ? fallbackHi : fallbackEn;
+    }
+    return clean.replace(/\s*portion$/i, '').trim() || (lang === 'hi' ? fallbackHi : fallbackEn);
+  };
+  const halfLabel = normalizePortionLabel(dish.portion_half_label, 'Half', 'हाफ');
+  const fullLabel = normalizePortionLabel(dish.portion_full_label, 'Full', 'फुल');
   const displayName = (lang === 'hi' && dish.name_hi) ? dish.name_hi : dish.name;
   const displayDesc = (lang === 'hi' && dish.description_hi) ? dish.description_hi : dish.description;
   const dishImageUrl = dish.image ? getDishImageUrl(dish.image) : '';
@@ -64,7 +83,14 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
           </span>
 
           <h3 
-            onClick={() => onClick(dish)}
+            tabIndex={0}
+            onClick={() => onClick(dish, selectedPortion)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick(dish, selectedPortion);
+              }
+            }}
             style={{
               fontFamily: 'var(--font-heading)',
               fontSize: '1.18rem',
@@ -80,18 +106,18 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
           </h3>
 
           {/* Badge Tag */}
-          {(dish.badge || (dish.offer_badge || dish.offer?.offer_badge)) && (
+          {(dish.badge || showOfferBadge) && (
             <span style={{
               fontSize: '0.66rem',
               fontWeight: 800,
-              color: (dish.offer_badge || dish.offer?.offer_badge) ? '#B45309' : 'var(--primary-emerald)',
-              background: (dish.offer_badge || dish.offer?.offer_badge) ? '#FEF3C7' : 'var(--gold-soft)',
-              border: (dish.offer_badge || dish.offer?.offer_badge) ? '1px solid #F59E0B' : '1px solid var(--gold-border)',
+              color: showOfferBadge ? '#B45309' : 'var(--primary-emerald)',
+              background: showOfferBadge ? '#FEF3C7' : 'var(--gold-soft)',
+              border: showOfferBadge ? '1px solid #F59E0B' : '1px solid var(--gold-border)',
               padding: '1px 7px',
               borderRadius: 'var(--radius-pill)',
               whiteSpace: 'nowrap'
             }}>
-              {(dish.offer_badge || dish.offer?.offer_badge) ? `🔥 ${dish.offer_badge || dish.offer?.offer_badge}` : dish.badge}
+              {showOfferBadge ? `🔥 ${dish.offer_badge || dish.offer?.offer_badge}` : dish.badge}
             </span>
           )}
         </div>
@@ -100,14 +126,16 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
         {hasHalfPrice ? (
           <div style={{
             display: 'flex',
+            flexWrap: 'wrap',
             gap: '4px',
             background: 'var(--gold-soft)',
             border: '1px solid var(--gold-border)',
             borderRadius: 'var(--radius-pill)',
             padding: '2px',
-            flexShrink: 0
+            maxWidth: '100%'
           }}>
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setSelectedPortion('half');
@@ -115,16 +143,17 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
               style={{
                 fontSize: '0.74rem',
                 fontWeight: 700,
-                padding: '3px 9px',
+                padding: '4px 10px',
                 borderRadius: 'var(--radius-pill)',
                 background: selectedPortion === 'half' ? 'var(--primary-emerald)' : 'transparent',
                 color: selectedPortion === 'half' ? 'var(--theme-btn-text, #FFFFFF)' : 'var(--primary-emerald)'
               }}
             >
-              Half {halfLabel !== 'Half' ? `(${halfLabel}) ` : ''}{symbol}{formatPriceNumber(dish.price_half)}
+              {halfLabel} {symbol}{formatPriceNumber(dish.price_half)}
             </button>
 
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setSelectedPortion('full');
@@ -132,18 +161,23 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
               style={{
                 fontSize: '0.74rem',
                 fontWeight: 700,
-                padding: '3px 9px',
+                padding: '4px 10px',
                 borderRadius: 'var(--radius-pill)',
                 background: selectedPortion === 'full' ? 'var(--primary-emerald)' : 'transparent',
                 color: selectedPortion === 'full' ? 'var(--theme-btn-text, #FFFFFF)' : 'var(--primary-emerald)'
               }}
             >
-              {fullLabel} {symbol}{formatPriceNumber(dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price) ? dish.offer_price : dish.price)}
+              {fullLabel} {symbol}{formatPriceNumber(hasValidFullOffer ? dish.offer_price : dish.price)}
+              {hasValidFullOffer && (
+                <span style={{ textDecoration: 'line-through', opacity: 0.72, fontSize: '0.68rem', marginLeft: '3px' }}>
+                  {symbol}{formatPriceNumber(dish.price)}
+                </span>
+              )}
             </button>
           </div>
         ) : (
           dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price) ? (
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', flexShrink: 0 }} onClick={() => onClick(dish)}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', flexShrink: 0 }} onClick={() => onClick(dish, selectedPortion)}>
               <span style={{
                 fontFamily: 'var(--font-heading)',
                 fontSize: '1.25rem',
@@ -164,7 +198,7 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
             </div>
           ) : (
             <span 
-              onClick={() => onClick(dish)}
+              onClick={() => onClick(dish, selectedPortion)}
               style={{
                 fontFamily: 'var(--font-heading)',
                 fontSize: '1.25rem',
@@ -190,7 +224,7 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
       }}>
         <div style={{ flexGrow: 1, minWidth: 0 }}>
           {/* Portion specification label */}
-          {dish.portion && (
+          {dish.portion && !(hasHalfPrice && String(dish.portion).toLowerCase().includes('portion')) && (
             <span style={{
               fontSize: '0.72rem',
               fontWeight: 700,
@@ -198,14 +232,14 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
               display: 'block',
               marginBottom: '2px'
             }}>
-              Portion: {dish.portion}
+              {lang === 'hi' ? 'मात्रा:' : 'Portion:'} {dish.portion}
             </span>
           )}
 
           {/* Description */}
-          {dish.description && (
+          {displayDesc && (
             <p 
-              onClick={() => onClick(dish)}
+              onClick={() => onClick(dish, selectedPortion)}
               style={{
                 fontSize: '0.84rem',
                 color: 'var(--text-muted)',
@@ -248,7 +282,7 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
               padding: '2px 8px',
               borderRadius: 'var(--radius-pill)'
             }}>
-              Currently Out of Stock
+              {lang === 'hi' ? 'आज उपलब्ध नहीं' : 'Currently Out of Stock'}
             </span>
           )}
         </div>
@@ -256,7 +290,7 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
         {/* Thumbnail Photo */}
         {dishImageUrl && (
           <div 
-            onClick={() => onClick(dish)}
+            onClick={() => onClick(dish, selectedPortion)}
             style={{
               width: '64px',
               height: '64px',
@@ -271,6 +305,8 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
             <img
               src={dishImageUrl}
               alt={displayName}
+              loading="lazy"
+              decoding="async"
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               onError={(e) => {
                 e.currentTarget.onerror = null;

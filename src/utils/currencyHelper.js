@@ -7,7 +7,7 @@ export function getCurrencySymbol(symbol) {
   if (symbol === undefined || symbol === null) return '₹';
   const str = String(symbol).trim();
   if (str.toLowerCase() === 'none' || str.toLowerCase() === 'hidden') return '';
-  if (!str) return '₹';
+  if (str === '') return '';
   if (str === '₹ INR' || str === 'INR' || str === '₹') return '₹';
   if (str === '$ USD' || str === 'USD' || str === '$') return '$';
   if (str === '€ EUR' || str === 'EUR' || str === '€') return '€';

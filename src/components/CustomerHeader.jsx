@@ -3,13 +3,28 @@ import { ShieldCheck, Globe, Star, Info, Clock, Phone, MapPin } from 'lucide-rea
 import { getRestaurantLogoUrl } from '../utils/imageHelper';
 import { getBusinessTerminology } from '../utils/businessTaxonomy';
 
-export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onToggleLang, onOpenInfoModal, onOpenAdmin, onCallStaff, onOpenReviewModal, locationVerified, onOpenLocationModal }) {
+export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceLabel, onToggleLang, onOpenInfoModal, onOpenAdmin, onCallStaff, onOpenReviewModal, locationVerified, onOpenLocationModal }) {
   const terminology = getBusinessTerminology(info || {});
+  const isHi = lang === 'hi';
+  const normalizedSpace = String(spaceType || info?.table_prefix || '').trim().toLowerCase();
+  const isCounterSpace = normalizedSpace === 'counter' || String(tableNum || '').trim().toLowerCase() === 'counter';
+  const isCinemaSpace = !isCounterSpace && (
+    info?.business_type === 'cinema_theatre' ||
+    info?.service_model === 'cinema' ||
+    info?.service_model === 'seat_service' ||
+    normalizedSpace === 'cinema_seat' ||
+    normalizedSpace === 'cinema' ||
+    String(tableNum || '').toLowerCase().includes('screen') ||
+    String(tableNum || '').toLowerCase().includes('seat')
+  );
 
   const getDisplayBadge = () => {
     if (!tableNum) return '';
     if (spaceLabel) return spaceLabel;
     const str = String(tableNum).trim();
+    if (isCounterSpace) {
+      return isHi ? '⚡ टेकअवे काउंटर' : '⚡ Counter';
+    }
     const cMatch = str.match(/^S?(\d+)[- •]+(?:Row[- ]*)?([A-Za-z]+)[- •]+(?:Seat[- ]*)?(\d+)$/i) ||
                    str.match(/Screen\s*(\d+)\s*[-•]\s*Row\s*([A-Za-z]+)\s*[-•]\s*Seat\s*(\d+)/i);
     if (cMatch) {
@@ -64,23 +79,26 @@ export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onTog
         {/* Language Switcher (Gated by Plan matrix: multi_language_enabled) */}
         {(info?.multi_language_enabled !== false && info?.multi_language_enabled !== 0) ? (
           <button
+            type="button"
             onClick={onToggleLang}
+            aria-label={isHi ? 'भाषा बदलें (English / हिंदी)' : 'Switch language (EN / हिंदी)'}
             style={{
               fontSize: '0.68rem',
               fontWeight: 800,
               color: '#FFFFFF',
               background: 'rgba(255, 255, 255, 0.14)',
               border: '1px solid var(--border-light, rgba(212, 175, 55, 0.5))',
-              padding: '3px 9px',
+              padding: '4px 10px',
               borderRadius: 'var(--radius-pill)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '4px',
+              cursor: 'pointer',
               flexShrink: 0
             }}
           >
             <Globe size={12} color="var(--gold-bright, #D4AF37)" />
-            {lang === 'hi' ? 'हिंदी' : 'EN / हिंदी'}
+            {isHi ? 'हिंदी' : 'EN / हिंदी'}
           </button>
         ) : <div />}
 
@@ -88,6 +106,7 @@ export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onTog
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '6px', maxWidth: '100%', minWidth: 0 }}>
           {onOpenReviewModal && Boolean(info?.google_reviews_enabled) && (
             <button
+              type="button"
               onClick={onOpenReviewModal}
               style={{
                 fontSize: '0.68rem',
@@ -95,7 +114,7 @@ export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onTog
                 color: 'var(--dock-btn-text, #0A2315)',
                 background: 'var(--gold-gradient, linear-gradient(135deg, var(--gold-bright, #FFD700) 0%, var(--gold-primary, #DFBA67) 100%))',
                 border: '1px solid var(--border-light, rgba(255, 255, 255, 0.5))',
-                padding: '3px 9px',
+                padding: '4px 10px',
                 borderRadius: 'var(--radius-pill)',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -104,9 +123,9 @@ export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onTog
                 cursor: 'pointer',
                 flexShrink: 0
               }}
-              title="Rate & Review on Google"
+              title={isHi ? 'गूगल पर रेट और रिव्यू दें' : 'Rate & Review on Google'}
             >
-              <Star size={11} fill="currentColor" color="currentColor" /> Rate Us
+              <Star size={11} fill="currentColor" color="currentColor" /> {isHi ? 'रेट करें' : 'Rate Us'}
             </button>
           )}
 
@@ -117,10 +136,10 @@ export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onTog
                 style={{
                   fontSize: '0.7rem',
                   fontWeight: 800,
-                  color: '#4ADE80',
-                  background: 'rgba(34, 197, 94, 0.18)',
-                  border: '1px solid rgba(34, 197, 94, 0.4)',
-                  padding: '3px 9px',
+                  color: '#86EFAC',
+                  background: 'rgba(5, 20, 12, 0.55)',
+                  border: '1px solid rgba(74, 222, 128, 0.45)',
+                  padding: '4px 10px',
                   borderRadius: 'var(--radius-pill)',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -136,8 +155,9 @@ export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onTog
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{getDisplayBadge()}</span>
               </span>
 
-              {onCallStaff && !(info?.business_type === 'cinema_theatre' || info?.service_model === 'cinema' || info?.service_model === 'seat_service' || String(info?.table_prefix || '').toLowerCase() === 'cinema_seat' || String(tableNum || '').toLowerCase().includes('screen') || String(tableNum || '').toLowerCase().includes('seat')) && (
+              {onCallStaff && !isCounterSpace && !isCinemaSpace && (
                 <button
+                  type="button"
                   onClick={onCallStaff}
                   style={{
                     fontSize: '0.68rem',
@@ -145,16 +165,17 @@ export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onTog
                     color: '#FFFFFF',
                     background: 'linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%)',
                     border: '1px solid #C4B5FD',
-                    padding: '3px 9px',
+                    padding: '4px 10px',
                     borderRadius: 'var(--radius-pill)',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '3px',
                     boxShadow: '0 2px 8px rgba(124, 58, 237, 0.3)',
+                    cursor: 'pointer',
                     flexShrink: 0
                   }}
                 >
-                  <span style={{ fontSize: '0.74rem' }}>🛎️</span> {terminology.callStaffLabel || 'Call Staff'}
+                  <span style={{ fontSize: '0.74rem' }}>🛎️</span> {isHi ? 'स्टाफ बुलाएं' : (terminology.callStaffLabel || 'Call Staff')}
                 </button>
               )}
             </>
@@ -162,17 +183,17 @@ export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onTog
             <span style={{
               fontSize: '0.68rem',
               fontWeight: 800,
-              color: '#E2E8F0',
-              background: 'rgba(255, 255, 255, 0.12)',
-              border: '1px solid rgba(255, 255, 255, 0.25)',
-              padding: '3px 9px',
+              color: '#F1F5F9',
+              background: 'rgba(15, 23, 42, 0.42)',
+              border: '1px solid rgba(255, 255, 255, 0.28)',
+              padding: '4px 10px',
               borderRadius: 'var(--radius-pill)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '4px',
               boxSizing: 'border-box'
             }}>
-              📖 View Only Menu
+              📖 {isHi ? 'केवल देखने के लिए मेनू' : 'View Only Menu'}
             </span>
           )}
         </div>
@@ -192,7 +213,7 @@ export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onTog
           borderRadius: '50%',
           border: '2px solid var(--gold-bright, #D4AF37)',
           padding: '1px',
-          background: 'var(--primary-emerald, #0A2315)',
+          background: 'rgba(10, 25, 18, 0.45)',
           flexShrink: 0
         }}>
           <img 
@@ -235,6 +256,7 @@ export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onTog
             <span style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.7rem' }}>•</span>
 
             <button
+              type="button"
               onClick={onOpenInfoModal}
               style={{
                 fontSize: '0.72rem',
@@ -242,10 +264,11 @@ export default function CustomerHeader({ info, lang, tableNum, spaceLabel, onTog
                 color: '#FEFCE8',
                 textDecoration: 'underline',
                 padding: '2px 0',
+                cursor: 'pointer',
                 flexShrink: 0
               }}
             >
-              {lang === 'hi' ? 'जानकारी' : 'Info & Timings'}
+              {isHi ? 'जानकारी' : 'Info & Timings'}
             </button>
           </div>
         </div>

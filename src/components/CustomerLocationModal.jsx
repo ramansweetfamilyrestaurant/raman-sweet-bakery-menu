@@ -29,6 +29,8 @@ export default function CustomerLocationModal({
   allowDismiss = true
 }) {
   const terminology = getBusinessTerminology(restaurantInfo || {});
+  const spaceTerm = String(terminology?.spaceSingular || 'Table');
+  const spaceTermLower = spaceTerm.toLowerCase();
   // State Machine:
   // 'idle' | 'requesting_location' | 'verifying_with_server' | 'verified' |
   // 'outside_boundary' | 'permission_denied' | 'permission_permanently_blocked' |
@@ -39,29 +41,78 @@ export default function CustomerLocationModal({
   const [accuracyVal, setAccuracyVal] = useState(null);
   const isAcquiringRef = useRef(false);
   const watchdogTimerRef = useRef(null);
+  const closeTimerRef = useRef(null);
+  const isMountedRef = useRef(true);
+  const attemptSeqRef = useRef(0);
 
   useEffect(() => {
-    if (isOpen && status !== 'verified') {
-      // Check initial permissions state silently to optimize first button tap
-      if (navigator.permissions && navigator.permissions.query) {
-        navigator.permissions.query({ name: 'geolocation' })
-          .then(perm => {
-            console.log('[LOCATION_FLOW] permission_state', { state: perm.state });
-            if (perm.state === 'denied' && status === 'idle') {
-              setStatus('permission_permanently_blocked');
-            }
-          })
-          .catch(() => {});
-      }
-    }
-    return () => {
+    isMountedRef.current = true;
+    if (!isOpen) {
+      attemptSeqRef.current += 1;
       if (watchdogTimerRef.current) {
         clearTimeout(watchdogTimerRef.current);
         watchdogTimerRef.current = null;
       }
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       isAcquiringRef.current = false;
+      return () => {
+        isMountedRef.current = false;
+      };
+    }
+
+    const openSeq = ++attemptSeqRef.current;
+    setStatus('idle');
+    setErrorMsg('');
+
+    const prevOverflow = typeof document !== 'undefined' ? document.body.style.overflow : '';
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = 'hidden';
+    }
+    const handleEsc = (e) => {
+      if (e.key === 'Escape' && allowDismiss && !isAcquiringRef.current && onClose) {
+        onClose();
+      }
     };
-  }, [isOpen]);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', handleEsc);
+    }
+
+    // Check initial permissions state silently to optimize first button tap
+    if (typeof navigator !== 'undefined' && navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' })
+        .then(perm => {
+          if (!isMountedRef.current || openSeq !== attemptSeqRef.current) return;
+          console.log('[LOCATION_FLOW] permission_state', { state: perm.state });
+          if (perm.state === 'denied') {
+            setStatus(prev => (prev === 'idle' ? 'permission_permanently_blocked' : prev));
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      isMountedRef.current = false;
+      attemptSeqRef.current += 1;
+      if (watchdogTimerRef.current) {
+        clearTimeout(watchdogTimerRef.current);
+        watchdogTimerRef.current = null;
+      }
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      isAcquiringRef.current = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('keydown', handleEsc);
+      }
+      if (typeof document !== 'undefined') {
+        document.body.style.overflow = prevOverflow;
+      }
+    };
+  }, [isOpen, allowDismiss, onClose]);
 
   if (!isOpen) return null;
 
@@ -86,7 +137,7 @@ export default function CustomerLocationModal({
     if (!cleanToken || !isValidQrTokenFormat(cleanToken)) {
       isAcquiringRef.current = false;
       setStatus('invalid_qr');
-      setErrorMsg(`Invalid or unverified ${terminology.spaceLabel} QR code. Please scan the QR code printed at your ${terminology.spaceLabel.toLowerCase()} to verify and place orders.`);
+      setErrorMsg(`Invalid or unverified ${spaceTerm} QR code. Please scan the QR code printed at your ${spaceTermLower} to verify and place orders.`);
       return;
     }
 
@@ -198,12 +249,14 @@ export default function CustomerLocationModal({
           };
 
           isAcquiringRef.current = false;
+          if (!isMountedRef.current) return;
           if (onLocationVerified) {
             onLocationVerified(verifiedPayload);
           }
 
-          setTimeout(() => {
-            if (onClose) onClose();
+          if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+          closeTimerRef.current = setTimeout(() => {
+            if (isMountedRef.current && onClose) onClose();
           }, 400);
         } else {
           isAcquiringRef.current = false;
@@ -252,7 +305,7 @@ export default function CustomerLocationModal({
       if (err.code === 1) {
         // GeolocationPositionError.PERMISSION_DENIED
         setStatus('permission_denied');
-        setErrorMsg(`Location access was denied. Please allow location permissions to order from ${tableLabel || `this ${terminology.spaceLabel.toLowerCase()}`}.`);
+        setErrorMsg(`Location access was denied. Please allow location permissions to order from ${tableLabel || `this ${spaceTermLower}`}.`);
       } else if (err.code === 2) {
         // GeolocationPositionError.POSITION_UNAVAILABLE
         setStatus('location_services_off');
@@ -300,19 +353,29 @@ export default function CustomerLocationModal({
   const isBusy = status === 'requesting_location' || status === 'verifying_with_server';
 
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      zIndex: 99999,
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '16px',
-      background: 'rgba(15, 23, 42, 0.78)',
-      backdropFilter: 'blur(8px)',
-      WebkitBackdropFilter: 'blur(8px)',
-      animation: 'fadeIn 0.2s ease-out'
-    }}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${spaceTerm} Location Verification`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && allowDismiss && !isBusy && status !== 'verified' && onClose) {
+          onClose();
+        }
+      }}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 99999,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '16px',
+        background: 'rgba(15, 23, 42, 0.78)',
+        backdropFilter: 'blur(8px)',
+        WebkitBackdropFilter: 'blur(8px)',
+        animation: 'fadeIn 0.2s ease-out'
+      }}
+    >
       <div style={{
         background: 'var(--theme-modal-bg, #FFFFFF)',
         width: '100%',
@@ -322,7 +385,7 @@ export default function CustomerLocationModal({
         borderRadius: '24px',
         padding: '26px 20px',
         boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.28)',
-        border: '1.5px solid var(--theme-modal-border, var(--border-light, #E2E8F0))',
+        border: '1.5px solid var(--theme-card-border, var(--theme-modal-border, var(--border-light, #E2E8F0)))',
         color: 'var(--text-dark, #0F172A)',
         display: 'flex',
         flexDirection: 'column',
@@ -334,6 +397,7 @@ export default function CustomerLocationModal({
         {/* Optional Dismiss / Browse Menu Button */}
         {allowDismiss && !isBusy && status !== 'verified' && (
           <button
+            type="button"
             onClick={onClose}
             aria-label="Close"
             style={{
@@ -341,10 +405,10 @@ export default function CustomerLocationModal({
               top: '14px',
               right: '14px',
               background: 'var(--bg-secondary, #F1F5F9)',
-              border: 'none',
+              border: '1px solid var(--theme-card-border, transparent)',
               borderRadius: '50%',
-              width: '38px',
-              height: '38px',
+              width: '40px',
+              height: '40px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -401,7 +465,7 @@ export default function CustomerLocationModal({
                 ? 'To place an order from this room, we need to verify that you are currently at the hotel.'
                 : spaceType === 'cinema_seat' || spaceType === 'cinema'
                 ? 'To place an order from this seat, we need to verify that you are currently inside the theatre.'
-                : `To place an order from ${tableLabel || `this ${terminology.spaceLabel.toLowerCase()}`}, we need to verify that you are currently at the premises.`}
+                : `To place an order from ${tableLabel || `this ${spaceTermLower}`}, we need to verify that you are currently at the premises.`}
             </p>
 
             <button
@@ -464,7 +528,7 @@ export default function CustomerLocationModal({
               justifyContent: 'center',
               marginBottom: '16px'
             }}>
-              <Compass size={32} className="animate-spin" />
+              <Compass size={32} style={{ animation: 'spin 3s linear infinite' }} />
             </div>
 
             <h3 style={{ fontSize: '1.20rem', fontWeight: 900, color: 'var(--text-dark, #0F172A)', margin: '0 0 8px 0' }}>
@@ -491,7 +555,7 @@ export default function CustomerLocationModal({
               justifyContent: 'center',
               gap: '6px'
             }}>
-              <Radio size={14} className="animate-pulse" />
+              <Radio size={14} style={{ animation: 'pulse 1.5s infinite' }} />
               <span>Checking Satellite & Network Signals...</span>
             </div>
           </>
@@ -516,7 +580,7 @@ export default function CustomerLocationModal({
               <CheckCircle2 size={36} />
             </div>
 
-            <h3 style={{ fontSize: '1.25rem', fontWeight: 900, color: '#15803D', margin: '0 0 8px 0' }}>
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--primary-emerald, #15803D)', margin: '0 0 8px 0' }}>
               Location Verified!
             </h3>
 
@@ -673,7 +737,7 @@ export default function CustomerLocationModal({
             </h3>
 
             <p style={{ fontSize: '0.84rem', color: 'var(--text-muted, #64748B)', lineHeight: 1.5, margin: '0 0 16px 0' }}>
-              To place an order from {tableLabel || `this ${terminology.spaceLabel.toLowerCase()}`}, please grant location access when prompted by your browser.
+              To place an order from {tableLabel || `this ${spaceTermLower}`}, please grant location access when prompted by your browser.
             </p>
 
             <button
@@ -892,11 +956,11 @@ export default function CustomerLocationModal({
             </div>
 
             <h3 style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--text-dark, #0F172A)', margin: '0 0 8px 0' }}>
-              Invalid {terminology.spaceLabel} QR
+              Invalid {spaceTerm} QR
             </h3>
 
             <p style={{ fontSize: '0.84rem', color: 'var(--text-muted, #64748B)', lineHeight: 1.5, margin: '0 0 18px 0' }}>
-              {errorMsg || `This QR code is incomplete or has been changed. Please scan the QR code at your ${terminology.spaceLabel.toLowerCase()} again.`}
+              {errorMsg || `This QR code is incomplete or has been changed. Please scan the QR code at your ${spaceTermLower} again.`}
             </p>
 
             <button

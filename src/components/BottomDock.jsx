@@ -19,15 +19,18 @@ export default function BottomDock({ categoriesCount, lang, onOpenCategories, on
   };
 
   return (
-    <div style={{
-      position: 'fixed',
-      bottom: 'calc(10px + env(safe-area-inset-bottom, 0px))',
-      left: '50%',
-      transform: 'translateX(-50%)',
-      zIndex: 2000,
-      width: 'calc(100% - 28px)',
-      maxWidth: '440px'
-    }}>
+    <nav
+      aria-label={lang === 'hi' ? 'त्वरित नेविगेशन' : 'Quick navigation'}
+      style={{
+        position: 'fixed',
+        bottom: 'calc(10px + env(safe-area-inset-bottom, 0px))',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 2000,
+        width: 'calc(100% - 28px)',
+        maxWidth: '440px'
+      }}
+    >
       <div style={{
         background: 'var(--dock-gradient, linear-gradient(135deg, rgba(10, 35, 21, 0.92) 0%, rgba(20, 58, 36, 0.92) 100%))',
         backdropFilter: 'blur(16px)',
@@ -108,6 +111,6 @@ export default function BottomDock({ categoriesCount, lang, onOpenCategories, on
           <span>{lang === 'hi' ? 'एडमिन' : 'Admin'}</span>
         </button>
       </div>
-    </div>
+    </nav>
   );
 }

@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Search, X } from 'lucide-react';
 import { triggerHaptic } from '../utils/haptics';
 import { getComboTerminology } from '../utils/businessTaxonomy';
+import { getCurrencySymbol } from '../utils/currencyHelper';
 
 export default function SearchBar({
   value = '',
@@ -37,6 +38,7 @@ export default function SearchBar({
     ...(isPureVeg ? { veg: false, nonveg: false, egg: false } : {})
   };
 
+  const displaySym = getCurrencySymbol(currencySymbol);
   const comboTerms = getComboTerminology({ business_type: businessType, resto_type: restoType });
   const allFilters = [
     { id: '', label: lang === 'hi' ? '✨ सभी' : '✨ All', show: true },
@@ -46,7 +48,7 @@ export default function SearchBar({
     { id: 'egg', label: lang === 'hi' ? '🟡 अंडा' : '🟡 Egg', show: !isPureVeg && vis.egg !== false },
     { id: 'must_try', label: lang === 'hi' ? '⭐ मस्ट ट्राई' : '⭐ Must Try', show: vis.must_try !== false },
     { id: 'special', label: lang === 'hi' ? '✨ स्पेशल' : '✨ Special', show: vis.special !== false },
-    { id: 'under100', label: lang === 'hi' ? `⚡ ${currencySymbol}100 से कम` : `⚡ Under ${currencySymbol}100`, show: vis.under100 !== false }
+    { id: 'under100', label: lang === 'hi' ? `⚡ ${displaySym}100 से कम` : `⚡ Under ${displaySym}100`, show: vis.under100 !== false }
   ];
 
   const filters = allFilters.filter(f => f.show);
@@ -116,7 +118,7 @@ export default function SearchBar({
   const placeholderText = getSearchPlaceholder();
 
   return (
-    <div 
+    <div
       ref={containerRef}
       style={{
         maxWidth: '800px',
@@ -135,9 +137,9 @@ export default function SearchBar({
         marginBottom: showFilters ? '7px' : '2px',
         transition: 'margin-bottom 0.2s ease'
       }}>
-        <Search 
-          size={15} 
-          color={isFocused ? 'var(--primary-emerald)' : 'var(--text-muted)'} 
+        <Search
+          size={15}
+          color={isFocused ? 'var(--primary-emerald)' : 'var(--text-muted)'}
           style={{
             position: 'absolute',
             left: '14px',
@@ -151,6 +153,7 @@ export default function SearchBar({
           type="text"
           inputMode="search"
           enterKeyHint="search"
+          aria-label={placeholderText}
           value={value}
           onFocus={() => setIsFocused(true)}
           onClick={() => setIsFocused(true)}
@@ -176,12 +179,12 @@ export default function SearchBar({
             fontWeight: 500,
             background: 'var(--theme-input-bg, var(--bg-card, #FFFFFF))',
             color: 'var(--text-dark)',
-            border: isFocused 
-              ? '1px solid var(--theme-primary, var(--primary-emerald))' 
+            border: isFocused
+              ? '1px solid var(--theme-primary, var(--primary-emerald))'
               : '1px solid var(--theme-card-border, rgba(148, 163, 184, 0.3))',
             borderRadius: 'var(--radius-pill)',
-            boxShadow: isFocused 
-              ? '0 2px 10px rgba(10, 35, 21, 0.08)' 
+            boxShadow: isFocused
+              ? '0 2px 10px rgba(10, 35, 21, 0.08)'
               : '0 1px 4px rgba(10, 35, 21, 0.04)',
             outline: 'none',
             transition: 'border-color 0.18s ease, box-shadow 0.18s ease'
@@ -196,7 +199,7 @@ export default function SearchBar({
               if (onClear) onClear();
               if (inputRef.current) inputRef.current.focus();
             }}
-            aria-label="Clear search text"
+            aria-label={lang === 'hi' ? 'खोज शब्द साफ़ करें' : 'Clear search text'}
             style={{
               position: 'absolute',
               right: '7px',
@@ -240,6 +243,7 @@ export default function SearchBar({
               <button
                 key={f.id || i}
                 type="button"
+                aria-pressed={isSelected}
                 className="tq-pill-smooth"
                 onMouseDown={(e) => {
                   // Prevent input blur so filters stay open smoothly
@@ -290,8 +294,8 @@ export default function SearchBar({
         }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', minWidth: 0, flex: 1 }}>
             <span>
-              {lang === 'hi' 
-                ? `${totalResultsCount !== undefined ? totalResultsCount : ''} परिणाम` 
+              {lang === 'hi'
+                ? `${totalResultsCount !== undefined ? totalResultsCount : ''} परिणाम`
                 : `${totalResultsCount !== undefined ? totalResultsCount : ''} matches`}
             </span>
             {activeFilterLabel && (

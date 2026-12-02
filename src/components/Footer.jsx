@@ -1,13 +1,14 @@
 import React from 'react';
 import { Phone, Clock, MapPin, ShieldCheck } from 'lucide-react';
 
-export default function Footer({ info, onOpenAdmin, onOpenReviewModal }) {
+export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewModal }) {
+  const isHi = lang === 'hi';
   return (
     <footer style={{
       background: 'var(--footer-gradient, linear-gradient(180deg, #05140B 0%, #0A2315 100%))',
       color: '#FFFFFF',
       marginTop: '40px',
-      padding: '40px 20px calc(105px + env(safe-area-inset-bottom, 0px))',
+      padding: '40px 20px calc(136px + env(safe-area-inset-bottom, 0px))',
       borderTop: '3px solid var(--gold-bright)'
     }}>
       <div style={{
@@ -57,7 +58,9 @@ export default function Footer({ info, onOpenAdmin, onOpenReviewModal }) {
           {info?.phone && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Phone size={16} color="var(--gold-bright, #A7F3D0)" />
-              <span>{info.phone}</span>
+              <a href={`tel:${info.phone}`} style={{ color: 'inherit', textDecoration: 'none', fontWeight: 700 }}>
+                {info.phone}
+              </a>
             </div>
           )}
         </div>
@@ -94,7 +97,7 @@ export default function Footer({ info, onOpenAdmin, onOpenReviewModal }) {
               marginTop: '4px'
             }}
           >
-            ⭐ Rate & Review Us on Google
+            ⭐ {isHi ? 'गूगल पर हमें रेट और रिव्यू दें' : 'Rate & Review Us on Google'}
           </button>
         )}
 
@@ -111,10 +114,10 @@ export default function Footer({ info, onOpenAdmin, onOpenReviewModal }) {
           fontSize: '0.78rem',
           color: 'rgba(255, 255, 255, 0.6)'
         }}>
-          <div>© {new Date().getFullYear()} {info?.name || 'Digital Menu'}. All rights reserved.</div>
+          <div>© {new Date().getFullYear()} {info?.name || (isHi ? 'डिजिटल मेनू' : 'Digital Menu')}. {isHi ? 'सर्वाधिकार सुरक्षित।' : 'All rights reserved.'}</div>
           {!info?.watermark_removal_enabled && (
             <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(255,255,255,0.12)', fontSize: '0.75rem', color: 'rgba(255,255,255,0.75)' }}>
-              <span>Powered by </span>
+              <span>{isHi ? 'संचालित: ' : 'Powered by '}</span>
               <a href="/" target="_blank" rel="noopener noreferrer" style={{ color: '#DFBA67', fontWeight: 800, textDecoration: 'none' }}>
                 ⚡ TouchQR — Smart Digital Menu & QR Platform
               </a>

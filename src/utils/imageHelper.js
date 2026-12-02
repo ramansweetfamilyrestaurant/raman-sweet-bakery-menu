@@ -6,41 +6,55 @@ export function resolveImageUrl(url) {
   if (!url || typeof url !== 'string') return '';
   const cleanUrl = url.trim();
 
-  // 1. Filter out invalid nulls or empty strings
-  if (!cleanUrl || cleanUrl === 'null' || cleanUrl === 'undefined') {
+  // 1. Filter out invalid nulls, empty strings, or control characters
+  if (!cleanUrl || cleanUrl === 'null' || cleanUrl === 'undefined' || /[\x00-\x1F\x7F]/.test(cleanUrl)) {
     return '';
   }
 
-  // 2. Already an /api/r2-proxy/ link -> return as-is
+  // 2. Reject backslash or protocol-relative external URLs (//evil.com, /\evil.com, \evil.com)
+  if (cleanUrl.startsWith('//') || cleanUrl.startsWith('\\') || /^\/+[\\/]/.test(cleanUrl)) {
+    return '';
+  }
+
+  // 3. Already an /api/r2-proxy/ link -> normalize & verify same-origin relative path
   if (cleanUrl.startsWith('/api/r2-proxy/')) {
     return cleanUrl;
   }
-
-  // 3. Cloudflare R2 direct domain (pub-xxxx.r2.dev/...) -> Convert to reliable /api/r2-proxy/
-  if (cleanUrl.includes('.r2.dev/')) {
-    const idx = cleanUrl.indexOf('.r2.dev/');
-    if (idx !== -1) {
-      const keyPath = cleanUrl.substring(idx + 8);
-      return `/api/r2-proxy/${keyPath}`;
-    }
-  }
-
-  // 4. Any direct r2-proxy link missing leading slash -> normalize
   if (cleanUrl.startsWith('api/r2-proxy/')) {
     return `/${cleanUrl}`;
   }
 
-  // 5. Normal absolute HTTP/HTTPS URLs or Data URLs
-  if (cleanUrl.startsWith('http://') || cleanUrl.startsWith('https://') || cleanUrl.startsWith('data:')) {
-    return cleanUrl;
+  // 4. Absolute HTTP/HTTPS URLs: convert real *.r2.dev hosts to /api/r2-proxy/, pass safe HTTP(S) URLs
+  if (/^https?:\/\//i.test(cleanUrl)) {
+    try {
+      const parsed = new URL(cleanUrl);
+      if (parsed.hostname.toLowerCase().endsWith('.r2.dev')) {
+        const keyPath = parsed.pathname.replace(/^\/+/, '');
+        return keyPath ? `/api/r2-proxy/${keyPath}${parsed.search || ''}` : '';
+      }
+      return cleanUrl;
+    } catch {
+      return '';
+    }
   }
 
-  // 6. Relative server upload path
-  if (cleanUrl.startsWith('/')) {
+  // 5. Strict raster Data URLs only (block SVG/HTML/JS/VBScript URIs)
+  if (/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,/i.test(cleanUrl)) {
     return cleanUrl;
   }
+  if (/^(?:javascript|vbscript|data):/i.test(cleanUrl)) {
+    return '';
+  }
 
-  return `/${cleanUrl}`;
+  // 6. Relative server upload path (WHATWG origin-verified to prevent /\host bypass)
+  const relCandidate = cleanUrl.startsWith('/') ? cleanUrl : `/${cleanUrl}`;
+  try {
+    const verified = new URL(relCandidate, 'https://touchqr.local');
+    if (verified.hostname !== 'touchqr.local') return '';
+    return relCandidate;
+  } catch {
+    return '';
+  }
 }
 
 const DEMO_IMAGE_DOMAINS = [
@@ -55,7 +69,14 @@ const DEMO_IMAGE_DOMAINS = [
 
 export function isDemoImageUrl(url) {
   if (!url || typeof url !== 'string') return false;
-  return DEMO_IMAGE_DOMAINS.some(domain => url.includes(domain));
+  const cleanUrl = url.trim();
+  if (!/^https?:\/\//i.test(cleanUrl)) return false;
+  try {
+    const hostname = new URL(cleanUrl).hostname.toLowerCase();
+    return DEMO_IMAGE_DOMAINS.some(domain => hostname === domain || hostname.endsWith(`.${domain}`));
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -67,7 +88,7 @@ export function getDishImageUrl(url) {
   if (!cleanUrl || cleanUrl === 'null' || cleanUrl === 'undefined' || cleanUrl === '/uploads/logo.jpg' || isDemoImageUrl(cleanUrl)) {
     return '/images/default-dish.webp';
   }
-  return resolveImageUrl(cleanUrl);
+  return resolveImageUrl(cleanUrl) || '/images/default-dish.webp';
 }
 
 /**
@@ -79,7 +100,7 @@ export function getComboImageUrl(url) {
   if (!cleanUrl || cleanUrl === 'null' || cleanUrl === 'undefined' || cleanUrl === '/uploads/logo.jpg' || isDemoImageUrl(cleanUrl)) {
     return '/images/default-combo.webp?v=3';
   }
-  return resolveImageUrl(cleanUrl);
+  return resolveImageUrl(cleanUrl) || '/images/default-combo.webp?v=3';
 }
 
 /**
@@ -91,7 +112,7 @@ export function getCategoryImageUrl(url) {
   if (!cleanUrl || cleanUrl === 'null' || cleanUrl === 'undefined' || cleanUrl === '/uploads/logo.jpg') {
     return '/images/default-category.webp';
   }
-  return resolveImageUrl(cleanUrl);
+  return resolveImageUrl(cleanUrl) || '/images/default-category.webp';
 }
 
 /**
@@ -101,7 +122,7 @@ export function hasCustomDishImage(image) {
   if (!image || typeof image !== 'string') return false;
   const clean = image.trim();
   if (!clean || clean === 'null' || clean === 'undefined' || clean === '/uploads/logo.jpg' || clean === '/images/default-dish.webp' || isDemoImageUrl(clean)) return false;
-  return true;
+  return Boolean(resolveImageUrl(clean));
 }
 
 /**
@@ -111,7 +132,7 @@ export function hasCustomCategoryImage(image) {
   if (!image || typeof image !== 'string') return false;
   const clean = image.trim();
   if (!clean || clean === 'null' || clean === 'undefined' || clean === '/uploads/logo.jpg' || clean === '/images/default-category.webp') return false;
-  return true;
+  return Boolean(resolveImageUrl(clean));
 }
 
 /**
@@ -122,7 +143,7 @@ export function hasCustomRestaurantLogo(logo) {
   const clean = logo.trim();
   if (!clean || clean === 'null' || clean === 'undefined') return false;
   if (clean === '/uploads/logo.jpg' || clean === '/images/default-logo.webp' || clean === '/images/default-logo.svg') return false;
-  return true;
+  return Boolean(resolveImageUrl(clean));
 }
 
 /**
@@ -133,5 +154,5 @@ export function getRestaurantLogoUrl(logo) {
   if (!hasCustomRestaurantLogo(logo)) {
     return '/images/default-logo.webp';
   }
-  return resolveImageUrl(logo);
+  return resolveImageUrl(logo) || '/images/default-logo.webp';
 }

@@ -70,23 +70,34 @@ export default function ComboModal({
   const isVeg = comboDietType === 'veg';
   const isEgg = comboDietType === 'egg';
   const comboDotColor = isVeg ? '#16A34A' : (isEgg ? '#D97706' : '#DC2626');
-  const comboDotTitle = isVeg ? 'Pure Veg' : (isEgg ? 'Contains Egg' : 'Non-Veg');
+  const comboDotTitle = isVeg ? (lang === 'hi' ? 'शुद्ध शाकाहारी' : 'Pure Veg') : (isEgg ? (lang === 'hi' ? 'अंडा युक्त' : 'Contains Egg') : (lang === 'hi' ? 'मांसाहारी' : 'Non-Veg'));
   const isComboOrderable = comboMeta.isOrderable;
   const comboTerms = getComboTerminology({ business_type: businessType, resto_type: restoType });
+  const normalizedUnavailableSet = new Set(
+    (Array.isArray(comboMeta.unavailableNames) ? comboMeta.unavailableNames : [])
+      .map(n => String(n || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
 
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      zIndex: 10020,
-      background: 'rgba(10, 25, 16, 0.75)',
-      backdropFilter: 'blur(6px)',
-      WebkitBackdropFilter: 'blur(6px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '12px'
-    }} onClick={onClose}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={(lang === 'hi' && combo.name_hi) ? combo.name_hi : (combo.name || (lang === 'hi' ? 'कॉम्बो विवरण' : 'Combo Details'))}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 10020,
+        background: 'rgba(10, 25, 16, 0.75)',
+        backdropFilter: 'blur(6px)',
+        WebkitBackdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '12px'
+      }}
+      onClick={onClose}
+    >
       <div
         onClick={(e) => e.stopPropagation()}
         className="combo-view-modal"
@@ -127,7 +138,7 @@ export default function ComboModal({
         <button
           onClick={onClose}
           type="button"
-          aria-label="Close modal"
+          aria-label={lang === 'hi' ? 'मोडल बंद करें' : 'Close modal'}
           style={{
             position: 'absolute',
             top: '12px',
@@ -137,8 +148,8 @@ export default function ComboModal({
             color: '#FFFFFF',
             border: '1px solid rgba(255,255,255,0.4)',
             borderRadius: '50%',
-            width: '36px',
-            height: '36px',
+            width: '38px',
+            height: '38px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -204,7 +215,7 @@ export default function ComboModal({
           )}
 
           {/* Active Offer / Special Badge */}
-          {(combo.offer_badge || combo.badge) && (
+          {((combo.offer_badge && effectivePrice < regularPrice) || combo.badge) && (
             <div style={{
               position: 'absolute',
               bottom: '10px',
@@ -215,13 +226,17 @@ export default function ComboModal({
               borderRadius: '100px',
               fontSize: '0.68rem',
               fontWeight: 900,
+              maxWidth: 'calc(100% - 24px)',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
               boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
               zIndex: 2
             }}>
-              <Sparkles size={11} /> {combo.offer_badge || combo.badge}
+              <Sparkles size={11} style={{ flexShrink: 0 }} /> {(combo.offer_badge && effectivePrice < regularPrice) ? combo.offer_badge : combo.badge}
             </div>
           )}
         </div>
@@ -235,7 +250,7 @@ export default function ComboModal({
         }}>
           {/* Title & Price Header */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '10px' }}>
-            <div>
+            <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {/* Veg / Non-Veg / Egg Indicator Icon */}
                 <span
@@ -325,26 +340,24 @@ export default function ComboModal({
             </h3>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {comboItems.map((item, idx) => {
+              {comboItems.map((rawItem, idx) => {
+                const item = typeof rawItem === 'string' ? { dish_name: rawItem } : (rawItem || {});
+                const itemName = String(item.dish_name || item.name || item.title || '').trim();
+                const itemQty = Number(item.qty ?? item.quantity) || 1;
                 const matchedDish = findMatchingDishForComboItem(item, dishMap);
                 const itemImg = matchedDish?.image ? getDishImageUrl(matchedDish.image) : null;
-                const itemText = `${item.dish_name || ''} ${matchedDish?.name || ''} ${matchedDish?.category || ''}`.toLowerCase();
+                const itemText = `${itemName} ${matchedDish?.name || ''} ${matchedDish?.category || ''}`.toLowerCase();
                 const matchedType = String(matchedDish?.type || matchedDish?.food_type || item.type || '').toLowerCase();
                 const hasNonVegWord = /\b(chicken|mutton|fish|prawn|meat|pork|beef|bacon|seafood|keema|lamb)\b/i.test(itemText);
                 const hasEggWord = !/\beggless\b/i.test(itemText) && (/(?:^|[^a-z])eggs?(?:$|[^a-z])/i.test(itemText) || itemText.includes('अंडा'));
-                const itemIsNonVeg = matchedType === 'nonveg' || matchedType === 'non_veg' ||
+                const itemIsNonVeg = matchedType === 'nonveg' || matchedType === 'non_veg' || matchedType === 'non-veg' ||
                   matchedDish?.is_non_veg || matchedDish?.is_veg === 0 || matchedDish?.is_veg === false ||
                   (matchedType !== 'veg' && hasNonVegWord);
                 const itemIsEgg = !isPureVegResto && !itemIsNonVeg && (matchedType === 'egg' || (matchedType !== 'veg' && hasEggWord));
                 const isItemVeg = isPureVegResto || (!itemIsNonVeg && !itemIsEgg);
                 const itemDotColor = isItemVeg ? '#16A34A' : (itemIsEgg ? '#D97706' : '#DC2626');
-                const itemDotTitle = isItemVeg ? 'Veg' : (itemIsEgg ? 'Contains Egg' : 'Non-Veg');
-                const normalizedUnavailableSet = new Set(
-                  (Array.isArray(comboMeta.unavailableNames) ? comboMeta.unavailableNames : [])
-                    .map(n => String(n || '').trim().toLowerCase())
-                    .filter(Boolean)
-                );
-                const itemLabelNorm = String(item.dish_name || matchedDish?.name || '').trim().toLowerCase();
+                const itemDotTitle = isItemVeg ? (lang === 'hi' ? 'शाकाहारी' : 'Veg') : (itemIsEgg ? (lang === 'hi' ? 'अंडा युक्त' : 'Contains Egg') : (lang === 'hi' ? 'मांसाहारी' : 'Non-Veg'));
+                const itemLabelNorm = String(itemName || matchedDish?.name || '').trim().toLowerCase();
                 const isItemUnavailable = Boolean(
                   (itemLabelNorm && normalizedUnavailableSet.has(itemLabelNorm)) ||
                   (typeof combo?.has_unavailable_items !== 'boolean' && matchedDish && !isFlagEnabled(matchedDish.available, true))
@@ -379,7 +392,7 @@ export default function ComboModal({
                         {itemImg ? (
                           <img 
                             src={itemImg} 
-                            alt={item.dish_name}
+                            alt={itemName}
                             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                             onError={(e) => {
                               e.currentTarget.onerror = null;
@@ -424,7 +437,7 @@ export default function ComboModal({
                             overflow: 'hidden',
                             textOverflow: 'ellipsis'
                           }}>
-                            {item.qty > 1 ? `${item.qty}x ` : ''}{item.dish_name}
+                            {itemQty > 1 ? `${itemQty}x ` : ''}{itemName}
                           </span>
                         </div>
 
@@ -439,7 +452,7 @@ export default function ComboModal({
                               background: 'var(--theme-badge-bg, #EEF2FF)',
                               color: 'var(--theme-text-primary, #4338CA)'
                             }}>
-                              {item.portion === 'half' ? (lang === 'hi' ? 'हाफ' : 'Half') : item.portion}
+                              {item.portion === 'half' ? (lang === 'hi' ? 'हाफ' : 'Half') : item.portion === 'full' ? (lang === 'hi' ? 'फुल' : 'Full') : item.portion}
                             </span>
                           )}
                           {isItemUnavailable && (
@@ -461,7 +474,7 @@ export default function ComboModal({
 
                     {Number(item.original_price) > 0 && (
                       <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted, #64748B)', flexShrink: 0 }}>
-                        {symbol}{formatPriceNumber(Number(item.original_price) * (Number(item.qty) || 1))}
+                        {symbol}{formatPriceNumber(Number(item.original_price) * itemQty)}
                       </span>
                     )}
                   </div>
@@ -551,13 +564,13 @@ export default function ComboModal({
                     <button
                       type="button"
                       onClick={() => onUpdateQuantity && onUpdateQuantity(cartKey || `combo_${combo.id}`, -1)}
-                      aria-label="Decrease quantity"
+                      aria-label={lang === 'hi' ? 'मात्रा कम करें' : 'Decrease quantity'}
                       style={{
                         background: 'var(--bg-secondary, #F1F5F9)',
                         color: 'var(--text-dark, #0F172A)',
                         border: 'none',
-                        width: '28px',
-                        height: '28px',
+                        width: '36px',
+                        height: '36px',
                         padding: 0,
                         borderRadius: '50%',
                         fontWeight: 900,
@@ -578,13 +591,13 @@ export default function ComboModal({
                     <button
                       type="button"
                       onClick={() => onUpdateQuantity && onUpdateQuantity(cartKey || `combo_${combo.id}`, 1)}
-                      aria-label="Increase quantity"
+                      aria-label={lang === 'hi' ? 'मात्रा बढ़ाएं' : 'Increase quantity'}
                       style={{
                         background: 'var(--theme-btn-gradient, linear-gradient(135deg, #10B981 0%, #059669 100%))',
                         color: 'var(--theme-btn-text, #FFFFFF)',
                         border: 'none',
-                        width: '28px',
-                        height: '28px',
+                        width: '36px',
+                        height: '36px',
                         padding: 0,
                         borderRadius: '50%',
                         fontWeight: 900,
@@ -659,6 +672,7 @@ export default function ComboModal({
             )
           ) : (
             <button
+              type="button"
               onClick={onClose}
               style={{
                 width: '100%',

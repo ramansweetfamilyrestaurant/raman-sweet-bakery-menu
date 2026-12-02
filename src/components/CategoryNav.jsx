@@ -2,7 +2,8 @@ import React from 'react';
 import { Sparkles } from 'lucide-react';
 import CategoryImage from './CategoryImage';
 
-export default function CategoryNav({ categories, selectedCategory, onSelectCategory, lang }) {
+export default function CategoryNav({ categories = [], selectedCategory, onSelectCategory, lang }) {
+  const safeCategories = (Array.isArray(categories) ? categories : []).filter(c => c && c.id !== undefined && c.id !== null);
   const getPillStyle = (isSelected) => ({
     display: 'inline-flex',
     alignItems: 'center',
@@ -27,12 +28,15 @@ export default function CategoryNav({ categories, selectedCategory, onSelectCate
   });
 
   return (
-    <div style={{
-      maxWidth: '800px',
-      margin: '0 auto',
-      width: '100%',
-      padding: '4px 12px 8px',
-    }}>
+    <nav
+      aria-label={lang === 'hi' ? 'मेनू श्रेणियां' : 'Menu categories'}
+      style={{
+        maxWidth: '800px',
+        margin: '0 auto',
+        width: '100%',
+        padding: '4px 12px 8px',
+      }}
+    >
       <div
         className="no-scrollbar"
         style={{
@@ -46,6 +50,7 @@ export default function CategoryNav({ categories, selectedCategory, onSelectCate
         {/* All Categories Pill */}
         <button
           type="button"
+          aria-pressed={selectedCategory === 'all'}
           className="tq-pill-smooth"
           onClick={() => onSelectCategory('all')}
           style={getPillStyle(selectedCategory === 'all')}
@@ -55,7 +60,7 @@ export default function CategoryNav({ categories, selectedCategory, onSelectCate
         </button>
 
         {/* Dynamic Categories */}
-        {categories.map((cat) => {
+        {safeCategories.map((cat) => {
           const isSelected = String(selectedCategory) === String(cat.id);
           const catDisplayName = (lang === 'hi' && cat.name_hi) ? cat.name_hi : cat.name;
 
@@ -63,13 +68,14 @@ export default function CategoryNav({ categories, selectedCategory, onSelectCate
             <button
               key={cat.id}
               type="button"
+              aria-pressed={isSelected}
               className="tq-pill-smooth"
               onClick={() => onSelectCategory(cat.id)}
               style={getPillStyle(isSelected)}
             >
               <CategoryImage
                 image={cat.image}
-                name={cat.name}
+                name={catDisplayName}
                 size={18}
                 isSelected={isSelected}
               />
@@ -78,6 +84,6 @@ export default function CategoryNav({ categories, selectedCategory, onSelectCate
           );
         })}
       </div>
-    </div>
+    </nav>
   );
 }

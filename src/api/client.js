@@ -674,7 +674,7 @@ export async function updateOrderStatus(id, status, token, extraBody = {}) {
 }
 
 export async function trackOrderStatus(id, slug = '', trackingToken = '', observerToken = '') {
-  const cleanSlug = slug ? String(slug).trim() : '';
+  const cleanSlug = slug ? String(slug).trim().toLowerCase() : '';
   const url = cleanSlug
     ? `${API_BASE}/orders/track/${id}?slug=${encodeURIComponent(cleanSlug)}`
     : `${API_BASE}/orders/track/${id}`;
@@ -685,11 +685,11 @@ export async function trackOrderStatus(id, slug = '', trackingToken = '', observ
     try {
       storedToken = window.sessionStorage?.getItem(`tq_track_${id}`) ||
         window.localStorage?.getItem(`tq_track_${id}`) ||
-        window.sessionStorage?.getItem('tq_active_tracking_token') ||
+        (cleanSlug ? window.sessionStorage?.getItem(`tq_active_tracking_token_${cleanSlug}`) : '') ||
         '';
       storedObserverToken = window.sessionStorage?.getItem(`tq_obs_${id}`) ||
         window.localStorage?.getItem(`tq_obs_${id}`) ||
-        window.sessionStorage?.getItem('tq_active_observer_token') ||
+        (cleanSlug ? window.sessionStorage?.getItem(`tq_active_observer_token_${cleanSlug}`) : '') ||
         '';
     } catch (e) {}
   }

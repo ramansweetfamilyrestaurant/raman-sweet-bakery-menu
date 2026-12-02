@@ -4,17 +4,21 @@ import CategoryImage from './CategoryImage';
 import { triggerHaptic } from '../utils/haptics';
 import { getComboTerminology } from '../utils/businessTaxonomy';
 
-const CategoryJumpRail = React.memo(function CategoryJumpRail({ categories, lang, selectedCategory, onSelectCategory, hasCombos = false, businessType = '', restoType = '' }) {
+const CategoryJumpRail = React.memo(function CategoryJumpRail({ categories = [], lang, selectedCategory, onSelectCategory, hasCombos = false, businessType = '', restoType = '' }) {
   const pillRefs = useRef({});
+  const safeCategories = (Array.isArray(categories) ? categories : []).filter(c => c && c.id !== undefined && c.id !== null);
 
   useEffect(() => {
-    const activeEl = pillRefs.current[String(selectedCategory || 'all')];
+    const activeKey = (selectedCategory !== undefined && selectedCategory !== null && selectedCategory !== '')
+      ? String(selectedCategory)
+      : 'all';
+    const activeEl = pillRefs.current[activeKey];
     if (activeEl && typeof activeEl.scrollIntoView === 'function') {
       activeEl.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
     }
   }, [selectedCategory]);
 
-  if ((!categories || categories.length === 0) && !hasCombos) return null;
+  if (safeCategories.length === 0 && !hasCombos) return null;
 
   const handleSelect = (catId) => {
     triggerHaptic('light');
@@ -63,7 +67,7 @@ const CategoryJumpRail = React.memo(function CategoryJumpRail({ categories, lang
       label: lang === 'hi' ? comboTerms.navHi : comboTerms.navEn,
       icon: <span style={{ fontSize: '0.84rem', lineHeight: 1 }}>{comboTerms.icon}</span>
     }] : []),
-    ...categories.map((cat) => ({
+    ...safeCategories.map((cat) => ({
       key: String(cat.id),
       rawId: cat.id,
       label: (lang === 'hi' && cat.name_hi) ? cat.name_hi : cat.name,
@@ -72,15 +76,18 @@ const CategoryJumpRail = React.memo(function CategoryJumpRail({ categories, lang
   ];
 
   return (
-    <div style={{
-      position: 'sticky',
-      top: 0,
-      zIndex: 90,
-      background: 'var(--bg-app)',
-      borderBottom: '1px solid var(--border-light)',
-      padding: '6px 0',
-      boxShadow: '0 2px 10px rgba(10, 35, 21, 0.04)'
-    }}>
+    <nav
+      aria-label={lang === 'hi' ? 'मेनू श्रेणियां' : 'Menu categories'}
+      style={{
+        position: 'sticky',
+        top: 0,
+        zIndex: 90,
+        background: 'var(--bg-app)',
+        borderBottom: '1px solid var(--border-light)',
+        padding: '6px 0',
+        boxShadow: '0 2px 10px rgba(10, 35, 21, 0.04)'
+      }}
+    >
       <div style={{
         maxWidth: '800px',
         margin: '0 auto',
@@ -109,6 +116,7 @@ const CategoryJumpRail = React.memo(function CategoryJumpRail({ categories, lang
               <button
                 key={item.key}
                 type="button"
+                aria-pressed={isSelected}
                 className="tq-pill-smooth"
                 ref={(el) => { pillRefs.current[item.key] = el; }}
                 onClick={() => handleSelect(targetId)}
@@ -117,7 +125,7 @@ const CategoryJumpRail = React.memo(function CategoryJumpRail({ categories, lang
                 {item.cat ? (
                   <CategoryImage
                     image={item.cat.image}
-                    name={item.cat.name}
+                    name={item.label}
                     size={18}
                     isSelected={isSelected}
                   />
@@ -128,7 +136,7 @@ const CategoryJumpRail = React.memo(function CategoryJumpRail({ categories, lang
           })}
         </div>
       </div>
-    </div>
+    </nav>
   );
 });
 

@@ -12,7 +12,8 @@ import {
   locationVerifyRateLimiter,
   orderCreationRateLimiter,
   serviceRequestRateLimiter,
-  kdsPinRateLimiter
+  kdsPinRateLimiter,
+  publicTrackingRateLimiter
 } from '../middleware/rateLimiters.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { registerPublicCacheInvalidator } from '../middleware/auth.js';
@@ -23,7 +24,7 @@ import { calculateOfferPrice, roundOfferCurrency } from '../../src/utils/offerPr
 import { isCustomDomainHost } from '../../src/utils/customerHelpers.js';
 export { calculateOfferPrice, roundOfferCurrency };
 import { checkExpiredSubscriptions } from '../subscriptionCron.js';
-import { verifyQrToken, normalizeSpaceType, normalizeSpaceNumber, validateSpaceCapacity, generateRestaurantQrSecret } from '../utils/qrSecurity.js';
+import { verifyQrToken, normalizeSpaceType, normalizeSpaceNumber, validateSpaceCapacity, generateRestaurantQrSecret, resolveRequestSpaceType } from '../utils/qrSecurity.js';
 import { publishOrderLiveEvent, subscribeRestaurantOrders } from '../utils/orderLiveBus.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
 import { sendRestaurantPushNotification } from '../services/pushService.js';
@@ -77,17 +78,6 @@ function buildSessionObserverHmacKey(resto) {
 function parseDbTimestampUtcMs(val) {
   if (val === undefined || val === null || val === '') return NaN;
   if (val instanceof Date) {
-    if (getDbType() === 'postgres') {
-      return Date.UTC(
-        val.getFullYear(),
-        val.getMonth(),
-        val.getDate(),
-        val.getHours(),
-        val.getMinutes(),
-        val.getSeconds(),
-        val.getMilliseconds()
-      );
-    }
     return val.getTime();
   }
   const raw = String(val).trim();
@@ -98,6 +88,92 @@ function parseDbTimestampUtcMs(val) {
   return new Date(raw).getTime();
 }
 export { parseDbTimestampUtcMs };
+
+function buildCreatedAtSinceCondition(colName, placeholder) {
+  return getDbType() === 'sqlite'
+    ? `REPLACE(${colName}, ' ', 'T') >= ${placeholder}`
+    : `${colName} >= ${placeholder}`;
+}
+
+function formatCreatedAtParam(ms) {
+  const iso = new Date(ms).toISOString();
+  return getDbType() === 'sqlite' ? iso.slice(0, 19) : iso;
+}
+
+function resolveEffectiveDirectOrdering(resto = {}, planPermissions = {}) {
+  if (resto.direct_ordering_enabled === 0 || resto.direct_ordering_enabled === false || resto.direct_ordering_enabled === '0' || resto.direct_ordering_enabled === 'false') {
+    return false;
+  }
+  if (isAuthoritativeComplimentaryTenant(resto)) return true;
+  const planKeyLower = String(resto.plan_tier || 'pro').toLowerCase();
+  const isUnlimited = planKeyLower === 'enterprise' || planKeyLower === 'vip_ultra' || planKeyLower === 'vip_ultra_plan' || planKeyLower === 'vip';
+  const isPlanDirectOrdering = (planPermissions?.direct_ordering_enabled !== undefined && planPermissions?.direct_ordering_enabled !== null)
+    ? isFlagEnabled(planPermissions.direct_ordering_enabled, false)
+    : isUnlimited;
+  return Boolean(isPlanDirectOrdering && isFlagEnabled(resto.direct_ordering_enabled, true));
+}
+
+function buildTenantFeaturePermissions(resto = {}, saasPlan = {}) {
+  const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
+  const planTierKey = String(resto.plan_tier || 'pro').toLowerCase();
+  const isUnlimited = planTierKey === 'enterprise' || planTierKey === 'vip_ultra' || planTierKey === 'vip_ultra_plan' || planTierKey === 'vip';
+  const isFieldTrue = (val, def = true) => {
+    if (val === undefined || val === null) return def;
+    return val === 1 || val === true || val === '1' || String(val).trim().toLowerCase() === 'true';
+  };
+  const resolveWithToggle = (planVal, restoVal, defaultVal = true) => {
+    const planAllowed = isComplimentary ? true : isFieldTrue(planVal, defaultVal);
+    if (restoVal !== undefined && restoVal !== null) {
+      return Boolean(planAllowed && isFieldTrue(restoVal, defaultVal));
+    }
+    return Boolean(planAllowed);
+  };
+
+  const whatsappEnabled = resolveWithToggle(saasPlan.whatsapp_ordering_enabled ?? saasPlan.whatsapp_enabled, resto.whatsapp_enabled, planTierKey !== 'basic');
+  const directOrderingEnabled = resolveEffectiveDirectOrdering(resto, saasPlan);
+  const effectiveCounterOrdering = resolveEffectiveCounterEnabled(resto, saasPlan);
+  const googleReviewsEnabled = isComplimentary
+    ? true
+    : resolveWithToggle(saasPlan.google_reviews_enabled, resto.google_reviews_enabled, planTierKey !== 'basic');
+  const multiLanguageEnabled = resolveWithToggle(saasPlan.multi_language_enabled, resto.multi_language_enabled, true);
+  const modifiersEnabled = resolveWithToggle(saasPlan.modifiers_enabled, resto.modifiers_enabled, true);
+  const watermarkRemovalEnabled = isFieldTrue(saasPlan.watermark_removal_enabled, true);
+  const customDomainEnabled = isComplimentary ? true : isFieldTrue(saasPlan.custom_domain_enabled, isUnlimited);
+  const analyticsExportEnabled = isFieldTrue(saasPlan.analytics_export_enabled, true);
+  const gstInvoiceEnabled = isFieldTrue(saasPlan.gst_invoice_enabled, true);
+  const aiReviewEnabled = isComplimentary ? true : isFieldTrue(saasPlan.ai_review_enabled, true);
+  const kdsEnabled = isComplimentary ? true : isFieldTrue(saasPlan.kds_enabled, isUnlimited);
+  const bluetoothKotEnabled = isComplimentary ? true : isFieldTrue(saasPlan.bluetooth_kot_enabled, isUnlimited);
+  const dualPrinterEnabled = isComplimentary ? true : isFieldTrue(saasPlan.dual_printer_enabled, isUnlimited);
+  const effectiveGstActive = Boolean(gstInvoiceEnabled && isFieldTrue(resto.gst_enabled, false));
+  const maxCombos = isComplimentary
+    ? 9999
+    : (saasPlan.max_combos !== undefined && saasPlan.max_combos !== null
+      ? Number(saasPlan.max_combos)
+      : (isUnlimited ? 9999 : (planTierKey === 'basic' ? 3 : 10)));
+
+  return {
+    isComplimentary,
+    planTierKey,
+    isUnlimited,
+    whatsappEnabled,
+    directOrderingEnabled,
+    effectiveCounterOrdering,
+    googleReviewsEnabled,
+    multiLanguageEnabled,
+    modifiersEnabled,
+    watermarkRemovalEnabled,
+    customDomainEnabled,
+    analyticsExportEnabled,
+    gstInvoiceEnabled,
+    aiReviewEnabled,
+    kdsEnabled,
+    bluetoothKotEnabled,
+    dualPrinterEnabled,
+    effectiveGstActive,
+    maxCombos
+  };
+}
 
 function resolveEffectiveCounterEnabled(resto = {}, planPermissions = {}) {
   if (resto.counter_ordering_enabled === 0 || resto.counter_ordering_enabled === false || resto.counter_ordering_enabled === '0' || resto.counter_ordering_enabled === 'false') {
@@ -940,7 +1016,10 @@ function extractScanSpace(req) {
     tableNumber = 'COUNTER';
   }
 
-  return { spaceType, tableNumber };
+  return {
+    spaceType: String(spaceType || 'table').slice(0, 30),
+    tableNumber: tableNumber !== null && tableNumber !== undefined ? String(tableNumber).slice(0, 50) : null
+  };
 }
 
 // Bot & Social Media Link Preview Filter (Suggestion 4)
@@ -1008,7 +1087,7 @@ router.get('/menu-bundle', async (req, res) => {
         Date.now() < cachedExpiry &&
         Number(cached.payload?.info?.id) === Number(targetId)
       ) {
-        if (shouldIncrementScan) {
+        if (shouldIncrementScan && !resto.is_builtin_demo && targetId > 0) {
           query('UPDATE restaurants SET scan_count = COALESCE(scan_count, 0) + 1 WHERE id = $1', [targetId]).catch(() => { });
           query('INSERT INTO qr_scan_events (restaurant_id, space_type, table_number) VALUES ($1, $2, $3)', [targetId, spaceType, tableNumber]).catch(() => { });
         }
@@ -1020,15 +1099,17 @@ router.get('/menu-bundle', async (req, res) => {
 
     // Execute queries in parallel
     let [categories, rawDishes, rawCombos, planRows] = await Promise.all([
-      query("SELECT * FROM categories WHERE restaurant_id = $1 AND (active IS NULL OR active::text NOT IN ('0', 'false', 'f')) ORDER BY sort_order ASC, id ASC", [targetId]),
+      query("SELECT * FROM categories WHERE restaurant_id = $1 AND (active IS NULL OR LOWER(CAST(active AS TEXT)) NOT IN ('0', 'false', 'f')) ORDER BY sort_order ASC, id ASC", [targetId]),
       query(`
         SELECT d.*, c.name as category_name 
         FROM dishes d 
         LEFT JOIN categories c ON d.category_id = c.id
-        WHERE d.restaurant_id = $1 AND (d.available IS NOT FALSE) AND (c.active IS NOT FALSE OR c.id IS NULL)
+        WHERE d.restaurant_id = $1
+          AND (d.available IS NULL OR LOWER(CAST(d.available AS TEXT)) NOT IN ('0', 'false', 'f'))
+          AND (c.id IS NULL OR c.active IS NULL OR LOWER(CAST(c.active AS TEXT)) NOT IN ('0', 'false', 'f'))
         ORDER BY d.id ASC
       `, [targetId]),
-      query("SELECT * FROM combos WHERE restaurant_id = $1 AND (available IS NOT FALSE) ORDER BY sort_order ASC, id DESC", [targetId]),
+      query("SELECT * FROM combos WHERE restaurant_id = $1 AND (available IS NULL OR LOWER(CAST(available AS TEXT)) NOT IN ('0', 'false', 'f')) ORDER BY sort_order ASC, id DESC", [targetId]),
       query('SELECT * FROM saas_plans WHERE key = $1 OR LOWER(key) = $1', [planTierKey]).catch(() => [])
     ]);
 
@@ -1044,7 +1125,13 @@ router.get('/menu-bundle', async (req, res) => {
     if (Array.isArray(rawCombos) && rawCombos.length > 0) {
       const allComboRefDishes = usingBuiltinDemo
         ? rawDishes
-        : await query('SELECT id, name, price, price_half, type, available FROM dishes WHERE restaurant_id = $1', [targetId]).catch(() => []);
+        : await query(
+          `SELECT d.id, d.name, d.price, d.price_half, d.type, d.available, c.active AS category_active
+           FROM dishes d
+           LEFT JOIN categories c ON d.category_id = c.id
+           WHERE d.restaurant_id = $1`,
+          [targetId]
+        ).catch(() => []);
       rawCombos = enrichCombosWithLiveDishes(rawCombos, allComboRefDishes);
     }
 
@@ -1052,7 +1139,7 @@ router.get('/menu-bundle', async (req, res) => {
     const { enrichedDishes, enrichedCombos, validOffers, nextTransitionAt } = await enrichItemsWithActiveOffers(targetId, rawDishes, rawCombos, sym);
 
     // Increment scan count asynchronously after main data fetch and log event
-    if (shouldIncrementScan) {
+    if (shouldIncrementScan && !resto.is_builtin_demo && targetId > 0) {
       query('UPDATE restaurants SET scan_count = COALESCE(scan_count, 0) + 1 WHERE id = $1', [targetId]).catch(() => { });
       query('INSERT INTO qr_scan_events (restaurant_id, space_type, table_number) VALUES ($1, $2, $3)', [targetId, spaceType, tableNumber]).catch(() => { });
     }
@@ -1073,38 +1160,27 @@ router.get('/menu-bundle', async (req, res) => {
     }
 
     const saasP = (planRows && planRows.length > 0) ? planRows[0] : {};
+    const perms = buildTenantFeaturePermissions(resto, saasP);
+    const {
+      isComplimentary,
+      whatsappEnabled,
+      directOrderingEnabled,
+      effectiveCounterOrdering,
+      googleReviewsEnabled,
+      multiLanguageEnabled,
+      modifiersEnabled,
+      watermarkRemovalEnabled,
+      customDomainEnabled,
+      analyticsExportEnabled,
+      gstInvoiceEnabled,
+      aiReviewEnabled,
+      kdsEnabled,
+      bluetoothKotEnabled,
+      dualPrinterEnabled,
+      effectiveGstActive,
+      maxCombos
+    } = perms;
 
-    const isFieldTrue = (fieldVal, defaultVal = true) => {
-      if (fieldVal === undefined || fieldVal === null) return defaultVal;
-      return fieldVal === 1 || fieldVal === true || fieldVal === '1' || fieldVal === 'true';
-    };
-
-    const resolvePermission = (saasVal, restoVal, defaultVal = true) => {
-      const sEnabled = isFieldTrue(saasVal, defaultVal);
-      if (restoVal !== undefined && restoVal !== null) {
-        return sEnabled && isFieldTrue(restoVal, defaultVal);
-      }
-      return sEnabled;
-    };
-
-    const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
-    const isUnlimitedPlan = planTierKey === 'enterprise' || planTierKey === 'vip_ultra' || planTierKey === 'vip_ultra_plan' || planTierKey === 'vip';
-    const whatsappEnabled = isComplimentary ? true : resolvePermission(saasP.whatsapp_ordering_enabled ?? saasP.whatsapp_enabled, resto.whatsapp_enabled, planTierKey !== 'basic');
-    const directOrderingEnabled = isComplimentary
-      ? Boolean(resto.direct_ordering_enabled !== 0 && resto.direct_ordering_enabled !== false && resto.direct_ordering_enabled !== '0' && resto.direct_ordering_enabled !== 'false')
-      : resolvePermission(saasP.direct_ordering_enabled, resto.direct_ordering_enabled, isUnlimitedPlan);
-    const googleReviewsEnabled = isComplimentary ? true : resolvePermission(saasP.google_reviews_enabled, resto.google_reviews_enabled, planTierKey !== 'basic');
-    const multiLanguageEnabled = resolvePermission(saasP.multi_language_enabled, resto.multi_language_enabled, true);
-
-    const watermarkRemoval = isFieldTrue(saasP.watermark_removal_enabled, true);
-    const customDomainEnabled = isComplimentary ? true : isFieldTrue(saasP.custom_domain_enabled, isUnlimitedPlan);
-    const analyticsExportEnabled = isFieldTrue(saasP.analytics_export_enabled, true);
-    const gstInvoiceEnabled = isFieldTrue(saasP.gst_invoice_enabled, true);
-    const aiReviewEnabled = isComplimentary ? true : isFieldTrue(saasP.ai_review_enabled, true);
-    const bluetoothKotEnabled = isFieldTrue(saasP.bluetooth_kot_enabled, isUnlimitedPlan);
-    const dualPrinterEnabled = isComplimentary ? true : isFieldTrue(saasP.dual_printer_enabled, isUnlimitedPlan);
-
-    const effectiveGstActive = gstInvoiceEnabled && (resto.gst_enabled === 1 || resto.gst_enabled === true || resto.gst_enabled === '1' || resto.gst_enabled === 'true');
     const businessProfile = resolveBusinessProfile(resto);
     const badgeText = resolveBannerBadge(resto);
 
@@ -1133,7 +1209,7 @@ router.get('/menu-bundle', async (req, res) => {
       currency_symbol: sym,
       plan_tier: resto.plan_tier || 'pro',
       plan_name: isComplimentary ? (planTierKey === 'enterprise' ? 'Enterprise VIP Access' : (saasP.name ? (saasP.name.includes('VIP') ? saasP.name : `${saasP.name} (VIP Access)`) : (planTierKey === 'basic' ? 'Basic Plan (VIP Access)' : 'Pro Plan (VIP Access)'))) : (saasP.name || (planTierKey === 'enterprise' ? 'Enterprise Plan' : planTierKey === 'basic' ? 'Basic Plan' : 'Pro Plan')),
-      plan_price: isComplimentary ? 0 : Number(resto.plan_price || saasP.price || (planTierKey === 'enterprise' ? 1999 : planTierKey === 'basic' ? 499 : 999)),
+      plan_price: isComplimentary ? 0 : Number((resto.plan_price !== null && resto.plan_price !== undefined) ? resto.plan_price : (saasP.price ?? (planTierKey === 'enterprise' ? 1999 : planTierKey === 'basic' ? 499 : 999))),
       subscription_type: resto.subscription_type || (isComplimentary ? 'ADMIN_GRANTED' : 'PAID'),
       mandate_status: isComplimentary ? 'admin_granted' : (resto.mandate_status || (resto.mandate_id ? 'active' : 'pending')).toLowerCase(),
       is_complimentary: Boolean(isComplimentary),
@@ -1141,8 +1217,9 @@ router.get('/menu-bundle', async (req, res) => {
       whatsapp_number: resto.whatsapp_number || resto.phone || '',
       whatsapp_enabled: whatsappEnabled,
       direct_ordering_enabled: directOrderingEnabled,
-      modifiers_enabled: isFieldTrue(saasP.modifiers_enabled, true),
-      watermark_removal_enabled: watermarkRemoval,
+      counter_ordering_enabled: effectiveCounterOrdering,
+      modifiers_enabled: modifiersEnabled,
+      watermark_removal_enabled: watermarkRemovalEnabled,
       custom_domain_enabled: customDomainEnabled,
       multi_language_enabled: multiLanguageEnabled,
       analytics_export_enabled: analyticsExportEnabled,
@@ -1152,18 +1229,18 @@ router.get('/menu-bundle', async (req, res) => {
       gst_rate: effectiveGstActive ? 5.0 : 0.0,
       ai_review_enabled: aiReviewEnabled,
       google_reviews_enabled: googleReviewsEnabled,
+      kds_enabled: kdsEnabled,
       bluetooth_kot_enabled: bluetoothKotEnabled,
       dual_printer_enabled: dualPrinterEnabled,
       custom_domain: resto.custom_domain || '',
       theme_color: resto.theme_color || 'gold',
       allowed_themes: isComplimentary ? 'ALL' : resolvePlanAllowedThemes(saasP, planTierKey),
       kds_pin_configured: Boolean(resto.kds_pin_hash),
-      latitude: resto.latitude !== undefined && resto.latitude !== null ? Number(resto.latitude) : null,
-      longitude: resto.longitude !== undefined && resto.longitude !== null ? Number(resto.longitude) : null,
       max_distance_meters: Number(resto.max_distance_meters) || 100,
       table_verification_mode: resto.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
       staff_verification_timeout_seconds: Number(resto.staff_verification_timeout_seconds) || 120,
       location_initialized: Boolean(resto.location_initialized === true || resto.location_initialized === 1 || resto.location_initialized === 'true'),
+      gps_configured: hasRestaurantConfiguredGps(resto),
       inactive_spaces: resto.inactive_spaces || '',
       total_tables: resto.total_tables !== undefined && resto.total_tables !== null ? Number(resto.total_tables) : 0,
       total_cabins: resto.total_cabins !== undefined && resto.total_cabins !== null ? Number(resto.total_cabins) : 0,
@@ -1171,19 +1248,33 @@ router.get('/menu-bundle', async (req, res) => {
       total_vip: resto.total_vip !== undefined && resto.total_vip !== null ? Number(resto.total_vip) : 0,
       total_screens: resto.total_screens !== undefined && resto.total_screens !== null ? Number(resto.total_screens) : 0,
       total_seats: resto.total_seats !== undefined && resto.total_seats !== null ? Number(resto.total_seats) : 0,
+      max_dishes: (saasP.max_dishes !== undefined && saasP.max_dishes !== null) ? Number(saasP.max_dishes) : 9999,
+      max_categories: (saasP.max_categories !== undefined && saasP.max_categories !== null) ? Number(saasP.max_categories) : 9999,
+      max_combos: maxCombos,
+      max_tables: (saasP.max_tables !== undefined && saasP.max_tables !== null) ? Number(saasP.max_tables) : 9999,
+      max_cabins: (saasP.max_cabins !== undefined && saasP.max_cabins !== null) ? Number(saasP.max_cabins) : 4,
+      max_vip: (saasP.max_vip !== undefined && saasP.max_vip !== null) ? Number(saasP.max_vip) : 2,
+      max_rooms: (saasP.max_rooms !== undefined && saasP.max_rooms !== null) ? Number(saasP.max_rooms) : 9999,
+      max_screens: (saasP.max_screens !== undefined && saasP.max_screens !== null) ? Number(saasP.max_screens) : 9999,
+      max_seats: (saasP.max_seats !== undefined && saasP.max_seats !== null) ? Number(saasP.max_seats) : 9999,
       table_prefix: resto.table_prefix || 'table',
-      counter_ordering_enabled: (() => {
-        if (isComplimentary) {
-          return resto.counter_ordering_enabled === undefined || resto.counter_ordering_enabled === null
-            ? true
-            : (resto.counter_ordering_enabled === 1 || resto.counter_ordering_enabled === true || resto.counter_ordering_enabled === '1' || resto.counter_ordering_enabled === 'true');
-        }
-        const isPlanPos = (saasP.counter_ordering_enabled !== undefined && saasP.counter_ordering_enabled !== null)
-          ? (saasP.counter_ordering_enabled === 1 || saasP.counter_ordering_enabled === true || saasP.counter_ordering_enabled === '1' || saasP.counter_ordering_enabled === 'true')
-          : (planTierKey !== 'basic');
-        return Boolean(isPlanPos);
-      })(),
-      active: true
+      active: true,
+      suspended: false,
+      permissions: {
+        counter_ordering_enabled: effectiveCounterOrdering,
+        direct_ordering_enabled: directOrderingEnabled,
+        whatsapp_enabled: whatsappEnabled,
+        google_reviews_enabled: googleReviewsEnabled,
+        kds_enabled: kdsEnabled,
+        bluetooth_kot_enabled: bluetoothKotEnabled,
+        dual_printer_enabled: dualPrinterEnabled,
+        gst_invoice_enabled: gstInvoiceEnabled,
+        analytics_export_enabled: analyticsExportEnabled,
+        modifiers_enabled: modifiersEnabled,
+        multi_language_enabled: multiLanguageEnabled,
+        watermark_removal_enabled: watermarkRemovalEnabled,
+        custom_domain_enabled: customDomainEnabled
+      }
     };
 
     const payload = {
@@ -1294,7 +1385,7 @@ router.get('/info', async (req, res) => {
     const isExplicitInfoNewScan = req.query.scan === '1' || req.query.is_new_scan === '1' || req.query.is_new_scan === 'true';
     const isExplicitInfoNoScan = req.query.scan === '0' || req.query.is_new_scan === '0' || req.query.is_new_scan === 'false';
     const isInfoBot = isCrawlerOrBot(req.headers ? req.headers['user-agent'] : null);
-    const shouldIncrementInfoScan = !isAuthorizedAdminForResto && !isInfoBot && (!req.headers || !req.headers.authorization) && (isExplicitInfoNewScan || (!isExplicitInfoNoScan && req.query.scan === undefined && req.query.is_new_scan === undefined));
+    const shouldIncrementInfoScan = !isAuthorizedAdminForResto && !isInfoBot && !resto.is_builtin_demo && resto.id > 0 && (!req.headers || !req.headers.authorization) && (isExplicitInfoNewScan || (!isExplicitInfoNoScan && req.query.scan === undefined && req.query.is_new_scan === undefined));
     const { spaceType: infoSpaceType, tableNumber: infoTableNumber } = extractScanSpace(req);
 
     if (shouldIncrementInfoScan) {
@@ -1302,42 +1393,33 @@ router.get('/info', async (req, res) => {
       query('INSERT INTO qr_scan_events (restaurant_id, space_type, table_number) VALUES ($1, $2, $3)', [resto.id, infoSpaceType, infoTableNumber]).catch(() => { });
     }
 
-    const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
     const planTierKey = String(resto.plan_tier || 'pro').toLowerCase();
     const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = $1', [planTierKey]).catch(() => []);
     const saasPlan = (planRows && planRows.length > 0) ? planRows[0] : {};
 
-    const planPrice = isComplimentary ? 0 : Number(resto.plan_price || saasPlan.price || (planTierKey === 'enterprise' ? 1999 : planTierKey === 'basic' ? 499 : 999));
-    const isUnlimited = planTierKey === 'enterprise' || planTierKey === 'vip_ultra' || planTierKey === 'vip_ultra_plan' || planTierKey === 'vip';
-    const waFlag = saasPlan.whatsapp_ordering_enabled ?? saasPlan.whatsapp_enabled;
-    const isPlanWaEnabled = (waFlag !== undefined && waFlag !== null) ? (waFlag === 1 || waFlag === true || waFlag === '1' || waFlag === 'true') : (planTierKey !== 'basic');
-    const whatsappEnabled = Boolean(isPlanWaEnabled && (resto.whatsapp_enabled !== 0 && resto.whatsapp_enabled !== false && resto.whatsapp_enabled !== '0' && resto.whatsapp_enabled !== 'false'));
+    const perms = buildTenantFeaturePermissions(resto, saasPlan);
+    const {
+      isComplimentary,
+      isUnlimited,
+      whatsappEnabled,
+      directOrderingEnabled,
+      effectiveCounterOrdering,
+      googleReviewsEnabled,
+      multiLanguageEnabled,
+      modifiersEnabled,
+      watermarkRemovalEnabled,
+      customDomainEnabled,
+      analyticsExportEnabled,
+      gstInvoiceEnabled,
+      aiReviewEnabled,
+      kdsEnabled,
+      bluetoothKotEnabled,
+      dualPrinterEnabled,
+      effectiveGstActive,
+      maxCombos
+    } = perms;
 
-    const isPlanDirectOrdering = (saasPlan.direct_ordering_enabled !== undefined && saasPlan.direct_ordering_enabled !== null) ? (saasPlan.direct_ordering_enabled === 1 || saasPlan.direct_ordering_enabled === true || saasPlan.direct_ordering_enabled === '1' || saasPlan.direct_ordering_enabled === 'true') : isUnlimited;
-    const directOrderingEnabled = Boolean(isPlanDirectOrdering && (resto.direct_ordering_enabled !== 0 && resto.direct_ordering_enabled !== false && resto.direct_ordering_enabled !== '0' && resto.direct_ordering_enabled !== 'false'));
-
-    const isInfoFieldTrue = (val, def = true) => {
-      if (val === undefined || val === null) return def;
-      return val === 1 || val === true || val === '1' || String(val).trim().toLowerCase() === 'true';
-    };
-    const resolveInfoPermission = (saasVal, restoVal, def = true) => {
-      const sEnabled = isInfoFieldTrue(saasVal, def);
-      if (restoVal !== undefined && restoVal !== null) {
-        return sEnabled && isInfoFieldTrue(restoVal, def);
-      }
-      return sEnabled;
-    };
-
-    const googleReviewsEnabled = isComplimentary ? true : resolveInfoPermission(saasPlan.google_reviews_enabled, resto.google_reviews_enabled, planTierKey !== 'basic');
-    const maxCombos = (saasPlan.max_combos !== undefined ? Number(saasPlan.max_combos) : (planTierKey === 'basic' ? 3 : planTierKey === 'pro' ? 10 : 9999));
-    const watermarkRemovalEnabled = isInfoFieldTrue(saasPlan.watermark_removal_enabled, true);
-    const customDomainEnabled = isComplimentary ? true : isInfoFieldTrue(saasPlan.custom_domain_enabled, isUnlimited);
-    const multiLanguageEnabled = isInfoFieldTrue(saasPlan.multi_language_enabled, true);
-    const analyticsExportEnabled = isInfoFieldTrue(saasPlan.analytics_export_enabled, true);
-    const gstInvoiceEnabled = isInfoFieldTrue(saasPlan.gst_invoice_enabled, true);
-    const aiReviewEnabled = isComplimentary ? true : isInfoFieldTrue(saasPlan.ai_review_enabled, true);
-    const kdsEnabled = isInfoFieldTrue(saasPlan.kds_enabled, isUnlimited);
-    const bluetoothKotEnabled = isInfoFieldTrue(saasPlan.bluetooth_kot_enabled, isUnlimited);
+    const planPrice = isComplimentary ? 0 : Number((resto.plan_price !== null && resto.plan_price !== undefined) ? resto.plan_price : (saasPlan.price ?? (planTierKey === 'enterprise' ? 1999 : planTierKey === 'basic' ? 499 : 999)));
     const resolvedOrderRetentionDays = (isComplimentary || isUnlimited)
       ? 365
       : (saasPlan.order_retention_days !== undefined && saasPlan.order_retention_days !== null && Number(saasPlan.order_retention_days) > 0
@@ -1345,21 +1427,29 @@ router.get('/info', async (req, res) => {
         : (resto.order_retention_days !== undefined && resto.order_retention_days !== null && Number(resto.order_retention_days) > 0
           ? Number(resto.order_retention_days)
           : (planTierKey === 'basic' ? 30 : 90)));
-    const dualPrinterEnabled = isComplimentary ? true : (saasPlan.dual_printer_enabled !== undefined ? (saasPlan.dual_printer_enabled === 1 || saasPlan.dual_printer_enabled === true || saasPlan.dual_printer_enabled === '1') : isUnlimited);
-    const modifiersEnabled = saasPlan.modifiers_enabled !== undefined ? (saasPlan.modifiers_enabled === 1 || saasPlan.modifiers_enabled === true || saasPlan.modifiers_enabled === '1') : true;
-    const isPlanCounterOrdering = isComplimentary
-      ? (resto.counter_ordering_enabled === undefined || resto.counter_ordering_enabled === null
-        ? true
-        : (resto.counter_ordering_enabled === 1 || resto.counter_ordering_enabled === true || resto.counter_ordering_enabled === '1' || resto.counter_ordering_enabled === 'true'))
-      : ((saasPlan.counter_ordering_enabled !== undefined && saasPlan.counter_ordering_enabled !== null)
-        ? (saasPlan.counter_ordering_enabled === 1 || saasPlan.counter_ordering_enabled === true || saasPlan.counter_ordering_enabled === '1' || saasPlan.counter_ordering_enabled === 'true')
-        : (planTierKey !== 'basic'));
 
-    // SaaS Plan is supreme: Super Admin controls whether POS ordering is allowed for this plan!
-    const effectiveCounterOrdering = Boolean(isPlanCounterOrdering);
-    const effectiveGstActive = (saasPlan.gst_invoice_enabled !== 0 && saasPlan.gst_invoice_enabled !== false && saasPlan.gst_invoice_enabled !== '0' && saasPlan.gst_invoice_enabled !== 'false') && (resto.gst_enabled === 1 || resto.gst_enabled === true || resto.gst_enabled === '1' || resto.gst_enabled === 'true');
     const businessProfile = resolveBusinessProfile(resto);
     const badgeText = resolveBannerBadge(resto);
+
+    const privateAdminFields = isAuthorizedAdminForResto ? {
+      owner_name: resto.owner_name || '',
+      city: resto.city || '',
+      state: resto.state || '',
+      pincode: resto.pincode || '',
+      plan_expires_at: resto.plan_expires_at || null,
+      scan_count: resto.scan_count || 0,
+      latitude: resto.latitude !== undefined && resto.latitude !== null ? Number(resto.latitude) : null,
+      longitude: resto.longitude !== undefined && resto.longitude !== null ? Number(resto.longitude) : null,
+      order_alarm_enabled: resto.order_alarm_enabled !== undefined && resto.order_alarm_enabled !== null ? Boolean(resto.order_alarm_enabled !== 0 && resto.order_alarm_enabled !== false && resto.order_alarm_enabled !== '0') : true,
+      kds_screen_enabled: resto.kds_screen_enabled !== undefined && resto.kds_screen_enabled !== null ? Number(resto.kds_screen_enabled) : 1,
+      printer_mode: resto.printer_mode || 'single',
+      printer_paper_width: resto.printer_paper_width || '80mm',
+      auto_print_kot: Number(resto.auto_print_kot) || 0,
+      auto_print_bill: Number(resto.auto_print_bill) || 0,
+      upi_id: resto.upi_id || '',
+      upi_payee_name: resto.upi_payee_name || '',
+      print_upi_qr: resto.print_upi_qr !== undefined && resto.print_upi_qr !== null ? Number(resto.print_upi_qr) : 1
+    } : {};
 
     return res.json({
       ...menuPrefs,
@@ -1378,10 +1468,6 @@ router.get('/info', async (req, res) => {
       openingHours: resto.opening_hours || '',
       phone: resto.phone || '',
       address: resto.address || '',
-      owner_name: resto.owner_name || '',
-      city: resto.city || '',
-      state: resto.state || '',
-      pincode: resto.pincode || '',
       google_review_url: resto.google_review_url || '',
       google_maps_url: resto.google_maps_url || '',
       fssai_lic_no: resto.fssai_lic_no || '',
@@ -1396,7 +1482,6 @@ router.get('/info', async (req, res) => {
       mandate_status: isComplimentary ? 'admin_granted' : (resto.mandate_status || (resto.mandate_id ? 'active' : 'pending')).toLowerCase(),
       is_complimentary: Boolean(isComplimentary),
       is_vip: Boolean(isComplimentary),
-      plan_expires_at: resto.plan_expires_at || null,
       modifiers_enabled: modifiersEnabled,
       whatsapp_number: resto.whatsapp_number || resto.phone || '',
       whatsapp_enabled: whatsappEnabled,
@@ -1411,13 +1496,8 @@ router.get('/info', async (req, res) => {
       kds_enabled: kdsEnabled,
       bluetooth_kot_enabled: bluetoothKotEnabled,
       dual_printer_enabled: dualPrinterEnabled,
-      max_combos: maxCombos,
       theme_color: resto.theme_color || 'gold',
       allowed_themes: isComplimentary ? 'ALL' : resolvePlanAllowedThemes(saasPlan, planTierKey),
-      scan_count: resto.scan_count || 0,
-      latitude: resto.latitude !== undefined && resto.latitude !== null ? Number(resto.latitude) : null,
-      longitude: resto.longitude !== undefined && resto.longitude !== null ? Number(resto.longitude) : null,
-      max_distance_meters: resto.max_distance_meters || 100,
       gst_enabled: Boolean(effectiveGstActive),
       gstin_number: resto.gstin_number || '',
       gst_rate: effectiveGstActive ? 5.0 : 0.0,
@@ -1438,25 +1518,15 @@ router.get('/info', async (req, res) => {
       max_seats: (saasPlan.max_seats !== undefined && saasPlan.max_seats !== null) ? Number(saasPlan.max_seats) : 9999,
       table_prefix: resto.table_prefix || 'table',
       counter_ordering_enabled: effectiveCounterOrdering,
-      order_retention_days: resolvedOrderRetentionDays,
       custom_domain: resto.custom_domain || '',
       table_verification_mode: resto.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
       staff_verification_timeout_seconds: Number(resto.staff_verification_timeout_seconds) || 120,
-      order_alarm_enabled: resto.order_alarm_enabled !== undefined && resto.order_alarm_enabled !== null ? Boolean(resto.order_alarm_enabled !== 0 && resto.order_alarm_enabled !== false && resto.order_alarm_enabled !== '0') : true,
-      kds_screen_enabled: resto.kds_screen_enabled !== undefined && resto.kds_screen_enabled !== null ? Number(resto.kds_screen_enabled) : 1,
       kds_pin_configured: Boolean(resto.kds_pin_hash),
-      printer_mode: resto.printer_mode || 'single',
-      printer_paper_width: resto.printer_paper_width || '80mm',
-      auto_print_kot: Number(resto.auto_print_kot) || 0,
-      auto_print_bill: Number(resto.auto_print_bill) || 0,
       onboarding_completed: resto.onboarding_completed !== undefined && resto.onboarding_completed !== null ? (resto.onboarding_completed === true || resto.onboarding_completed === 1 || resto.onboarding_completed === 'true') : true,
       location_initialized: resto.location_initialized !== undefined && resto.location_initialized !== null ? (resto.location_initialized === true || resto.location_initialized === 1 || resto.location_initialized === 'true') : false,
-      latitude: resto.latitude !== undefined && resto.latitude !== null ? Number(resto.latitude) : null,
-      longitude: resto.longitude !== undefined && resto.longitude !== null ? Number(resto.longitude) : null,
+      gps_configured: hasRestaurantConfiguredGps(resto),
+      order_retention_days: resolvedOrderRetentionDays,
       max_distance_meters: Number(resto.max_distance_meters) || 100,
-      upi_id: resto.upi_id || '',
-      upi_payee_name: resto.upi_payee_name || '',
-      print_upi_qr: resto.print_upi_qr !== undefined && resto.print_upi_qr !== null ? Number(resto.print_upi_qr) : 1,
       active: Boolean(isActive),
       suspended: Boolean(!isActive),
       permissions: {
@@ -1473,12 +1543,13 @@ router.get('/info', async (req, res) => {
         multi_language_enabled: multiLanguageEnabled,
         watermark_removal_enabled: watermarkRemovalEnabled,
         custom_domain_enabled: customDomainEnabled
-      }
+      },
+      ...privateAdminFields
     });
   } catch (err) {
     console.error('[INFO ERROR]', err);
     console.error('[INFO ERROR STACK]', err?.stack);
-    res.status(500).json({ error: 'Failed to fetch restaurant info', details: String(err && err.message ? err.message : err) });
+    res.status(500).json({ error: 'Failed to fetch restaurant info' });
   }
 });
 
@@ -1553,6 +1624,7 @@ router.get('/categories', async (req, res) => {
     }
 
     let targetId = access.targetId;
+    let resolvedRestoSlug = String(slug || '').toLowerCase().trim();
 
     if (!targetId) {
       const resto = await resolveRestaurant(req, slug);
@@ -1568,6 +1640,7 @@ router.get('/categories', async (req, res) => {
       }
 
       targetId = resto.id;
+      resolvedRestoSlug = String(resto.slug || resolvedRestoSlug).toLowerCase().trim();
     }
 
     // If an authenticated restaurant admin also supplied a slug, fail closed on mismatch
@@ -1585,12 +1658,15 @@ router.get('/categories', async (req, res) => {
     const params = [targetId];
 
     if (!access.isAdminView) {
-      sql += " AND (active IS NULL OR active::text NOT IN ('0', 'false', 'f'))";
+      sql += " AND (active IS NULL OR LOWER(CAST(active AS TEXT)) NOT IN ('0', 'false', 'f'))";
     }
 
     sql += ' ORDER BY sort_order ASC, id ASC';
 
-    const categories = await query(sql, params);
+    let categories = await query(sql, params);
+    if (!access.isAdminView && (targetId === -999 || resolvedRestoSlug === 'touchqr-demo') && (!categories || categories.length === 0)) {
+      categories = [...BUILTIN_DEMO_MENU.categories];
+    }
     res.json(categories);
   } catch (err) {
     console.error('Error fetching categories:', err);
@@ -1612,6 +1688,7 @@ router.get('/dishes', async (req, res) => {
     }
 
     let targetId = access.targetId;
+    let resolvedRestoSlug = String(slug || '').toLowerCase().trim();
 
     if (!targetId) {
       const resto = await resolveRestaurant(req, slug);
@@ -1627,6 +1704,7 @@ router.get('/dishes', async (req, res) => {
       }
 
       targetId = resto.id;
+      resolvedRestoSlug = String(resto.slug || resolvedRestoSlug).toLowerCase().trim();
     }
 
     // If an authenticated restaurant admin also supplied a slug, fail closed on mismatch
@@ -1650,7 +1728,7 @@ router.get('/dishes', async (req, res) => {
 
     // By default, customer view only sees available dishes in active categories
     if (!access.isAdminView) {
-      sql += ` AND (d.available IS NOT FALSE) AND (c.active IS NOT FALSE OR c.id IS NULL)`;
+      sql += ` AND (d.available IS NULL OR LOWER(CAST(d.available AS TEXT)) NOT IN ('0', 'false', 'f')) AND (c.id IS NULL OR c.active IS NULL OR LOWER(CAST(c.active AS TEXT)) NOT IN ('0', 'false', 'f'))`;
     }
 
     if (category_id && category_id !== 'all') {
@@ -1676,8 +1754,8 @@ router.get('/dishes', async (req, res) => {
         sql += ` AND LOWER(d.badge) LIKE '%special%'`;
       } else if (trimmedQ === 'veg') {
         sql += ` AND (d.type = 'veg' OR d.type IS NULL OR d.type = '')`;
-      } else if (trimmedQ === 'nonveg' || trimmedQ === 'non-veg') {
-        sql += ` AND d.type = 'nonveg'`;
+      } else if (trimmedQ === 'nonveg' || trimmedQ === 'non-veg' || trimmedQ === 'non_veg') {
+        sql += ` AND LOWER(COALESCE(d.type, '')) IN ('nonveg', 'non_veg', 'non-veg')`;
       } else if (trimmedQ === 'egg') {
         sql += ` AND d.type = 'egg'`;
       } else {
@@ -1697,10 +1775,40 @@ router.get('/dishes', async (req, res) => {
 
     sql += access.isAdminView ? ` ORDER BY d.id DESC` : ` ORDER BY d.id ASC`;
 
-    const dishes = await query(sql, params);
+    let dishes = await query(sql, params);
+    if (!access.isAdminView && (targetId === -999 || resolvedRestoSlug === 'touchqr-demo') && (!dishes || dishes.length === 0)) {
+      const hasSeededDishes = targetId !== -999 && Number(
+        (await query('SELECT COUNT(*) as count FROM dishes WHERE restaurant_id = $1', [targetId]).catch(() => [{ count: 0 }]))?.[0]?.count || 0
+      ) > 0;
+      if (!hasSeededDishes) {
+        let fallbackDishes = [...BUILTIN_DEMO_MENU.dishes];
+        if (category_id && category_id !== 'all') {
+          const numericCatId = Number(category_id);
+          fallbackDishes = fallbackDishes.filter(d => Number(d.category_id) === numericCatId);
+        }
+        if (q && q.trim() !== '') {
+          const trimmedQ = q.trim().toLowerCase();
+          if (trimmedQ === 'under100' || trimmedQ === '100' || trimmedQ === 'under 100') {
+            fallbackDishes = fallbackDishes.filter(d => Number(d.price) <= 100);
+          } else if (trimmedQ === 'veg') {
+            fallbackDishes = fallbackDishes.filter(d => !d.type || d.type === 'veg');
+          } else if (trimmedQ === 'nonveg' || trimmedQ === 'non-veg' || trimmedQ === 'non_veg') {
+            fallbackDishes = fallbackDishes.filter(d => ['nonveg', 'non_veg', 'non-veg'].includes(String(d.type || '').toLowerCase()));
+          } else if (trimmedQ === 'egg') {
+            fallbackDishes = fallbackDishes.filter(d => String(d.type || '').toLowerCase() === 'egg');
+          } else {
+            fallbackDishes = fallbackDishes.filter(d =>
+              `${d.name || ''} ${d.name_hi || ''} ${d.description || ''} ${d.badge || ''}`.toLowerCase().includes(trimmedQ)
+            );
+          }
+        }
+        dishes = fallbackDishes;
+      }
+    }
     if (targetId) {
       const restoObj = await query('SELECT currency_symbol FROM restaurants WHERE id = $1', [targetId]).catch(() => []);
-      const sym = restoObj[0]?.currency_symbol || '₹';
+      const rawSym = restoObj[0]?.currency_symbol;
+      const sym = (rawSym !== null && rawSym !== undefined) ? rawSym : '₹';
       const { enrichedDishes } = await enrichItemsWithActiveOffers(targetId, dishes, [], sym);
       return res.json(enrichedDishes);
     }
@@ -1729,9 +1837,12 @@ router.get('/combos', async (req, res) => {
       return res.status(403).json({ error: 'Subscription Expired', subscription_expired: true, name: resto.name, slug: resto.slug });
     }
 
-    let combos = await query('SELECT * FROM combos WHERE restaurant_id = $1 AND (available = true OR available IS NOT FALSE) ORDER BY sort_order ASC, id DESC', [resto.id]);
+    let combos = await query("SELECT * FROM combos WHERE restaurant_id = $1 AND (available IS NULL OR LOWER(CAST(available AS TEXT)) NOT IN ('0', 'false', 'f')) ORDER BY sort_order ASC, id DESC", [resto.id]);
     let allDishes = await query(
-      'SELECT id, name, price, price_half, type, available FROM dishes WHERE restaurant_id = $1',
+      `SELECT d.id, d.name, d.price, d.price_half, d.type, d.available, c.active AS category_active
+       FROM dishes d
+       LEFT JOIN categories c ON d.category_id = c.id
+       WHERE d.restaurant_id = $1`,
       [resto.id]
     ).catch(() => []);
 
@@ -1746,7 +1857,7 @@ router.get('/combos', async (req, res) => {
     if (Array.isArray(combos) && combos.length > 0) {
       combos = enrichCombosWithLiveDishes(combos, allDishes);
     }
-    const sym = resto.currency_symbol || '₹';
+    const sym = (resto.currency_symbol !== null && resto.currency_symbol !== undefined) ? resto.currency_symbol : '₹';
     const { enrichedCombos } = await enrichItemsWithActiveOffers(resto.id, [], combos, sym);
     res.json(enrichedCombos);
   } catch (err) {
@@ -1784,16 +1895,7 @@ router.get('/orders/presence-policy', async (req, res) => {
     }
 
     // 2. Resolve effective direct ordering
-    const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
-    const planKeyLower = String(resto.plan_tier || 'pro').toLowerCase();
-    const isUnlimited = planKeyLower === 'enterprise' || planKeyLower === 'vip_ultra' || planKeyLower === 'vip_ultra_plan' || planKeyLower === 'vip';
-    const isPlanDirectOrdering = (planPermissions?.direct_ordering_enabled !== undefined && planPermissions?.direct_ordering_enabled !== null)
-      ? isFlagEnabled(planPermissions.direct_ordering_enabled, false)
-      : isUnlimited;
-    const isDirectOrderingActive = Boolean(
-      (isComplimentary || isPlanDirectOrdering) &&
-      isFlagEnabled(resto.direct_ordering_enabled, true)
-    );
+    const isDirectOrderingActive = resolveEffectiveDirectOrdering(resto, planPermissions);
 
     // 3. Resolve effective structured policy
     const policy = resolveEffectiveVerificationPolicy({
@@ -1818,7 +1920,7 @@ router.get('/orders/presence-policy', async (req, res) => {
 });
 
 // GET Presence Verification Status for Customer Polling / Waiting Flow
-router.get('/orders/presence-status/:verificationToken', async (req, res) => {
+router.get('/orders/presence-status/:verificationToken', publicTrackingRateLimiter, async (req, res) => {
   try {
     const rawToken = String(req.params.verificationToken || '').trim();
     if (!rawToken) {
@@ -1827,6 +1929,7 @@ router.get('/orders/presence-status/:verificationToken', async (req, res) => {
 
     const rows = await query(
       `SELECT v.*, r.slug, r.qr_secret, r.active AS resto_active, r.direct_ordering_enabled,
+              r.counter_ordering_enabled, r.plan_tier, r.inactive_spaces, r.service_model, r.table_prefix,
               r.subscription_type, r.mandate_status, r.trial_ends_at, r.plan_expires_at, r.grace_period_expires_at
        FROM table_location_verifications v
        JOIN restaurants r ON v.restaurant_id = r.id
@@ -1854,11 +1957,26 @@ router.get('/orders/presence-status/:verificationToken', async (req, res) => {
     if (blockedBySub) {
       return res.status(403).json({ error: 'subscription_expired', subscription_expired: true, message: 'Subscription expired for this restaurant' });
     }
-    if (!isFlagEnabled(record.direct_ordering_enabled, true)) {
+
+    let statusPlanPerms = {};
+    try {
+      const pRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [record.plan_tier || 'pro']);
+      if (pRows && pRows.length > 0) statusPlanPerms = pRows[0];
+    } catch (_) { }
+    const spaceType = normalizeSpaceType(record.space_type || 'table');
+    const spaceNum = normalizeSpaceNumber(record.space_number || record.table_number);
+    const orderingAllowed = spaceType === 'counter'
+      ? resolveEffectiveCounterEnabled(record, statusPlanPerms)
+      : resolveEffectiveDirectOrdering(record, statusPlanPerms);
+    if (!orderingAllowed) {
       return res.status(403).json({ error: 'ordering_disabled', message: 'Ordering is disabled for this restaurant' });
+    }
+    if (isSpacePaused(record.inactive_spaces, spaceType, spaceNum)) {
+      return res.status(403).json({ error: 'space_inactive', message: 'This dining space is temporarily out of service' });
     }
 
     let currentStatus = record.status || 'pending';
+    let verifiedMs = NaN;
 
     // Check expiration for pending (against expires_at) OR verified (max 20 min from verified_at/created_at)
     if (currentStatus === 'pending' && record.expires_at) {
@@ -1871,7 +1989,7 @@ router.get('/orders/presence-status/:verificationToken', async (req, res) => {
       }
     } else if (currentStatus === 'verified') {
       const verifiedRef = record.verified_at || record.created_at;
-      const verifiedMs = parseDbTimestampUtcMs(verifiedRef);
+      verifiedMs = parseDbTimestampUtcMs(verifiedRef);
       if (Number.isFinite(verifiedMs) && (Date.now() - verifiedMs > 20 * 60 * 1000)) {
         currentStatus = 'expired';
       }
@@ -1879,8 +1997,9 @@ router.get('/orders/presence-status/:verificationToken', async (req, res) => {
 
     let presenceToken = null;
     if (currentStatus === 'verified') {
-      const spaceType = normalizeSpaceType(record.space_type || 'table');
-      const spaceNum = normalizeSpaceNumber(record.space_number || record.table_number);
+      const remainingMinutes = Number.isFinite(verifiedMs)
+        ? Math.max(1 / 60, (20 * 60 * 1000 - (Date.now() - verifiedMs)) / 60000)
+        : 20;
       presenceToken = generatePresenceToken({
         verificationToken: record.verification_token,
         restaurantId: record.restaurant_id,
@@ -1889,7 +2008,8 @@ router.get('/orders/presence-status/:verificationToken', async (req, res) => {
         spaceNumber: spaceNum,
         verificationMethod: record.verification_method || 'STAFF',
         qrContextHash: record.qr_context_hash || '',
-        sessionId: record.session_id || null
+        sessionId: record.session_id || null,
+        expiryMinutes: remainingMinutes
       });
     }
 
@@ -1986,18 +2106,25 @@ router.post('/orders/verify-location', locationVerifyRateLimiter, async (req, re
       return res.status(403).json({ error: 'restaurant_inactive', message: 'Restaurant is currently inactive' });
     }
 
-    // Step 4: Validate Direct Table Ordering is Enabled
-    if (resto.direct_ordering_enabled === 0 || resto.direct_ordering_enabled === false || resto.direct_ordering_enabled === 'false') {
-      return res.status(403).json({ error: 'ordering_disabled', message: 'Direct table ordering is currently paused by the restaurant.' });
-    }
-
-    // Step 5: Resolve Exact Space Type and Number
+    // Step 4 & 5: Resolve Exact Space Type and Number, then validate plan + direct/counter ordering
     const rawTable = String(table_number || table || '').trim();
     if (!rawTable) {
       return res.status(400).json({ error: 'invalid_table_number', message: 'Table or space number is required' });
     }
-    const resolvedSpaceType = normalizeSpaceType(space_type || rawTable || resto.table_prefix || 'table');
+    const resolvedSpaceType = resolveRequestSpaceType(space_type, rawTable, resto);
     const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
+
+    let locPlanPerms = {};
+    try {
+      const pRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
+      if (pRows && pRows.length > 0) locPlanPerms = pRows[0];
+    } catch (_) { }
+
+    const effectiveCounterEnabled = resolveEffectiveCounterEnabled(resto, locPlanPerms);
+    const isDirectOrderingActive = resolveEffectiveDirectOrdering(resto, locPlanPerms);
+    if (resolvedSpaceType !== 'counter' && !isDirectOrderingActive) {
+      return res.status(403).json({ error: 'ordering_disabled', message: 'Direct table ordering is currently paused by the restaurant.' });
+    }
 
     let cleanTable = rawTable;
     if (resolvedSpaceType === 'cinema_seat') {
@@ -2008,15 +2135,11 @@ router.post('/orders/verify-location', locationVerifyRateLimiter, async (req, re
     }
 
     // Step 6: Validate Space Capacity & Cinema Seat Registration
-    let locPlanPerms = {};
-    try {
-      const pRows = await query('SELECT counter_ordering_enabled FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
-      if (pRows && pRows.length > 0) locPlanPerms = pRows[0];
-    } catch (_) { }
     const capResult = await validateSpaceCapacity(
-      { ...resto, counter_ordering_enabled: resolveEffectiveCounterEnabled(resto, locPlanPerms) ? 1 : 0 },
+      { ...resto, counter_ordering_enabled: effectiveCounterEnabled ? 1 : 0 },
       resolvedSpaceType,
-      resolvedSpaceNum
+      resolvedSpaceNum,
+      locPlanPerms
     );
     if (!capResult.valid) {
       return res.status(400).json({
@@ -2073,7 +2196,8 @@ router.post('/orders/verify-location', locationVerifyRateLimiter, async (req, re
 
     // Step 8: Authoritative Server-Side Policy & Geofence Validation (AFTER QR Verification)
     const effectivePolicy = resolveEffectiveVerificationPolicy({
-      directOrderingEnabled: isFlagEnabled(resto.direct_ordering_enabled, true),
+      directOrderingEnabled: resolvedSpaceType === 'counter' ? effectiveCounterEnabled : isDirectOrderingActive,
+      planPermissions: locPlanPerms,
       staffTimeoutSeconds: resto.staff_verification_timeout_seconds,
       resto
     });
@@ -2287,30 +2411,31 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
       return res.status(403).json({ error: 'restaurant_inactive', message: 'Restaurant is currently inactive' });
     }
 
-    // 3. Validate Direct Table Ordering is Enabled
-    if (resto.direct_ordering_enabled === 0 || resto.direct_ordering_enabled === false || resto.direct_ordering_enabled === 'false') {
-      return res.status(403).json({ error: 'ordering_disabled', message: 'Direct table ordering is currently paused by the restaurant.' });
-    }
-
-    // 4. Resolve Canonical Space Type & Number
+    // 3 & 4. Resolve Canonical Space Type & Number, then validate plan capability
     const rawTable = String(space_number || table_number || '').trim();
     if (!rawTable) {
       return res.status(400).json({ error: 'invalid_table_number', message: 'Table or space number is required' });
     }
-    const resolvedSpaceType = normalizeSpaceType(space_type || rawTable || resto.table_prefix || 'table');
+    const resolvedSpaceType = resolveRequestSpaceType(space_type, rawTable, resto);
     const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
     const cleanTable = rawTable;
 
     // 5. Validate Space Capacity & Cinema Seat Registration + Inactive Space Check
     let staffPlanPerms = {};
     try {
-      const pRows = await query('SELECT direct_ordering_enabled, counter_ordering_enabled FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
+      const pRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
       if (pRows && pRows.length > 0) staffPlanPerms = pRows[0];
     } catch (planErr) { }
+    const effectiveCounterEnabled = resolveEffectiveCounterEnabled(resto, staffPlanPerms);
+    const isDirectOrderingActive = resolveEffectiveDirectOrdering(resto, staffPlanPerms);
+    if (resolvedSpaceType !== 'counter' && !isDirectOrderingActive) {
+      return res.status(403).json({ error: 'ordering_disabled', message: 'Direct table ordering is currently paused by the restaurant.' });
+    }
     const capResult = await validateSpaceCapacity(
-      { ...resto, counter_ordering_enabled: resolveEffectiveCounterEnabled(resto, staffPlanPerms) ? 1 : 0 },
+      { ...resto, counter_ordering_enabled: effectiveCounterEnabled ? 1 : 0 },
       resolvedSpaceType,
-      resolvedSpaceNum
+      resolvedSpaceNum,
+      staffPlanPerms
     );
     if (!capResult.valid) {
       return res.status(400).json({
@@ -2365,21 +2490,9 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
     const qrContextHash = generateQrContextHash(resto.slug, resolvedSpaceType, resolvedSpaceNum, receivedQrToken);
 
     // 7. Resolve Effective Verification Policy
-    const planPermissions = staffPlanPerms || {};
-
-    const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
-    const planKeyLower = String(resto.plan_tier || 'pro').toLowerCase();
-    const isUnlimited = planKeyLower === 'enterprise' || planKeyLower === 'vip_ultra' || planKeyLower === 'vip_ultra_plan' || planKeyLower === 'vip';
-    const isPlanDirectOrdering = (planPermissions?.direct_ordering_enabled !== undefined && planPermissions?.direct_ordering_enabled !== null)
-      ? isFlagEnabled(planPermissions.direct_ordering_enabled, false)
-      : isUnlimited;
-    const isDirectOrderingActive = Boolean(
-      (isComplimentary || isPlanDirectOrdering) &&
-      isFlagEnabled(resto.direct_ordering_enabled, true)
-    );
-
     const effectivePolicy = resolveEffectiveVerificationPolicy({
-      directOrderingEnabled: isDirectOrderingActive,
+      directOrderingEnabled: resolvedSpaceType === 'counter' ? effectiveCounterEnabled : isDirectOrderingActive,
+      planPermissions: staffPlanPerms,
       staffTimeoutSeconds: resto.staff_verification_timeout_seconds,
       resto
     });
@@ -2614,7 +2727,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       });
     }
 
-    // Step 4: Check SaaS Plan & Restaurant Direct Table Ordering Entitlement
+    // Step 4 & 5: Resolve Space Identity first, then enforce Direct Table vs Counter Ordering entitlement
     const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
     let planPermissions = {};
     try {
@@ -2623,35 +2736,23 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     } catch (planErr) { }
 
     const planTierKey = String(resto.plan_tier || 'pro').toLowerCase();
-    const isUnlimited = planTierKey === 'enterprise' || planTierKey === 'vip_ultra' || planTierKey === 'vip_ultra_plan' || planTierKey === 'vip';
     const isBasicTier = planTierKey === 'basic' || planTierKey.endsWith('_basic') || planTierKey.endsWith('basic');
-    const isPlanDirectOrderingEnabled = isComplimentary || (
-      (planPermissions?.direct_ordering_enabled !== undefined && planPermissions?.direct_ordering_enabled !== null)
-        ? isFlagEnabled(planPermissions.direct_ordering_enabled, false)
-        : isUnlimited
-    );
-
-    const isDirectOrderingActive = Boolean(
-      isPlanDirectOrderingEnabled &&
-      isFlagEnabled(resto.direct_ordering_enabled, true)
-    );
-
+    const isDirectOrderingActive = resolveEffectiveDirectOrdering(resto, planPermissions);
     const effectiveCounterEnabled = resolveEffectiveCounterEnabled(resto, planPermissions);
 
-    if (!isDirectOrderingActive) {
+    const rawTable = String(table_number || '').trim();
+    if (!rawTable || rawTable.length > 60) {
+      return res.status(400).json({ error: 'invalid_table_number', message: 'Table or space number is required and must be valid' });
+    }
+    const resolvedSpaceType = resolveRequestSpaceType(space_type, rawTable, resto);
+    const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
+
+    if (resolvedSpaceType !== 'counter' && !isDirectOrderingActive) {
       return res.status(403).json({
         error: 'ordering_disabled',
         message: 'Direct table ordering is temporarily paused by the restaurant.'
       });
     }
-
-    // Step 5: Resolve Canonical Exact Space Identity (Table, Cabin, Room, VIP, Cinema Seat)
-    const rawTable = String(table_number || '').trim();
-    if (!rawTable || rawTable.length > 60) {
-      return res.status(400).json({ error: 'invalid_table_number', message: 'Table or space number is required and must be valid' });
-    }
-    const resolvedSpaceType = normalizeSpaceType(space_type || rawTable || resto.table_prefix || 'table');
-    const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
 
     let cleanTable = rawTable;
     if (resolvedSpaceType === 'cinema_seat') {
@@ -2665,7 +2766,8 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     const capResult = await validateSpaceCapacity(
       { ...resto, counter_ordering_enabled: effectiveCounterEnabled ? 1 : 0 },
       resolvedSpaceType,
-      resolvedSpaceNum
+      resolvedSpaceNum,
+      planPermissions
     );
     if (!capResult.valid) {
       return res.status(400).json({
@@ -2720,7 +2822,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
 
     // Step 8: Presence Verification Enforcement under Effective Policy
     const effectivePolicy = resolveEffectiveVerificationPolicy({
-      directOrderingEnabled: isDirectOrderingActive,
+      directOrderingEnabled: resolvedSpaceType === 'counter' ? effectiveCounterEnabled : isDirectOrderingActive,
       staffTimeoutSeconds: resto.staff_verification_timeout_seconds,
       resto
     });
@@ -2890,14 +2992,18 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
         const dbHalfLabel = String(dbItem.portion_half_label || '').toLowerCase().trim();
         const hasHalfPrice = dbItem.price_half !== null && dbItem.price_half !== undefined && Number(dbItem.price_half) > 0;
 
-        isHalfPortion = hasHalfPrice && (
-          rawPortionType === 'half' ||
-          rawPortion === 'half' ||
-          rawPortion === 'half portion' ||
-          rawPortion.includes('half') ||
-          rawPortion.includes('हाफ') ||
-          (dbHalfLabel && rawPortion === dbHalfLabel)
-        );
+        if (rawPortionType === 'full') {
+          isHalfPortion = false;
+        } else {
+          isHalfPortion = hasHalfPrice && (
+            rawPortionType === 'half' ||
+            rawPortion === 'half' ||
+            rawPortion === 'half portion' ||
+            rawPortion.includes('half') ||
+            rawPortion.includes('हाफ') ||
+            (dbHalfLabel && rawPortion === dbHalfLabel)
+          );
+        }
 
         if (isHalfPortion) {
           baseRegularPrice = Number(dbItem.price_half);
@@ -2915,7 +3021,8 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       const candidateOffers = (isCombo || !isHalfPortion)
         ? (isCombo ? comboOffersMap.get(dbItem.id) : dishOffersMap.get(dbItem.id))
         : null;
-      const offerPricing = candidateOffers ? resolveBestOfferForPrice(candidateOffers, baseRegularPrice, resto.currency_symbol || '₹') : null;
+      const restoSym = (resto.currency_symbol !== null && resto.currency_symbol !== undefined) ? resto.currency_symbol : '₹';
+      const offerPricing = candidateOffers ? resolveBestOfferForPrice(candidateOffers, baseRegularPrice, restoSym) : null;
       let effectiveItemPrice = offerPricing ? offerPricing.offer_price : baseRegularPrice;
       const appliedDiscount = offerPricing ? offerPricing.discount_amount : 0;
       const appliedOfferId = offerPricing ? offerPricing.offer_id : null;
@@ -3024,18 +3131,33 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       : `anon_${Date.now()}_${crypto.randomBytes(8).toString('hex')}`;
 
     const canonicalSpaceKey = resolvedSpaceNum && resolvedSpaceNum !== 'COUNTER' ? resolvedSpaceNum : cleanTable;
-    const spacePrefixTitle = resolvedSpaceType === 'cabin'
-      ? 'Cabin'
-      : resolvedSpaceType === 'room'
-        ? 'Room'
-        : resolvedSpaceType === 'vip'
-          ? 'VIP'
-          : 'Table';
+    const customTablePrefix = (resolvedSpaceType === 'table' && resto.table_prefix && String(resto.table_prefix).trim().toLowerCase() !== 'table')
+      ? String(resto.table_prefix).trim()
+      : null;
+    const spacePrefixTitle = customTablePrefix
+      ? customTablePrefix
+      : (resolvedSpaceType === 'cabin'
+        ? 'Cabin'
+        : resolvedSpaceType === 'room'
+          ? 'Room'
+          : resolvedSpaceType === 'vip'
+            ? 'VIP'
+            : 'Table');
     const tableLookupAlt = canonicalSpaceKey && canonicalSpaceKey !== cleanTable ? `${spacePrefixTitle} ${canonicalSpaceKey}` : cleanTable;
     const tableLookupVariants = Array.from(new Set([cleanTable, canonicalSpaceKey, tableLookupAlt].filter(Boolean)));
     const tableVariantA = tableLookupVariants[0];
     const tableVariantB = tableLookupVariants[1] || tableVariantA;
     const tableVariantC = tableLookupVariants[2] || tableVariantB;
+
+    const computeOrderItemsSig = (rawItemsVal) => {
+      try {
+        const parsed = typeof rawItemsVal === 'string' ? JSON.parse(rawItemsVal) : (Array.isArray(rawItemsVal) ? rawItemsVal : []);
+        if (!Array.isArray(parsed)) return '';
+        return crypto.createHash('sha256').update(JSON.stringify(parsed.map(i => ({ id: i.dish_id, q: i.quantity, p: i.price })))).digest('hex').substring(0, 16);
+      } catch (_) {
+        return '';
+      }
+    };
 
     const idempKey = customIdempKey
       ? `${targetId}:${resolvedSpaceType}:${canonicalSpaceKey}:${customerIdentity ? customerBinding : 'open'}:${String(customIdempKey).trim().substring(0, 64)}`
@@ -3080,15 +3202,16 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     if (resolvedSpaceType !== 'counter' && !customIdempKey) {
       try {
         const recentOrder = await query(`
-          SELECT id, order_number, total_amount, subtotal_amount, cgst_amount, sgst_amount, tax_amount, grand_total_amount, gst_rate, created_at, session_id, round_number, parent_order_id, status, order_type, token_number, token_display
+          SELECT id, order_number, items, total_amount, subtotal_amount, cgst_amount, sgst_amount, tax_amount, grand_total_amount, gst_rate, created_at, session_id, round_number, parent_order_id, status, order_type, token_number, token_display
           FROM orders
-          WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4) AND created_at >= $5
+          WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4) AND ${buildCreatedAtSinceCondition('created_at', '$5')}
           ORDER BY id DESC LIMIT 1
-        `, [targetId, tableVariantA, tableVariantB, tableVariantC, new Date(Date.now() - 3000).toISOString()]);
+        `, [targetId, tableVariantA, tableVariantB, tableVariantC, formatCreatedAtParam(Date.now() - 3000)]);
 
         if (recentOrder && recentOrder.length > 0) {
           const prev = recentOrder[0];
-          if (Math.abs(Number(prev.total_amount) - taxBreakdown.grand_total) < 0.01) {
+          const sameItems = computeOrderItemsSig(prev.items) === itemsSig;
+          if (sameItems && Math.abs(Number(prev.total_amount) - taxBreakdown.grand_total) < 0.01) {
             const obsTok = signSessionObserverToken(
               resto,
               prev.session_id || `sess_${targetId}_${cleanTable}_${prev.parent_order_id || prev.id}`,
@@ -3187,18 +3310,19 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
         }
 
         // 🛡️ Step C: Distributed Rapid Multi-Tap / Duplicate Submission Guard (3-Second Window inside Lock)
-        if (resolvedSpaceType !== 'counter') {
-          const threeSecAgo = new Date(Date.now() - 3000).toISOString();
+        if (resolvedSpaceType !== 'counter' && !customIdempKey) {
+          const threeSecAgo = formatCreatedAtParam(Date.now() - 3000);
           const recentOrder = await txQuery(`
-            SELECT id, order_number, total_amount, subtotal_amount, cgst_amount, sgst_amount, tax_amount, grand_total_amount, gst_rate, created_at, session_id, round_number, parent_order_id, status, distance_meters, order_type, token_number, token_display
+            SELECT id, order_number, items, total_amount, subtotal_amount, cgst_amount, sgst_amount, tax_amount, grand_total_amount, gst_rate, created_at, session_id, round_number, parent_order_id, status, distance_meters, order_type, token_number, token_display
             FROM orders
-            WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4) AND created_at >= $5
+            WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4) AND ${buildCreatedAtSinceCondition('created_at', '$5')}
             ORDER BY id DESC LIMIT 1
           `, [targetId, tableVariantA, tableVariantB, tableVariantC, threeSecAgo]);
 
           if (recentOrder && recentOrder.length > 0) {
             const prev = recentOrder[0];
-            if (Math.abs(Number(prev.total_amount) - taxBreakdown.grand_total) < 0.01) {
+            const sameItems = computeOrderItemsSig(prev.items) === itemsSig;
+            if (sameItems && Math.abs(Number(prev.total_amount) - taxBreakdown.grand_total) < 0.01) {
               const isAddon = (Number(prev.round_number) || 1) > 1;
               const prevOrderNum = prev.order_number || prev.id;
               const obsTok = resolvedSpaceType !== 'counter'
@@ -3238,7 +3362,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
         // Step D: Open Orders Detection (Atomically under Lock)
         let openOrders = [];
         if (resolvedSpaceType !== 'counter') {
-          const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+          const twelveHoursAgo = formatCreatedAtParam(Date.now() - 12 * 60 * 60 * 1000);
           try {
             if (getDbType() === 'postgres') {
               await txQuery('SAVEPOINT open_orders_sp');
@@ -3249,7 +3373,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
               WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4)
                 AND status IN ('pending', 'preparing', 'kitchen', 'accepted', 'served')
                 AND (is_settled = 0 OR is_settled IS NULL)
-                AND created_at >= $5
+                AND ${buildCreatedAtSinceCondition('created_at', '$5')}
               ORDER BY id ASC FOR UPDATE
             `, [targetId, tableVariantA, tableVariantB, tableVariantC, twelveHoursAgo]);
             if (getDbType() === 'postgres') {
@@ -3261,20 +3385,9 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
             }
             if (getDbType() === 'postgres') {
               try { await txQuery('ROLLBACK TO SAVEPOINT open_orders_sp'); } catch (e) { }
+              try { await txQuery('RELEASE SAVEPOINT open_orders_sp'); } catch (e) { }
             }
-            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS session_id VARCHAR(100)'); } catch (e) { }
-            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS round_number INT DEFAULT 1'); } catch (e) { }
-            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS parent_order_id INT'); } catch (e) { }
-            try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_settled INT DEFAULT 0'); } catch (e) { }
-            openOrders = await txQuery(`
-              SELECT id, session_id, round_number, customer_name, customer_phone, items, total_amount, status
-              FROM orders
-              WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4)
-                AND status IN ('pending', 'preparing', 'kitchen', 'accepted', 'served')
-                AND (is_settled = 0 OR is_settled IS NULL)
-                AND created_at >= $5
-              ORDER BY id ASC FOR UPDATE
-            `, [targetId, tableVariantA, tableVariantB, tableVariantC, twelveHoursAgo]);
+            throw openErr;
           }
         }
 
@@ -3386,87 +3499,12 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
             await txQuery('RELEASE SAVEPOINT order_insert_sp');
           }
         } catch (insertErr) {
-          if (insertErr && (insertErr.code === '40P01' || insertErr.code === '40001')) {
-            throw insertErr;
-          }
           if (getDbType() === 'postgres') {
             try { await txQuery('ROLLBACK TO SAVEPOINT order_insert_sp'); } catch (e) { }
             try { await txQuery('RELEASE SAVEPOINT order_insert_sp'); } catch (e) { }
           }
-          const isSchemaMissing = Boolean(
-            (insertErr.code === '42703' && (String(insertErr.message).toLowerCase().includes('notes') || String(insertErr.message).toLowerCase().includes('tracking_token_hash'))) ||
-            String(insertErr.message).toLowerCase().includes('column "notes"') ||
-            String(insertErr.message).toLowerCase().includes('column "tracking_token_hash"') ||
-            String(insertErr.message).toLowerCase().includes('has no column named notes') ||
-            String(insertErr.message).toLowerCase().includes('no such column: notes') ||
-            String(insertErr.message).toLowerCase().includes('no such column: tracking_token_hash')
-          );
-          if (isSchemaMissing) {
-            console.error('Database schema error: required Phase 1 columns do not exist. Dedicated migration is required.');
-            throw insertErr;
-          }
-
-          console.warn('Auto-healing columns on order insertion:', insertErr.message);
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS session_id VARCHAR(100)'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS round_number INT DEFAULT 1'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS parent_order_id INT'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_settled INT DEFAULT 0'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS sent_to_kds INT DEFAULT 0'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS kitchen_prepared INT DEFAULT 0'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS subtotal_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS cgst_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS sgst_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS grand_total_amount NUMERIC(10, 2) DEFAULT 0'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS gst_rate NUMERIC(5, 2) DEFAULT 0'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_latitude DECIMAL(10, 8)'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_longitude DECIMAL(11, 8)'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_accuracy INT'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS distance_meters INT'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128)'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_token_hash VARCHAR(64)'); } catch (e) { }
-          try { await txQuery("ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_type VARCHAR(20) DEFAULT 'dine_in'"); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS token_number INT DEFAULT NULL'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS token_display VARCHAR(50) DEFAULT NULL'); } catch (e) { }
-          try { await txQuery('ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_number INT DEFAULT NULL'); } catch (e) { }
-
-          result = await txQuery(`
-            INSERT INTO orders (
-              restaurant_id, table_number, customer_name, customer_phone, items, 
-              total_amount, subtotal_amount, cgst_amount, sgst_amount, tax_amount, grand_total_amount, gst_rate,
-              status, sent_to_kds, created_at,
-              session_id, round_number, parent_order_id, is_settled, idempotency_key,
-              notes, tracking_token_hash,
-              order_type, token_number, token_display, order_number
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26) RETURNING id
-          `, [
-            targetId,
-            cleanTable,
-            customerName,
-            customerPhone,
-            itemsJson,
-            taxBreakdown.grand_total,
-            taxBreakdown.subtotal,
-            taxBreakdown.cgst,
-            taxBreakdown.sgst,
-            taxBreakdown.tax_total,
-            taxBreakdown.grand_total,
-            taxBreakdown.gst_rate,
-            'pending',
-            0,
-            createdAt,
-            sessionId,
-            roundNumber,
-            parentOrderId,
-            0,
-            storedIdempKey,
-            cleanNotes,
-            trackingTokenHash,
-            effectiveOrderType,
-            tokenNumber,
-            tokenDisplay,
-            orderNumber
-          ]);
+          orderSchemaHealed = false;
+          throw insertErr;
         }
 
         const orderId = result[0]?.id || result.lastInsertRowid;
@@ -3660,7 +3698,7 @@ async function buildConsolidatedOrderSummary(resto, anchorOrder, billRows) {
 }
 
 // GET Track Order Status (Public Customer Route - Strict Tenant Scoped & Token Protected)
-router.get('/orders/track/:id', async (req, res) => {
+router.get('/orders/track/:id', publicTrackingRateLimiter, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
@@ -3668,9 +3706,12 @@ router.get('/orders/track/:id', async (req, res) => {
     const { id } = req.params;
     const { slug } = req.query;
 
-    const numericId = parseInt(id, 10);
-    const orderId = isNaN(numericId) ? id : numericId;
-    if (!orderId) {
+    const cleanIdStr = String(id || '').trim();
+    if (!/^\d+$/.test(cleanIdStr)) {
+      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid order ID is required' });
+    }
+    const orderId = Number(cleanIdStr);
+    if (!Number.isSafeInteger(orderId) || orderId <= 0) {
       return res.status(400).json({ error: 'invalid_order_id', message: 'Valid order ID is required' });
     }
 
@@ -3876,7 +3917,7 @@ router.get('/orders/active-table', async (req, res) => {
     const targetId = resto.id;
 
     const rawTable = String(table_number).trim();
-    const resolvedSpaceType = normalizeSpaceType(space_type || 'table');
+    const resolvedSpaceType = resolveRequestSpaceType(space_type, rawTable, resto);
     const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
 
     // 🛡️ TouchQR Phase 1: Counter orders never participate in active table sessions
@@ -3920,7 +3961,12 @@ router.get('/orders/active-table', async (req, res) => {
       }
 
       // Space capacity check
-      const capCheck = await validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum);
+      let activeTablePlanPerms = null;
+      try {
+        const pRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
+        if (pRows && pRows.length > 0) activeTablePlanPerms = pRows[0];
+      } catch (_) { }
+      const capCheck = await validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum, activeTablePlanPerms);
       if (!capCheck || !capCheck.valid) {
         return res.status(403).json({
           error: 'invalid_space',
@@ -3929,14 +3975,20 @@ router.get('/orders/active-table', async (req, res) => {
         });
       }
 
-      // Strict modern HMAC verification
+      // Strict modern HMAC verification (honoring 24h secret rotation grace period)
       const qrResult = verifyQrToken(
         resto.slug,
         resolvedSpaceType,
         resolvedSpaceNum,
         resto.qr_secret,
         receivedQrToken,
-        { restaurantId: resto.id, requireHmac: true, rawSpaceNumber: rawTable }
+        {
+          restaurantId: resto.id,
+          requireHmac: true,
+          rawSpaceNumber: rawTable,
+          previousSecret: resto.previous_qr_secret,
+          secretRotatedAt: resto.qr_secret_rotated_at
+        }
       );
 
       if (!qrResult || !qrResult.valid) {
@@ -3979,6 +4031,7 @@ router.get('/orders/active-table', async (req, res) => {
       queryAlt = `${spacePrefixTitle} ${resolvedSpaceNum}`;
     }
 
+    const twelveHoursAgoActive = formatCreatedAtParam(Date.now() - 12 * 60 * 60 * 1000);
     let orders = [];
     try {
       orders = await query(`
@@ -3987,16 +4040,22 @@ router.get('/orders/active-table', async (req, res) => {
         WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4) 
           AND status IN ('pending', 'preparing', 'kitchen', 'accepted', 'served') 
           AND (is_settled = 0 OR is_settled IS NULL)
+          AND ${buildCreatedAtSinceCondition('created_at', '$5')}
         ORDER BY id ASC
-      `, [targetId, rawTable, queryTable, queryAlt]);
+      `, [targetId, rawTable, queryTable, queryAlt, twelveHoursAgoActive]);
     } catch (e) {
+      const errMsg = String(e?.message || '').toLowerCase();
+      if (!errMsg.includes('is_settled')) {
+        throw e;
+      }
       orders = await query(`
         SELECT id, order_number, session_id, round_number, parent_order_id, table_number, customer_name, status, kitchen_prepared, sent_to_kds, total_amount, subtotal_amount, cgst_amount, sgst_amount, tax_amount, grand_total_amount, gst_rate, items, created_at, order_type, token_number, token_display
         FROM orders
         WHERE restaurant_id = $1 AND (table_number = $2 OR table_number = $3 OR table_number = $4) 
           AND status IN ('pending', 'preparing', 'kitchen', 'accepted', 'served')
+          AND ${buildCreatedAtSinceCondition('created_at', '$5')}
         ORDER BY id ASC
-      `, [targetId, rawTable, queryTable, queryAlt]);
+      `, [targetId, rawTable, queryTable, queryAlt, twelveHoursAgoActive]);
     }
 
     if (orders.length === 0) {
@@ -4201,8 +4260,13 @@ router.get('/orders/active-table', async (req, res) => {
   }
 });
 
+const activeSseByResto = new Map();
+const activeSseByIp = new Map();
+const MAX_SSE_PER_RESTO = 50;
+const MAX_SSE_PER_IP = 15;
+
 // GET Live SSE Stream for Customer Order Status Updates (Authorized via Order Credentials OR Table QR)
-router.get('/orders/live-stream', async (req, res) => {
+router.get('/orders/live-stream', publicTrackingRateLimiter, async (req, res) => {
   try {
     const { slug, order_id, table_number, space_type, tkn, token, table_token } = req.query;
     if (!slug || typeof slug !== 'string' || !slug.trim()) {
@@ -4242,7 +4306,7 @@ router.get('/orders/live-stream', async (req, res) => {
     const orderIdNum = order_id ? parseInt(order_id, 10) : NaN;
     if (!isNaN(orderIdNum) && orderIdNum > 0) {
       const ordRows = await query(
-        'SELECT id, session_id, parent_order_id, table_number, tracking_token_hash FROM orders WHERE id = $1 AND restaurant_id = $2',
+        'SELECT id, session_id, parent_order_id, table_number, status, terminal_at, created_at, tracking_token_hash FROM orders WHERE id = $1 AND restaurant_id = $2',
         [orderIdNum, targetId]
       );
       scopedOrder = ordRows && ordRows[0] ? ordRows[0] : null;
@@ -4252,23 +4316,37 @@ router.get('/orders/live-stream', async (req, res) => {
       if (!isStaffJwt && !verifyHistoricalSessionCredential(req, resto, scopedOrder)) {
         return res.status(403).json({ error: 'unauthorized_order_stream' });
       }
+      const isTerminal = ['completed', 'cancelled', 'rejected'].includes(String(scopedOrder.status || '').toLowerCase());
+      if (isTerminal) {
+        const termMs = parseDbTimestampUtcMs(scopedOrder.terminal_at || scopedOrder.created_at);
+        if (Number.isFinite(termMs) && Date.now() - termMs > 2 * 60 * 60 * 1000) {
+          return res.status(410).json({ error: 'tracking_expired', message: 'This order tracking session has expired.' });
+        }
+      }
     }
 
     const rawTable = String(table_number || '').trim();
     if (!scopedOrder && rawTable) {
-      const resolvedSpaceType = normalizeSpaceType(space_type || 'table');
+      const resolvedSpaceType = resolveRequestSpaceType(space_type, rawTable, resto);
       const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
       if (resolvedSpaceType === 'counter' || rawTable.toLowerCase() === 'counter') {
         return res.status(403).json({ error: 'counter_stream_requires_order_token' });
       }
       if (!isStaffJwt) {
         const receivedQrToken = String(tkn || token || table_token || '').trim();
-        const capCheck = await validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum);
+        let streamPlanPerms = null;
+        try {
+          const pRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
+          if (pRows && pRows.length > 0) streamPlanPerms = pRows[0];
+        } catch (_) { }
+        const capCheck = await validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum, streamPlanPerms);
         const qrResult = receivedQrToken
           ? verifyQrToken(resto.slug, resolvedSpaceType, resolvedSpaceNum, resto.qr_secret, receivedQrToken, {
             restaurantId: resto.id,
             requireHmac: true,
-            rawSpaceNumber: rawTable
+            rawSpaceNumber: rawTable,
+            previousSecret: resto.previous_qr_secret,
+            secretRotatedAt: resto.qr_secret_rotated_at
           })
           : null;
         if (!capCheck?.valid || !qrResult?.valid) {
@@ -4288,9 +4366,31 @@ router.get('/orders/live-stream', async (req, res) => {
       return res.json({ mode: 'poll' });
     }
 
+    const clientIpKey = String(req.ip || req.connection?.remoteAddress || '127.0.0.1');
+    const restoKey = String(targetId);
+    const curRestoCount = activeSseByResto.get(restoKey) || 0;
+    const curIpCount = activeSseByIp.get(clientIpKey) || 0;
+    if (curRestoCount >= MAX_SSE_PER_RESTO || curIpCount >= MAX_SSE_PER_IP) {
+      return res.status(429).json({ error: 'too_many_streams', message: 'Live stream connection limit reached.' });
+    }
+
     if (req.aborted || res.writableEnded || res.destroyed) {
       return;
     }
+
+    activeSseByResto.set(restoKey, curRestoCount + 1);
+    activeSseByIp.set(clientIpKey, curIpCount + 1);
+    let slotReleased = false;
+    const releaseSseSlot = () => {
+      if (slotReleased) return;
+      slotReleased = true;
+      const nextR = Math.max(0, (activeSseByResto.get(restoKey) || 1) - 1);
+      if (nextR === 0) activeSseByResto.delete(restoKey);
+      else activeSseByResto.set(restoKey, nextR);
+      const nextIp = Math.max(0, (activeSseByIp.get(clientIpKey) || 1) - 1);
+      if (nextIp === 0) activeSseByIp.delete(clientIpKey);
+      else activeSseByIp.set(clientIpKey, nextIp);
+    };
 
     res.status(200);
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -4301,6 +4401,7 @@ router.get('/orders/live-stream', async (req, res) => {
     try {
       res.write('retry: 2000\n\n');
     } catch (_) {
+      releaseSseSlot();
       return;
     }
 
@@ -4325,6 +4426,7 @@ router.get('/orders/live-stream', async (req, res) => {
     const cleanup = () => {
       if (cleanedUp) return;
       cleanedUp = true;
+      releaseSseSlot();
       try { unsubscribe(); } catch (_) { }
       if (keepAliveTimer) {
         clearInterval(keepAliveTimer);
@@ -4394,8 +4496,12 @@ router.post('/service-requests', serviceRequestRateLimiter, async (req, res) => 
     if (!rawTable || !cleanType || rawTable.length > 50 || cleanType.length > 50) {
       return res.status(400).json({ error: 'Table number and request type are required and must be valid' });
     }
+    const lowerReqType = cleanType.toLowerCase();
+    if (lowerReqType === 'presence_verification' || lowerReqType.startsWith('system_')) {
+      return res.status(400).json({ error: 'invalid_request_type', message: 'Invalid service request type.' });
+    }
 
-    const resolvedSpaceType = normalizeSpaceType(space_type || rawTable || resto.table_prefix || 'table');
+    const resolvedSpaceType = resolveRequestSpaceType(space_type, rawTable, resto);
     const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
 
     if (!resolvedSpaceNum) {
@@ -4416,13 +4522,14 @@ router.post('/service-requests', serviceRequestRateLimiter, async (req, res) => 
     // 1. Authoritative capacity / DB validation
     let srPlanPerms = {};
     try {
-      const pRows = await query('SELECT counter_ordering_enabled FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
+      const pRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
       if (pRows && pRows.length > 0) srPlanPerms = pRows[0];
     } catch (_) { }
     const capacityResult = await validateSpaceCapacity(
       { ...resto, counter_ordering_enabled: resolveEffectiveCounterEnabled(resto, srPlanPerms) ? 1 : 0 },
       resolvedSpaceType,
-      resolvedSpaceNum
+      resolvedSpaceNum,
+      srPlanPerms
     );
     if (!capacityResult || !capacityResult.valid) {
       return res.status(403).json({
@@ -5078,7 +5185,7 @@ router.patch('/kitchen/orders/:id/recall', async (req, res) => {
 });
 
 // POST /api/register/pre-validate - Validate form inputs & username/phone availability BEFORE payment
-router.post('/register/pre-validate', async (req, res) => {
+router.post('/register/pre-validate', registrationRateLimiter, async (req, res) => {
   try {
     const { name, phone, owner_username, owner_password } = req.body;
 

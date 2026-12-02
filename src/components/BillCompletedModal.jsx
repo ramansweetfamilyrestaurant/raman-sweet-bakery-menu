@@ -78,7 +78,9 @@ export default function BillCompletedModal({
         id: bill.id,
         round_number: Number(bill.round_number) || 1,
         items: parseReceiptItems(summary.items).length > 0 ? parseReceiptItems(summary.items) : parseReceiptItems(bill.items),
-        subtotal_amount: Number(bill.subtotal_amount) || Number(bill.total_amount) || 0,
+        subtotal_amount: bill.subtotal_amount != null
+          ? Number(bill.subtotal_amount)
+          : Math.max(0, (Number(bill.grand_total_amount ?? bill.total_amount) || 0) - ((Number(bill.tax_amount) || ((Number(bill.cgst_amount) || 0) + (Number(bill.sgst_amount) || 0))))),
         tax_amount: Number(bill.tax_amount) || ((Number(bill.cgst_amount) || 0) + (Number(bill.sgst_amount) || 0)),
         grand_total_amount: Number(bill.grand_total_amount) || Number(bill.total_amount) || 0
       }];
@@ -86,7 +88,14 @@ export default function BillCompletedModal({
   const hasExplicitSubtotal = summary.subtotal_amount !== undefined && summary.subtotal_amount !== null && Number.isFinite(Number(summary.subtotal_amount));
   const subtotal = hasExplicitSubtotal
     ? Number(summary.subtotal_amount)
-    : rounds.reduce((acc, r) => acc + (Number(r.subtotal_amount) || 0), 0);
+    : rounds.reduce((acc, r) => {
+        if (r.subtotal_amount !== undefined && r.subtotal_amount !== null && Number.isFinite(Number(r.subtotal_amount))) {
+          return acc + Number(r.subtotal_amount);
+        }
+        const rGrand = Number(r.grand_total_amount ?? r.total_amount) || 0;
+        const rTax = Number(r.tax_amount) || ((Number(r.cgst_amount) || 0) + (Number(r.sgst_amount) || 0));
+        return acc + Math.max(0, rGrand - rTax);
+      }, 0);
   const cgst = Number(summary.cgst_amount) || 0;
   const sgst = Number(summary.sgst_amount) || 0;
   const totalTax = Number(summary.tax_amount) > 0 ? Number(summary.tax_amount) : (cgst + sgst);
@@ -94,6 +103,8 @@ export default function BillCompletedModal({
   const grandTotal = hasExplicitGrandTotal
     ? Number(summary.grand_total_amount)
     : (subtotal + totalTax);
+  const gstRateRaw = Number(summary.gst_rate ?? bill.gst_rate ?? info?.gst_rate);
+  const halfGstLabel = (Number.isFinite(gstRateRaw) && gstRateRaw > 0) ? +(gstRateRaw / 2).toFixed(2) : 2.5;
 
   const paymentMethod = summary.payment_method || bill.payment_method || 'cash';
   const gstEnabled = Boolean(summary.gst_enabled || totalTax > 0);
@@ -126,33 +137,36 @@ export default function BillCompletedModal({
   const buildPlainTextReceipt = () => {
     const lines = [
       `${restoName}`,
-      billNumberText ? `${gstEnabled ? 'Invoice No' : 'Bill No'}: ${billNumberText}` : '',
-      displaySpace ? `Space: ${displaySpace}` : '',
-      formattedTime ? `Date: ${formattedTime}` : '',
-      `${formatPaymentMethodLabel(paymentMethod, false)}`,
+      billNumberText ? `${gstEnabled ? (isHi ? 'इनवॉइस नं.' : 'Invoice No') : (isHi ? 'बिल नं.' : 'Bill No')}: ${billNumberText}` : '',
+      displaySpace ? `${isHi ? 'स्थान' : 'Space'}: ${displaySpace}` : '',
+      formattedTime ? `${isHi ? 'दिनांक' : 'Date'}: ${formattedTime}` : '',
+      `${formatPaymentMethodLabel(paymentMethod, isHi)}`,
       '--------------------------------'
     ].filter(Boolean);
 
     rounds.forEach((r) => {
       if (rounds.length > 1) {
-        lines.push(`Round ${r.round_number || 1}:`);
+        lines.push(`${isHi ? 'राउंड' : 'Round'} ${r.round_number || 1}:`);
       }
       (r.items || []).forEach((item) => {
         const qty = Number(item.quantity) || 1;
         const unitPrice = Number(item.price) || 0;
         const portion = item.portion ? ` (${item.portion})` : '';
-        lines.push(`${qty}x ${item.name || item.dish_name || 'Item'}${portion} - ${sym}${formatPriceNumber(unitPrice * qty)}`);
+        const mods = Array.isArray(item.modifiers) && item.modifiers.length > 0
+          ? ` + ${item.modifiers.map(m => (m && typeof m === 'object' ? m.name : m) || '').filter(Boolean).join(', ')}`
+          : '';
+        lines.push(`${qty}x ${item.name || item.dish_name || (isHi ? 'आइटम' : 'Item')}${portion}${mods} - ${sym}${formatPriceNumber(unitPrice * qty)}`);
       });
     });
 
     lines.push('--------------------------------');
-    lines.push(`Subtotal: ${sym}${formatPriceNumber(subtotal)}`);
+    lines.push(`${isHi ? 'उप-योग' : 'Subtotal'}: ${sym}${formatPriceNumber(subtotal)}`);
     if (totalTax > 0) {
-      if (cgst > 0) lines.push(`CGST (2.5%): ${sym}${formatPriceNumber(cgst)}`);
-      if (sgst > 0) lines.push(`SGST (2.5%): ${sym}${formatPriceNumber(sgst)}`);
-      if (cgst <= 0 && sgst <= 0) lines.push(`GST / Tax: ${sym}${formatPriceNumber(totalTax)}`);
+      if (cgst > 0) lines.push(`CGST (${halfGstLabel}%): ${sym}${formatPriceNumber(cgst)}`);
+      if (sgst > 0) lines.push(`SGST (${halfGstLabel}%): ${sym}${formatPriceNumber(sgst)}`);
+      if (cgst <= 0 && sgst <= 0) lines.push(`${isHi ? 'GST / टैक्स' : 'GST / Tax'}: ${sym}${formatPriceNumber(totalTax)}`);
     }
-    lines.push(`Grand Total Paid: ${sym}${formatPriceNumber(grandTotal)}`);
+    lines.push(`${isHi ? 'कुल भुगतान' : 'Grand Total Paid'}: ${sym}${formatPriceNumber(grandTotal)}`);
     if (gstEnabled && gstinNumber) {
       lines.push(`GSTIN: ${gstinNumber}`);
     }
@@ -211,7 +225,7 @@ export default function BillCompletedModal({
 
     const itemsHtml = rounds.map((r) => {
       const rHeader = rounds.length > 1
-        ? `<div class="round-title">Round ${escapeHtml(r.round_number || 1)}</div>`
+        ? `<div class="round-title">${isHi ? 'राउंड' : 'Round'} ${escapeHtml(r.round_number || 1)}</div>`
         : '';
       const rows = (r.items || []).map((item) => {
         const qty = Number(item.quantity) || 1;
@@ -222,7 +236,7 @@ export default function BillCompletedModal({
           : '';
         return `
           <div class="row">
-            <div><strong>${qty}x</strong> ${escapeHtml(item.name || item.dish_name || 'Item')}${portion}${mods}</div>
+            <div><strong>${qty}x</strong> ${escapeHtml(item.name || item.dish_name || (isHi ? 'आइटम' : 'Item'))}${portion}${mods}</div>
             <div class="amt">${escapeHtml(sym)}${escapeHtml(formatPriceNumber(unitPrice * qty))}</div>
           </div>
         `;
@@ -232,16 +246,16 @@ export default function BillCompletedModal({
 
     const taxHtml = totalTax > 0
       ? (cgst > 0 || sgst > 0
-          ? `<div class="row muted"><span>CGST (2.5%)</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(cgst))}</span></div>
-             <div class="row muted"><span>SGST (2.5%)</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(sgst))}</span></div>`
-          : `<div class="row muted"><span>Tax / GST</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(totalTax))}</span></div>`)
+          ? `<div class="row muted"><span>CGST (${halfGstLabel}%)</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(cgst))}</span></div>
+             <div class="row muted"><span>SGST (${halfGstLabel}%)</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(sgst))}</span></div>`
+          : `<div class="row muted"><span>${isHi ? 'टैक्स / GST' : 'Tax / GST'}</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(totalTax))}</span></div>`)
       : '';
 
     const htmlDoc = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>${escapeHtml(restoName)} Receipt</title>
+  <title>${escapeHtml(restoName)} ${isHi ? 'रसीद' : 'Receipt'}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0F172A; margin: 0; padding: 20px; background: #fff; }
     .box { max-width: 340px; margin: 0 auto; border: 1px dashed #CBD5E1; border-radius: 12px; padding: 16px; }
@@ -262,16 +276,16 @@ export default function BillCompletedModal({
 <body>
   <div class="box">
     <h1>${escapeHtml(restoName)}</h1>
-    <div class="sub">${billNumberText ? `${gstEnabled ? 'Invoice No:' : 'Bill No:'} ${escapeHtml(billNumberText)} • ` : ''}${displaySpace ? escapeHtml(displaySpace) + ' • ' : ''}${escapeHtml(formattedTime)}</div>
-    <div class="center"><span class="pill">✓ ${escapeHtml(formatPaymentMethodLabel(paymentMethod, false))}</span></div>
+    <div class="sub">${billNumberText ? `${gstEnabled ? (isHi ? 'इनवॉइस नं.:' : 'Invoice No:') : (isHi ? 'बिल नं.:' : 'Bill No:')} ${escapeHtml(billNumberText)} • ` : ''}${displaySpace ? escapeHtml(displaySpace) + ' • ' : ''}${escapeHtml(formattedTime)}</div>
+    <div class="center"><span class="pill">✓ ${escapeHtml(formatPaymentMethodLabel(paymentMethod, isHi))}</span></div>
     <div class="divider"></div>
     ${itemsHtml}
     <div class="divider"></div>
-    <div class="row muted"><span>Subtotal</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(subtotal))}</span></div>
+    <div class="row muted"><span>${isHi ? 'उप-योग' : 'Subtotal'}</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(subtotal))}</span></div>
     ${taxHtml}
-    <div class="row total"><span>Grand Total Paid</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(grandTotal))}</span></div>
+    <div class="row total"><span>${isHi ? 'कुल भुगतान' : 'Grand Total Paid'}</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(grandTotal))}</span></div>
     ${gstEnabled && gstinNumber ? `<div class="foot">GSTIN: ${escapeHtml(gstinNumber)}</div>` : ''}
-    <div class="foot">Thank you for visiting ${escapeHtml(restoName)}!</div>
+    <div class="foot">${isHi ? `${escapeHtml(restoName)} पधारने के लिए धन्यवाद!` : `Thank you for visiting ${escapeHtml(restoName)}!`}</div>
   </div>
   <script>window.onload = function(){ window.print(); };</script>
 </body>
@@ -283,6 +297,9 @@ export default function BillCompletedModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={isHi ? 'बिल रसीद' : 'Bill Receipt'}
       onClick={() => onClose && onClose()}
       style={{
         position: 'fixed',
@@ -309,7 +326,7 @@ export default function BillCompletedModal({
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          border: '1.5px solid var(--theme-modal-border, rgba(226, 232, 240, 0.9))',
+          border: '1.5px solid var(--theme-card-border, var(--theme-modal-border, rgba(226, 232, 240, 0.9)))',
           borderBottom: 'none',
           boxShadow: '0 -14px 44px rgba(0, 0, 0, 0.42)',
           animation: 'sheetSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1)'
@@ -326,14 +343,14 @@ export default function BillCompletedModal({
           <button
             type="button"
             className="tq-tap"
-            aria-label="Close receipt"
+            aria-label={isHi ? 'रसीद बंद करें' : 'Close receipt'}
             onClick={() => { triggerHaptic('light'); if (onClose) onClose(); }}
             style={{
               position: 'absolute',
-              top: '12px',
-              right: '14px',
-              width: '32px',
-              height: '32px',
+              top: '10px',
+              right: '12px',
+              width: '38px',
+              height: '38px',
               borderRadius: '50%',
               border: '1px solid rgba(255,255,255,0.28)',
               background: 'rgba(255,255,255,0.16)',
@@ -489,11 +506,11 @@ export default function BillCompletedModal({
                 cgst > 0 || sgst > 0 ? (
                   <>
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #475569)' }}>
-                      <span>CGST (2.5%)</span>
+                      <span>CGST ({halfGstLabel}%)</span>
                       <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{sym}{formatPriceNumber(cgst)}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #475569)' }}>
-                      <span>SGST (2.5%)</span>
+                      <span>SGST ({halfGstLabel}%)</span>
                       <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{sym}{formatPriceNumber(sgst)}</span>
                     </div>
                   </>

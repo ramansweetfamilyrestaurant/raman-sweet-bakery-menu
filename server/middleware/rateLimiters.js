@@ -72,12 +72,33 @@ function createRateLimitHandler(customMessage) {
  */
 export function createScopedKeyGenerator(scopeName = 'default') {
   return (req) => {
-    const rawSlug = req.body?.slug || req.query?.slug || req.params?.slug || 'global';
-    const slug = String(rawSlug).toLowerCase().trim().substring(0, 50);
+    const rawSlug = req.body?.slug || req.query?.slug || req.params?.slug || req.hostname || 'global';
+    const slug = String(rawSlug)
+      .toLowerCase()
+      .trim()
+      .replace(/-menu$/, '')
+      .substring(0, 50) || 'global';
     const clientIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
     return `${scopeName}:${slug}:${clientIp}`;
   };
 }
+
+/**
+ * 1b. Public Tracking / Presence Poll Rate Limiter
+ * Generous for 1s active-order/presence polling on shared Wi-Fi: 180 req/min per scoped IP/tenant
+ */
+export const publicTrackingRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 180,
+  standardHeaders: true,
+  legacyHeaders: false,
+  passOnStoreError: true,
+  validate: { keyGeneratorIpFallback: false },
+  keyGenerator: createScopedKeyGenerator('pub_track'),
+  store: getRateLimitStore('pub_track:'),
+  message: { error: 'Too many tracking requests. Please slow down polling slightly.' },
+  handler: createRateLimitHandler({ error: 'Too many tracking requests. Please slow down polling slightly.' })
+});
 
 /**
  * 1. Single-Use Auth Code Exchange Rate Limiter

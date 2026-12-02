@@ -626,6 +626,7 @@ router.post('/onboarding/complete', authenticateToken, async (req, res) => {
     }
 
     await query('UPDATE restaurants SET onboarding_completed = true, location_initialized = true WHERE id = $1', [targetId]);
+    clearSubStatusCache(targetId);
 
     res.json({ success: true, message: 'Onboarding completed successfully!', onboarding_completed: true });
   } catch (err) {

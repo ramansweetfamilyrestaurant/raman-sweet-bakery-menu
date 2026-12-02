@@ -91,8 +91,11 @@ export function inspectComboComponentAvailability(combo, dishMap) {
   for (const item of items) {
     if (!item || typeof item !== 'object') continue;
     const matchedDish = findMatchingDishForComboItem(item, dishMap, dishNameMap);
-    // Only mark unavailable when the linked dish exists in the menu and is explicitly marked Sold Out
-    if (matchedDish && !isFlagEnabled(matchedDish.available, true)) {
+    // Mark unavailable when linked dish is Sold Out OR belongs to an inactive category
+    const isCatActive = matchedDish?.category_active !== undefined && matchedDish?.category_active !== null
+      ? isFlagEnabled(matchedDish.category_active, true)
+      : true;
+    if (matchedDish && (!isFlagEnabled(matchedDish.available, true) || !isCatActive)) {
       const label = String(matchedDish.name || item.dish_name || item.name || 'Item').trim();
       if (label && !unavailableNames.includes(label)) {
         unavailableNames.push(label);

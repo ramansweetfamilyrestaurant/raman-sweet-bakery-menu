@@ -92,6 +92,29 @@ export function normalizeSpaceType(type) {
 }
 
 /**
+ * Resolves space type prioritizing explicit space_type param, then explicit keywords in
+ * rawTable (cinema/seat/cabin/room/vip/counter), then tenant table_prefix, defaulting to 'table'.
+ */
+export function resolveRequestSpaceType(spaceType, rawTable, resto = {}) {
+  const explicit = String(spaceType || '').trim();
+  if (explicit) {
+    return normalizeSpaceType(explicit);
+  }
+  const tableStr = String(rawTable || '').trim();
+  if (
+    /^(?:screen\s*\d+|s?\d+[\-_:][a-z0-9]+[\-_:]\d+)/i.test(tableStr) ||
+    /(?:table|tbl|cinema|seat|cabin|room|vip|counter)/i.test(tableStr)
+  ) {
+    return normalizeSpaceType(tableStr);
+  }
+  const prefix = String(resto?.table_prefix || '').trim();
+  if (prefix) {
+    return normalizeSpaceType(prefix);
+  }
+  return 'table';
+}
+
+/**
  * Canonical space number / identifier normalizer.
  * Preserves supported alphanumeric identifiers, standardizes cinema seat codes,
  * and normalizes numeric values without defaulting empty inputs to '1'.
@@ -104,7 +127,8 @@ export function normalizeSpaceNumber(num) {
   const s = String(num).trim();
   if (!s) return '';
 
-  if (s.toLowerCase() === 'counter') return 'COUNTER';
+  const strippedEmoji = s.replace(/^(?:🍽️|🛋️|🏨|👑|🎬|🧾|\s)+/gu, '').trim();
+  if (strippedEmoji.toLowerCase() === 'counter') return 'COUNTER';
 
   // Standardize cinema seat pattern: Screen 1 - Row A - Seat 12, S1-A-12, Screen 1, Row A, Seat 12 (supports alphanumeric rows like A1)
   const cinemaMatch = s.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z0-9]+)[\-_:](\d+))/i);
@@ -303,7 +327,7 @@ export function verifyQrToken(slug, type, num, secret, token, options = {}) {
  * @param {string} resolvedSpaceNum - Canonical space identifier
  * @returns {Promise<{ valid: boolean, error?: string, message?: string }>}
  */
-export async function validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum) {
+export async function validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum, planPermissions = null) {
   if (!resto || !resolvedSpaceType || !resolvedSpaceNum) {
     return {
       valid: false,
@@ -387,15 +411,37 @@ export async function validateSpaceCapacity(resto, resolvedSpaceType, resolvedSp
   }
 
   // 2. Physical Dining Space Capacity Validation: No fallback to total_tables!
+  const isComplimentary = String(resto.subscription_type || '').toUpperCase() === 'ADMIN_GRANTED' ||
+    String(resto.mandate_status || '').toLowerCase() === 'admin_granted';
+  const isEnabled = (val, def = true) => {
+    if (val === undefined || val === null) return def;
+    return val === 1 || val === true || val === '1' || String(val).trim().toLowerCase() === 'true';
+  };
   let maxAllowed = 0;
   if (resolvedSpaceType === 'cabin') {
     maxAllowed = Number(resto.total_cabins) || 0;
+    if (planPermissions && !isComplimentary) {
+      if (!isEnabled(planPermissions.cabins_enabled, true)) maxAllowed = 0;
+      else if (Number(planPermissions.max_cabins) > 0) maxAllowed = Math.min(maxAllowed, Number(planPermissions.max_cabins));
+    }
   } else if (resolvedSpaceType === 'room') {
     maxAllowed = Number(resto.total_rooms) || 0;
+    if (planPermissions && !isComplimentary) {
+      if (!isEnabled(planPermissions.rooms_enabled, true)) maxAllowed = 0;
+      else if (Number(planPermissions.max_rooms) > 0) maxAllowed = Math.min(maxAllowed, Number(planPermissions.max_rooms));
+    }
   } else if (resolvedSpaceType === 'vip') {
     maxAllowed = Number(resto.total_vip) || 0;
+    if (planPermissions && !isComplimentary) {
+      if (!isEnabled(planPermissions.vip_enabled, true)) maxAllowed = 0;
+      else if (Number(planPermissions.max_vip) > 0) maxAllowed = Math.min(maxAllowed, Number(planPermissions.max_vip));
+    }
   } else {
     maxAllowed = Number(resto.total_tables) || 0;
+    if (planPermissions && !isComplimentary) {
+      if (!isEnabled(planPermissions.tables_enabled, true)) maxAllowed = 0;
+      else if (Number(planPermissions.max_tables) > 0) maxAllowed = Math.min(maxAllowed, Number(planPermissions.max_tables));
+    }
   }
 
   if (maxAllowed <= 0) {

@@ -8,7 +8,9 @@ import { triggerHaptic } from '../utils/haptics';
 
 export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddToCart, onUpdateCartQuantity, cartItems = [], modifiersEnabled = true, currencySymbol = '₹', lang = 'en' }) {
   const symbol = getCurrencySymbol(currencySymbol);
-  const bestsellers = dishes.filter(d => {
+  const isHi = lang === 'hi';
+  const bestsellers = (Array.isArray(dishes) ? dishes : []).filter(d => {
+    if (!d || !isFlagEnabled(d.available, true)) return false;
     const b = String(d.badge || '').toLowerCase();
     return Boolean(
       d.must_try ||
@@ -43,11 +45,11 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
             letterSpacing: '-0.02em',
             margin: 0
           }}>
-            {lang === 'hi' ? '🔥 हमारे सबसे प्रसिद्ध व्यंजन (Must Try)' : '🔥 Must Try & Bestsellers'}
+            {isHi ? '🔥 हमारे सबसे प्रसिद्ध व्यंजन (Must Try)' : '🔥 Must Try & Bestsellers'}
           </h3>
         </div>
         <span style={{ fontSize: '0.78rem', color: 'var(--gold-bright)', fontWeight: 700, flexShrink: 0, whiteSpace: 'nowrap' }}>
-          {bestsellers.length} Items
+          {bestsellers.length} {isHi ? 'आइटम' : 'Items'}
         </span>
       </div>
 
@@ -63,10 +65,24 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
       }}>
         {bestsellers.map((dish) => {
           const imageSrc = getDishImageUrl(dish.image);
+          const displayName = (isHi && dish.name_hi) ? dish.name_hi : dish.name;
+          const dishType = String(dish.type || '').trim().toLowerCase();
+          const isNonVeg = dishType === 'nonveg' || dishType === 'non_veg' || dishType === 'non-veg';
+          const isEgg = dishType === 'egg';
+          const dietColor = isNonVeg ? '#DC2626' : isEgg ? '#D97706' : 'var(--veg-green, #16A34A)';
+          const hasValidOffer = dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price);
           return (
-            <div
+            <article
               key={dish.id}
-              onClick={() => onSelectDish(dish)}
+              tabIndex={0}
+              onClick={() => onSelectDish && onSelectDish(dish, 'full')}
+              onKeyDown={(e) => {
+                if (e.target.closest('button')) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  if (onSelectDish) onSelectDish(dish, 'full');
+                }
+              }}
               style={{
                 flexShrink: 0,
                 width: 'clamp(200px, 68vw, 240px)',
@@ -100,7 +116,9 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
               }}>
                 <img
                   src={imageSrc}
-                  alt={(lang === 'hi' && dish.name_hi) ? dish.name_hi : dish.name}
+                  alt={displayName}
+                  loading="lazy"
+                  decoding="async"
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   onError={(e) => {
                     e.currentTarget.onerror = null;
@@ -124,10 +142,10 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
                   overflow: 'hidden',
                   textOverflow: 'ellipsis'
                 }}>
-                  {dish.badge || '🔥 Bestseller'}
+                  {dish.badge || (isHi ? '🔥 बेस्टसेलर' : '🔥 Bestseller')}
                 </div>
 
-                {(dish.offer_badge || dish.offer?.offer_badge) && (
+                {(dish.offer_badge || dish.offer?.offer_badge) && hasValidOffer && (
                   <div style={{
                     position: 'absolute',
                     top: '10px',
@@ -152,18 +170,38 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
 
               {/* Content */}
               <div style={{ padding: '14px' }}>
-                <h3 style={{
-                  fontFamily: 'var(--font-heading)',
-                  fontSize: '1rem',
-                  fontWeight: 700,
-                  color: 'var(--primary-emerald)',
-                  marginBottom: '4px',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis'
-                }}>
-                  {(lang === 'hi' && dish.name_hi) ? dish.name_hi : dish.name}
-                </h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', minWidth: 0 }}>
+                  <span
+                    aria-label={isNonVeg ? (isHi ? 'मांसाहारी' : 'Non-Vegetarian') : isEgg ? (isHi ? 'अंडा युक्त' : 'Egg') : (isHi ? 'शुद्ध शाकाहारी' : 'Vegetarian')}
+                    style={{
+                      width: '12px',
+                      height: '12px',
+                      border: `1.5px solid ${dietColor}`,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: '2px',
+                      flexShrink: 0,
+                      background: 'var(--theme-card-bg, #FFFFFF)'
+                    }}
+                  >
+                    <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: dietColor }} />
+                  </span>
+                  <h3 style={{
+                    fontFamily: 'var(--font-heading)',
+                    fontSize: '1rem',
+                    fontWeight: 700,
+                    color: 'var(--primary-emerald)',
+                    margin: 0,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    minWidth: 0,
+                    flex: 1
+                  }}>
+                    {displayName}
+                  </h3>
+                </div>
 
                 <div style={{
                   display: 'flex',
@@ -173,7 +211,7 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
                   gap: '6px',
                   marginTop: '8px'
                 }}>
-                  {dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price) ? (
+                  {hasValidOffer ? (
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px' }}>
                       <span style={{
                         fontFamily: 'var(--font-heading)',
@@ -249,7 +287,7 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
                           e.stopPropagation();
                           triggerHaptic('medium');
                           if ((hasHalf || hasMods) && onSelectDish) {
-                            onSelectDish(dish, null, 'addon');
+                            onSelectDish(dish, 'full', 'addon');
                           } else {
                             onAddToCart(dish, 'full', [], 1, e.currentTarget);
                           }
@@ -258,21 +296,22 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
                           background: 'var(--theme-btn-gradient, linear-gradient(135deg, var(--primary-emerald) 0%, var(--gold-primary) 100%))',
                           color: 'var(--theme-btn-text, #FFFFFF)',
                           border: 'none',
-                          padding: '4px 10px',
+                          padding: '6px 12px',
+                          minHeight: '30px',
                           whiteSpace: 'nowrap',
                           borderRadius: 'var(--radius-pill)',
-                          fontSize: '0.7rem',
+                          fontSize: '0.72rem',
                           fontWeight: 900,
                           cursor: 'pointer'
                         }}
                       >
-                        + Add
+                        {isHi ? '+ जोड़ें' : '+ Add'}
                       </button>
                     );
                   })() : null}
                 </div>
               </div>
-            </div>
+            </article>
           );
         })}
       </div>

@@ -268,7 +268,11 @@ export function generatePresenceToken({
     iss_at: Date.now()
   };
 
-  return jwt.sign(payload, jwtSecret, { expiresIn: `${expiryMinutes}m` });
+  const parsedMinutes = (expiryMinutes !== undefined && expiryMinutes !== null && expiryMinutes !== '')
+    ? Number(expiryMinutes)
+    : 20;
+  const ttlSeconds = Number.isFinite(parsedMinutes) ? Math.round(parsedMinutes * 60) : 1200;
+  return jwt.sign(payload, jwtSecret, { expiresIn: ttlSeconds });
 }
 
 export const GPS_TOLERANCE = Object.freeze({

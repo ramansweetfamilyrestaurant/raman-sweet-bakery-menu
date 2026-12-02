@@ -265,14 +265,16 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
         aria-labelledby="customer-review-title"
         className="customer-review-sheet"
         style={{
-          background: '#FFFFFF',
+          background: 'var(--theme-modal-bg, #FFFFFF)',
+          color: 'var(--text-dark, #0F172A)',
           borderRadius: '20px',
           maxWidth: '410px',
           width: '100%',
           maxHeight: '90dvh',
           boxSizing: 'border-box',
           overflowY: 'auto',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.06)',
+          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 0 1px var(--theme-card-border, rgba(0, 0, 0, 0.06))',
+          border: '1px solid var(--theme-card-border, transparent)',
           position: 'relative',
           display: 'flex',
           flexDirection: 'column',
@@ -290,7 +292,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
             width: '36px',
             height: '4px',
             borderRadius: '2px',
-            background: '#E2E8F0'
+            background: 'var(--theme-card-border, #E2E8F0)'
           }} />
         </div>
 
@@ -301,15 +303,15 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
           justifyContent: 'space-between',
           gap: '10px',
           padding: '12px 18px 14px 18px',
-          borderBottom: '1px solid #F1F5F9'
+          borderBottom: '1px solid var(--theme-card-border, #F1F5F9)'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
             <div style={{
               width: '36px',
               height: '36px',
               borderRadius: '10px',
-              background: '#F8FAFC',
-              border: '1px solid #E2E8F0',
+              background: 'var(--bg-secondary, #F8FAFC)',
+              border: '1px solid var(--theme-card-border, #E2E8F0)',
               overflow: 'hidden',
               display: 'flex',
               alignItems: 'center',
@@ -332,7 +334,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                 margin: 0,
                 fontSize: '0.94rem',
                 fontWeight: 800,
-                color: '#0F172A',
+                color: 'var(--text-dark, #0F172A)',
                 lineHeight: 1.25,
                 overflowWrap: 'break-word'
               }}>
@@ -344,7 +346,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                 gap: '5px',
                 marginTop: '2px',
                 fontSize: '0.70rem',
-                color: '#64748B',
+                color: 'var(--text-muted, #64748B)',
                 fontWeight: 600
               }}>
                 {/* Official Google G Logo SVG */}
@@ -360,15 +362,16 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={isHi ? 'बंद करें' : 'Close'}
             style={{
               width: '38px',
               height: '38px',
               borderRadius: '50%',
-              background: '#F1F5F9',
-              border: 'none',
-              color: '#475569',
+              background: 'var(--bg-secondary, #F1F5F9)',
+              border: '1px solid var(--theme-card-border, transparent)',
+              color: 'var(--text-muted, #475569)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -382,20 +385,20 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
         </div>
 
         {/* Modal Body */}
-        <div style={{ padding: '16px 18px 20px 18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div style={{ padding: '16px 18px calc(20px + env(safe-area-inset-bottom, 0px)) 18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
 
           {/* Interactive Star Rating */}
           <div style={{
             textAlign: 'center',
             padding: '12px 14px',
-            background: '#F8FAFC',
+            background: 'var(--bg-secondary, #F8FAFC)',
             borderRadius: '16px',
-            border: '1px solid #E2E8F0'
+            border: '1px solid var(--theme-card-border, #E2E8F0)'
           }}>
             <div style={{
               fontSize: '0.80rem',
               fontWeight: 700,
-              color: '#475569',
+              color: 'var(--text-muted, #475569)',
               marginBottom: '8px'
             }}>
               {isHi ? 'आपकी आज की सेवा / अनुभव कैसा रहा?' : (profile.question || 'How was your experience today?')}
@@ -463,7 +466,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                 justifyContent: 'space-between',
                 marginBottom: '6px'
               }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted, #64748B)' }}>
                   {isHi ? 'क्या खास पसंद आया? (वैकल्पिक)' : 'Tap highlights to include (Optional):'}
                 </span>
                 {!showNoteInput && (
@@ -476,7 +479,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                       padding: 0,
                       fontSize: '0.70rem',
                       fontWeight: 700,
-                      color: '#2563EB',
+                      color: 'var(--primary-emerald, #2563EB)',
                       cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -500,9 +503,9 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                       aria-pressed={isSelected}
                       onClick={() => toggleChip(chip.label)}
                       style={{
-                        background: isSelected ? '#0F172A' : '#F8FAFC',
-                        color: isSelected ? '#FFFFFF' : '#334155',
-                        border: isSelected ? '1px solid #0F172A' : '1px solid #E2E8F0',
+                        background: isSelected ? 'var(--theme-btn-gradient, #0F172A)' : 'var(--bg-secondary, #F8FAFC)',
+                        color: isSelected ? 'var(--theme-btn-text, #FFFFFF)' : 'var(--text-dark, #334155)',
+                        border: isSelected ? '1px solid transparent' : '1px solid var(--theme-card-border, #E2E8F0)',
                         padding: '4px 9px',
                         borderRadius: '20px',
                         fontSize: '0.70rem',
@@ -538,9 +541,9 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                   minHeight: '38px',
                   padding: '6px 10px',
                   borderRadius: '10px',
-                  border: '1px solid #CBD5E1',
-                  background: '#FFFFFF',
-                  color: '#0F172A',
+                  border: '1px solid var(--theme-card-border, #CBD5E1)',
+                  background: 'var(--bg-secondary, #FFFFFF)',
+                  color: 'var(--text-dark, #0F172A)',
                   fontSize: '16px',
                   outline: 'none',
                   boxSizing: 'border-box'
@@ -556,9 +559,9 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                   height: '38px',
                   padding: '0 10px',
                   borderRadius: '10px',
-                  border: '1px solid #E2E8F0',
-                  background: '#F8FAFC',
-                  color: '#64748B',
+                  border: '1px solid var(--theme-card-border, #E2E8F0)',
+                  background: 'var(--bg-secondary, #F8FAFC)',
+                  color: 'var(--text-muted, #64748B)',
                   fontSize: '0.74rem',
                   fontWeight: 700,
                   cursor: 'pointer',
@@ -572,8 +575,8 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
 
           {/* AI Review Draft Card */}
           <div style={{
-            background: '#F8FAFC',
-            border: '1px solid #E2E8F0',
+            background: 'var(--bg-secondary, #F8FAFC)',
+            border: '1px solid var(--theme-card-border, #E2E8F0)',
             borderRadius: '14px',
             padding: '12px 14px',
             display: 'flex',
@@ -605,7 +608,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                       padding: 0,
                       fontSize: '0.68rem',
                       fontWeight: 700,
-                      color: '#2563EB',
+                      color: 'var(--primary-emerald, #2563EB)',
                       cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -616,7 +619,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                     <span>{isHi ? 'रीसेट' : 'Reset'}</span>
                   </button>
                 )}
-                <span style={{ fontSize: '0.68rem', color: '#94A3B8', fontWeight: 600 }}>
+                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted, #94A3B8)', fontWeight: 600 }}>
                   {isHi ? 'टैप करके बदलें' : 'Tap text to edit'}
                 </span>
               </div>
@@ -637,7 +640,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                 resize: 'none',
                 fontSize: '16px',
                 lineHeight: 1.45,
-                color: '#1E293B',
+                color: 'var(--text-dark, #1E293B)',
                 fontWeight: 500,
                 outline: 'none',
                 padding: 0,
@@ -683,7 +686,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: '#64748B',
+                  color: 'var(--text-muted, #64748B)',
                   fontSize: '0.74rem',
                   fontWeight: 700,
                   cursor: 'pointer',

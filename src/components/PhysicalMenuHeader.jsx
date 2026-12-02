@@ -3,8 +3,9 @@ import { ShieldCheck, Clock, Phone, Info } from 'lucide-react';
 import { getRestaurantLogoUrl } from '../utils/imageHelper';
 import { getBusinessTerminology } from '../utils/businessTaxonomy';
 
-export default function PhysicalMenuHeader({ info, categories, selectedCategory, onSelectCategory, onOpenInfoModal, onOpenAdmin }) {
+export default function PhysicalMenuHeader({ info, categories = [], selectedCategory, onSelectCategory, onOpenInfoModal, onOpenAdmin }) {
   const terminology = getBusinessTerminology(info || {});
+  const safeCategories = (Array.isArray(categories) ? categories : []).filter(c => c && c.id !== undefined && c.id !== null);
   return (
     <header style={{
       background: 'var(--header-gradient, var(--primary-emerald))',
@@ -51,7 +52,8 @@ export default function PhysicalMenuHeader({ info, categories, selectedCategory,
             })()}
           </span>
 
-          <button 
+          <button
+            type="button"
             onClick={onOpenAdmin}
             style={{
               fontSize: '0.74rem',
@@ -60,7 +62,8 @@ export default function PhysicalMenuHeader({ info, categories, selectedCategory,
               border: '1px solid var(--gold-bright)',
               padding: '4px 12px',
               borderRadius: 'var(--radius-pill)',
-              fontWeight: 700
+              fontWeight: 700,
+              cursor: 'pointer'
             }}
           >
             Manager Portal
@@ -78,11 +81,11 @@ export default function PhysicalMenuHeader({ info, categories, selectedCategory,
           background: 'var(--theme-primary-dark, #091F13)',
           boxShadow: '0 0 20px rgba(212, 175, 55, 0.4)'
         }}>
-          <img 
-            src={getRestaurantLogoUrl(info?.logo)} 
+          <img
+            src={getRestaurantLogoUrl(info?.logo)}
             alt="Logo"
             style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
-            onError={(e) => { e.currentTarget.src = '/images/default-logo.webp'; }}
+            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
           />
         </div>
 
@@ -129,6 +132,7 @@ export default function PhysicalMenuHeader({ info, categories, selectedCategory,
         {/* Timings & Info Trigger */}
         <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
           <button
+            type="button"
             onClick={onOpenInfoModal}
             style={{
               display: 'inline-flex',
@@ -143,7 +147,8 @@ export default function PhysicalMenuHeader({ info, categories, selectedCategory,
               justifyContent: 'center',
               borderRadius: '16px',
               fontSize: '0.8rem',
-              fontWeight: 600
+              fontWeight: 600,
+              cursor: 'pointer'
             }}
           >
             {info?.openingHours && <><Clock size={14} color="var(--gold-bright)" /> {info.openingHours}</>}
@@ -179,6 +184,7 @@ export default function PhysicalMenuHeader({ info, categories, selectedCategory,
             gap: '6px'
           }}>
             <button
+              type="button"
               onClick={() => onSelectCategory('all')}
               style={{
                 fontSize: '0.78rem',
@@ -188,14 +194,16 @@ export default function PhysicalMenuHeader({ info, categories, selectedCategory,
                 padding: '5px 8px',
                 borderRadius: '4px',
                 border: selectedCategory === 'all' ? '1px solid var(--gold-bright)' : 'none',
-                textAlign: 'left'
+                textAlign: 'left',
+                cursor: 'pointer'
               }}
             >
               • All Sections
             </button>
 
-            {categories.map((c, i) => (
+            {safeCategories.map((c) => (
               <button
+                type="button"
                 key={c.id}
                 onClick={() => onSelectCategory(c.id)}
                 style={{
@@ -209,10 +217,11 @@ export default function PhysicalMenuHeader({ info, categories, selectedCategory,
                   textAlign: 'left',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
-                  textOverflow: 'ellipsis'
+                  textOverflow: 'ellipsis',
+                  cursor: 'pointer'
                 }}
               >
-                • {c.name.split(' ')[0]}
+                • {c.name || 'Section'}
               </button>
             ))}
           </div>

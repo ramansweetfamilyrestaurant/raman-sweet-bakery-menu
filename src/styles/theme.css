@@ -143,7 +143,7 @@
   --bg-champagne: #F0FDF4;
   --gold-border: rgba(16, 185, 129, 0.4);
   --gold-border-light: rgba(16, 185, 129, 0.25);
-  --gold-gradient: linear-gradient(135deg, #34D399 0%, #059669 50%, #047857 100%);
+  --gold-gradient: linear-gradient(135deg, #059669 0%, #047857 50%, #065F46 100%);
   --header-gradient: linear-gradient(180deg, #064E3B 0%, #047857 100%);
   --footer-gradient: linear-gradient(180deg, #022C22 0%, #064E3B 100%);
   --dock-gradient: linear-gradient(135deg, #064E3B 0%, #047857 100%);
@@ -193,7 +193,7 @@
   --bg-champagne: #FFF1F2;
   --gold-border: rgba(225, 29, 72, 0.4);
   --gold-border-light: rgba(225, 29, 72, 0.25);
-  --gold-gradient: linear-gradient(135deg, #FB7185 0%, #E11D48 50%, #BE123C 100%);
+  --gold-gradient: linear-gradient(135deg, #E11D48 0%, #BE123C 50%, #9F1239 100%);
   --header-gradient: linear-gradient(180deg, #881337 0%, #9F1239 100%);
   --footer-gradient: linear-gradient(180deg, #4C0519 0%, #881337 100%);
   --dock-gradient: linear-gradient(135deg, #881337 0%, #BE123C 100%);
@@ -243,7 +243,7 @@
   --bg-champagne: #F8FAFC;
   --gold-border: rgba(37, 99, 235, 0.4);
   --gold-border-light: rgba(37, 99, 235, 0.25);
-  --gold-gradient: linear-gradient(135deg, #60A5FA 0%, #2563EB 50%, #1D4ED8 100%);
+  --gold-gradient: linear-gradient(135deg, #2563EB 0%, #1D4ED8 50%, #1E40AF 100%);
   --header-gradient: linear-gradient(180deg, #0F172A 0%, #1E293B 100%);
   --footer-gradient: linear-gradient(180deg, #020617 0%, #0F172A 100%);
   --dock-gradient: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
@@ -343,7 +343,7 @@
   --bg-champagne: #FAF5FF;
   --gold-border: rgba(147, 51, 234, 0.4);
   --gold-border-light: rgba(147, 51, 234, 0.25);
-  --gold-gradient: linear-gradient(135deg, #C084FC 0%, #9333EA 50%, #7E22CE 100%);
+  --gold-gradient: linear-gradient(135deg, #9333EA 0%, #7E22CE 50%, #6B21A8 100%);
   --header-gradient: linear-gradient(180deg, #3B0764 0%, #581C87 100%);
   --footer-gradient: linear-gradient(180deg, #1E0338 0%, #3B0764 100%);
   --dock-gradient: linear-gradient(135deg, #3B0764 0%, #6B21A8 100%);
@@ -393,7 +393,7 @@
   --bg-champagne: #FDF2F8;
   --gold-border: rgba(219, 39, 119, 0.4);
   --gold-border-light: rgba(219, 39, 119, 0.25);
-  --gold-gradient: linear-gradient(135deg, #F472B6 0%, #DB2777 50%, #BE185D 100%);
+  --gold-gradient: linear-gradient(135deg, #DB2777 0%, #BE185D 50%, #9D174D 100%);
   --header-gradient: linear-gradient(180deg, #4C0519 0%, #831843 100%);
   --footer-gradient: linear-gradient(180deg, #28020C 0%, #4C0519 100%);
   --dock-gradient: linear-gradient(135deg, #4C0519 0%, #9D174D 100%);
@@ -579,6 +579,34 @@ img {
   }
 }
 
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.72;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  40% {
+    transform: translateY(-6px);
+  }
+
+  70% {
+    transform: translateY(-2px);
+  }
+}
+
 @keyframes pulseGlow {
   0% {
     box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.4);
@@ -624,11 +652,11 @@ img {
 }
 
 .glass-card {
-  background: rgba(255, 255, 255, 0.85) !important;
+  background: var(--theme-card-bg, rgba(255, 255, 255, 0.85)) !important;
   -webkit-backdrop-filter: blur(8px) !important;
   backdrop-filter: blur(8px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.6) !important;
-  box-shadow: 0 8px 32px rgba(10, 35, 21, 0.06) !important;
+  border: 1px solid var(--theme-card-border, rgba(255, 255, 255, 0.6)) !important;
+  box-shadow: var(--theme-shadow, 0 8px 32px rgba(10, 35, 21, 0.06)) !important;
 }
 
 .glass-card-dark {

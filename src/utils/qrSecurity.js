@@ -55,7 +55,8 @@ export function normalizeSpaceNumber(raw) {
   const s = String(raw).trim();
   if (!s) return '';
 
-  if (s.toLowerCase() === 'counter') return 'COUNTER';
+  const strippedEmoji = s.replace(/^(?:🍽️|🛋️|🏨|👑|🎬|🧾|\s)+/gu, '').trim();
+  if (strippedEmoji.toLowerCase() === 'counter') return 'COUNTER';
 
   const cinemaMatch = s.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z0-9]+)[\-_:](\d+))/i);
   if (cinemaMatch) {

@@ -108,7 +108,7 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
         total_tables, table_verification_mode,
         trial_ends_at, plan_expires_at
       ) VALUES (
-        'Staff Only Cafe', $1, 'restaurant', 'dine_in', 'pro', 999, 1,
+        'Staff Only Cafe', $1, 'restaurant', 'dine_in', 'enterprise', 1999, 1,
         'staffonly_secret_0003', 26.6501, 86.5801, 1,
         6, 'STAFF_ONLY',
         '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z'
@@ -123,7 +123,7 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
         total_tables, table_verification_mode,
         trial_ends_at, plan_expires_at
       ) VALUES (
-        'GPS Only Grill', $1, 'restaurant', 'dine_in', 'pro', 999, 1,
+        'GPS Only Grill', $1, 'restaurant', 'dine_in', 'enterprise', 1999, 1,
         'gpsonly_secret_0004', 26.6501, 86.5801, 1,
         6, 'GPS_ONLY',
         '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z'
@@ -289,26 +289,25 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
     });
 
     await t.test('5. Table verification mode (QR_ONLY, STAFF_ONLY, GPS_ONLY) & Counter NULL fix on verify-location', async () => {
-      // QR_ONLY even with GPS coordinates configured issues signed QR presence token
-      const qrToken = generateHmacQrToken(`audit-qronly-${ts}`, 'table', '1', 'qronly_secret_0002');
-      const qrVerifyRes = await fetch(`${baseUrl}/api/orders/verify-location`, {
+      // Counter with counter_ordering_enabled = NULL on Pro plan is valid on verify-location,
+      // while direct Table verify-location on Pro plan is blocked with 403 ordering_disabled
+      const proTableQrToken = generateHmacQrToken(`audit-qronly-${ts}`, 'table', '1', 'qronly_secret_0002');
+      const proTableVerifyRes = await fetch(`${baseUrl}/api/orders/verify-location`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           slug: `audit-qronly-${ts}`,
           table_number: '1',
           space_type: 'table',
-          table_token: qrToken,
+          table_token: proTableQrToken,
           latitude: 0,
           longitude: 0
         })
       });
-      assert.equal(qrVerifyRes.status, 200);
-      const qrVerifyData = await qrVerifyRes.json();
-      assert.equal(qrVerifyData.method, 'QR');
-      assert.ok(qrVerifyData.presence_token);
+      assert.equal(proTableVerifyRes.status, 403);
+      const proTableVerifyData = await proTableVerifyRes.json();
+      assert.equal(proTableVerifyData.error, 'ordering_disabled');
 
-      // Counter with counter_ordering_enabled = NULL on Pro plan is valid on verify-location
       const counterQrToken = generateHmacQrToken(`audit-qronly-${ts}`, 'counter', 'COUNTER', 'qronly_secret_0002');
       const counterVerifyRes = await fetch(`${baseUrl}/api/orders/verify-location`, {
         method: 'POST',
@@ -323,6 +322,39 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
         })
       });
       assert.equal(counterVerifyRes.status, 200);
+
+      // QR_ONLY even with GPS coordinates configured issues signed QR presence token (on Enterprise plan with direct ordering)
+      const entQrSlug = `audit-qronly-ent-${ts}`;
+      await query(`
+        INSERT INTO restaurants (
+          name, slug, business_type, service_model, plan_tier, plan_price, active,
+          qr_secret, latitude, longitude, location_initialized,
+          total_tables, counter_ordering_enabled, table_verification_mode,
+          trial_ends_at, plan_expires_at
+        ) VALUES (
+          'QR Only Enterprise Lounge', $1, 'restaurant', 'dine_in', 'enterprise', 1999, 1,
+          'qronly_ent_secret_0006', 26.6501, 86.5801, 1,
+          6, 1, 'QR_ONLY',
+          '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z'
+        )
+      `, [entQrSlug]);
+      const qrToken = generateHmacQrToken(entQrSlug, 'table', '1', 'qronly_ent_secret_0006');
+      const qrVerifyRes = await fetch(`${baseUrl}/api/orders/verify-location`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug: entQrSlug,
+          table_number: '1',
+          space_type: 'table',
+          table_token: qrToken,
+          latitude: 0,
+          longitude: 0
+        })
+      });
+      assert.equal(qrVerifyRes.status, 200, await qrVerifyRes.clone().text());
+      const qrVerifyData = await qrVerifyRes.json();
+      assert.equal(qrVerifyData.method, 'QR');
+      assert.ok(qrVerifyData.presence_token);
 
       // STAFF_ONLY rejects verify-location
       const staffQrToken = generateHmacQrToken(`audit-staffonly-${ts}`, 'table', '1', 'staffonly_secret_0003');
@@ -340,6 +372,8 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
         })
       });
       assert.equal(staffVerifyRes.status, 403);
+      const staffVerifyData = await staffVerifyRes.json();
+      assert.equal(staffVerifyData.error, 'staff_verification_required');
 
       // GPS_ONLY rejects request-staff
       const gpsQrToken = generateHmacQrToken(`audit-gpsonly-${ts}`, 'table', '1', 'gpsonly_secret_0004');
@@ -354,6 +388,8 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
         })
       });
       assert.equal(gpsStaffRes.status, 403);
+      const gpsStaffData = await gpsStaffRes.json();
+      assert.equal(gpsStaffData.error, 'staff_verification_disabled');
 
       const gpsPolicy = resolveEffectiveVerificationPolicy({ directOrderingEnabled: true, resto: { latitude: 26.6, longitude: 86.5, location_initialized: true, table_verification_mode: VERIFICATION_MODES.GPS_ONLY } });
       assert.deepEqual(gpsPolicy.allowedMethods, ['GPS']);

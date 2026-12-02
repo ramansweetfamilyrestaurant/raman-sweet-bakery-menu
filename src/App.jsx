@@ -190,6 +190,14 @@ export default function App() {
     return isCustomDomainHost(typeof window !== 'undefined' ? window.location.hostname : '') ? '/?view=1' : ((window.location.pathname || '/') + '?view=1');
   };
 
+  const buildCleanTenantUrl = () => {
+    if (typeof window !== 'undefined' && isCustomDomainHost(window.location.hostname)) {
+      return '/';
+    }
+    const currentSlug = getSlugFromUrl() || (info && info.slug) || '';
+    return currentSlug ? `/${currentSlug}` : '/';
+  };
+
   // Validate if the table/space number exists within the restaurant's configured capacity & has valid token shape
   const isSpaceNumberValid = () => {
     const tokenShapeOk = currentTableToken
@@ -239,7 +247,7 @@ export default function App() {
       return `🏨 ${target.toLowerCase().startsWith('room') ? target : `Room ${target}`}`;
     }
     if (/^vip\s*#?\d+/i.test(target) || activeType === 'vip') {
-      return `👑 ${target.toUpperCase()}`;
+      return `👑 ${target.toLowerCase().startsWith('vip') ? target.toUpperCase() : `VIP ${target}`}`;
     }
     if (/^[\p{Extended_Pictographic}\u2000-\u3300]/u.test(target)) {
       return target;
@@ -297,30 +305,37 @@ export default function App() {
     isFlagEnabled(info.permissions?.direct_ordering_enabled, true)
   );
 
+  const explicitScannedSpace = String(currentSpaceType || initialSpaceInfo?.type || '').toLowerCase();
+  const isCounterSpace = Boolean(
+    explicitScannedSpace === 'counter' ||
+    String(currentTableNum || '').trim().toUpperCase() === 'COUNTER'
+  );
+
   const isCinemaVenue = Boolean(
-    info?.business_type === 'cinema_theatre' ||
-    info?.service_model === 'cinema' ||
-    info?.service_model === 'seat_service' ||
-    currentSpaceType === 'cinema_seat' ||
-    currentSpaceType === 'cinema' ||
-    initialSpaceInfo?.type === 'cinema_seat' ||
-    String(currentTableNum || '').toLowerCase().includes('screen') ||
-    String(currentTableNum || '').toLowerCase().includes('seat')
+    !isCounterSpace && (
+      explicitScannedSpace === 'cinema_seat' ||
+      explicitScannedSpace === 'cinema' ||
+      (!['table', 'cabin', 'vip', 'room'].includes(explicitScannedSpace) && (
+        info?.business_type === 'cinema_theatre' ||
+        info?.service_model === 'cinema' ||
+        info?.service_model === 'seat_service'
+      )) ||
+      String(currentTableNum || '').toLowerCase().includes('screen') ||
+      String(currentTableNum || '').toLowerCase().includes('seat')
+    )
   );
 
   const isHotelVenue = Boolean(
-    info?.business_type === 'hotel_resort' ||
-    info?.service_model === 'hotel' ||
-    info?.service_model === 'in_room_dining' ||
-    currentSpaceType === 'room' ||
-    initialSpaceInfo?.type === 'room' ||
-    String(currentTableNum || '').toLowerCase().includes('room')
-  );
-
-  const isCounterSpace = Boolean(
-    currentSpaceType === 'counter' ||
-    initialSpaceInfo?.type === 'counter' ||
-    String(currentTableNum || '').trim().toUpperCase() === 'COUNTER'
+    !isCounterSpace &&
+    !isCinemaVenue && (
+      explicitScannedSpace === 'room' ||
+      (!['table', 'cabin', 'vip'].includes(explicitScannedSpace) && (
+        info?.business_type === 'hotel_resort' ||
+        info?.service_model === 'hotel' ||
+        info?.service_model === 'in_room_dining'
+      )) ||
+      String(currentTableNum || '').toLowerCase().includes('room')
+    )
   );
 
   // Language State ('en' or 'hi')
@@ -344,10 +359,14 @@ export default function App() {
     const path = (window.location.pathname || '/').toLowerCase().replace(/\/$/, '') || '/';
     const hash = (window.location.hash || '').toLowerCase();
     const urlParams = new URLSearchParams(window.location.search);
-    const hasAuthCodeOrToken = urlParams.get('code') || urlParams.get('token');
+    const parsedSpace = parseCustomerSpaceFromLocation(window.location.search, window.location.pathname);
+    const isAdminAuthCandidate = Boolean(
+      urlParams.get('code') ||
+      (urlParams.get('token') && !parsedSpace.isScanned && !urlParams.get('space_type') && (urlParams.get('username') || path === '/' || path === '/admin' || path.endsWith('/admin')))
+    );
 
     // Prevent any AdminLogin flash during post-registration / Cashfree authorization code exchange
-    if (hasAuthCodeOrToken) {
+    if (isAdminAuthCandidate) {
       return 'auth-exchanging';
     }
 
@@ -507,10 +526,11 @@ export default function App() {
           setView('admin-login');
         });
     } else {
-      // Backward-compatibility fallback for legacy token links if any
+      // Backward-compatibility fallback for legacy token links (strictly exclude customer space QR tokens)
       const tokenParam = params.get('token');
       const userParam = params.get('username');
-      if (tokenParam && slugParam) {
+      const hasCustomerSpaceParam = parseCustomerSpaceFromLocation(window.location.search, window.location.pathname).isScanned || Boolean(params.get('space_type'));
+      if (tokenParam && slugParam && !hasCustomerSpaceParam) {
         localStorage.setItem('touchqr_admin_token', tokenParam);
         localStorage.setItem('touchqr_admin_user', userParam || 'admin');
         localStorage.setItem('touchqr_admin_slug', slugParam);
@@ -617,8 +637,8 @@ export default function App() {
     const regularUnitPrice = roundOfferCurrency(regularBasePrice + extraPrice);
     const discountAmount = Math.max(0, roundOfferCurrency(regularUnitPrice - unitPrice));
 
-    // Unique cart key including selected modifiers
-    const modKey = normalizedMods.map(m => m.name).sort().join('_');
+    // Unique cart key including selected modifiers (JSON-encoded to prevent '_' collisions)
+    const modKey = normalizedMods.length > 0 ? JSON.stringify(normalizedMods.map(m => `${m.name}:${m.price}`).sort()) : '';
     const cartKey = `${dish.id}_${portionName || 'regular'}${modKey ? '_' + modKey : ''}`;
 
     setCartItems(prev => {
@@ -626,7 +646,15 @@ export default function App() {
       if (existingIndex > -1) {
         return prev.map((item, idx) =>
           idx === existingIndex
-            ? { ...item, quantity: Math.min(99, (Number(item.quantity) || 0) + addQty) }
+            ? {
+              ...item,
+              dish,
+              price: unitPrice,
+              regular_price: regularUnitPrice,
+              discount_amount: discountAmount,
+              offer_id: dish.offer_id || null,
+              quantity: Math.min(99, (Number(item.quantity) || 0) + addQty)
+            }
             : item
         );
       }
@@ -673,7 +701,16 @@ export default function App() {
       if (existingIndex > -1) {
         return prev.map((item, idx) =>
           idx === existingIndex
-            ? { ...item, quantity: Math.min(99, (Number(item.quantity) || 0) + 1) }
+            ? {
+              ...item,
+              dish: { id: `combo_${combo.id}`, name: combo.name, image: combo.image },
+              price: effectivePrice,
+              regular_price: regularPrice,
+              discount_amount: discountAmount,
+              offer_id: combo.offer_id || null,
+              comboIncludes: includesText,
+              quantity: Math.min(99, (Number(item.quantity) || 0) + 1)
+            }
             : item
         );
       }
@@ -691,6 +728,81 @@ export default function App() {
       }];
     });
   };
+
+  // Re-price & prune cart items automatically when live offers/happy-hour schedules or menu items refresh
+  useEffect(() => {
+    if (!Array.isArray(dishes) || dishes.length === 0) return;
+    setCartItems(prev => {
+      if (!prev || prev.length === 0) return prev;
+      let changed = false;
+      const next = [];
+      for (const item of prev) {
+        if (item.isCombo) {
+          const cid = String(item.dish?.id || item.key || '').replace(/^combo_/, '');
+          const freshCombo = (combos || []).find(c => String(c.id) === cid);
+          if (!freshCombo) {
+            changed = true;
+            continue;
+          }
+          const comboMeta = resolveComboMeta(freshCombo, dishMapById);
+          if (!comboMeta.isOrderable) {
+            changed = true;
+            continue;
+          }
+          const regPrice = roundOfferCurrency(Number(freshCombo.price) || 0);
+          const effPrice = (freshCombo.offer_price !== undefined && freshCombo.offer_price !== null && freshCombo.offer_price !== '' && Number(freshCombo.offer_price) >= 0 && Number(freshCombo.offer_price) < Number(freshCombo.price))
+            ? roundOfferCurrency(Number(freshCombo.offer_price) || 0)
+            : regPrice;
+          const discAmt = Math.max(0, roundOfferCurrency(regPrice - effPrice));
+          if (item.price !== effPrice || item.regular_price !== regPrice || item.offer_id !== (freshCombo.offer_id || null)) {
+            changed = true;
+            next.push({
+              ...item,
+              dish: { id: `combo_${freshCombo.id}`, name: freshCombo.name, image: freshCombo.image },
+              price: effPrice,
+              regular_price: regPrice,
+              discount_amount: discAmt,
+              offer_id: freshCombo.offer_id || null,
+              comboIncludes: comboMeta.itemsSummaryText
+            });
+          } else {
+            next.push(item);
+          }
+        } else {
+          const freshDish = dishMapById.get(String(item.dish?.id));
+          if (!freshDish || !isFlagEnabled(freshDish.available, true)) {
+            changed = true;
+            continue;
+          }
+          const isHalf = item.portion_type === 'half' && freshDish.price_half && Number(freshDish.price_half) > 0;
+          const regBase = isHalf ? Number(freshDish.price_half) : (Number(freshDish.price) || 0);
+          const hasFullOffer = !isHalf &&
+            freshDish.offer_price !== undefined && freshDish.offer_price !== null && freshDish.offer_price !== '' &&
+            Number(freshDish.offer_price) >= 0 && Number(freshDish.offer_price) < Number(freshDish.price);
+          const effBase = hasFullOffer ? Number(freshDish.offer_price) : regBase;
+          const modsExtra = (Array.isArray(item.modifiers) ? item.modifiers : []).reduce((s, m) => s + (Number(m.price) || 0), 0);
+          const unitPrice = roundOfferCurrency(effBase + modsExtra);
+          const regUnitPrice = roundOfferCurrency(regBase + modsExtra);
+          const discAmt = Math.max(0, roundOfferCurrency(regUnitPrice - unitPrice));
+          const nextOfferId = isHalf ? null : (freshDish.offer_id || null);
+          if (item.price !== unitPrice || item.regular_price !== regUnitPrice || item.offer_id !== nextOfferId) {
+            changed = true;
+            next.push({
+              ...item,
+              dish: freshDish,
+              price: unitPrice,
+              regular_price: regUnitPrice,
+              discount_amount: discAmt,
+              offer_id: nextOfferId
+            });
+          } else {
+            next.push(item);
+          }
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [dishes, combos, dishMapById]);
 
   const handleRemoveFromCart = (cartKey) => {
     triggerHaptic('light');
@@ -870,7 +982,7 @@ export default function App() {
   }, [currentTableNum, currentSpaceType, currentTableToken, info?.slug]);
 
   const getActiveStorageTenantSlug = () => {
-    return getSlugFromUrl() || (info && info.slug) || '';
+    return String(getSlugFromUrl() || (info && info.slug) || '').trim().toLowerCase();
   };
 
   // FIX: Tenant + space scoped localStorage key (waits for resolved tenant slug)
@@ -1154,7 +1266,7 @@ export default function App() {
   }, [lastCompletedBill, billCompletedModal, info?.slug]);
 
   useEffect(() => {
-    trackingExpiredRef.current = false;
+    if (activeOrderId) trackingExpiredRef.current = false;
   }, [activeOrderId]);
 
   // Post-Bill Receipt Trigger (completed/settled) vs 5-Second Auto-Kill (cancelled/rejected)
@@ -1182,10 +1294,34 @@ export default function App() {
         handledSettledOrderIdsRef.current.add(orderIdKey);
         localStorage.removeItem(`touchqr_order_completed_time_${orderIdKey}`);
         try {
+          const tenantSlug = getActiveStorageTenantSlug();
+          const scopedObsKey = tenantSlug
+            ? buildScopedStorageKey('touchqr_observer_token', {
+              slug: tenantSlug,
+              spaceType: activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table',
+              tableNumber: activeOrderTrack.table_number || effectiveTableNum || currentTableNum
+            })
+            : null;
+          const scopedLastObsKey = tenantSlug && (activeOrderTrack.table_number || effectiveTableNum || currentTableNum)
+            ? buildScopedStorageKey('touchqr_last_observed_order_id', {
+              slug: tenantSlug,
+              spaceType: activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table',
+              tableNumber: activeOrderTrack.table_number || effectiveTableNum || currentTableNum
+            })
+            : null;
           sessionStorage.removeItem(`tq_track_${orderIdKey}`);
           localStorage.removeItem(`tq_track_${orderIdKey}`);
           sessionStorage.removeItem(`tq_obs_${orderIdKey}`);
           localStorage.removeItem(`tq_obs_${orderIdKey}`);
+          if (scopedObsKey) localStorage.removeItem(scopedObsKey);
+          if (scopedLastObsKey) {
+            sessionStorage.removeItem(scopedLastObsKey);
+            localStorage.removeItem(scopedLastObsKey);
+          }
+          if (tenantSlug) {
+            sessionStorage.removeItem(`tq_active_tracking_token_${tenantSlug}`);
+            sessionStorage.removeItem(`tq_active_observer_token_${tenantSlug}`);
+          }
           sessionStorage.removeItem('tq_active_tracking_token');
           sessionStorage.removeItem('tq_active_observer_token');
         } catch (e) { }
@@ -1272,6 +1408,29 @@ export default function App() {
       return;
     }
 
+    const summaryRounds = activeOrderTrack?.session_summary?.rounds || activeOrderTrack?.bill_summary?.rounds || activeOrderTrack?.rounds || [];
+    const hasOpenSiblingRound = Array.isArray(summaryRounds) && summaryRounds.some(
+      r => r && String(r.id) !== String(activeOrderTrack.id) &&
+        ['pending', 'ordered', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(r.status || '').toLowerCase())
+    );
+    const isCancelledAddonRound = Boolean(
+      effectiveTableNum &&
+      (hasOpenSiblingRound || (summaryRounds.length === 0 && (Number(activeOrderTrack.round_number) > 1 || activeOrderTrack.parent_order_id)))
+    );
+    if (isCancelledAddonRound) {
+      setAutoKillSeconds(null);
+      const fallbackActiveRound = Array.isArray(summaryRounds)
+        ? summaryRounds.find(r => r && String(r.id) !== String(activeOrderTrack.id) && !['cancelled', 'rejected', 'expired'].includes(String(r.status || '').toLowerCase()))
+        : null;
+      if (fallbackActiveRound?.id) {
+        setActiveOrderId(String(fallbackActiveRound.id));
+        lastActiveTableOrderIdRef.current = String(fallbackActiveRound.id);
+      } else {
+        setActiveOrderId(null);
+      }
+      return;
+    }
+
     const orderId = activeOrderTrack.id;
     const timeKey = `touchqr_order_completed_time_${orderId}`;
     let completedAt = Number(localStorage.getItem(timeKey));
@@ -1289,6 +1448,42 @@ export default function App() {
         const key = getOrderStorageKey(activeOrderTrack.table_number, activeOrderTrack.space_type || currentSpaceType);
         if (key) localStorage.removeItem(key);
         localStorage.removeItem(timeKey);
+        try {
+          const oid = String(activeOrderTrack.id || '');
+          const tenantSlug = getActiveStorageTenantSlug();
+          const scopedObsKey = tenantSlug
+            ? buildScopedStorageKey('touchqr_observer_token', {
+              slug: tenantSlug,
+              spaceType: activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table',
+              tableNumber: activeOrderTrack.table_number || effectiveTableNum || currentTableNum
+            })
+            : null;
+          const scopedLastObsKey = tenantSlug && (activeOrderTrack.table_number || effectiveTableNum || currentTableNum)
+            ? buildScopedStorageKey('touchqr_last_observed_order_id', {
+              slug: tenantSlug,
+              spaceType: activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table',
+              tableNumber: activeOrderTrack.table_number || effectiveTableNum || currentTableNum
+            })
+            : null;
+          if (oid) {
+            sessionStorage.removeItem(`tq_track_${oid}`);
+            localStorage.removeItem(`tq_track_${oid}`);
+            sessionStorage.removeItem(`tq_obs_${oid}`);
+            localStorage.removeItem(`tq_obs_${oid}`);
+          }
+          if (scopedObsKey) localStorage.removeItem(scopedObsKey);
+          if (scopedLastObsKey) {
+            sessionStorage.removeItem(scopedLastObsKey);
+            localStorage.removeItem(scopedLastObsKey);
+          }
+          if (tenantSlug) {
+            sessionStorage.removeItem(`tq_active_tracking_token_${tenantSlug}`);
+            sessionStorage.removeItem(`tq_active_observer_token_${tenantSlug}`);
+          }
+          sessionStorage.removeItem('tq_active_tracking_token');
+          sessionStorage.removeItem('tq_active_observer_token');
+        } catch (e) { }
+        lastActiveTableOrderIdRef.current = null;
         setActiveOrderId(null);
         setActiveOrderTrack(null);
         setCurrentTableNum('');
@@ -1297,9 +1492,7 @@ export default function App() {
         setCartItems([]);
         setShowCartDrawer(false);
         setShowRunningOrderModal(false);
-        const currentSlug = getSlugFromUrl() || (info && info.slug) || '';
-        const cleanPath = currentSlug ? `/${currentSlug}` : '/';
-        window.history.replaceState({}, '', cleanPath);
+        window.history.replaceState({}, '', buildCleanTenantUrl());
       } else {
         setAutoKillSeconds(remainingSec);
       }
@@ -1310,7 +1503,7 @@ export default function App() {
     return () => clearInterval(timer);
   }, [activeOrderTrack?.status, activeOrderTrack?.is_settled, activeOrderTrack?.id]);
 
-  // 3-Minute Inactivity Auto-Kill for Table QR Scanned Customers who haven't placed an order
+  // 3-Minute Inactivity Auto-Kill for Table QR Scanned Customers who haven't added items or placed an order
   useEffect(() => {
     const tenantSlug = getActiveStorageTenantSlug();
     const isOrderRestorationComplete = Boolean(
@@ -1318,7 +1511,7 @@ export default function App() {
       restoredTenantOrderRef.current === tenantSlug &&
       restoredOrderSlug === tenantSlug
     );
-    if (!isOrderRestorationComplete || !effectiveTableNum || sessionExpired || isPostBillViewOnly || isViewOnlyUrl || activeOrderId || lastActiveTableOrderIdRef.current || (activeOrderTrack && ['pending', 'ordered', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(activeOrderTrack.status || '').toLowerCase()))) {
+    if (!isOrderRestorationComplete || isCounterSpace || cartItems.length > 0 || !effectiveTableNum || sessionExpired || isPostBillViewOnly || isViewOnlyUrl || activeOrderId || lastActiveTableOrderIdRef.current || (activeOrderTrack && ['pending', 'ordered', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(activeOrderTrack.status || '').toLowerCase()))) {
       return;
     }
 
@@ -1351,16 +1544,14 @@ export default function App() {
         setCartItems([]);
         setShowCartDrawer(false);
         setShowRunningOrderModal(false);
-        const currentSlug = getSlugFromUrl() || (info && info.slug) || '';
-        const cleanPath = currentSlug ? `/${currentSlug}` : '/';
-        window.history.replaceState({}, '', cleanPath);
+        window.history.replaceState({}, '', buildCleanTenantUrl());
       }
     };
 
     checkInactivity();
     const timer = setInterval(checkInactivity, 1000);
     return () => clearInterval(timer);
-  }, [info?.slug, restoredOrderSlug, effectiveTableNum, activeOrderId, activeOrderTrack?.status, sessionExpired]);
+  }, [info?.slug, restoredOrderSlug, effectiveTableNum, activeOrderId, activeOrderTrack?.status, sessionExpired, isCounterSpace, cartItems.length]);
 
   // Multi-Device Table-Level Live Sync Effect (Only runs if table QR code scanned OR order active in session)
   useEffect(() => {
@@ -1370,7 +1561,10 @@ export default function App() {
     }
 
     let isCurrentEffect = true;
-    const currentSlug = getSlugFromUrl() || (info && info.slug) || '';
+    const currentSlug = String(getSlugFromUrl() || (info && info.slug) || '').trim().toLowerCase();
+
+    let streamAbort = null;
+    let streamReconnectTimer = null;
 
     const readStoredObserverToken = (orderKeyId, spaceType) => {
       try {
@@ -1386,7 +1580,7 @@ export default function App() {
           (orderKeyId && typeof sessionStorage !== 'undefined' && sessionStorage.getItem(`tq_obs_${orderKeyId}`)) ||
           (orderKeyId && typeof localStorage !== 'undefined' && localStorage.getItem(`tq_obs_${orderKeyId}`)) ||
           (scopedObsKey && typeof localStorage !== 'undefined' && localStorage.getItem(scopedObsKey)) ||
-          (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('tq_active_observer_token')) ||
+          (storageSlug && typeof sessionStorage !== 'undefined' && sessionStorage.getItem(`tq_active_observer_token_${storageSlug}`)) ||
           ''
         );
       } catch (e) {
@@ -1436,8 +1630,10 @@ export default function App() {
           if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(`tq_obs_${oid}`, tok);
           if (typeof localStorage !== 'undefined') localStorage.setItem(`tq_obs_${oid}`, tok);
         });
-        if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('tq_active_observer_token', tok);
         const storageSlug = currentSlug || getActiveStorageTenantSlug();
+        if (storageSlug && typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem(`tq_active_observer_token_${storageSlug}`, tok);
+        }
         const scopedObsKey = storageSlug
           ? buildScopedStorageKey('touchqr_observer_token', {
             slug: storageSlug,
@@ -1460,12 +1656,13 @@ export default function App() {
           return;
         }
         let trackRequestFailed = false;
+        const storageSlug = currentSlug || getActiveStorageTenantSlug();
         if (activeOrderId) {
           let trackingToken = '';
           let trackObserverToken = '';
           try {
             trackingToken = typeof sessionStorage !== 'undefined'
-              ? (sessionStorage.getItem(`tq_track_${activeOrderId}`) || localStorage.getItem(`tq_track_${activeOrderId}`) || sessionStorage.getItem('tq_active_tracking_token') || '')
+              ? (sessionStorage.getItem(`tq_track_${activeOrderId}`) || localStorage.getItem(`tq_track_${activeOrderId}`) || (storageSlug ? sessionStorage.getItem(`tq_active_tracking_token_${storageSlug}`) : '') || '')
               : '';
             trackObserverToken = readStoredObserverToken(activeOrderId, currentSpaceType || initialSpaceInfo.type || 'table');
             const data = await trackOrderStatus(activeOrderId, currentSlug, trackingToken, trackObserverToken);
@@ -1478,42 +1675,107 @@ export default function App() {
                 data.is_settled === true ||
                 ['completed', 'cancelled', 'rejected', 'expired'].includes(dStatus)
               );
-              if (!isDTerminal) {
-                lastActiveTableOrderIdRef.current = String(data.id || activeOrderId);
+              const dataRounds = data.session_summary?.rounds || data.bill_summary?.rounds || data.rounds || [];
+              const hasActiveSibling = Array.isArray(dataRounds) && dataRounds.some(
+                r => r && String(r.id) !== String(data.id) &&
+                  ['pending', 'ordered', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(r.status || '').toLowerCase())
+              );
+              const isCancelledAddon = ['cancelled', 'rejected'].includes(dStatus) && (
+                hasActiveSibling ||
+                (dataRounds.length === 0 && (Number(data.round_number) > 1 || Boolean(data.parent_order_id)))
+              );
+              if (isCancelledAddon && effectiveTableNum && !isCounterSpace) {
+                const activeAlt = Array.isArray(dataRounds)
+                  ? dataRounds.find(r => r && String(r.id) !== String(data.id) && !['cancelled', 'rejected', 'expired'].includes(String(r.status || '').toLowerCase()))
+                  : null;
+                if (activeAlt?.id) {
+                  setActiveOrderId(String(activeAlt.id));
+                  lastActiveTableOrderIdRef.current = String(activeAlt.id);
+                } else {
+                  setActiveOrderId(null);
+                }
+                // Let table-level sync recover active Round 1
+              } else {
+                if (!isDTerminal) {
+                  lastActiveTableOrderIdRef.current = String(data.id || activeOrderId);
+                }
+                setActiveOrderTrack(data);
+                return;
               }
-              setActiveOrderTrack(data);
-              return;
             }
           } catch (trackErr) {
             if (!isCurrentEffect) return;
-            // Order tracking expired (410) -> clean up stored token, halt polling, and preserve order status
+            // Order tracking expired (410) -> purge all stored credentials, stop polling/SSE, and reset active order state
             if (trackErr?.status === 410 || trackErr?.message?.includes('expired') || trackErr?.error === 'tracking_expired') {
               try {
+                const spaceTypeKey = currentSpaceType || initialSpaceInfo.type || 'table';
                 sessionStorage.removeItem(`tq_track_${activeOrderId}`);
                 localStorage.removeItem(`tq_track_${activeOrderId}`);
-                if (sessionStorage.getItem('tq_active_tracking_token') === trackingToken) {
-                  sessionStorage.removeItem('tq_active_tracking_token');
+                sessionStorage.removeItem(`tq_obs_${activeOrderId}`);
+                localStorage.removeItem(`tq_obs_${activeOrderId}`);
+                if (storageSlug) {
+                  if (sessionStorage.getItem(`tq_active_tracking_token_${storageSlug}`) === trackingToken) {
+                    sessionStorage.removeItem(`tq_active_tracking_token_${storageSlug}`);
+                  }
+                  sessionStorage.removeItem(`tq_active_observer_token_${storageSlug}`);
+                  const scopedObsKey = buildScopedStorageKey('touchqr_observer_token', {
+                    slug: storageSlug,
+                    spaceType: spaceTypeKey,
+                    tableNumber: effectiveTableNum || currentTableNum
+                  });
+                  if (scopedObsKey) localStorage.removeItem(scopedObsKey);
+                  const scopedLastObsKey = getObservedOrderStorageKey(spaceTypeKey);
+                  if (scopedLastObsKey) {
+                    sessionStorage.removeItem(scopedLastObsKey);
+                    localStorage.removeItem(scopedLastObsKey);
+                  }
                 }
+                const expiredKey = getOrderStorageKey(effectiveTableNum || currentTableNum, spaceTypeKey);
+                if (expiredKey) localStorage.removeItem(expiredKey);
               } catch (e) { }
+              lastActiveTableOrderIdRef.current = null;
               trackingExpiredRef.current = true;
-              setActiveOrderTrack(prev => {
-                if (prev) {
-                  return { ...prev, tracking_expired: true };
-                }
-                return { id: activeOrderId, status: 'expired', tracking_expired: true };
-              });
+              if (streamAbort) {
+                try { streamAbort.abort(); } catch { }
+              }
+              setActiveOrderId(null);
+              setActiveOrderTrack(null);
               return;
             }
-            // Order was rejected or purged by admin -> show cancelled state
-            if (trackErr?.message?.includes('not found') || trackErr?.status === 404 || String(trackErr).includes('404')) {
+            if (trackErr?.status === 401 || trackErr?.status === 403) {
+              try {
+                const spaceTypeKey = currentSpaceType || initialSpaceInfo.type || 'table';
+                sessionStorage.removeItem(`tq_track_${activeOrderId}`);
+                localStorage.removeItem(`tq_track_${activeOrderId}`);
+                sessionStorage.removeItem(`tq_obs_${activeOrderId}`);
+                localStorage.removeItem(`tq_obs_${activeOrderId}`);
+                if (storageSlug) {
+                  sessionStorage.removeItem(`tq_active_tracking_token_${storageSlug}`);
+                  sessionStorage.removeItem(`tq_active_observer_token_${storageSlug}`);
+                  const scopedObsKey = buildScopedStorageKey('touchqr_observer_token', {
+                    slug: storageSlug,
+                    spaceType: spaceTypeKey,
+                    tableNumber: effectiveTableNum || currentTableNum
+                  });
+                  if (scopedObsKey) localStorage.removeItem(scopedObsKey);
+                }
+                const staleKey = getOrderStorageKey(effectiveTableNum || currentTableNum, spaceTypeKey);
+                if (staleKey) localStorage.removeItem(staleKey);
+              } catch (e) { }
+              lastActiveTableOrderIdRef.current = null;
+              setActiveOrderId(null);
+              setActiveOrderTrack(null);
+              if (!effectiveTableNum || isCounterSpace) {
+                return;
+              }
+            } else if (trackErr?.message?.includes('not found') || trackErr?.status === 404 || String(trackErr).includes('404')) {
               setActiveOrderTrack({
                 id: activeOrderId,
                 status: 'cancelled',
                 table_number: effectiveTableNum
               });
               return;
-            }
-            if (!trackErr?.status || trackErr.status >= 500 || trackErr.isTimeout) {
+            } else if (!trackErr?.status || trackErr.status >= 500 || trackErr.isTimeout) {
               trackRequestFailed = true;
             }
           }
@@ -1531,7 +1793,7 @@ export default function App() {
               trackingToken =
                 (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`tq_track_${prevTrackedId}`) : '') ||
                 (typeof localStorage !== 'undefined' ? localStorage.getItem(`tq_track_${prevTrackedId}`) : '') ||
-                (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('tq_active_tracking_token') : '') ||
+                (storageSlug && typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`tq_active_tracking_token_${storageSlug}`) : '') ||
                 '';
             }
           } catch (e) { }
@@ -1691,8 +1953,6 @@ export default function App() {
     }
 
     // Real-time SSE push stream for cross-device instant updates on Express/persistent hosts
-    let streamAbort = null;
-    let streamReconnectTimer = null;
     const startLiveStream = async () => {
       if (!isCurrentEffect || trackingExpiredRef.current || sessionExpired || isPostBillViewOnly || isViewOnlyUrl) return;
       if (!currentSlug || typeof AbortController === 'undefined') return;
@@ -1700,13 +1960,14 @@ export default function App() {
       const streamQrToken = currentTableToken || initialSpaceInfo.token || (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('tkn') || '').trim() : '');
       const streamSpaceType = currentSpaceType || initialSpaceInfo.type || 'table';
       const trackedKey = activeOrderId || lastActiveTableOrderIdRef.current || '';
+      const storageSlug = currentSlug || getActiveStorageTenantSlug();
       let streamTrackingTok = '';
       try {
         if (trackedKey) {
           streamTrackingTok =
             (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`tq_track_${trackedKey}`) : '') ||
             (typeof localStorage !== 'undefined' ? localStorage.getItem(`tq_track_${trackedKey}`) : '') ||
-            (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('tq_active_tracking_token') : '') ||
+            (storageSlug && typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`tq_active_tracking_token_${storageSlug}`) : '') ||
             '';
         }
       } catch { }
@@ -1732,7 +1993,7 @@ export default function App() {
 
       if (!isCurrentEffect || result?.aborted) return;
       // Only reconnect cleanly if persistent SSE closed naturally (stop if serverless poll-mode or permanent 4xx)
-      if (result?.mode === 'poll' || result?.status === 401 || result?.status === 403 || result?.status === 404 || result?.status === 400) return;
+      if (result?.mode === 'poll' || result?.status === 401 || result?.status === 403 || result?.status === 404 || result?.status === 400 || result?.status === 410) return;
       streamReconnectTimer = setTimeout(() => {
         if (isCurrentEffect) startLiveStream();
       }, 4000);
@@ -1756,7 +2017,7 @@ export default function App() {
         document.removeEventListener('visibilitychange', handleWakeup);
       }
     };
-  }, [activeOrderId, effectiveTableNum, info, sessionExpired, isPostBillViewOnly]);
+  }, [activeOrderId, effectiveTableNum, info?.slug, sessionExpired, isPostBillViewOnly]);
 
   const subtractSubmittedItems = (prevCart, submittedItems) => {
     if (!Array.isArray(prevCart) || prevCart.length === 0) return [];
@@ -1869,9 +2130,17 @@ export default function App() {
     const slug = getSlugFromUrl() || (info && info.slug) || '';
     if (cartItems.length === 0) return;
     if (isPlacingOrderRef.current || placingOrder) return;
+    if (nextOfferTransitionMsRef.current && Date.now() >= nextOfferTransitionMsRef.current) {
+      loadMenuData(slug, true);
+      alert(lang === 'hi'
+        ? 'एक सीमित-समय ऑफर अभी अपडेट हुआ है। कृपया कार्ट की जांच करके दोबारा ऑर्डर भेजें।'
+        : 'A limited-time offer just updated. Menu refreshed — please review your cart and tap Send Order again.');
+      return;
+    }
     isPlacingOrderRef.current = true;
     setOrderConfirmed(false);
     setPlacingOrder(true);
+    let openedPresenceModal = false;
 
     const targetSpaceType = currentSpaceType || initialSpaceInfo.type || 'table';
     const effectiveQrToken = currentTableToken || initialSpaceInfo.token || (new URLSearchParams(window.location.search).get('tkn') || '').trim();
@@ -1920,7 +2189,7 @@ export default function App() {
     }));
     const grandTotal = cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
     const attemptIdempKey = `attempt_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
-    const effectiveOrderType = (isCinemaVenue || isHotelVenue) ? 'dine_in' : (isCounterSpace ? 'takeaway' : orderTypeChoice);
+    const effectiveOrderType = isCounterSpace ? 'takeaway' : ((isCinemaVenue || isHotelVenue) ? 'dine_in' : orderTypeChoice);
     const trimmedNotes = String(orderNotesInput || '').trim().slice(0, 240);
 
     const orderPayload = {
@@ -1954,15 +2223,26 @@ export default function App() {
         idempotency_key: attemptIdempKey,
         ...(trimmedNotes ? { notes: trimmedNotes } : {})
       };
-      const isLocInit = isFlagEnabled(info?.location_initialized, false);
-      const hasCoords = info?.latitude != null && info?.longitude != null &&
-        !Number.isNaN(Number(info.latitude)) && !Number.isNaN(Number(info.longitude)) &&
-        Number(info.latitude) !== 0 && Number(info.longitude) !== 0;
-      const hasConfiguredGps = Boolean(isLocInit && (hasCoords || info?.latitude === undefined || info?.longitude === undefined));
+      const isLocInit = info?.gps_configured !== undefined ? Boolean(info.gps_configured) : isFlagEnabled(info?.location_initialized, false);
+      const rawVerifMode = String(info?.table_verification_mode || '').trim().toUpperCase();
+      const computedMode = rawVerifMode === 'STAFF_ONLY'
+        ? 'STAFF_ONLY'
+        : rawVerifMode === 'QR_ONLY' || (!rawVerifMode && !isLocInit)
+          ? 'QR_ONLY'
+          : rawVerifMode === 'GPS_ONLY'
+            ? (isLocInit ? 'GPS_ONLY' : 'QR_ONLY')
+            : (isLocInit ? 'GPS_WITH_STAFF_FALLBACK' : 'QR_ONLY');
+      const computedMethods = computedMode === 'STAFF_ONLY'
+        ? ['STAFF']
+        : computedMode === 'QR_ONLY'
+          ? ['QR']
+          : computedMode === 'GPS_ONLY'
+            ? ['GPS']
+            : ['GPS', 'STAFF'];
       setPresencePolicy({
-        mode: hasConfiguredGps ? 'GPS_WITH_STAFF_FALLBACK' : 'QR_ONLY',
-        allowed_methods: hasConfiguredGps ? ['GPS', 'STAFF'] : ['QR', 'STAFF', 'GPS'],
-        staff_fallback_allowed: true,
+        mode: computedMode,
+        allowed_methods: computedMethods,
+        staff_fallback_allowed: computedMode !== 'GPS_ONLY',
         staff_timeout_seconds: Number(info?.staff_verification_timeout_seconds) || 120
       });
       setPresenceModalOpen(true);
@@ -1975,13 +2255,16 @@ export default function App() {
     try {
       const minAnimDelay = new Promise(resolve => setTimeout(resolve, 2150));
       const res = await createDirectOrder(orderPayload);
+      const storageSlug = String(slug || getActiveStorageTenantSlug() || '').trim().toLowerCase();
 
       if (res && res.order_id) {
         if (res.tracking_token) {
           try {
             sessionStorage.setItem(`tq_track_${res.order_id}`, res.tracking_token);
             localStorage.setItem(`tq_track_${res.order_id}`, res.tracking_token);
-            sessionStorage.setItem('tq_active_tracking_token', res.tracking_token);
+            if (storageSlug) {
+              sessionStorage.setItem(`tq_active_tracking_token_${storageSlug}`, res.tracking_token);
+            }
           } catch (e) { }
         }
         if (res.session_observer_token) {
@@ -1992,10 +2275,11 @@ export default function App() {
               sessionStorage.setItem(`tq_obs_${res.primary_order_id}`, res.session_observer_token);
               localStorage.setItem(`tq_obs_${res.primary_order_id}`, res.session_observer_token);
             }
-            sessionStorage.setItem('tq_active_observer_token', res.session_observer_token);
+            if (storageSlug) {
+              sessionStorage.setItem(`tq_active_observer_token_${storageSlug}`, res.session_observer_token);
+            }
           } catch (e) { }
         }
-        const storageSlug = slug || getActiveStorageTenantSlug();
         if (storageSlug) {
           const storageKey = buildScopedStorageKey('touchqr_active_order_id', {
             slug: storageSlug,
@@ -2070,6 +2354,7 @@ export default function App() {
         setPresenceToken(null);
         presenceTokenRef.current = null;
         setPresencePolicy(err.data || { mode: 'GPS_WITH_STAFF_FALLBACK', allowed_methods: ['GPS', 'STAFF'] });
+        openedPresenceModal = true;
         setPresenceModalOpen(true);
         return;
       }
@@ -2090,6 +2375,7 @@ export default function App() {
           idempotency_key: attemptIdempKey,
           ...(trimmedNotes ? { notes: trimmedNotes } : {})
         };
+        openedPresenceModal = true;
         setPresenceModalOpen(true);
         return;
       }
@@ -2103,9 +2389,13 @@ export default function App() {
     } finally {
       setOrderConfirmed(false);
       setPlacingOrder(false);
-      setTimeout(() => {
+      if (openedPresenceModal) {
         isPlacingOrderRef.current = false;
-      }, 300);
+      } else {
+        setTimeout(() => {
+          isPlacingOrderRef.current = false;
+        }, 300);
+      }
     }
   };
 
@@ -2153,13 +2443,16 @@ export default function App() {
 
       const minAnimDelay = new Promise(resolve => setTimeout(resolve, 2150));
       const res = await createDirectOrder(orderPayloadWithToken);
+      const retrySlug = String(payload.slug || getActiveStorageTenantSlug() || '').trim().toLowerCase();
 
       if (res && res.order_id) {
         if (res.tracking_token) {
           try {
             sessionStorage.setItem(`tq_track_${res.order_id}`, res.tracking_token);
             localStorage.setItem(`tq_track_${res.order_id}`, res.tracking_token);
-            sessionStorage.setItem('tq_active_tracking_token', res.tracking_token);
+            if (retrySlug) {
+              sessionStorage.setItem(`tq_active_tracking_token_${retrySlug}`, res.tracking_token);
+            }
           } catch (e) { }
         }
         if (res.session_observer_token) {
@@ -2170,10 +2463,11 @@ export default function App() {
               sessionStorage.setItem(`tq_obs_${res.primary_order_id}`, res.session_observer_token);
               localStorage.setItem(`tq_obs_${res.primary_order_id}`, res.session_observer_token);
             }
-            sessionStorage.setItem('tq_active_observer_token', res.session_observer_token);
+            if (retrySlug) {
+              sessionStorage.setItem(`tq_active_observer_token_${retrySlug}`, res.session_observer_token);
+            }
           } catch (e) { }
         }
-        const retrySlug = payload.slug || getActiveStorageTenantSlug();
         const retrySpaceType = payload.space_type || currentSpaceType || 'table';
         if (retrySlug) {
           const storageKey = buildScopedStorageKey('touchqr_active_order_id', {
@@ -2369,6 +2663,10 @@ export default function App() {
               return;
             }
             console.warn('[MENU] menu-bundle HTTP status:', bundleRes.status);
+          } else if (bundleRes.status === 404) {
+            setRestaurantStatus('not_found');
+            setLoading(false);
+            return;
           } else {
             console.warn('[MENU] menu-bundle HTTP status:', bundleRes.status);
           }
@@ -2916,6 +3214,7 @@ export default function App() {
 
   // Filter combos matching search query or active filter
   const filteredCombos = useMemo(() => {
+    if (info?.filters_visibility?.combo === false) return [];
     let list = Array.isArray(combos) ? combos : [];
     if (list.length === 0) return [];
 
@@ -3899,6 +4198,7 @@ export default function App() {
         info={info}
         lang={lang}
         tableNum={effectiveTableNum}
+        spaceType={currentSpaceType}
         spaceLabel={getDynamicSpaceLabel()}
         onToggleLang={() => {
           triggerHaptic('light');
@@ -4030,10 +4330,16 @@ export default function App() {
           : (!isCompleted && !isCancelled && !isServed);
 
         const bizType = String(info?.business_type || '').toLowerCase();
+        const trackSpaceType = String(activeOrderTrack.space_type || currentSpaceType || '').trim().toLowerCase();
         const spaceStr = String(activeOrderTrack.table_number || '').toLowerCase();
-        const isCinema = bizType === 'cinema_theatre' || spaceStr.includes('screen') || spaceStr.includes('seat');
-        const isRoom = bizType === 'hotel_resort' || spaceStr.includes('room');
-        const isCounter = spaceStr.includes('counter') || ['bakery_confectionery', 'sweet_shop', 'fast_food_qsr', 'cloud_kitchen', 'food_truck'].includes(bizType);
+        const isExplicitCounter = trackSpaceType === 'counter' || spaceStr.includes('counter');
+        const isExplicitCinema = !isExplicitCounter && (trackSpaceType === 'cinema_seat' || trackSpaceType === 'cinema' || spaceStr.includes('screen') || spaceStr.includes('seat'));
+        const isExplicitRoom = !isExplicitCounter && !isExplicitCinema && (trackSpaceType === 'room' || spaceStr.includes('room'));
+        const isExplicitNonCounterSpace = ['table', 'cabin', 'vip', 'room', 'cinema_seat', 'cinema'].includes(trackSpaceType) ||
+          spaceStr.includes('table') || spaceStr.includes('cabin') || spaceStr.includes('vip');
+        const isCounter = isExplicitCounter || (!trackSpaceType && !isExplicitNonCounterSpace && ['bakery_confectionery', 'sweet_shop', 'fast_food_qsr', 'cloud_kitchen', 'food_truck'].includes(bizType));
+        const isCinema = !isCounter && (isExplicitCinema || (!trackSpaceType && !isExplicitNonCounterSpace && bizType === 'cinema_theatre'));
+        const isRoom = !isCounter && !isCinema && (isExplicitRoom || (!trackSpaceType && !isExplicitNonCounterSpace && bizType === 'hotel_resort'));
 
         const stepIdx = isCancelled ? -1 : (isCompleted || isServed) ? 3 : isPrepared ? 2 : isPreparing ? 1 : 0;
         const dotColor = isCancelled ? '#F87171' : (isCompleted || isServed || isPrepared) ? '#4ADE80' : isPreparing ? '#38BDF8' : '#FBBF24';
@@ -4081,6 +4387,7 @@ export default function App() {
             if (!window.confirm(msg)) return;
           }
           triggerHaptic('light');
+          const currentSlug = String(getSlugFromUrl() || (info && info.slug) || '').trim().toLowerCase();
           if (activeOrderTrack?.id) {
             localStorage.removeItem(`touchqr_order_completed_time_${activeOrderTrack.id}`);
             try {
@@ -4090,6 +4397,14 @@ export default function App() {
               localStorage.removeItem(`tq_obs_${activeOrderTrack.id}`);
             } catch { }
           }
+          try {
+            if (currentSlug) {
+              sessionStorage.removeItem(`tq_active_tracking_token_${currentSlug}`);
+              sessionStorage.removeItem(`tq_active_observer_token_${currentSlug}`);
+            }
+            sessionStorage.removeItem('tq_active_tracking_token');
+            sessionStorage.removeItem('tq_active_observer_token');
+          } catch { }
           const scopedKey = getOrderStorageKey(activeOrderTrack?.table_number, activeOrderTrack?.space_type || currentSpaceType);
           if (scopedKey) localStorage.removeItem(scopedKey);
           setActiveOrderId(null);
@@ -4100,9 +4415,7 @@ export default function App() {
           setCartItems([]);
           setShowCartDrawer(false);
           setShowRunningOrderModal(false);
-          const currentSlug = getSlugFromUrl() || (info && info.slug) || '';
-          const cleanPath = currentSlug ? `/${currentSlug}` : '/';
-          window.history.replaceState({}, '', cleanPath);
+          window.history.replaceState({}, '', buildCleanTenantUrl());
         };
 
         const consolidatedSummary = activeOrderTrack.session_summary || activeOrderTrack.bill_summary || (Array.isArray(activeOrderTrack.rounds) ? activeOrderTrack : null);
@@ -4118,7 +4431,7 @@ export default function App() {
         } catch {
           trackParsedItems = [];
         }
-        const trackCurrency = info?.currency_symbol || '₹';
+        const trackCurrency = getCurrencySymbol(info?.currency_symbol);
         const trackSubtotal = Number(consolidatedSummary?.subtotal_amount ?? activeOrderTrack.subtotal_amount ?? 0);
         const trackTax = Number(consolidatedSummary?.tax_amount ?? activeOrderTrack.tax_amount ?? 0);
         const trackGrandTotal = Number(consolidatedSummary?.grand_total_amount ?? activeOrderTrack.grand_total_amount ?? activeOrderTrack.total_amount ?? 0);
@@ -4139,14 +4452,14 @@ export default function App() {
               alignItems: 'flex-start',
               gap: '10px',
               ...(compact
-                ? { paddingTop: '4px', borderTop: showDivider ? '1px dashed #E2E8F0' : 'none' }
-                : { paddingBottom: '8px', borderBottom: showDivider ? '1px dashed #E2E8F0' : 'none' })
+                ? { paddingTop: '4px', borderTop: showDivider ? '1px dashed var(--border-light, #E2E8F0)' : 'none' }
+                : { paddingBottom: '8px', borderBottom: showDivider ? '1px dashed var(--border-light, #E2E8F0)' : 'none' })
             }}>
-              <div style={{ fontSize: compact ? '0.82rem' : '0.84rem', fontWeight: 700, color: '#0F172A', lineHeight: 1.35 }}>
-                <span style={{ color: '#047857', fontWeight: 900 }}>{qty}×</span> {name}{portion}
-                {mods && <div style={{ fontSize: compact ? '0.72rem' : '0.74rem', color: '#64748B', fontWeight: 600 }}>{mods}</div>}
+              <div style={{ fontSize: compact ? '0.82rem' : '0.84rem', fontWeight: 700, color: 'var(--text-dark, #0F172A)', lineHeight: 1.35 }}>
+                <span style={{ color: 'var(--primary-emerald, #047857)', fontWeight: 900 }}>{qty}×</span> {name}{portion}
+                {mods && <div style={{ fontSize: compact ? '0.72rem' : '0.74rem', color: 'var(--text-muted, #64748B)', fontWeight: 600 }}>{mods}</div>}
               </div>
-              <div style={{ fontSize: compact ? '0.82rem' : '0.84rem', fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap' }}>
+              <div style={{ fontSize: compact ? '0.82rem' : '0.84rem', fontWeight: 800, color: 'var(--text-dark, #0F172A)', whiteSpace: 'nowrap' }}>
                 {trackCurrency}{formatPriceNumber(linePrice)}
               </div>
             </div>
@@ -4191,7 +4504,7 @@ export default function App() {
                       <span>
                         {(activeOrderTrack.token_display || activeOrderTrack.token_number)
                           ? `${lang === 'hi' ? 'टोकन' : 'Token'} ${activeOrderTrack.token_display || `TK-${String(activeOrderTrack.token_number).padStart(2, '0')}`}`
-                          : formatCustomerLocation(activeOrderTrack.table_number)}
+                          : formatCustomerLocation(activeOrderTrack.table_number, activeOrderTrack.space_type || currentSpaceType)}
                       </span>
                       {formatOrderLabel(activeOrderTrack, lang) && (
                         <span style={{ fontSize: '0.68rem', background: 'rgba(255,255,255,0.18)', padding: '1px 7px', borderRadius: '9999px', fontWeight: 900 }}>
@@ -4319,8 +4632,8 @@ export default function App() {
               >
                 <div
                   style={{
-                    background: '#FFFFFF',
-                    color: '#0F172A',
+                    background: 'var(--theme-modal-bg, #FFFFFF)',
+                    color: 'var(--text-dark, #0F172A)',
                     borderRadius: '22px',
                     width: '100%',
                     maxWidth: '430px',
@@ -4334,21 +4647,21 @@ export default function App() {
                 >
                   <div style={{
                     padding: '16px 18px',
-                    borderBottom: '1px solid #E2E8F0',
+                    borderBottom: '1px solid var(--border-light, #E2E8F0)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: '10px'
                   }}>
                     <div>
-                      <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#0F172A' }}>
+                      <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: 'var(--text-dark, #0F172A)' }}>
                         🧾 {lang === 'hi' ? 'आपका ऑर्डर विवरण' : 'Running Order Summary'}
                       </h3>
-                      <div style={{ fontSize: '0.76rem', color: '#475569', fontWeight: 700, marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--text-muted, #475569)', fontWeight: 700, marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                         <span>
                           {(activeOrderTrack.token_display || activeOrderTrack.token_number)
                             ? `${lang === 'hi' ? 'टोकन' : 'Token'} ${activeOrderTrack.token_display || `TK-${String(activeOrderTrack.token_number).padStart(2, '0')}`}`
-                            : formatCustomerLocation(activeOrderTrack.table_number)}
+                            : formatCustomerLocation(activeOrderTrack.table_number, activeOrderTrack.space_type || currentSpaceType)}
                         </span>
                         {formatOrderLabel(activeOrderTrack, lang) && (
                           <span style={{ background: '#ECFDF5', color: '#065F46', padding: '1px 7px', borderRadius: '9999px', fontSize: '0.70rem', fontWeight: 900 }}>
@@ -4370,9 +4683,9 @@ export default function App() {
                         width: '32px',
                         height: '32px',
                         borderRadius: '9999px',
-                        border: '1px solid #E2E8F0',
-                        background: '#F8FAFC',
-                        color: '#334155',
+                        border: '1px solid var(--border-light, #E2E8F0)',
+                        background: 'var(--bg-secondary, #F8FAFC)',
+                        color: 'var(--text-dark, #334155)',
                         fontWeight: 900,
                         cursor: 'pointer'
                       }}
@@ -4415,8 +4728,8 @@ export default function App() {
                           const rMeta = getRoundStatusMeta(rnd, rIdx);
                           return (
                             <div key={rnd.id || rIdx} style={{
-                              background: '#F8FAFC',
-                              border: '1px solid #E2E8F0',
+                              background: 'var(--bg-secondary, #F8FAFC)',
+                              border: '1px solid var(--border-light, #E2E8F0)',
                               borderRadius: '12px',
                               padding: '10px 12px',
                               display: 'flex',
@@ -4439,7 +4752,7 @@ export default function App() {
                                     {rMeta.shortLabel}
                                   </span>
                                 </div>
-                                <span style={{ color: '#475569', fontWeight: 700 }}>{trackCurrency}{Math.round(Number(rnd.grand_total_amount || 0)).toLocaleString('en-IN')}</span>
+                                <span style={{ color: 'var(--text-muted, #475569)', fontWeight: 700 }}>{trackCurrency}{formatPriceNumber(rnd.grand_total_amount || 0)}</span>
                               </div>
                               {rnd.notes && String(rnd.notes).trim() && (
                                 <div style={{ fontSize: '0.72rem', color: '#92400E', fontWeight: 700 }}>
@@ -4454,9 +4767,9 @@ export default function App() {
                     </div>
 
                     <div style={{
-                      background: '#F8FAFC',
+                      background: 'var(--bg-secondary, #F8FAFC)',
                       borderRadius: '14px',
-                      border: '1px solid #E2E8F0',
+                      border: '1px solid var(--border-light, #E2E8F0)',
                       padding: '12px 14px',
                       display: 'flex',
                       flexDirection: 'column',
@@ -4464,24 +4777,24 @@ export default function App() {
                     }}>
                       {trackTax > 0 && trackSubtotal > 0 && (
                         <>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#475569', fontWeight: 600 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-muted, #475569)', fontWeight: 600 }}>
                             <span>{lang === 'hi' ? 'सबटोटल' : 'Subtotal'}</span>
                             <span>{trackCurrency}{trackSubtotal.toFixed(2)}</span>
                           </div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#475569', fontWeight: 600 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-muted, #475569)', fontWeight: 600 }}>
                             <span>{lang === 'hi' ? 'टैक्स / GST' : 'Taxes & GST'}</span>
                             <span>{trackCurrency}{trackTax.toFixed(2)}</span>
                           </div>
                         </>
                       )}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.96rem', fontWeight: 900, color: '#0F172A', paddingTop: trackTax > 0 ? '4px' : 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.96rem', fontWeight: 900, color: 'var(--text-dark, #0F172A)', paddingTop: trackTax > 0 ? '4px' : 0 }}>
                         <span>{lang === 'hi' ? 'कुल राशि' : 'Running Total'}</span>
                         <span>{trackCurrency}{formatPriceNumber(trackGrandTotal)}</span>
                       </div>
                     </div>
                   </div>
 
-                  <div style={{ padding: '14px 18px', borderTop: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ padding: '14px 18px', borderTop: '1px solid var(--border-light, #E2E8F0)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <button
                       type="button"
                       className="tq-tap"
@@ -4491,8 +4804,8 @@ export default function App() {
                         padding: '11px',
                         borderRadius: 'var(--radius-pill)',
                         border: 'none',
-                        background: '#0F172A',
-                        color: '#FFFFFF',
+                        background: 'var(--theme-btn-gradient, #0F172A)',
+                        color: 'var(--theme-btn-text, #FFFFFF)',
                         fontSize: '0.88rem',
                         fontWeight: 900,
                         cursor: 'pointer'
@@ -4657,9 +4970,9 @@ export default function App() {
         if (!sessionExpired && !isInvalidSpace) return null;
 
         const activeType = (currentSpaceType || String(info?.table_prefix || 'table')).toLowerCase();
-        const isCin = isCinemaVenue || activeType === 'cinema_seat' || activeType === 'cinema' || String(currentTableNum || '').toLowerCase().includes('screen') || String(currentTableNum || '').toLowerCase().includes('seat');
-        const isRoom = isHotelVenue || activeType === 'room' || String(currentTableNum || '').toLowerCase().includes('room');
         const isCounter = isCounterSpace || activeType === 'counter' || String(currentTableNum || '').toLowerCase().includes('counter');
+        const isRoom = !isCounter && (isHotelVenue || activeType === 'room' || String(currentTableNum || '').toLowerCase().includes('room'));
+        const isCin = !isCounter && (isCinemaVenue || activeType === 'cinema_seat' || activeType === 'cinema' || String(currentTableNum || '').toLowerCase().includes('screen') || String(currentTableNum || '').toLowerCase().includes('seat'));
 
         const alerts = [];
         if (sessionExpired) {
@@ -5745,7 +6058,7 @@ export default function App() {
           maxWidth: '440px'
         }}>
           {(() => {
-            const isAddon = Boolean(activeOrderId && activeOrderTrack && ['pending', 'accepted', 'kitchen', 'preparing', 'served'].includes(activeOrderTrack.status));
+            const isAddon = !isCounterSpace && Boolean((activeOrderId || lastActiveTableOrderIdRef.current) && activeOrderTrack && ['pending', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(activeOrderTrack.status || '').toLowerCase()));
             const nextRound = (Number(activeOrderTrack?.current_round) || Number(activeOrderTrack?.round_number) || 1) + 1;
             return (
               <button
@@ -5789,7 +6102,7 @@ export default function App() {
                       })()}
                     </span>
                     <span style={{ fontSize: '0.68rem', fontWeight: 700, opacity: 0.9, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {isAddon ? `Add-on (${getDynamicSpaceLabel() || 'Order'} R${nextRound})` : (lang === 'hi' ? 'कुल अनुमानित राशि' : 'Estimated total')}
+                      {isAddon ? (lang === 'hi' ? `अतिरिक्त (${getDynamicSpaceLabel() || 'ऑर्डर'} R${nextRound})` : `Add-on (${getDynamicSpaceLabel() || 'Order'} R${nextRound})`) : (lang === 'hi' ? 'कुल अनुमानित राशि' : 'Estimated total')}
                     </span>
                   </div>
                 </div>
@@ -5815,12 +6128,13 @@ export default function App() {
       )}
 
       {/* 🛎️ Service Request Modal & Toast */}
-      {showServiceModal && !(info?.business_type === 'cinema_theatre' || info?.service_model === 'cinema' || info?.service_model === 'seat_service' || currentSpaceType === 'cinema_seat' || currentSpaceType === 'cinema' || String(info?.table_prefix || '').toLowerCase() === 'cinema_seat') && (
+      {showServiceModal && !isCounterSpace && !(info?.business_type === 'cinema_theatre' || info?.service_model === 'cinema' || info?.service_model === 'seat_service' || currentSpaceType === 'cinema_seat' || currentSpaceType === 'cinema' || String(info?.table_prefix || '').toLowerCase() === 'cinema_seat') && (
         <ServiceRequestModal
           tableNum={effectiveTableNum || currentTableNum || '1'}
           spaceType={currentSpaceType || initialSpaceInfo.type || 'table'}
           tableToken={currentTableToken || initialSpaceInfo.token || (new URLSearchParams(window.location.search).get('tkn') || '').trim()}
           slug={getSlugFromUrl() || (info && info.slug)}
+          lang={lang}
           onClose={() => setShowServiceModal(false)}
           onSuccess={(msg) => {
             setServiceToastMsg(msg);
@@ -5895,6 +6209,7 @@ export default function App() {
           tableToken={currentTableToken || initialSpaceInfo.token || (new URLSearchParams(window.location.search).get('tkn') || '').trim()}
           tableLabel={getDynamicSpaceLabel()}
           presencePolicy={presencePolicy}
+          lang={lang}
           onVerified={handlePresenceVerified}
         />
       )}
@@ -5945,7 +6260,7 @@ export default function App() {
           }}
         >
           {(() => {
-            const isAddon = Boolean(activeOrderId && activeOrderTrack && ['pending', 'accepted', 'kitchen', 'preparing', 'served'].includes(activeOrderTrack.status));
+            const isAddon = !isCounterSpace && Boolean((activeOrderId || lastActiveTableOrderIdRef.current) && activeOrderTrack && ['pending', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(activeOrderTrack.status || '').toLowerCase()));
             const nextRound = (Number(activeOrderTrack?.current_round) || Number(activeOrderTrack?.round_number) || 1) + 1;
             const sym = getCurrencySymbol(info?.currency_symbol);
             const cartTotal = cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
@@ -5993,11 +6308,13 @@ export default function App() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <strong style={{ fontSize: '1.05rem', color: 'var(--theme-price-color, var(--primary-emerald))', display: 'block' }}>
-                        {isAddon ? `🛒 Round ${nextRound} (Add-on Items)` : `🛒 My Order Items (${totalItemCount})`}
+                        {isAddon
+                          ? (lang === 'hi' ? `🛒 राउंड ${nextRound} (अतिरिक्त आइटम)` : `🛒 Round ${nextRound} (Add-on Items)`)
+                          : (lang === 'hi' ? `🛒 मेरे ऑर्डर आइटम (${totalItemCount})` : `🛒 My Order Items (${totalItemCount})`)}
                       </strong>
                       {isAddon && (
                         <span style={{ fontSize: '0.74rem', color: '#059669', fontWeight: 800 }}>
-                          Active Session: {getDynamicSpaceLabel() || `Table ${effectiveTableNum || '1'}`}
+                          {lang === 'hi' ? 'सक्रिय सत्र:' : 'Active Session:'} {getDynamicSpaceLabel() || `${lang === 'hi' ? 'टेबल' : 'Table'} ${effectiveTableNum || '1'}`}
                         </span>
                       )}
                     </div>
@@ -6006,7 +6323,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={handleClearCart}
-                          aria-label="Clear cart"
+                          aria-label={lang === 'hi' ? 'कार्ट खाली करें' : 'Clear cart'}
                           style={{
                             background: 'var(--bg-secondary, #F1F5F9)',
                             color: '#DC2626',
@@ -6023,12 +6340,12 @@ export default function App() {
                           }}
                         >
                           <Trash2 size={12} />
-                          <span>Clear</span>
+                          <span>{lang === 'hi' ? 'साफ़ करें' : 'Clear'}</span>
                         </button>
                       )}
                       <button
                         type="button"
-                        aria-label="Close cart"
+                        aria-label={lang === 'hi' ? 'कार्ट बंद करें' : 'Close cart'}
                         onClick={() => setShowCartDrawer(false)}
                         style={{
                           background: 'var(--bg-secondary, #F3F4F6)',
@@ -6055,8 +6372,12 @@ export default function App() {
                 {cartItems.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: '44px 18px', color: 'var(--text-muted)' }}>
                     <MessageSquare size={40} color="#10B981" style={{ marginBottom: '10px', opacity: 0.6 }} />
-                    <p style={{ fontSize: '0.95rem', margin: '0 0 6px 0', fontWeight: 800, color: 'var(--text-dark)' }}>Your order cart is empty.</p>
-                    <p style={{ fontSize: '0.8rem', opacity: 0.75, margin: 0 }}>Tap <strong>"+ ADD"</strong> on any item to add items!</p>
+                    <p style={{ fontSize: '0.95rem', margin: '0 0 6px 0', fontWeight: 800, color: 'var(--text-dark)' }}>
+                      {lang === 'hi' ? 'आपका ऑर्डर कार्ट खाली है।' : 'Your order cart is empty.'}
+                    </p>
+                    <p style={{ fontSize: '0.8rem', opacity: 0.75, margin: 0 }}>
+                      {lang === 'hi' ? <>आइटम जोड़ने के लिए किसी भी डिश पर <strong>"+ जोड़ें"</strong> दबाएं!</> : <>Tap <strong>"+ ADD"</strong> on any item to add items!</>}
+                    </p>
                   </div>
                 ) : (
                   <>
@@ -6071,10 +6392,10 @@ export default function App() {
                               const isCounter = activeType === 'counter' || String(effectiveTableNum).toLowerCase().includes('counter');
                               const isCin = activeType === 'cinema_seat' || activeType === 'cinema' || String(effectiveTableNum).toLowerCase().includes('screen') || String(effectiveTableNum).toLowerCase().includes('seat');
                               const isRoom = activeType === 'room' || String(effectiveTableNum).toLowerCase().includes('room');
-                              if (isCounter) return <>These new items will be sent as <strong>Round {nextRound} Dispatch</strong> and added to your counter order.</>;
-                              if (isCin) return <>These new items will be sent as <strong>Round {nextRound} KOT</strong> and merged with your running seat order/bill.</>;
-                              if (isRoom) return <>These new items will be sent as <strong>Round {nextRound} KOT</strong> and merged with your running room order/bill.</>;
-                              return <>These new items will be sent as <strong>Round {nextRound} KOT</strong> and merged with your running table bill.</>;
+                              if (isCounter) return lang === 'hi' ? <>ये नए आइटम <strong>राउंड {nextRound} डिस्पैच</strong> के रूप में आपके काउंटर ऑर्डर में जुड़ेंगे।</> : <>These new items will be sent as <strong>Round {nextRound} Dispatch</strong> and added to your counter order.</>;
+                              if (isCin) return lang === 'hi' ? <>ये नए आइटम <strong>राउंड {nextRound} KOT</strong> के रूप में आपके चल रहे सीट ऑर्डर में जुड़ेंगे।</> : <>These new items will be sent as <strong>Round {nextRound} KOT</strong> and merged with your running seat order/bill.</>;
+                              if (isRoom) return lang === 'hi' ? <>ये नए आइटम <strong>राउंड {nextRound} KOT</strong> के रूप में आपके चल रहे रूम बिल में जुड़ेंगे।</> : <>These new items will be sent as <strong>Round {nextRound} KOT</strong> and merged with your running room order/bill.</>;
+                              return lang === 'hi' ? <>ये नए आइटम <strong>राउंड {nextRound} KOT</strong> के रूप में आपके चल रहे टेबल बिल में जुड़ेंगे।</> : <>These new items will be sent as <strong>Round {nextRound} KOT</strong> and merged with your running table bill.</>;
                             })()}
                           </span>
                         </div>
@@ -6223,7 +6544,23 @@ export default function App() {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-light)', paddingTop: '12px', flexShrink: 0 }}>
                         {/* 🛎️ Service Mode / Dining Choice (Available in both Initial & Add-on Rounds) */}
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                          {isCinemaVenue ? (
+                          {isCounterSpace ? (
+                            <div style={{
+                              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.18) 100%)',
+                              border: '1.5px solid #059669',
+                              borderRadius: '12px',
+                              padding: '8px 12px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '10px'
+                            }}>
+                              <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>⚡</span>
+                              <div style={{ flex: 1 }}>
+                                <strong style={{ fontSize: '0.82rem', color: 'var(--text-dark, #0F172A)', display: 'block' }}>{lang === 'hi' ? 'टेकअवे काउंटर पिकअप' : 'Takeaway Counter Pickup'}</strong>
+                                <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 600 }}>{lang === 'hi' ? 'खाना पैक किया जाएगा और आपको पिकअप टोकन मिलेगा।' : 'Food will be packed. A Pickup Token will be assigned.'}</span>
+                              </div>
+                            </div>
+                          ) : isCinemaVenue ? (
                             <div style={{
                               background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.12) 0%, rgba(14, 165, 233, 0.18) 100%)',
                               border: '1.5px solid #0284C7',
@@ -6235,8 +6572,8 @@ export default function App() {
                             }}>
                               <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>🎬</span>
                               <div style={{ flex: 1 }}>
-                                <strong style={{ fontSize: '0.82rem', color: 'var(--text-dark, #0F172A)', display: 'block' }}>In-Seat Food Delivery</strong>
-                                <span style={{ fontSize: '0.72rem', color: '#0284C7', fontWeight: 600 }}>Food will be delivered directly to your cinema seat</span>
+                                <strong style={{ fontSize: '0.82rem', color: 'var(--text-dark, #0F172A)', display: 'block' }}>{lang === 'hi' ? 'सीट पर फूड डिलीवरी' : 'In-Seat Food Delivery'}</strong>
+                                <span style={{ fontSize: '0.72rem', color: '#0284C7', fontWeight: 600 }}>{lang === 'hi' ? 'खाना सीधे आपकी सिनेमा सीट पर पहुंचाया जाएगा' : 'Food will be delivered directly to your cinema seat'}</span>
                               </div>
                             </div>
                           ) : isHotelVenue ? (
@@ -6251,24 +6588,8 @@ export default function App() {
                             }}>
                               <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>🏨</span>
                               <div style={{ flex: 1 }}>
-                                <strong style={{ fontSize: '0.82rem', color: 'var(--text-dark, #0F172A)', display: 'block' }}>In-Room Dining Service</strong>
-                                <span style={{ fontSize: '0.72rem', color: '#B45309', fontWeight: 600 }}>Food will be delivered directly to your guest room</span>
-                              </div>
-                            </div>
-                          ) : isCounterSpace ? (
-                            <div style={{
-                              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.18) 100%)',
-                              border: '1.5px solid #059669',
-                              borderRadius: '12px',
-                              padding: '8px 12px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '10px'
-                            }}>
-                              <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>⚡</span>
-                              <div style={{ flex: 1 }}>
-                                <strong style={{ fontSize: '0.82rem', color: 'var(--text-dark, #0F172A)', display: 'block' }}>Takeaway Counter Pickup</strong>
-                                <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 600 }}>Food will be packed. A Pickup Token will be assigned.</span>
+                                <strong style={{ fontSize: '0.82rem', color: 'var(--text-dark, #0F172A)', display: 'block' }}>{lang === 'hi' ? 'इन-रूम डाइनिंग सेवा' : 'In-Room Dining Service'}</strong>
+                                <span style={{ fontSize: '0.72rem', color: '#B45309', fontWeight: 600 }}>{lang === 'hi' ? 'खाना सीधे आपके गेस्ट रूम तक पहुंचाया जाएगा' : 'Food will be delivered directly to your guest room'}</span>
                               </div>
                             </div>
                           ) : (
@@ -6304,7 +6625,7 @@ export default function App() {
                                   }}
                                 >
                                   <span>🍽️</span>
-                                  <span>Dine-In</span>
+                                  <span>{lang === 'hi' ? 'डाइन-इन' : 'Dine-In'}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -6328,7 +6649,7 @@ export default function App() {
                                   }}
                                 >
                                   <span>📦</span>
-                                  <span>Takeaway / Parcel</span>
+                                  <span>{lang === 'hi' ? 'टेकअवे / पार्सल' : 'Takeaway / Parcel'}</span>
                                 </button>
                               </div>
 
@@ -6345,7 +6666,7 @@ export default function App() {
                                   gap: '6px'
                                 }}>
                                   <span>📦</span>
-                                  <span><strong>Takeaway Mode:</strong> Food will be packed. A Pickup Token will be assigned.</span>
+                                  <span>{lang === 'hi' ? <><strong>टेकअवे मोड:</strong> खाना पैक किया जाएगा और आपको पिकअप टोकन मिलेगा।</> : <><strong>Takeaway Mode:</strong> Food will be packed. A Pickup Token will be assigned.</>}</span>
                                 </div>
                               )}
                             </>
@@ -6366,21 +6687,21 @@ export default function App() {
                                     const isCabin = activeType === 'cabin' || String(effectiveTableNum || '').toLowerCase().includes('cabin');
                                     const isVip = activeType === 'vip' || String(effectiveTableNum || '').toLowerCase().includes('vip');
                                     if (isCounter) {
-                                      return getDynamicSpaceLabel() ? 'SCANNED COUNTER 🔒' : 'COUNTER';
+                                      return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन किया गया काउंटर 🔒' : 'SCANNED COUNTER 🔒') : (lang === 'hi' ? 'काउंटर' : 'COUNTER');
                                     }
                                     if (isCin) {
-                                      return getDynamicSpaceLabel() ? 'SCANNED SEAT 🔒' : 'SEAT';
+                                      return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन की गई सीट 🔒' : 'SCANNED SEAT 🔒') : (lang === 'hi' ? 'सीट' : 'SEAT');
                                     }
                                     if (isRoom) {
-                                      return getDynamicSpaceLabel() ? 'SCANNED ROOM 🔒' : 'ROOM';
+                                      return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन किया गया रूम 🔒' : 'SCANNED ROOM 🔒') : (lang === 'hi' ? 'रूम' : 'ROOM');
                                     }
                                     if (isCabin) {
-                                      return getDynamicSpaceLabel() ? 'SCANNED CABIN 🔒' : 'CABIN';
+                                      return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन किया गया केबिन 🔒' : 'SCANNED CABIN 🔒') : (lang === 'hi' ? 'केबिन' : 'CABIN');
                                     }
                                     if (isVip) {
-                                      return getDynamicSpaceLabel() ? 'SCANNED VIP LOUNGE 🔒' : 'VIP';
+                                      return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन किया गया VIP लाउंज 🔒' : 'SCANNED VIP LOUNGE 🔒') : 'VIP';
                                     }
-                                    return getDynamicSpaceLabel() ? 'SCANNED TABLE 🔒' : 'TABLE';
+                                    return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन की गई टेबल 🔒' : 'SCANNED TABLE 🔒') : (lang === 'hi' ? 'टेबल' : 'TABLE');
                                   })()}
                                 </label>
                                 <input
@@ -6548,14 +6869,14 @@ export default function App() {
                             fontSize: '0.8rem'
                           }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #64748B)' }}>
-                              <span>Items Subtotal</span>
+                              <span>{lang === 'hi' ? 'आइटम्स उप-योग' : 'Items Subtotal'}</span>
                               <span>{sym}{formatPriceNumber(subtotal)}</span>
                             </div>
                             {(() => {
                               const totalSavings = cartItems.reduce((sum, item) => sum + ((item.discount_amount || 0) * (item.quantity || 1)), 0);
                               return totalSavings > 0 ? (
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669', fontWeight: 600 }}>
-                                  <span>🎉 Offer Savings</span>
+                                  <span>{lang === 'hi' ? '🎉 ऑफर बचत' : '🎉 Offer Savings'}</span>
                                   <span>-{sym}{formatPriceNumber(totalSavings)}</span>
                                 </div>
                               ) : null;
@@ -6577,7 +6898,7 @@ export default function App() {
                               paddingTop: '4px',
                               marginTop: '2px'
                             }}>
-                              <span>Grand Total (Inc. 5% GST)</span>
+                              <span>{lang === 'hi' ? 'कुल योग (5% GST सहित)' : 'Grand Total (Inc. 5% GST)'}</span>
                               <span>{sym}{formatPriceNumber(grandTotal)}</span>
                             </div>
                           </div>
@@ -6593,7 +6914,7 @@ export default function App() {
                             return (
                               <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '10px', padding: '8px 12px', fontSize: '0.76rem', color: '#B45309', display: 'flex', alignItems: 'center', gap: '8px' }}>
                                 <span>🍿</span>
-                                <span><strong>Cinema Seat Express:</strong> Hot popcorn & drinks will be delivered right to your seat.</span>
+                                <span>{lang === 'hi' ? <><strong>सिनेमा सीट एक्सप्रेस:</strong> गरम पॉपकॉर्न व ड्रिंक्स सीधे आपकी सीट पर पहुंचाए जाएंगे।</> : <><strong>Cinema Seat Express:</strong> Hot popcorn & drinks will be delivered right to your seat.</>}</span>
                               </div>
                             );
                           }
@@ -6601,7 +6922,7 @@ export default function App() {
                             return (
                               <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '10px', padding: '8px 12px', fontSize: '0.76rem', color: '#1E40AF', display: 'flex', alignItems: 'center', gap: '8px' }}>
                                 <span>🛎️</span>
-                                <span><strong>In-Room Dining:</strong> Freshly prepared and delivered straight to your room door.</span>
+                                <span>{lang === 'hi' ? <><strong>इन-रूम डाइनिंग:</strong> ताज़ा तैयार खाना सीधे आपके रूम के दरवाज़े तक पहुंचाया जाएगा।</> : <><strong>In-Room Dining:</strong> Freshly prepared and delivered straight to your room door.</>}</span>
                               </div>
                             );
                           }
@@ -6739,15 +7060,15 @@ export default function App() {
                               <span>
                                 {isAddon
                                   ? (orderTypeChoice === 'takeaway'
-                                    ? `📦 Place Round ${nextRound} Parcel Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`
-                                    : `⚡ Confirm & Place Round ${nextRound} Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`)
+                                    ? (lang === 'hi' ? `📦 राउंड ${nextRound} पार्सल ऑर्डर दें (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `📦 Place Round ${nextRound} Parcel Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`)
+                                    : (lang === 'hi' ? `⚡ राउंड ${nextRound} ऑर्डर कन्फर्म करें (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `⚡ Confirm & Place Round ${nextRound} Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`))
                                   : (() => {
                                     const activeType = (currentSpaceType || String(info?.table_prefix || 'table')).toLowerCase();
                                     const isCin = activeType === 'cinema_seat' || activeType === 'cinema' || String(effectiveTableNum || '').toLowerCase().includes('screen') || String(effectiveTableNum || '').toLowerCase().includes('seat');
                                     const isRoom = activeType === 'room' || String(effectiveTableNum || '').toLowerCase().includes('room');
-                                    if (isCin) return `🍿 Deliver to Seat Now (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`;
-                                    if (isRoom) return `🛎️ Place In-Room Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`;
-                                    return `⚡ Confirm & Place Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`;
+                                    if (isCin) return lang === 'hi' ? `🍿 सीट पर ऑर्डर मंगवाएं (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `🍿 Deliver to Seat Now (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`;
+                                    if (isRoom) return lang === 'hi' ? `🛎️ रूम में ऑर्डर मंगवाएं (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `🛎️ Place In-Room Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`;
+                                    return lang === 'hi' ? `⚡ ऑर्डर कन्फर्म करें (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `⚡ Confirm & Place Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`;
                                   })()}
                               </span>
                             </>
@@ -6777,7 +7098,7 @@ export default function App() {
                           }}
                         >
                           <MessageSquare size={16} />
-                          <span>Order via WhatsApp ({sym}{formatPriceNumber(isGst ? grandTotal : subtotal)})</span>
+                          <span>{lang === 'hi' ? `व्हाट्सएप से ऑर्डर करें (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `Order via WhatsApp (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`}</span>
                         </button>
                       )}
                     </div>
@@ -7005,7 +7326,7 @@ export default function App() {
                   </div>
                 ) : (
                   <div style={{ fontSize: '1.12rem', fontWeight: 900, color: '#4ADE80', marginBottom: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                    <span>{formatCustomerLocation(orderSuccessModal.table_number)}</span>
+                    <span>{formatCustomerLocation(orderSuccessModal.table_number, orderSuccessModal.space_type || currentSpaceType)}</span>
                     {resolveBusinessOrderNumber(orderSuccessModal) && (
                       <span style={{ fontSize: '0.74rem', padding: '2px 8px', borderRadius: '9999px', background: 'rgba(255, 255, 255, 0.18)', color: '#FFFFFF', fontWeight: 900 }}>
                         {formatOrderLabel(orderSuccessModal, lang)}
@@ -7389,6 +7710,7 @@ export default function App() {
       {/* Footer */}
       <Footer
         info={info}
+        lang={lang}
         onOpenReviewModal={handleRateUsClick}
         onOpenAdmin={() => {
           const currentSlug = getSlugFromUrl() || (info && info.slug) || '';

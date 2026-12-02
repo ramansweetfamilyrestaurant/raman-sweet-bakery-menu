@@ -11,7 +11,7 @@ export function isPosItemNonVeg(item) {
   if (!item) return false;
   // 0. Pre-resolved dietary type (e.g. combos enriched from backend/dishes)
   const resolvedDiet = String(item.diet_type || '').trim().toLowerCase();
-  if (resolvedDiet === 'nonveg' || resolvedDiet === 'non_veg' || resolvedDiet === 'egg') {
+  if (resolvedDiet === 'nonveg' || resolvedDiet === 'non_veg' || resolvedDiet === 'non-veg' || resolvedDiet === 'egg') {
     return true;
   }
   if (resolvedDiet === 'veg') {
@@ -25,8 +25,10 @@ export function isPosItemNonVeg(item) {
   if (
     typeStr === 'nonveg' ||
     typeStr === 'non_veg' ||
+    typeStr === 'non-veg' ||
     foodTypeStr === 'non_veg' ||
     foodTypeStr === 'nonveg' ||
+    foodTypeStr === 'non-veg' ||
     typeStr === 'egg' ||
     foodTypeStr === 'egg'
   ) {
@@ -52,7 +54,7 @@ export function isPosItemNonVeg(item) {
 
   // 4. Combos or items without explicit diet indicators: inspect text keywords
   const itemsText = Array.isArray(item.items)
-    ? item.items.map(i => i.dish_name || i.name || '').join(' ')
+    ? item.items.map(i => (typeof i === 'string' ? i : (i?.dish_name || i?.name || i?.title || ''))).join(' ')
     : (typeof item.items === 'string' ? item.items : '');
   const textToCheck = `${item.name || ''} ${item.description || ''} ${itemsText}`.toLowerCase();
   if (

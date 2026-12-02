@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getDishImageUrl } from '../utils/imageHelper';
 import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { getValidDishModifiers } from '../utils/billingHelper';
@@ -14,6 +14,13 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
 
   const [portionMode, setPortionMode] = useState(hasHalfPrice ? 'half' : 'full');
 
+  useEffect(() => {
+    setPortionMode(hasHalfPrice ? 'half' : 'full');
+  }, [dish?.id, hasHalfPrice]);
+
+  const dishType = String(dish.type || '').trim().toLowerCase();
+  const isNonVeg = dishType === 'nonveg' || dishType === 'non_veg' || dishType === 'non-veg';
+  const isEgg = dishType === 'egg';
   const displayName = (lang === 'hi' && dish.name_hi) ? dish.name_hi : dish.name;
   
   const formatHalfLabel = (lbl) => {
@@ -34,6 +41,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
   const halfPriceNum = hasHalfPrice ? Number(dish.price_half) : null;
   const hasValidFullOffer = dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price);
   const activePortion = hasHalfPrice ? portionMode : 'full';
+  const showFullOfferBadge = Boolean((dish.offer_badge || dish.offer?.offer_badge) && hasValidFullOffer && activePortion === 'full');
   const effectiveCartItems = dishCartItems ?? cartItems;
   const matchedCartItem = (!hasModifiers && Array.isArray(effectiveCartItems))
     ? effectiveCartItems.find(i => !i.isCombo && String(i.dish?.id) === String(dish.id) && (!i.modifiers || i.modifiers.length === 0) && String(i.portion_type || 'full') === activePortion)
@@ -66,13 +74,13 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
         style={{ flexGrow: 1, minWidth: 0, cursor: 'pointer' }} 
         onClick={() => {
           triggerHaptic('light');
-          onClick(dish);
+          onClick(dish, activePortion);
         }}
       >
         {/* Dish Title with Veg Icon */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
           {/* Dynamic FSSAI Dietary Symbol (Veg 🟢 / Non-Veg 🔴 / Egg 🟡) */}
-          {dish.type === 'nonveg' ? (
+          {isNonVeg ? (
             <span style={{
               width: '12px',
               height: '12px',
@@ -83,7 +91,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
               borderRadius: '2px',
               flexShrink: 0,
               background: 'var(--theme-card-bg, #FFFFFF)'
-            }} title="Non-Vegetarian">
+            }} title={lang === 'hi' ? 'नॉन-वेज' : 'Non-Vegetarian'}>
               <span style={{
                 width: '4px',
                 height: '4px',
@@ -91,7 +99,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
                 backgroundColor: '#DC2626'
               }} />
             </span>
-          ) : dish.type === 'egg' ? (
+          ) : isEgg ? (
             <span style={{
               width: '12px',
               height: '12px',
@@ -102,7 +110,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
               borderRadius: '2px',
               flexShrink: 0,
               background: 'var(--theme-card-bg, #FFFFFF)'
-            }} title="Contains Egg">
+            }} title={lang === 'hi' ? 'अंडा युक्त' : 'Contains Egg'}>
               <span style={{
                 width: '4px',
                 height: '4px',
@@ -121,7 +129,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
               borderRadius: '2px',
               flexShrink: 0,
               background: 'var(--theme-card-bg, #FFFFFF)'
-            }} title="100% Pure Vegetarian">
+            }} title={lang === 'hi' ? '100% शुद्ध शाकाहारी' : '100% Pure Vegetarian'}>
               <span style={{
                 width: '4px',
                 height: '4px',
@@ -145,10 +153,10 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
         </div>
 
         {/* Badge Pill & Sold Out Indicator Row */}
-        {(dish.badge || (dish.offer_badge || dish.offer?.offer_badge) || ((hasModifiers || hasHalfPrice) && filtersVisibility?.customizable !== false) || !isAvailable) && (
+        {(dish.badge || showFullOfferBadge || ((hasModifiers || hasHalfPrice) && filtersVisibility?.customizable !== false) || !isAvailable) && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
-            {/* Special Offer Badge */}
-            {(dish.offer_badge || dish.offer?.offer_badge) && (
+            {/* Special Offer Badge (Full portion only) */}
+            {showFullOfferBadge && (
               <span style={{
                 background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
                 color: '#B45309',
@@ -166,7 +174,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
               </span>
             )}
 
-            {dish.badge && !(dish.offer_badge || dish.offer?.offer_badge) && (() => {
+            {dish.badge && !showFullOfferBadge && (() => {
               const lower = dish.badge.toLowerCase();
               let bg = 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)';
               let color = '#92400E';
@@ -260,7 +268,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
 
         {/* Portion Selector Pill (Half vs Full) */}
         {hasHalfPrice && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px', marginTop: '6px' }}>
             <button
               type="button"
               onClick={(e) => {
@@ -320,7 +328,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
               }}
               onClick={() => {
                 triggerHaptic('light');
-                onClick(dish);
+                onClick(dish, activePortion);
               }}
             >
               <div style={{
@@ -355,7 +363,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
               }}
               onClick={() => {
                 triggerHaptic('light');
-                onClick(dish);
+                onClick(dish, activePortion);
               }}
             >
               {symbol}{formatPriceNumber(portionMode === 'half' ? halfPriceNum : fullPriceNum)}
@@ -373,7 +381,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
               }}
               onClick={() => {
                 triggerHaptic('light');
-                onClick(dish);
+                onClick(dish, activePortion);
               }}
             >
               <div style={{
@@ -408,7 +416,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
               }}
               onClick={() => {
                 triggerHaptic('light');
-                onClick(dish);
+                onClick(dish, activePortion);
               }}
             >
               {symbol}{formatPriceNumber(fullPriceNum)}
@@ -421,7 +429,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
           <div 
             onClick={() => {
               triggerHaptic('light');
-              onClick(dish);
+              onClick(dish, activePortion);
             }}
             style={{
               width: '62px',
@@ -443,7 +451,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
               loading="lazy"
               decoding="async"
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              onError={(e) => { e.currentTarget.src = '/images/default-dish.webp'; }}
+              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-dish.webp'; }}
             />
           </div>
 
@@ -533,6 +541,7 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
               </div>
             ) : (
               <button
+                type="button"
                 className="tq-tap"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -547,7 +556,8 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
                   background: 'var(--theme-btn-gradient, linear-gradient(135deg, var(--primary-emerald) 0%, var(--gold-primary) 100%))',
                   color: 'var(--theme-btn-text, #FFFFFF)',
                   border: 'none',
-                  padding: '4px 12px',
+                  padding: '5px 12px',
+                  minHeight: '30px',
                   whiteSpace: 'nowrap',
                   borderRadius: 'var(--radius-pill)',
                   fontSize: '0.72rem',
@@ -558,9 +568,9 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
                   touchAction: 'manipulation',
                   WebkitTapHighlightColor: 'transparent'
                 }}
-                title="Add to Order Cart"
+                title={lang === 'hi' ? 'कार्ट में जोड़ें' : 'Add to Order Cart'}
               >
-                + Add
+                {lang === 'hi' ? '+ जोड़ें' : '+ Add'}
               </button>
             )
           )}

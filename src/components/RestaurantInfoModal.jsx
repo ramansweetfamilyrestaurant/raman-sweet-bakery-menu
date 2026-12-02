@@ -29,7 +29,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
 
   const infoRowStyle = {
     background: 'var(--bg-secondary, #F8FAFC)',
-    border: '1px solid var(--border-light, #E2E8F0)',
+    border: '1px solid var(--theme-card-border, var(--border-light, #E2E8F0))',
     borderRadius: '14px',
     padding: '11px 13px',
     display: 'flex',
@@ -42,28 +42,34 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
     height: '32px',
     borderRadius: '10px',
     background: 'var(--theme-card-bg, #FFFFFF)',
-    border: '1px solid var(--border-light, #E2E8F0)',
+    border: '1px solid var(--theme-card-border, var(--border-light, #E2E8F0))',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-    color: 'var(--primary-emerald)'
+    color: 'var(--theme-price-color, var(--primary-emerald))'
   };
 
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      zIndex: 10020,
-      background: 'rgba(15, 23, 42, 0.72)',
-      backdropFilter: 'blur(6px)',
-      WebkitBackdropFilter: 'blur(6px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '14px',
-      animation: 'sheetBackdropFade 0.2s ease-out'
-    }} onClick={onClose}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={info?.name || (lang === 'hi' ? 'आउटलेट जानकारी' : 'Outlet Information')}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 10020,
+        background: 'rgba(15, 23, 42, 0.72)',
+        backdropFilter: 'blur(6px)',
+        WebkitBackdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '14px',
+        animation: 'sheetBackdropFade 0.2s ease-out'
+      }}
+      onClick={onClose}
+    >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -75,7 +81,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
           maxHeight: '88dvh',
           boxSizing: 'border-box',
           boxShadow: '0 20px 44px rgba(0, 0, 0, 0.3)',
-          border: '1px solid var(--theme-modal-border, rgba(226, 232, 240, 0.9))',
+          border: '1px solid var(--theme-card-border, var(--theme-modal-border, rgba(226, 232, 240, 0.9)))',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
@@ -97,13 +103,13 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
             aria-label={lang === 'hi' ? 'बंद करें' : 'Close modal'}
             style={{
               position: 'absolute',
-              top: '13px',
-              right: '13px',
+              top: '11px',
+              right: '11px',
               background: 'rgba(255, 255, 255, 0.16)',
               color: '#FFFFFF',
               borderRadius: '50%',
-              width: '34px',
-              height: '34px',
+              width: '38px',
+              height: '38px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -227,7 +233,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
         </div>
 
         {/* Independent Quick Action Footer (Always accessible even if address is blank) */}
-        {(phoneText || mapsUrl || hasReviewsBtn) && (
+        {(phoneText || safeMapsUrl || hasReviewsBtn) && (
           <div style={{
             padding: '12px 16px calc(14px + env(safe-area-inset-bottom, 0px))',
             borderTop: '1px solid var(--border-light, #E2E8F0)',

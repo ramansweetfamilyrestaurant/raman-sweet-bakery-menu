@@ -2041,6 +2041,7 @@ router.delete('/plans/:key', authenticateToken, requireSuperAdmin, async (req, r
     await query("UPDATE restaurants SET plan_tier = $1 WHERE LOWER(plan_tier) = LOWER($2)", [fallbackTier, key]);
     await query('DELETE FROM saas_plans WHERE LOWER(key) = LOWER($1)', [key]);
     invalidatePlansCache();
+    clearSubStatusCache();
     await logAudit(null, 'superadmin', 'Delete SaaS Plan', `Deleted SaaS Plan '${key}' (businesses migrated to '${fallbackTier}')`);
     res.json({ success: true, message: `Plan '${key}' deleted successfully. Assigned businesses safely migrated to ${fallbackTier} plan.` });
   } catch (err) {

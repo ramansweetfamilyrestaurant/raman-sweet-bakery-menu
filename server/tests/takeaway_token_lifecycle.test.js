@@ -94,6 +94,7 @@ async function runTestSuite() {
       slug: testSlug,
       spaceType: 'table',
       spaceNumber: '1',
+      verificationMethod: 'QR',
       qrContextHash: generateQrContextHash(testSlug, 'table', '1', table1Token),
       expiryMinutes: 20
     });
@@ -104,6 +105,7 @@ async function runTestSuite() {
       slug: testSlug,
       spaceType: 'counter',
       spaceNumber: 'COUNTER',
+      verificationMethod: 'QR',
       qrContextHash: generateQrContextHash(testSlug, 'counter', 'COUNTER', counterToken),
       expiryMinutes: 20
     });

@@ -13,6 +13,10 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
   const imageSrc = getDishImageUrl(dish.image);
   const displayName = (lang === 'hi' && dish.name_hi) ? dish.name_hi : dish.name;
   const displayDesc = (lang === 'hi' && dish.description_hi) ? dish.description_hi : dish.description;
+  const dishType = String(dish.type || '').trim().toLowerCase();
+  const isNonVeg = dishType === 'nonveg' || dishType === 'non_veg' || dishType === 'non-veg';
+  const isEgg = dishType === 'egg';
+  const hasValidFullOffer = dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price);
   const hasModifiers = modifiersEnabled !== false && getValidDishModifiers(dish?.modifiers).length > 0;
   const effectiveCartItems = dishCartItems ?? cartItems;
 
@@ -123,6 +127,7 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
 
     return (
       <button
+        type="button"
         key={`add-${portion}`}
         className="tq-tap"
         onClick={(e) => handleAddAction(e, portion)}
@@ -132,7 +137,8 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
             : 'var(--theme-btn-gradient, linear-gradient(135deg, var(--primary-emerald) 0%, var(--gold-primary) 100%))',
           color: isSecondary ? 'var(--theme-text-primary, #92400E)' : 'var(--theme-btn-text, #FFFFFF)',
           border: isSecondary ? '1px solid var(--theme-card-border, #F59E0B)' : 'none',
-          padding: hasHalfPrice ? '4px 11px' : '4px 14px',
+          padding: hasHalfPrice ? '5px 11px' : '5px 14px',
+          minHeight: '30px',
           whiteSpace: 'nowrap',
           borderRadius: 'var(--radius-pill)',
           fontSize: hasHalfPrice ? '0.7rem' : '0.74rem',
@@ -151,9 +157,18 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
 
   return (
     <article
+      tabIndex={0}
       onClick={() => {
         triggerHaptic('light');
         onClick(dish);
+      }}
+      onKeyDown={(e) => {
+        if (e.target.closest('button')) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          triggerHaptic('light');
+          onClick(dish);
+        }
       }}
       style={{
         background: 'var(--theme-card-bg, var(--bg-card, #FFFFFF))',
@@ -179,12 +194,13 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
         backgroundColor: 'var(--bg-secondary)',
         overflow: 'hidden'
       }}>
-        <img 
-          src={imageSrc} 
-          alt={dish.name}
+        <img
+          src={imageSrc}
+          alt={displayName}
           loading="lazy"
           decoding="async"
           onError={(e) => {
+            e.currentTarget.onerror = null;
             e.currentTarget.src = '/images/default-dish.webp';
           }}
           style={{
@@ -214,7 +230,7 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
           {/* Dynamic Dietary Badge */}
           <div style={{
             background: 'rgba(255, 255, 255, 0.96)',
-            border: dish.type === 'nonveg' ? '1px solid #DC2626' : dish.type === 'egg' ? '1px solid #D97706' : '1px solid var(--veg-green)',
+            border: isNonVeg ? '1px solid #DC2626' : isEgg ? '1px solid #D97706' : '1px solid var(--veg-green)',
             borderRadius: 'var(--radius-pill)',
             padding: '1.5px 5px',
             display: 'inline-flex',
@@ -227,7 +243,7 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
             <span style={{
               width: '7px',
               height: '7px',
-              border: dish.type === 'nonveg' ? '1.5px solid #DC2626' : dish.type === 'egg' ? '1.5px solid #D97706' : '1.5px solid var(--veg-green)',
+              border: isNonVeg ? '1.5px solid #DC2626' : isEgg ? '1.5px solid #D97706' : '1.5px solid var(--veg-green)',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -238,22 +254,22 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
                 width: '3.5px',
                 height: '3.5px',
                 borderRadius: '50%',
-                background: dish.type === 'nonveg' ? '#DC2626' : dish.type === 'egg' ? '#D97706' : 'var(--veg-green)'
+                background: isNonVeg ? '#DC2626' : isEgg ? '#D97706' : 'var(--veg-green)'
               }} />
             </span>
             <span style={{
               fontSize: '0.62rem',
               fontWeight: 800,
-              color: dish.type === 'nonveg' ? '#991B1B' : dish.type === 'egg' ? '#92400E' : 'var(--primary-dark-green)',
+              color: isNonVeg ? '#991B1B' : isEgg ? '#92400E' : 'var(--primary-dark-green)',
               textTransform: 'uppercase',
               letterSpacing: '0.2px'
             }}>
-              {dish.type === 'nonveg' ? 'Non-Veg' : dish.type === 'egg' ? 'Egg' : 'Veg'}
+              {isNonVeg ? (lang === 'hi' ? 'नॉन-वेज' : 'Non-Veg') : isEgg ? (lang === 'hi' ? 'एग' : 'Egg') : (lang === 'hi' ? 'वेज' : 'Veg')}
             </span>
           </div>
 
           {/* Special Offer Badge */}
-          {(dish.offer_badge || dish.offer?.offer_badge) && (
+          {(dish.offer_badge || dish.offer?.offer_badge) && hasValidFullOffer && (
             <div style={{
               background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
               color: '#B45309',
@@ -274,7 +290,7 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
           )}
 
           {/* Customizable / Add-ons Badge */}
-          {(hasModifiers || hasHalfPrice) && !(dish.offer_badge || dish.offer?.offer_badge) && filtersVisibility?.customizable !== false && (
+          {(hasModifiers || hasHalfPrice) && !((dish.offer_badge || dish.offer?.offer_badge) && hasValidFullOffer) && filtersVisibility?.customizable !== false && (
             <div style={{
               background: 'var(--theme-badge-bg, rgba(255, 255, 255, 0.95))',
               color: 'var(--theme-badge-text, var(--primary-emerald, #0A2315))',
@@ -379,7 +395,7 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
               fontSize: '0.75rem',
               fontWeight: 800
             }}>
-              Currently Unavailable
+              {lang === 'hi' ? 'फ़िलहाल उपलब्ध नहीं' : 'Currently Unavailable'}
             </span>
           </div>
         )}
