@@ -494,6 +494,28 @@ export function isValidHmacTokenFormat(token) {
   return /^[0-9a-fA-F]{64}$/.test(token.trim());
 }
 
+export const RESERVED_PLATFORM_SLUGS = new Set([
+  'menu', 'admin', 'superadmin', 'super-admin', 'register', 'billing', 'kitchen',
+  'api', 'uploads', 'assets', 'images', 'static', 'favicon', 'robots', 'sitemap',
+  'touchqr-demo', 'default', 'null', 'undefined', 'home', 'index', 'login', 'logout',
+  'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'security', 'contact',
+  'r', 'auth', 'setup', 'onboarding'
+]);
+
+export function sanitizeTenantSlug(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+export function isReservedSlug(rawSlug) {
+  const clean = sanitizeTenantSlug(rawSlug);
+  return !clean || clean.length < 2 || RESERVED_PLATFORM_SLUGS.has(clean);
+}
+
 export default {
   generateHmacQrToken,
   generateLegacyQrToken,
@@ -504,6 +526,9 @@ export default {
   verifyQrToken,
   validateSpaceCapacity,
   isValidQrTokenFormat,
-  isValidHmacTokenFormat
+  isValidHmacTokenFormat,
+  RESERVED_PLATFORM_SLUGS,
+  sanitizeTenantSlug,
+  isReservedSlug
 };
 

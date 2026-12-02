@@ -443,7 +443,7 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
     const trimmedIdentifier = username.trim();
 
     // STRICT ROLE SECURITY: Reject Super Admin attempts on Restaurant Owner login
-    const superCheck = await query("SELECT id FROM admins WHERE username = $1 AND role = 'superadmin'", [trimmedIdentifier]);
+    const superCheck = await query("SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND role = 'superadmin'", [trimmedIdentifier]);
     if (superCheck && superCheck.length > 0) {
       return res.status(403).json({
         error: 'ACCESS_DENIED_ROLE_MISMATCH',
@@ -452,31 +452,46 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
     }
 
     let admins = [];
+    let isSlugScoped = false;
 
-    // 0. If explicit restaurant slug is provided (e.g. from /rama/admin), check if username matches that restaurant first!
+    // 0. If explicit restaurant slug is provided (e.g. from /rama/admin), strictly scope authentication to that tenant!
     if (targetSlug && typeof targetSlug === 'string' && targetSlug.trim() !== '') {
       const cleanSlug = targetSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
       if (!['touchqr-demo', 'menu', 'admin', 'default'].includes(cleanSlug)) {
         const restos = await query('SELECT id, slug, active, name FROM restaurants WHERE LOWER(slug) = LOWER($1) OR LOWER(slug) = LOWER($2)', [targetSlug.trim(), cleanSlug]);
         if (restos && restos.length > 0) {
+          isSlugScoped = true;
           const targetRestoId = restos[0].id;
           admins = await query("SELECT * FROM admins WHERE restaurant_id = $1 AND LOWER(username) = LOWER($2) AND role != 'superadmin'", [targetRestoId, trimmedIdentifier]);
+          if ((!admins || admins.length === 0) && trimmedIdentifier.includes('@')) {
+            const emailResto = await query('SELECT id FROM restaurants WHERE id = $1 AND LOWER(owner_email) = LOWER($2)', [targetRestoId, trimmedIdentifier]);
+            if (emailResto && emailResto.length > 0) {
+              admins = await query("SELECT * FROM admins WHERE restaurant_id = $1 AND role != 'superadmin' ORDER BY id ASC LIMIT 1", [targetRestoId]);
+            }
+          }
         }
       }
     }
 
-    // 1. Try finding admin by case-insensitive username excluding superadmin role
-    if (!admins || admins.length === 0) {
+    // 1. Try finding admin by case-insensitive username excluding superadmin role (only when NOT locked to a specific slug portal)
+    if (!isSlugScoped && (!admins || admins.length === 0)) {
       admins = await query("SELECT * FROM admins WHERE LOWER(username) = LOWER($1) AND role != 'superadmin'", [trimmedIdentifier]);
     }
 
-    // 2. Fallback: Try finding restaurant by slug or phone, then fetch its primary restaurant_admin
-    if (!admins || admins.length === 0) {
+    // 2. Fallback: Try finding restaurant by slug, phone, or owner_email (only when NOT locked to a different slug portal)
+    if (!isSlugScoped && (!admins || admins.length === 0)) {
       const cleanSlug = trimmedIdentifier.toLowerCase().replace(/[^a-z0-9-]/g, '-');
-      const restos = await query('SELECT id, slug, active, name FROM restaurants WHERE (LOWER(slug) = LOWER($1) OR LOWER(slug) = LOWER($2) OR phone = $3) AND LOWER(slug) != \'touchqr-demo\'', [trimmedIdentifier, cleanSlug, trimmedIdentifier]);
+      const restos = await query(
+        "SELECT id, slug, active, name FROM restaurants WHERE (LOWER(slug) = LOWER($1) OR LOWER(slug) = LOWER($2) OR phone = $3 OR LOWER(COALESCE(owner_email, '')) = LOWER($1)) AND LOWER(slug) != 'touchqr-demo' ORDER BY id ASC",
+        [trimmedIdentifier, cleanSlug, trimmedIdentifier]
+      );
       if (restos && restos.length > 0) {
-        const targetRestoId = restos[0].id;
-        admins = await query("SELECT * FROM admins WHERE restaurant_id = $1 AND role != 'superadmin' ORDER BY id ASC LIMIT 1", [targetRestoId]);
+        const matchedIds = restos.map((r) => r.id);
+        const placeholders = matchedIds.map((_, idx) => `$${idx + 1}`).join(', ');
+        admins = await query(
+          `SELECT * FROM admins WHERE restaurant_id IN (${placeholders}) AND role != 'superadmin' ORDER BY CASE WHEN role = 'restaurant_admin' THEN 0 ELSE 1 END, id ASC`,
+          matchedIds
+        );
       }
     }
 
@@ -619,16 +634,38 @@ router.post('/onboarding/complete', authenticateToken, async (req, res) => {
       return res.status(401).json({ error: 'Unauthorized: Valid restaurant session required' });
     }
 
-    const restoRows = await query('SELECT id, name, phone, address FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query('SELECT id, name, phone, address, latitude, longitude, location_initialized FROM restaurants WHERE id = $1', [targetId]);
     const resto = restoRows[0];
     if (!resto || !resto.name || !resto.phone) {
       return res.status(400).json({ error: 'Incomplete restaurant profile. Name and Phone are required before completing onboarding.' });
     }
 
-    await query('UPDATE restaurants SET onboarding_completed = true, location_initialized = true WHERE id = $1', [targetId]);
+    const hasRealGpsCoords = Boolean(
+      resto.latitude != null &&
+      resto.longitude != null &&
+      Number.isFinite(Number(resto.latitude)) &&
+      Number.isFinite(Number(resto.longitude)) &&
+      Number(resto.latitude) !== 0 &&
+      Number(resto.longitude) !== 0 &&
+      Math.abs(Number(resto.latitude)) <= 90 &&
+      Math.abs(Number(resto.longitude)) <= 180
+    );
+    const keepLocInitialized = Boolean(
+      hasRealGpsCoords &&
+      (resto.location_initialized === true || resto.location_initialized === 1 || resto.location_initialized === '1' || resto.location_initialized === 'true')
+    );
+
+    await query('UPDATE restaurants SET onboarding_completed = true, location_initialized = $1 WHERE id = $2', [keepLocInitialized, targetId]);
     clearSubStatusCache(targetId);
 
-    res.json({ success: true, message: 'Onboarding completed successfully!', onboarding_completed: true });
+    await logAudit(
+      targetId,
+      req.user?.role || 'restaurant_admin',
+      'ONBOARDING_COMPLETED',
+      `Tenant onboarding completed (location_initialized=${keepLocInitialized})`
+    );
+
+    res.json({ success: true, message: 'Onboarding completed successfully!', onboarding_completed: true, location_initialized: keepLocInitialized });
   } catch (err) {
     console.error('Onboarding complete error:', err);
     res.status(500).json({ error: 'Failed to complete onboarding' });
@@ -3847,7 +3884,10 @@ router.post('/printers/test', authenticateToken, requireActiveSubscription, asyn
 // Change Admin Password
 router.post('/change-password', authenticateToken, async (req, res) => {
   try {
-    const { currentPassword, newUsername, newPassword } = req.body;
+    const { currentPassword, newUsername, newPassword } = req.body || {};
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+      return res.status(400).json({ error: 'Current password is required' });
+    }
     const adminId = req.user.id;
 
     const admins = await query('SELECT * FROM admins WHERE id = $1', [adminId]);
@@ -3862,25 +3902,32 @@ router.post('/change-password', authenticateToken, async (req, res) => {
     }
 
     let updatedUsername = admin.username;
-    if (newUsername && newUsername.trim() !== '') {
-      const userCheck = await query('SELECT * FROM admins WHERE username = $1 AND id != $2', [newUsername.trim(), adminId]);
+    if (newUsername && typeof newUsername === 'string' && newUsername.trim() !== '') {
+      const cleanNewUser = newUsername.trim();
+      const userCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND id != $2', [cleanNewUser, adminId]);
       if (userCheck.length > 0) {
         return res.status(400).json({ error: 'Username already in use' });
       }
-      updatedUsername = newUsername.trim();
+      updatedUsername = cleanNewUser;
     }
 
     let updatedHash = admin.password_hash;
-    if (newPassword && newPassword.trim() !== '') {
+    let passwordUpdated = false;
+    if (newPassword !== undefined && newPassword !== null && String(newPassword).trim() !== '') {
+      const cleanNewPass = String(newPassword).trim();
+      if (cleanNewPass.length < 4) {
+        return res.status(400).json({ error: 'New password must be at least 4 characters long' });
+      }
       const salt = await bcrypt.genSalt(10);
-      updatedHash = await bcrypt.hash(newPassword.trim(), salt);
+      updatedHash = await bcrypt.hash(cleanNewPass, salt);
+      passwordUpdated = true;
     }
 
     await query('UPDATE admins SET username = $1, password_hash = $2 WHERE id = $3', [updatedUsername, updatedHash, adminId]);
 
     const targetId = admin.restaurant_id || req.user?.restaurant_id;
     const changeSummary = [];
-    if (newPassword && newPassword.trim() !== '') changeSummary.push('password updated');
+    if (passwordUpdated) changeSummary.push('password updated');
     if (updatedUsername !== admin.username) changeSummary.push(`username changed to '${updatedUsername}'`);
     const detailsMsg = changeSummary.length > 0
       ? `Credentials updated for admin '${admin.username}' (${changeSummary.join(', ')})`

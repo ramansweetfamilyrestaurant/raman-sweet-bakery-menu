@@ -4,6 +4,8 @@ import { Smartphone, Bell, TrendingUp, CheckCircle, Star, Building2, Film, Utens
 export default function ProductShowcase({ selectedIndustry = 'restaurant', onSelectIndustry }) {
   const [activeTab, setActiveTab] = useState('qr');
   const [serviceSubMode, setServiceSubMode] = useState('hotel');
+  const [demoOrderPlaced, setDemoOrderPlaced] = useState(false);
+  const [demoRating, setDemoRating] = useState(5);
 
   useEffect(() => {
     if (selectedIndustry === 'hotel') {
@@ -128,8 +130,13 @@ export default function ProductShowcase({ selectedIndustry = 'restaurant', onSel
                     <span style={{ fontSize: '0.75rem', color: '#94A3B8' }}>Total Amount</span>
                     <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#FFF' }}>₹440</div>
                   </div>
-                  <button className="km-btn-gold" style={{ padding: '10px 18px', fontSize: '0.85rem' }}>
-                    Place Order Now →
+                  <button
+                    type="button"
+                    className="km-btn-gold"
+                    onClick={() => setDemoOrderPlaced(prev => !prev)}
+                    style={{ padding: '10px 18px', fontSize: '0.85rem' }}
+                  >
+                    {demoOrderPlaced ? '✓ KOT Sent to Kitchen!' : 'Place Order Now →'}
                   </button>
                 </div>
               </div>
@@ -422,12 +429,29 @@ export default function ProductShowcase({ selectedIndustry = 'restaurant', onSel
 
                 <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginBottom: '16px' }}>
                   {[1, 2, 3, 4, 5].map(s => (
-                    <span key={s} style={{ fontSize: '1.5rem', color: '#F59E0B', cursor: 'pointer' }}>★</span>
+                    <button
+                      key={s}
+                      type="button"
+                      aria-label={`Rate ${s} stars`}
+                      onClick={() => setDemoRating(s)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: '2px 4px',
+                        fontSize: '1.5rem',
+                        color: s <= demoRating ? '#F59E0B' : '#CBD5E1',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ★
+                    </button>
                   ))}
                 </div>
 
-                <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: '8px', padding: '10px', fontSize: '0.78rem', color: '#065F46', textAlign: 'center', fontWeight: 700 }}>
-                  🎉 5-Star Rating Detected! Customer redirected to your Google Maps review page.
+                <div style={{ background: demoRating >= 4 ? '#ECFDF5' : '#FEF3C7', border: demoRating >= 4 ? '1px solid #A7F3D0' : '1px solid #FCD34D', borderRadius: '8px', padding: '10px', fontSize: '0.78rem', color: demoRating >= 4 ? '#065F46' : '#92400E', textAlign: 'center', fontWeight: 700 }}>
+                  {demoRating >= 4
+                    ? `🎉 ${demoRating}-Star Rating Detected! Customer redirected to your Google Maps review page.`
+                    : `💬 ${demoRating}-Star Feedback Captured! Routed privately to Owner Inbox to resolve quickly.`}
                 </div>
               </div>
             </div>

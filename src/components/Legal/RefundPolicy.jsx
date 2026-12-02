@@ -31,7 +31,7 @@ export default function RefundPolicy({ onOpenLogin, onStartTrial }) {
       <section id="free-trial" className="km-legal-section">
         <h2 className="km-legal-h2">1. 16-Day Free Trial Policy</h2>
         <p className="km-legal-p">
-          TouchQR provides a <strong>16-Day Free Trial</strong> for all new restaurant accounts. No credit card, debit card, or payment details are required to begin the trial. This allows restaurant operators to thoroughly evaluate digital menu creation, live kitchen KOT, thermal printing, and smart review tools risk-free prior to financial commitment.
+          TouchQR provides a <strong>16-Day Free Trial</strong> for all new accounts with ₹0 subscription plan charges during the trial window. Signup authorizes a recurring UPI/Card AutoPay mandate for post-trial billing (a standard refundable verification micro-charge may apply per payment gateway rules). You can cancel anytime from your dashboard before the trial expires with zero subscription fee billed.
         </p>
       </section>
 

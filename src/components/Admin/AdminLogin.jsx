@@ -32,14 +32,15 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
       const targetIdentifier = username.trim() || 'My Registered Account';
       const cleanWa = (supportPhone || '919876543210').replace(/[^0-9]/g, '');
       const msg = `Hello Super Admin, I am requesting password recovery assistance for business: ${restaurantName || targetSlug || 'My Business'}. Registered Username / Mobile: ${targetIdentifier}`;
-      window.open(`https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`, '_blank');
+      window.open(`https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
       setSuccessMsg('Opening WhatsApp support for password recovery...');
       return;
     }
 
     setLoading(true);
     try {
-      const rawCandidate = targetSlug || (typeof window !== 'undefined' ? window.location.pathname.split('/')[1] : '');
+      const searchSlug = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('slug') || '').trim() : '';
+      const rawCandidate = targetSlug || searchSlug || (typeof window !== 'undefined' ? window.location.pathname.split('/')[1] : '');
       const slugToPass = ['touchqr-demo', 'menu', 'admin', 'default', 'null', 'undefined'].includes((rawCandidate || '').toLowerCase()) ? '' : rawCandidate;
       const data = await adminLogin(username.trim(), password, slugToPass);
       onLoginSuccess(data.token, data.username, data.slug, data.restaurant);
@@ -58,9 +59,10 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      padding: '24px 16px',
+      padding: '24px 16px calc(24px + env(safe-area-inset-bottom, 0px))',
       position: 'relative',
-      overflow: 'hidden'
+      overflowX: 'hidden',
+      overflowY: 'auto'
     }}>
       {/* Background Ambient Glow */}
       <div style={{

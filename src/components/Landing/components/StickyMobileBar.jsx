@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Sparkles, KeyRound } from 'lucide-react';
 
-export default function StickyMobileBar({ onOpenLogin, onStartTrial }) {
+export default function StickyMobileBar({ trialDays = 16, onOpenLogin, onStartTrial }) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -34,10 +34,10 @@ export default function StickyMobileBar({ onOpenLogin, onStartTrial }) {
       <button 
         onClick={() => onStartTrial('')} 
         className="km-sticky-btn-trial"
-        aria-label="Start Free Trial"
+        aria-label={`Start ${trialDays}-Day Free Trial`}
       >
         <Sparkles size={16} />
-        <span>Start 16-Day Free Trial</span>
+        <span>Start {trialDays}-Day Free Trial</span>
       </button>
     </div>
   );

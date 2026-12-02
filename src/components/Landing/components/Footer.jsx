@@ -22,7 +22,12 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
         <div className="km-footer-grid">
           {/* Brand Column */}
           <div className="km-footer-brand">
-            <div className="km-logo" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+            <button
+              type="button"
+              className="km-logo"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left' }}
+            >
               {logoUrl && !logoErr ? (
                 <img
                   src={logoUrl}
@@ -36,7 +41,7 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
               )}
               <span className="km-logo-text" style={{ color: '#FFF' }}>TouchQR</span>
               <span className="km-logo-tag">SaaS</span>
-            </div>
+            </button>
             <p>
               India’s Premier Smart QR Ordering & Operations Platform for Restaurants, Hotels, Cinemas, Bakeries & Retail.
             </p>
@@ -46,11 +51,11 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
           <div>
             <h4 className="km-footer-title">Product</h4>
             <ul className="km-footer-links">
-              <li><a onClick={() => scrollToSection('features')}>Smart QR Catalogs</a></li>
-              <li><a onClick={() => scrollToSection('features')}>Multi-Space Ordering</a></li>
-              <li><a onClick={() => scrollToSection('features')}>Live Dispatch & KOT</a></li>
-              <li><a onClick={() => scrollToSection('features')}>Smart Google Reviews</a></li>
-              <li><a onClick={() => scrollToSection('features')}>Thermal Invoicing</a></li>
+              <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Smart QR Catalogs</a></li>
+              <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Multi-Space Ordering</a></li>
+              <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Live Dispatch & KOT</a></li>
+              <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Smart Google Reviews</a></li>
+              <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Thermal Invoicing</a></li>
             </ul>
           </div>
 
@@ -58,10 +63,10 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
           <div>
             <h4 className="km-footer-title">Business Owners</h4>
             <ul className="km-footer-links">
-              <li><a onClick={onOpenLogin}>Owner Login</a></li>
-              <li><a onClick={onStartTrial}>Start Free Trial</a></li>
-              <li><a onClick={() => scrollToSection('pricing')}>View SaaS Plans</a></li>
-              <li><a onClick={() => scrollToSection('faq')}>FAQ</a></li>
+              <li><button type="button" onClick={onOpenLogin} style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer' }}>Owner Login</button></li>
+              <li><a href="/register" onClick={(e) => { e.preventDefault(); onStartTrial(); }}>Start Free Trial</a></li>
+              <li><a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>View SaaS Plans</a></li>
+              <li><a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a></li>
             </ul>
           </div>
 
@@ -69,11 +74,11 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
           <div>
             <h4 className="km-footer-title">Legal & Security</h4>
             <ul className="km-footer-links">
-              <li><a onClick={() => navigateRoute('/privacy-policy')}>Privacy Policy</a></li>
-              <li><a onClick={() => navigateRoute('/terms')}>Terms of Service</a></li>
-              <li><a onClick={() => navigateRoute('/refund-policy')}>Refund & Cancellation</a></li>
-              <li><a onClick={() => navigateRoute('/security')}>Security & Data Protection</a></li>
-              <li><a onClick={() => navigateRoute('/contact')}>Contact & Support</a></li>
+              <li><a href="/privacy-policy" onClick={(e) => { e.preventDefault(); navigateRoute('/privacy-policy'); }}>Privacy Policy</a></li>
+              <li><a href="/terms" onClick={(e) => { e.preventDefault(); navigateRoute('/terms'); }}>Terms of Service</a></li>
+              <li><a href="/refund-policy" onClick={(e) => { e.preventDefault(); navigateRoute('/refund-policy'); }}>Refund & Cancellation</a></li>
+              <li><a href="/security" onClick={(e) => { e.preventDefault(); navigateRoute('/security'); }}>Security & Data Protection</a></li>
+              <li><a href="/contact" onClick={(e) => { e.preventDefault(); navigateRoute('/contact'); }}>Contact & Support</a></li>
             </ul>
           </div>
         </div>
@@ -83,14 +88,14 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
             © {new Date().getFullYear()} TouchQR SaaS. All rights reserved. Built for Indian Restaurant Growth.
           </div>
 
-          <div style={{ display: 'flex', gap: '16px' }}>
-            <span onClick={onOpenLogin} style={{ cursor: 'pointer', color: '#D4AF37', fontWeight: 700 }}>
+          <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+            <button type="button" onClick={onOpenLogin} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#D4AF37', fontWeight: 700, fontFamily: 'inherit', fontSize: 'inherit' }}>
               🔑 Owner Login
-            </span>
+            </button>
             <span>•</span>
-            <span onClick={onStartTrial} style={{ cursor: 'pointer', color: '#D4AF37', fontWeight: 700 }}>
+            <a href="/register" onClick={(e) => { e.preventDefault(); onStartTrial(); }} style={{ cursor: 'pointer', color: '#D4AF37', fontWeight: 700, textDecoration: 'none' }}>
               🚀 Start Free Trial
-            </span>
+            </a>
           </div>
         </div>
       </div>

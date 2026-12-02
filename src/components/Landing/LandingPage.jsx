@@ -64,6 +64,22 @@ export default function LandingPage({
       .catch(() => {});
   }, []);
 
+  React.useEffect(() => {
+    const scrollToHash = () => {
+      const h = window.location.hash;
+      if (!h) return;
+      const targetId = h.replace(/^#/, '');
+      if (!targetId) return;
+      setTimeout(() => {
+        const el = document.getElementById(targetId);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    };
+    scrollToHash();
+    window.addEventListener('hashchange', scrollToHash);
+    return () => window.removeEventListener('hashchange', scrollToHash);
+  }, []);
+
   const handleStartTrial = (planKey = '') => {
     const url = planKey ? `/register?plan=${planKey}` : '/register';
     window.history.pushState({}, '', url);
@@ -71,7 +87,7 @@ export default function LandingPage({
   };
 
   const handleLiveDemo = () => {
-    window.open('/touchqr-demo', '_blank');
+    window.open('/touchqr-demo', '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -150,6 +166,7 @@ export default function LandingPage({
 
       {/* High-Conversion Sticky Mobile Action Bar (< 768px) */}
       <StickyMobileBar 
+        trialDays={trialDays}
         onOpenLogin={() => setShowLoginModal(true)} 
         onStartTrial={() => handleStartTrial('')} 
       />
@@ -160,7 +177,7 @@ export default function LandingPage({
       {/* Owner Login & Password Reset Dialog Modal */}
       <OwnerLoginModal
         show={showLoginModal}
-        onClose={() => { setShowLoginModal(false); setLoginMode('login'); }}
+        onClose={() => { setShowLoginModal(false); setLoginMode('login'); setLoginErrMessage(''); setSuccessMessage(''); setAdminPasswordInput(''); }}
         mode={loginMode}
         setMode={setLoginMode}
         usernameInput={loginMode === 'forgot' ? loginSlugInput : adminUsernameInput}

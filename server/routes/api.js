@@ -24,7 +24,7 @@ import { calculateOfferPrice, roundOfferCurrency } from '../../src/utils/offerPr
 import { isCustomDomainHost } from '../../src/utils/customerHelpers.js';
 export { calculateOfferPrice, roundOfferCurrency };
 import { checkExpiredSubscriptions } from '../subscriptionCron.js';
-import { verifyQrToken, normalizeSpaceType, normalizeSpaceNumber, validateSpaceCapacity, generateRestaurantQrSecret, resolveRequestSpaceType } from '../utils/qrSecurity.js';
+import { verifyQrToken, normalizeSpaceType, normalizeSpaceNumber, validateSpaceCapacity, generateRestaurantQrSecret, resolveRequestSpaceType, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
 import { publishOrderLiveEvent, subscribeRestaurantOrders } from '../utils/orderLiveBus.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
 import { sendRestaurantPushNotification } from '../services/pushService.js';
@@ -501,8 +501,8 @@ router.get('/plans', async (req, res) => {
       screens_enabled: isValTrue(p.screens_enabled, true),
       seats_enabled: isValTrue(p.seats_enabled, true),
       counter_ordering_enabled: isValTrue(p.counter_ordering_enabled, String(p.key || '').toLowerCase() !== 'basic'),
-      whatsapp_enabled: isValTrue(p.whatsapp_ordering_enabled ?? p.whatsapp_enabled, true),
-      whatsapp_ordering_enabled: isValTrue(p.whatsapp_ordering_enabled ?? p.whatsapp_enabled, true),
+      whatsapp_enabled: isValTrue((p.whatsapp_enabled === 0 || p.whatsapp_enabled === false || p.whatsapp_enabled === '0') ? p.whatsapp_enabled : (p.whatsapp_ordering_enabled ?? p.whatsapp_enabled), true),
+      whatsapp_ordering_enabled: isValTrue((p.whatsapp_enabled === 0 || p.whatsapp_enabled === false || p.whatsapp_enabled === '0') ? p.whatsapp_enabled : (p.whatsapp_ordering_enabled ?? p.whatsapp_enabled), true),
       direct_ordering_enabled: isValTrue(p.direct_ordering_enabled, false),
       google_reviews_enabled: isValTrue(p.google_reviews_enabled, true),
       kds_enabled: isValTrue(p.kds_enabled, false),
@@ -5202,6 +5202,10 @@ router.post('/register/pre-validate', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: 'Owner Username is required!' });
     }
 
+    if (RESERVED_PLATFORM_SLUGS.has(sanitizeTenantSlug(name))) {
+      return res.status(400).json({ error: 'Business Name cannot use a reserved platform route name (e.g. Admin, Menu, Kitchen, Register).' });
+    }
+
     if (!owner_password || owner_password.length < 4) {
       return res.status(400).json({ error: 'Password must be at least 4 characters long!' });
     }
@@ -5212,15 +5216,57 @@ router.post('/register/pre-validate', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: `Mobile number '${phone}' is already registered with another restaurant!` });
     }
 
-    const adminCheck = await query('SELECT id FROM admins WHERE username = $1', [owner_username.trim()]);
+    const cleanUsername = owner_username.trim();
+    const adminCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1)', [cleanUsername]);
     if (adminCheck.length > 0) {
       return res.status(400).json({ error: `Username '${owner_username}' is already taken! Please choose a different username.` });
     }
 
-    res.json({ valid: true, cleanPhone, owner_username: owner_username.trim() });
+    res.json({ valid: true, cleanPhone, owner_username: cleanUsername });
   } catch (err) {
     console.error('Registration pre-validation error:', err);
     res.status(500).json({ error: 'Registration validation failed' });
+  }
+});
+
+// POST /api/contact - Public Contact / Onboarding Support Submission
+router.post('/contact', registrationRateLimiter, async (req, res) => {
+  try {
+    const { name, email, phone, subject, restaurantName, message } = req.body || {};
+    const cleanName = String(name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPhone = String(phone || '').trim().slice(0, 40);
+    const cleanSubject = String(subject || '').trim();
+    const cleanRestoName = String(restaurantName || '').trim().slice(0, 200);
+    const cleanMessage = String(message || '').trim();
+
+    if (!cleanName || cleanName.length < 2) {
+      return res.status(400).json({ error: 'invalid_name', message: 'Please enter your full name.' });
+    }
+    if (cleanEmail && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 200)) {
+      return res.status(400).json({ error: 'invalid_email', message: 'Please enter a valid email address.' });
+    }
+    const cleanDigits = cleanPhone.replace(/[^0-9]/g, '');
+    if (!cleanEmail && cleanDigits.length < 7) {
+      return res.status(400).json({ error: 'invalid_contact', message: 'Please provide a valid phone number or email address.' });
+    }
+    if (!cleanSubject || cleanSubject.length < 2) {
+      return res.status(400).json({ error: 'invalid_subject', message: 'Please select a topic or subject.' });
+    }
+    if (!cleanMessage || cleanMessage.length < 5) {
+      return res.status(400).json({ error: 'invalid_message', message: 'Please describe your query in detail.' });
+    }
+
+    const inserted = await query(
+      `INSERT INTO contact_requests (name, email, phone, subject, restaurant_name, message)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [cleanName.slice(0, 150), cleanEmail || null, cleanPhone || null, cleanSubject.slice(0, 255), cleanRestoName || null, cleanMessage.slice(0, 4000)]
+    );
+    const requestId = inserted?.[0]?.id || inserted?.lastInsertRowid || null;
+    res.json({ success: true, id: requestId, message: 'Support request submitted successfully.' });
+  } catch (err) {
+    console.error('Contact request submission error:', err);
+    res.status(500).json({ error: 'contact_submit_failed', message: 'Failed to submit support request.' });
   }
 });
 

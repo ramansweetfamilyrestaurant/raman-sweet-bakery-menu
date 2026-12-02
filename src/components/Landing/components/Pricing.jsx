@@ -400,7 +400,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
           </div>
           <h2 className="km-title-lg">Simple, Industry-Tailored Pricing</h2>
           <p className="km-subtitle">
-            Every plan includes a <strong>{trialDays}-Day Free Trial</strong>. No credit card required. Cancel anytime.
+            Every plan includes a <strong>{trialDays}-Day Free Trial</strong>. AutoPay mandate setup required · Cancel anytime before billing.
           </p>
 
           {/* Industry Vertical Selector Tabs */}
@@ -495,7 +495,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
                       type="button"
                       onClick={() => toggleShowMore(plan.key)}
                       style={{
-                        background: 'none', border: 'none', color: '#38BDF8', fontSize: '0.78rem',
+                        background: 'none', border: 'none', color: '#0369A1', fontSize: '0.78rem',
                         fontWeight: 800, cursor: 'pointer', padding: '4px 0 16px 0', display: 'block'
                       }}
                     >

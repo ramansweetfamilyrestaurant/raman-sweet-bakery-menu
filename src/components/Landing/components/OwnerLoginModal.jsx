@@ -21,6 +21,7 @@ export default function OwnerLoginModal({
   onSubmitResetPassword
 }) {
   const [supportPhone, setSupportPhone] = React.useState('919876543210');
+  const [dynamicTrialDays, setDynamicTrialDays] = React.useState(16);
 
   React.useEffect(() => {
     fetch('/api/settings')
@@ -29,9 +30,32 @@ export default function OwnerLoginModal({
         if (data && data.support_whatsapp) {
           setSupportPhone(data.support_whatsapp);
         }
+        const td = parseInt(data?.default_trial_days, 10);
+        if (Number.isFinite(td) && td > 0) setDynamicTrialDays(td);
       })
       .catch(() => { });
   }, []);
+
+  React.useEffect(() => {
+    if (!show) return;
+    const prevOverflow = typeof document !== 'undefined' ? document.body.style.overflow : '';
+    if (typeof document !== 'undefined') document.body.style.overflow = 'hidden';
+    const focusTimer = setTimeout(() => {
+      if (typeof document !== 'undefined') {
+        const el = document.getElementById('owner-login-username');
+        if (el) el.focus();
+      }
+    }, 30);
+    const handleEsc = (e) => {
+      if (e.key === 'Escape' && onClose) onClose();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleEsc);
+      if (typeof document !== 'undefined') document.body.style.overflow = prevOverflow;
+    };
+  }, [show, onClose]);
 
   if (!show) return null;
 
@@ -40,7 +64,10 @@ export default function OwnerLoginModal({
     if (mode === 'login') {
       onSubmitLogin(e);
     } else {
-      onSubmitResetPassword(e);
+      const cleanWa = (supportPhone || '919876543210').replace(/[^0-9]/g, '');
+      const waUrl = `https://wa.me/${cleanWa}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my TouchQR business: ' + (usernameInput || ''))}`;
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+      if (setSuccessMessage) setSuccessMessage('Opening WhatsApp support for password recovery...');
     }
   };
 
@@ -55,6 +82,9 @@ export default function OwnerLoginModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="owner-login-modal-title"
         onClick={e => e.stopPropagation()}
         style={{
           background: 'linear-gradient(145deg, #0A2315 0%, #0F321E 100%)',
@@ -67,6 +97,7 @@ export default function OwnerLoginModal({
       >
         {/* Close Button */}
         <button
+          type="button"
           onClick={onClose}
           style={{
             position: 'absolute', top: '14px', right: '14px',
@@ -91,13 +122,13 @@ export default function OwnerLoginModal({
             {mode === 'forgot' ? <Lock size={26} /> : <KeyRound size={26} />}
           </div>
 
-          <h2 style={{ fontSize: '1.35rem', fontWeight: 900, color: '#FFD700', margin: '0 0 6px 0', letterSpacing: '-0.3px' }}>
+          <h2 id="owner-login-modal-title" style={{ fontSize: '1.35rem', fontWeight: 900, color: '#FFD700', margin: '0 0 6px 0', letterSpacing: '-0.3px' }}>
             {mode === 'forgot' ? 'Reset Admin Password' : 'TouchQR Business Login'}
           </h2>
 
           <p style={{ fontSize: '0.84rem', color: '#94A3B8', margin: 0, lineHeight: 1.4 }}>
             {mode === 'forgot'
-              ? 'Enter your business slug/username and your new desired password.'
+              ? 'Enter your business slug or username to verify account recovery via Super Admin WhatsApp support.'
               : 'Access your TouchQR digital ordering, operations & growth hub.'}
           </p>
         </div>
@@ -157,10 +188,11 @@ export default function OwnerLoginModal({
         {/* Login / Reset Password Form */}
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 900, color: '#D4AF37', marginBottom: '6px', letterSpacing: '0.5px' }}>
-              {mode === 'forgot' ? 'BUSINESS SLUG OR USERNAME *' : 'BUSINESS ADMIN USERNAME *'}
+            <label htmlFor="owner-login-username" style={{ display: 'block', fontSize: '0.75rem', fontWeight: 900, color: '#D4AF37', marginBottom: '6px', letterSpacing: '0.5px' }}>
+              {mode === 'forgot' ? 'BUSINESS SLUG OR USERNAME *' : 'BUSINESS ADMIN USERNAME / EMAIL *'}
             </label>
             <input
+              id="owner-login-username"
               type="text"
               required
               value={usernameInput}
@@ -216,7 +248,7 @@ export default function OwnerLoginModal({
           ) : (
             <div style={{ marginBottom: '20px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <label style={{ fontSize: '0.75rem', fontWeight: 900, color: '#D4AF37', letterSpacing: '0.5px' }}>
+                <label htmlFor="owner-login-password" style={{ fontSize: '0.75rem', fontWeight: 900, color: '#D4AF37', letterSpacing: '0.5px' }}>
                   PASSWORD *
                 </label>
                 <button
@@ -228,6 +260,7 @@ export default function OwnerLoginModal({
                 </button>
               </div>
               <input
+                id="owner-login-password"
                 type="password"
                 required
                 value={passwordInput}
@@ -280,14 +313,16 @@ export default function OwnerLoginModal({
         <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.08)', textAlign: 'center' }}>
           <span style={{ fontSize: '0.82rem', color: '#94A3B8' }}>Don't have a TouchQR account yet? </span>
           <a
-            onClick={() => {
+            href="/register"
+            onClick={(e) => {
+              e.preventDefault();
               onClose();
               window.history.pushState({}, '', '/register');
               window.dispatchEvent(new PopStateEvent('popstate'));
             }}
             style={{ fontSize: '0.82rem', color: '#FFD700', fontWeight: 900, cursor: 'pointer', textDecoration: 'underline' }}
           >
-            Start 16-Day Free Trial →
+            Start {dynamicTrialDays}-Day Free Trial →
           </a>
         </div>
       </div>

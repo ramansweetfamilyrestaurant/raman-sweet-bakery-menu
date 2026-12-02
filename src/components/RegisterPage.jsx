@@ -15,7 +15,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
     agree_terms: false
   });
 
-  const [trialDays, setTrialDays] = useState(null);
+  const [trialDays, setTrialDays] = useState(16);
   const [plans, setPlans] = useState([]);
   const [logoUrl, setLogoUrl] = useState(() => {
     let cached = '';
@@ -26,7 +26,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const p = params.get('plan') || localStorage.getItem('selected_plan_tier') || sessionStorage.getItem('selected_plan_tier');
+    const paramPlan = params.get('plan');
+    const cleanParamPlan = paramPlan ? paramPlan.toLowerCase().trim() : '';
+    const p = cleanParamPlan || sessionStorage.getItem('selected_plan_tier') || localStorage.getItem('selected_plan_tier');
     if (p) {
       const cleanP = p.toLowerCase().trim();
       let derivedBiz = 'restaurant';
@@ -36,7 +38,11 @@ export default function RegisterPage({ onRegisterSuccess }) {
     }
     const err = params.get('error');
     if (err) {
-      setError(decodeURIComponent(err));
+      try {
+        setError(decodeURIComponent(err));
+      } catch {
+        setError(err);
+      }
     }
   }, []);
 
@@ -44,15 +50,48 @@ export default function RegisterPage({ onRegisterSuccess }) {
     setLogoErr(false);
   }, [logoUrl]);
 
+  const cashfreePromiseRef = React.useRef(null);
+  const ensureCashfreeLoaded = () => {
+    if (typeof window === 'undefined') return Promise.resolve(null);
+    if (typeof window.Cashfree === 'function') return Promise.resolve(window.Cashfree);
+    if (cashfreePromiseRef.current) return cashfreePromiseRef.current;
+
+    cashfreePromiseRef.current = new Promise((resolve) => {
+      const existing = document.querySelector('script[src="https://sdk.cashfree.com/js/v3/cashfree.js"]');
+      if (existing && !existing.dataset.loading) {
+        existing.remove();
+      }
+
+      const targetScript = existing && existing.dataset.loading ? existing : document.createElement('script');
+      const handleLoad = () => {
+        delete targetScript.dataset.loading;
+        resolve(window.Cashfree || null);
+      };
+      const handleError = () => {
+        delete targetScript.dataset.loading;
+        targetScript.remove();
+        cashfreePromiseRef.current = null;
+        resolve(null);
+      };
+
+      if (targetScript === existing) {
+        existing.addEventListener('load', handleLoad, { once: true });
+        existing.addEventListener('error', handleError, { once: true });
+        return;
+      }
+
+      targetScript.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+      targetScript.async = true;
+      targetScript.dataset.loading = '1';
+      targetScript.addEventListener('load', handleLoad, { once: true });
+      targetScript.addEventListener('error', handleError, { once: true });
+      document.body.appendChild(targetScript);
+    });
+    return cashfreePromiseRef.current;
+  };
+
   useEffect(() => {
-    if (!window.Cashfree) {
-      const script = document.createElement('script');
-      script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
-      script.async = true;
-      script.onload = () => console.log('⚡ Cashfree JS SDK loaded eagerly on RegisterPage');
-      script.onerror = () => console.warn('⚠️ Cashfree JS SDK load error on RegisterPage');
-      document.body.appendChild(script);
-    }
+    ensureCashfreeLoaded();
   }, []);
 
   useEffect(() => {
@@ -185,7 +224,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || 'Pre-registration payment setup failed. Please check details and try again.');
+        throw new Error(data.message || data.error || 'Pre-registration payment setup failed. Please check details and try again.');
       }
 
       // Mode A: Direct redirect if auth_url is returned
@@ -196,18 +235,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
 
       const sessionId = data.subscription_session_id;
 
-      // Ensure Cashfree SDK is loaded
-      let cfInstance = window.Cashfree;
-      if (!cfInstance) {
-        await new Promise((resolve) => {
-          const script = document.createElement('script');
-          script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
-          script.onload = () => resolve(true);
-          script.onerror = () => resolve(false);
-          document.body.appendChild(script);
-        });
-        cfInstance = window.Cashfree;
-      }
+      // Ensure Cashfree SDK is loaded (reusing in-flight loader promise)
+      const cfInstance = await ensureCashfreeLoaded();
 
       // Mode B: Official Cashfree JS SDK v3 Subscriptions Checkout
       if (sessionId && typeof cfInstance === 'function') {
@@ -231,7 +260,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
         if (checkoutResult?.error) {
           throw new Error(checkoutResult.error.message || 'Cashfree authorization was cancelled or failed.');
         }
-        return;
+        throw new Error('Checkout window did not complete redirect. Please retry mandate authorization.');
       }
 
       throw new Error('Cashfree payment SDK unavailable. Please refresh the page and try again.');
@@ -278,7 +307,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
             <button
               onClick={() => {
                 const msg = `Hello Super Admin, I registered my business '${pendingApprovalData.restaurant?.name}' (Username: ${pendingApprovalData.username}). Please approve my account.`;
-                window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+                window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
               }}
               style={{
                 width: '100%', padding: '14px', borderRadius: '12px', border: 'none',
@@ -326,9 +355,10 @@ export default function RegisterPage({ onRegisterSuccess }) {
         width: '100%', maxWidth: '960px', display: 'flex', justifyContent: 'space-between',
         alignItems: 'center', marginBottom: '24px', zIndex: 10
       }}>
-        <div 
+        <button
+          type="button"
           onClick={() => { window.location.href = '/'; }}
-          style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
+          style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', background: 'transparent', border: 'none', padding: 0 }}
         >
           {logoUrl && !logoErr ? (
             <img
@@ -344,7 +374,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
           <span style={{ fontSize: '1.2rem', fontWeight: 900, color: '#FFF', letterSpacing: '-0.3px' }}>
             TouchQR <span style={{ color: '#D4AF37', fontSize: '0.75rem', fontWeight: 800 }}>SaaS</span>
           </span>
-        </div>
+        </button>
 
         <div style={{ display: 'flex', gap: '10px' }}>
           <button
@@ -385,7 +415,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
             borderRadius: '50px', padding: '6px 14px', fontSize: '0.76rem', fontWeight: 800,
             color: '#DFBA67', marginBottom: '16px'
           }}>
-            <Sparkles size={14} /> {trialDays ? `${trialDays}-DAY ` : ''}FREE TRIAL • ₹0 TODAY
+            <Sparkles size={14} /> {trialDays ? `${trialDays}-DAY ` : ''}FREE TRIAL • ₹0 PLAN FEE TODAY
           </div>
 
           <h1 style={{ fontSize: 'clamp(1.55rem, 6vw, 2.1rem)', fontWeight: 900, lineHeight: 1.2, marginBottom: '14px', letterSpacing: '-0.5px' }}>
@@ -430,7 +460,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
             Create Business Account 🚀
           </h2>
           <p style={{ fontSize: '0.8rem', color: '#9CA3AF', textAlign: 'center', margin: '0 0 20px 0' }}>
-            Instant setup • {trialDays ? `${trialDays}-day ` : ''}unrestricted trial access
+            Instant setup • {trialDays ? `${trialDays}-day ` : ''}trial · AutoPay mandate · Cancel anytime
           </p>
 
           {error && (
@@ -446,12 +476,13 @@ export default function RegisterPage({ onRegisterSuccess }) {
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {/* Business / Outlet Name */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
+              <label htmlFor="reg-name" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
                 BUSINESS / OUTLET NAME *
               </label>
               <div style={{ position: 'relative' }}>
                 <Store size={16} color="#9CA3AF" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input
+                  id="reg-name"
                   type="text"
                   required
                   placeholder="e.g. Royal Sweets & Bakery, Cafe Mocha, Grand Palace"
@@ -471,12 +502,13 @@ export default function RegisterPage({ onRegisterSuccess }) {
 
             {/* Owner Full Name */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
+              <label htmlFor="reg-owner-name" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
                 OWNER FULL NAME *
               </label>
               <div style={{ position: 'relative' }}>
                 <User size={16} color="#9CA3AF" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input
+                  id="reg-owner-name"
                   type="text"
                   required
                   placeholder="e.g. Rahul Sharma"
@@ -493,12 +525,13 @@ export default function RegisterPage({ onRegisterSuccess }) {
 
             {/* Phone Number */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
+              <label htmlFor="reg-phone" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
                 MOBILE / WHATSAPP NUMBER *
               </label>
               <div style={{ position: 'relative' }}>
                 <Phone size={16} color="#9CA3AF" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input
+                  id="reg-phone"
                   type="tel"
                   required
                   maxLength={10}
@@ -516,12 +549,13 @@ export default function RegisterPage({ onRegisterSuccess }) {
 
             {/* Owner Email Address (Optional) */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
+              <label htmlFor="reg-email" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
                 EMAIL ADDRESS <span style={{ color: '#9CA3AF', fontWeight: 600, fontSize: '0.7rem' }}>(OPTIONAL)</span>
               </label>
               <div style={{ position: 'relative' }}>
                 <Mail size={16} color="#9CA3AF" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input
+                  id="reg-email"
                   type="email"
                   placeholder="e.g. owner@example.com"
                   value={formData.owner_email || ''}
@@ -537,12 +571,13 @@ export default function RegisterPage({ onRegisterSuccess }) {
 
             {/* Owner Username */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
+              <label htmlFor="reg-username" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
                 ADMIN LOGIN USERNAME *
               </label>
               <div style={{ position: 'relative' }}>
                 <User size={16} color="#9CA3AF" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input
+                  id="reg-username"
                   type="text"
                   required
                   placeholder="Choose admin username (e.g. royalsweets)"
@@ -560,12 +595,13 @@ export default function RegisterPage({ onRegisterSuccess }) {
             {/* Password & Confirm Password Grid */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '10px' }}>
               <div style={{ minWidth: 0 }}>
-                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
+                <label htmlFor="reg-password" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
                   PASSWORD *
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Lock size={15} color="#9CA3AF" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
                   <input
+                    id="reg-password"
                     type="password"
                     required
                     placeholder="Min 4 chars"
@@ -581,12 +617,13 @@ export default function RegisterPage({ onRegisterSuccess }) {
               </div>
 
               <div style={{ minWidth: 0 }}>
-                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
+                <label htmlFor="reg-confirm-password" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
                   CONFIRM *
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Lock size={15} color="#9CA3AF" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
                   <input
+                    id="reg-confirm-password"
                     type="password"
                     required
                     placeholder="Repeat password"
@@ -675,7 +712,18 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   key: p.key,
                   name: p.name?.replace(/\s*\(.*\)/, '') || p.key,
                   price: `₹${p.price}/mo`,
-                  quota: (() => { const ind = (p.industry || (p.key.startsWith("hotel") ? "hotel" : p.key.startsWith("cinema") ? "cinema" : "restaurant")).toLowerCase(); if (ind === "hotel") return p.max_rooms && Number(p.max_rooms) < 1000 ? `${p.max_rooms} Rooms` : "Unlimited"; if (ind === "cinema") return p.max_screens && Number(p.max_screens) < 100 ? `${p.max_screens} Scrn` : "Multiplex"; return p.max_tables && Number(p.max_tables) < 1000 ? `${p.max_tables} Tbl` : "Unlimited"; })(),
+                  quota: (() => {
+                    const ind = (p.industry || (p.key.startsWith('hotel') ? 'hotel' : p.key.startsWith('cinema') ? 'cinema' : 'restaurant')).toLowerCase();
+                    if (ind === 'hotel') return p.max_rooms && Number(p.max_rooms) < 1000 ? `${p.max_rooms} Rooms` : 'Unlimited';
+                    if (ind === 'cinema') {
+                      const hasFiniteScreens = p.max_screens && Number(p.max_screens) < 100;
+                      const hasFiniteSeats = p.max_seats && Number(p.max_seats) < 5000;
+                      if (hasFiniteScreens && hasFiniteSeats) return `${p.max_screens} Scrn · ${p.max_seats} Seats`;
+                      if (hasFiniteScreens) return `${p.max_screens} Scrn`;
+                      return 'Multiplex';
+                    }
+                    return p.max_tables && Number(p.max_tables) < 1000 ? `${p.max_tables} Tbl` : 'Unlimited';
+                  })(),
                   popular: p.key.endsWith('_pro') || p.key === 'pro'
                 })) : defaultFallbackPlans;
 
@@ -747,11 +795,14 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 <span>Creating Account... ⏳</span>
               ) : (
                 <>
-                  <span>🚀 Register & Continue to Free Trial</span>
+                  <span>🚀 Register & Authorize AutoPay Trial</span>
                   <ArrowRight size={18} />
                 </>
               )}
             </button>
+            <p style={{ margin: '6px 0 0 0', fontSize: '0.7rem', color: '#9CA3AF', textAlign: 'center', lineHeight: 1.4 }}>
+              ₹0 plan charge during your {trialDays || 16}-day trial. Cancel anytime before renewal.
+            </p>
           </form>
         </div>
       </div>

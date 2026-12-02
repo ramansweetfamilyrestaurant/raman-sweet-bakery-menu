@@ -83,12 +83,23 @@ export default function LocationPickerModal({
   const circleRef = useRef(null);
   const tileLayerRef = useRef(null);
   const searchTimeoutRef = useRef(null);
+  const searchAbortRef = useRef(null);
   const gpsWatchIdRef = useRef(null);
   const gpsMaxTimerRef = useRef(null);
+  const isMountedRef = useRef(true);
+  const isOpenRef = useRef(Boolean(isOpen));
+  const gpsSeqRef = useRef(0);
+  const searchSeqRef = useRef(0);
+
+  useEffect(() => {
+    isOpenRef.current = Boolean(isOpen);
+  }, [isOpen]);
 
   // Synchronize incoming initial props & clean up Leaflet map / timers on close
   useEffect(() => {
     if (!isOpen) {
+      gpsSeqRef.current += 1;
+      searchSeqRef.current += 1;
       if (gpsWatchIdRef.current !== null && navigator.geolocation) {
         try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
         gpsWatchIdRef.current = null;
@@ -100,6 +111,10 @@ export default function LocationPickerModal({
       if (searchTimeoutRef.current) {
         clearTimeout(searchTimeoutRef.current);
         searchTimeoutRef.current = null;
+      }
+      if (searchAbortRef.current) {
+        try { searchAbortRef.current.abort(); } catch {}
+        searchAbortRef.current = null;
       }
       if (mapInstanceRef.current) {
         try { mapInstanceRef.current.remove(); } catch {}
@@ -122,6 +137,13 @@ export default function LocationPickerModal({
     setRadiusMeters(nextRadius);
     setSearchQuery(initialAddress || '');
     setSearchResults([]);
+    setMapLayerType('street');
+    setUserLivePos(null);
+    setAcquisitionState('idle');
+    setStatusMsg('');
+    setAccuracyMeters(null);
+    setIsManualAdjusted(false);
+    setSamplesProgress({ current: 0, total: 6, bestAcc: 999 });
   }, [isOpen, initialLat, initialLng, initialRadius, initialAddress]);
 
   useEffect(() => {
@@ -134,13 +156,21 @@ export default function LocationPickerModal({
   }, [isOpen, onClose]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
+      isOpenRef.current = false;
+      gpsSeqRef.current += 1;
+      searchSeqRef.current += 1;
       if (gpsWatchIdRef.current !== null && navigator.geolocation) {
         try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
         gpsWatchIdRef.current = null;
       }
       if (gpsMaxTimerRef.current) clearTimeout(gpsMaxTimerRef.current);
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+      if (searchAbortRef.current) {
+        try { searchAbortRef.current.abort(); } catch {}
+      }
       if (mapInstanceRef.current) {
         try { mapInstanceRef.current.remove(); } catch {}
         mapInstanceRef.current = null;
@@ -148,13 +178,17 @@ export default function LocationPickerModal({
     };
   }, []);
 
-  // Initialize and update Leaflet Map
+  // Initialize Leaflet Map once when modal opens (do not re-run view resets on every drag/input change)
   useEffect(() => {
     if (!isOpen || !mapContainerRef.current) return;
 
+    const initLat = parseFiniteCoord(initialLat, 26.6500);
+    const initLng = parseFiniteCoord(initialLng, 86.5800);
+    const initRadius = parseFiniteCoord(initialRadius, 500);
+
     if (!mapInstanceRef.current) {
       const map = L.map(mapContainerRef.current, {
-        center: [lat, lng],
+        center: [initLat, initLng],
         zoom: 17,
         zoomControl: true
       });
@@ -165,19 +199,21 @@ export default function LocationPickerModal({
         maxZoom: 20,
       }).addTo(map);
       streetLayer.on('tileerror', () => {
-        setStatusMsg('⚠️ Map tiles failed to load (offline or blocked) — you can still enter coordinates directly.');
+        if (isMountedRef.current) {
+          setStatusMsg('⚠️ Map tiles failed to load (offline or blocked) — you can still enter coordinates directly.');
+        }
       });
       tileLayerRef.current = streetLayer;
 
       // Draggable Restaurant Marker
-      const marker = L.marker([lat, lng], {
+      const marker = L.marker([initLat, initLng], {
         draggable: true,
         icon: restaurantIcon
       }).addTo(map);
 
       // Geofence Circle Radius
-      const circle = L.circle([lat, lng], {
-        radius: radiusMeters,
+      const circle = L.circle([initLat, initLng], {
+        radius: initRadius,
         color: '#DFBA67',
         fillColor: '#DFBA67',
         fillOpacity: 0.16,
@@ -218,11 +254,11 @@ export default function LocationPickerModal({
       markerRef.current = marker;
       circleRef.current = circle;
     } else {
-      mapInstanceRef.current.setView([lat, lng], mapInstanceRef.current.getZoom() || 17);
-      if (markerRef.current) markerRef.current.setLatLng([lat, lng]);
+      mapInstanceRef.current.setView([initLat, initLng], mapInstanceRef.current.getZoom() || 17);
+      if (markerRef.current) markerRef.current.setLatLng([initLat, initLng]);
       if (circleRef.current) {
-        circleRef.current.setLatLng([lat, lng]);
-        circleRef.current.setRadius(radiusMeters);
+        circleRef.current.setLatLng([initLat, initLng]);
+        circleRef.current.setRadius(initRadius);
       }
     }
 
@@ -231,7 +267,14 @@ export default function LocationPickerModal({
     }, 250);
 
     return () => clearTimeout(timer);
-  }, [isOpen, lat, lng, radiusMeters]);
+  }, [isOpen, initialLat, initialLng, initialRadius]);
+
+  // Keep geofence circle radius in sync without resetting map pan/zoom
+  useEffect(() => {
+    if (circleRef.current) {
+      circleRef.current.setRadius(radiusMeters);
+    }
+  }, [radiusMeters]);
 
   // Switch Map Layer (Street vs HD Aerial Satellite)
   const switchMapLayer = (type) => {
@@ -296,26 +339,36 @@ export default function LocationPickerModal({
       return;
     }
 
+    const mySeq = ++gpsSeqRef.current;
+    if (gpsWatchIdRef.current !== null) {
+      try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
+      gpsWatchIdRef.current = null;
+    }
+    if (gpsMaxTimerRef.current) {
+      clearTimeout(gpsMaxTimerRef.current);
+      gpsMaxTimerRef.current = null;
+    }
+
     setAcquisitionState('detecting');
     setStatusMsg('🛰️ Contacting GPS satellites & network location providers...');
     setAccuracyMeters(null);
     setSamplesProgress({ current: 0, total: 6, bestAcc: 999 });
 
     const collectedReadings = [];
-    let watchId = null;
     let finished = false;
 
     const finalize = () => {
       if (finished) return;
       finished = true;
-      if (watchId !== null) {
-        try { navigator.geolocation.clearWatch(watchId); } catch {}
+      if (gpsWatchIdRef.current !== null) {
+        try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
         gpsWatchIdRef.current = null;
       }
       if (gpsMaxTimerRef.current) {
         clearTimeout(gpsMaxTimerRef.current);
         gpsMaxTimerRef.current = null;
       }
+      if (!isMountedRef.current || !isOpenRef.current || gpsSeqRef.current !== mySeq) return;
 
       if (collectedReadings.length === 0) {
         setAcquisitionState('error');
@@ -323,11 +376,9 @@ export default function LocationPickerModal({
         return;
       }
 
-      // Filter out low accuracy outliers (> 300m) if we have better readings
       const validReadings = collectedReadings.filter(r => r.accuracy <= 300);
       const readingsToUse = validReadings.length > 0 ? validReadings : collectedReadings;
 
-      // Inverse-Variance Weighted Centroid Calculation
       let weightedLatSum = 0;
       let weightedLngSum = 0;
       let totalWeight = 0;
@@ -364,12 +415,20 @@ export default function LocationPickerModal({
       }
     };
 
-    // Safety timeout: 4.5 seconds maximum acquisition window
-    const maxTimer = setTimeout(finalize, 4500);
+    // Safety timeout: 7 seconds total acquisition window (> 6s getCurrentPosition timeout)
+    const maxTimer = setTimeout(finalize, 7000);
     gpsMaxTimerRef.current = maxTimer;
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (finished || !isMountedRef.current || !isOpenRef.current || gpsSeqRef.current !== mySeq) {
+          clearTimeout(maxTimer);
+          if (gpsWatchIdRef.current !== null && navigator.geolocation) {
+            try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
+            gpsWatchIdRef.current = null;
+          }
+          return;
+        }
         const initLat = pos.coords.latitude;
         const initLng = pos.coords.longitude;
         const initAcc = pos.coords.accuracy || 999;
@@ -378,7 +437,6 @@ export default function LocationPickerModal({
         collectedReadings.push({ lat: initLat, lng: initLng, accuracy: initAcc });
         setSamplesProgress({ current: 1, total: 6, bestAcc: Math.round(initAcc) });
 
-        // If initial fix is already sub-15m military/RTK grade, finalize fast!
         if (initAcc <= 15) {
           clearTimeout(maxTimer);
           gpsMaxTimerRef.current = null;
@@ -390,8 +448,15 @@ export default function LocationPickerModal({
         setStatusMsg(`📡 Refining multi-sample satellite lock (±${Math.round(initAcc)}m)...`);
 
         const startTime = Date.now();
-        watchId = navigator.geolocation.watchPosition(
+        gpsWatchIdRef.current = navigator.geolocation.watchPosition(
           (watchPos) => {
+            if (finished || !isMountedRef.current || !isOpenRef.current || gpsSeqRef.current !== mySeq) {
+              if (gpsWatchIdRef.current !== null && navigator.geolocation) {
+                try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
+                gpsWatchIdRef.current = null;
+              }
+              return;
+            }
             const wLat = watchPos.coords.latitude;
             const wLng = watchPos.coords.longitude;
             const wAcc = watchPos.coords.accuracy || 999;
@@ -420,11 +485,11 @@ export default function LocationPickerModal({
           },
           { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
         );
-        gpsWatchIdRef.current = watchId;
       },
       (err) => {
         clearTimeout(maxTimer);
         gpsMaxTimerRef.current = null;
+        if (finished || !isMountedRef.current || !isOpenRef.current || gpsSeqRef.current !== mySeq) return;
         if (err.code === 1) { // PERMISSION_DENIED
           setAcquisitionState('error');
           setStatusMsg('🔒 Location permission denied. Please allow location in browser settings or search address.');
@@ -444,6 +509,12 @@ export default function LocationPickerModal({
   const handleAddressInputChange = (val) => {
     setSearchQuery(val);
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    if (searchAbortRef.current) {
+      try { searchAbortRef.current.abort(); } catch {}
+      searchAbortRef.current = null;
+    }
+
+    const searchSeq = ++searchSeqRef.current;
 
     if (!val || val.trim().length < 3) {
       setSearchResults([]);
@@ -453,23 +524,30 @@ export default function LocationPickerModal({
 
     setSearching(true);
     searchTimeoutRef.current = setTimeout(async () => {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      searchAbortRef.current = controller;
       try {
         const queryWithCountry = `${val}, India`;
         const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(queryWithCountry)}&limit=5`, {
-          headers: { 'Accept-Language': 'en' }
+          headers: { 'Accept-Language': 'en' },
+          ...(controller ? { signal: controller.signal } : {})
         });
         if (!res.ok) throw new Error(`Geocoder error (${res.status})`);
         const data = await res.json();
+        if (!isMountedRef.current || !isOpenRef.current || searchSeqRef.current !== searchSeq) return;
         if (Array.isArray(data)) {
           setSearchResults(data);
         }
       } catch (err) {
+        if (err?.name === 'AbortError' || !isMountedRef.current || !isOpenRef.current || searchSeqRef.current !== searchSeq) return;
         console.warn('Address search failed:', err);
         setSearchResults([]);
         setAcquisitionState('warning');
         setStatusMsg('⚠️ Address search unavailable right now. Please enter coordinates or drag the map pin.');
       } finally {
-        setSearching(false);
+        if (isMountedRef.current && searchSeqRef.current === searchSeq) {
+          setSearching(false);
+        }
       }
     }, 400);
   };
@@ -497,10 +575,21 @@ export default function LocationPickerModal({
   };
 
   const handleConfirmSave = () => {
+    const parsedLat = parseFloat(latInput);
+    const parsedLng = parseFloat(lngInput);
+    if (
+      !Number.isFinite(parsedLat) || !Number.isFinite(parsedLng) ||
+      parsedLat === 0 || parsedLng === 0 ||
+      Math.abs(parsedLat) > 90 || Math.abs(parsedLng) > 180
+    ) {
+      setAcquisitionState('error');
+      setStatusMsg('⚠️ Please enter valid non-zero Latitude (-90 to 90) and Longitude (-180 to 180).');
+      return;
+    }
     if (onSave) {
       onSave({
-        latitude: lat,
-        longitude: lng,
+        latitude: parsedLat,
+        longitude: parsedLng,
         max_distance_meters: radiusMeters,
         accuracy_meters: accuracyMeters,
         location_initialized: true
@@ -643,10 +732,12 @@ export default function LocationPickerModal({
                   boxShadow: '0 10px 25px rgba(0,0,0,0.7)', overflow: 'hidden', maxHeight: '200px', overflowY: 'auto'
                 }}>
                   {searchResults.map((item, idx) => (
-                    <div
+                    <button
                       key={idx}
+                      type="button"
                       onClick={() => handleSelectSearchResult(item)}
                       style={{
+                        width: '100%', textAlign: 'left', background: 'transparent', border: 'none',
                         padding: '10px 14px', borderBottom: idx < searchResults.length - 1 ? '1px solid rgba(255,255,255,0.08)' : 'none',
                         cursor: 'pointer', fontSize: '0.8rem', color: '#E2E8F0',
                         transition: 'background 0.2s',
@@ -659,7 +750,7 @@ export default function LocationPickerModal({
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {item.display_name}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
@@ -797,10 +888,11 @@ export default function LocationPickerModal({
             </div>
 
             <div style={{ background: '#071A0E', padding: '10px 14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)' }}>
-              <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '3px' }}>
+              <label htmlFor="loc-picker-radius" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '3px' }}>
                 ORDER GEOFENCE RADIUS
               </label>
               <select
+                id="loc-picker-radius"
                 value={radiusMeters}
                 onChange={(e) => setRadiusMeters(Number(e.target.value))}
                 style={{ width: '100%', background: 'transparent', border: 'none', color: '#FFF', fontSize: '1rem', fontWeight: 800, outline: 'none', cursor: 'pointer' }}
@@ -831,7 +923,7 @@ export default function LocationPickerModal({
 
         {/* Footer Actions */}
         <div style={{
-          padding: '12px 16px',
+          padding: '12px 16px calc(12px + env(safe-area-inset-bottom, 0px))',
           borderTop: '1px solid rgba(223, 186, 103, 0.25)',
           display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap',
           flexShrink: 0,

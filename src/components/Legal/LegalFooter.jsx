@@ -4,7 +4,9 @@ export default function LegalFooter({ onOpenLogin, onStartTrial }) {
   const navigateRoute = (path) => {
     window.history.pushState({}, '', path);
     window.dispatchEvent(new PopStateEvent('popstate'));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!path.includes('#')) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleStartTrial = () => {
@@ -34,10 +36,10 @@ export default function LegalFooter({ onOpenLogin, onStartTrial }) {
           <div>
             <h4 className="km-legal-footer-title">Product</h4>
             <ul className="km-legal-footer-links">
-              <li><a onClick={() => navigateRoute('/')}>Home Page</a></li>
-              <li><a onClick={() => navigateRoute('/#pricing')}>Pricing Plans</a></li>
-              <li><a onClick={() => navigateRoute('/#faq')}>FAQ</a></li>
-              <li><a onClick={() => navigateRoute('/security')}>Security & Data Protection</a></li>
+              <li><a href="/" onClick={(e) => { e.preventDefault(); navigateRoute('/'); }}>Home Page</a></li>
+              <li><a href="/#pricing" onClick={(e) => { e.preventDefault(); navigateRoute('/#pricing'); }}>Pricing Plans</a></li>
+              <li><a href="/#faq" onClick={(e) => { e.preventDefault(); navigateRoute('/#faq'); }}>FAQ</a></li>
+              <li><a href="/security" onClick={(e) => { e.preventDefault(); navigateRoute('/security'); }}>Security & Data Protection</a></li>
             </ul>
           </div>
 
@@ -45,10 +47,10 @@ export default function LegalFooter({ onOpenLogin, onStartTrial }) {
           <div>
             <h4 className="km-legal-footer-title">Legal Policies</h4>
             <ul className="km-legal-footer-links">
-              <li><a onClick={() => navigateRoute('/privacy-policy')}>Privacy Policy</a></li>
-              <li><a onClick={() => navigateRoute('/terms')}>Terms of Service</a></li>
-              <li><a onClick={() => navigateRoute('/refund-policy')}>Refund & Cancellation</a></li>
-              <li><a onClick={() => navigateRoute('/contact')}>Contact Support</a></li>
+              <li><a href="/privacy-policy" onClick={(e) => { e.preventDefault(); navigateRoute('/privacy-policy'); }}>Privacy Policy</a></li>
+              <li><a href="/terms" onClick={(e) => { e.preventDefault(); navigateRoute('/terms'); }}>Terms of Service</a></li>
+              <li><a href="/refund-policy" onClick={(e) => { e.preventDefault(); navigateRoute('/refund-policy'); }}>Refund & Cancellation</a></li>
+              <li><a href="/contact" onClick={(e) => { e.preventDefault(); navigateRoute('/contact'); }}>Contact Support</a></li>
             </ul>
           </div>
 
@@ -56,9 +58,9 @@ export default function LegalFooter({ onOpenLogin, onStartTrial }) {
           <div>
             <h4 className="km-legal-footer-title">Business Owners</h4>
             <ul className="km-legal-footer-links">
-              <li><a onClick={onOpenLogin || (() => navigateRoute('/admin'))}>🔑 Owner Login</a></li>
-              <li><a onClick={handleStartTrial}>🚀 Start 16-Day Free Trial</a></li>
-              <li><a onClick={() => navigateRoute('/register')}>Create Account</a></li>
+              <li><a href="/admin" onClick={(e) => { e.preventDefault(); (onOpenLogin || (() => navigateRoute('/admin')))(); }}>🔑 Owner Login</a></li>
+              <li><a href="/register" onClick={(e) => { e.preventDefault(); handleStartTrial(); }}>🚀 Start Free Trial</a></li>
+              <li><a href="/register" onClick={(e) => { e.preventDefault(); navigateRoute('/register'); }}>Create Account</a></li>
             </ul>
           </div>
         </div>
@@ -68,11 +70,11 @@ export default function LegalFooter({ onOpenLogin, onStartTrial }) {
             © {new Date().getFullYear()} TouchQR SaaS. All rights reserved. Built for Indian Restaurant Growth.
           </div>
           <div style={{ display: 'flex', gap: '14px' }}>
-            <a onClick={() => navigateRoute('/privacy-policy')} style={{ color: '#94A3B8', textDecoration: 'none' }}>Privacy</a>
+            <a href="/privacy-policy" onClick={(e) => { e.preventDefault(); navigateRoute('/privacy-policy'); }} style={{ color: '#94A3B8', textDecoration: 'none' }}>Privacy</a>
             <span>•</span>
-            <a onClick={() => navigateRoute('/terms')} style={{ color: '#94A3B8', textDecoration: 'none' }}>Terms</a>
+            <a href="/terms" onClick={(e) => { e.preventDefault(); navigateRoute('/terms'); }} style={{ color: '#94A3B8', textDecoration: 'none' }}>Terms</a>
             <span>•</span>
-            <a onClick={() => navigateRoute('/security')} style={{ color: '#94A3B8', textDecoration: 'none' }}>Security</a>
+            <a href="/security" onClick={(e) => { e.preventDefault(); navigateRoute('/security'); }} style={{ color: '#94A3B8', textDecoration: 'none' }}>Security</a>
           </div>
         </div>
       </div>

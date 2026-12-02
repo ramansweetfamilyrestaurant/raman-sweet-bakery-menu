@@ -598,6 +598,17 @@ async function createTables(options = {}) {
         used BOOLEAN DEFAULT FALSE,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );`,
+      `CREATE TABLE IF NOT EXISTS contact_requests (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(150) NOT NULL,
+        email VARCHAR(200),
+        phone VARCHAR(40),
+        subject VARCHAR(255) NOT NULL,
+        restaurant_name VARCHAR(200),
+        message TEXT NOT NULL,
+        status VARCHAR(40) DEFAULT 'new',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );`,
       `CREATE TABLE IF NOT EXISTS table_location_verifications (
         id SERIAL PRIMARY KEY,
         restaurant_id INT REFERENCES restaurants(id) ON DELETE CASCADE,
@@ -1094,7 +1105,11 @@ async function createTables(options = {}) {
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
         CONSTRAINT uq_push_sub_resto_endpoint UNIQUE (restaurant_id, endpoint)
       );`,
-      `CREATE INDEX IF NOT EXISTS idx_push_subs_resto ON push_subscriptions(restaurant_id);`
+      `CREATE INDEX IF NOT EXISTS idx_push_subs_resto ON push_subscriptions(restaurant_id);`,
+      `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS phone VARCHAR(40);`,
+      `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS restaurant_name VARCHAR(200);`,
+      `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS status VARCHAR(40) DEFAULT 'new';`,
+      `ALTER TABLE contact_requests ALTER COLUMN email DROP NOT NULL;`
     ];
 
     for (const alt of pgAlters) {
@@ -1690,6 +1705,28 @@ async function createTables(options = {}) {
         message TEXT NOT NULL,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (ticket_id) REFERENCES support_tickets (id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS auth_codes (
+        code TEXT PRIMARY KEY,
+        restaurant_id INTEGER NOT NULL,
+        username TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used INTEGER DEFAULT 0,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS contact_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        email TEXT,
+        phone TEXT,
+        subject TEXT NOT NULL,
+        restaurant_name TEXT,
+        message TEXT NOT NULL,
+        status TEXT DEFAULT 'new',
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
       );
     `);
 
@@ -2333,11 +2370,19 @@ async function seedData(options = {}) {
     const pCount = parseInt(planCheck[0]?.count || 0, 10);
     if (pCount === 0) {
       await query(`
-        INSERT INTO saas_plans (key, name, price, original_price, badge, description, whatsapp_enabled, direct_ordering_enabled, google_reviews_enabled, dual_printer_enabled, max_combos, max_tables, tables_enabled, cabins_enabled, max_cabins, vip_enabled, max_vip, rooms_enabled, screens_enabled, seats_enabled)
+        INSERT INTO saas_plans (
+          key, name, price, original_price, badge, description, industry,
+          max_dishes, max_categories, max_combos, max_tables, tables_enabled,
+          cabins_enabled, max_cabins, vip_enabled, max_vip,
+          rooms_enabled, screens_enabled, seats_enabled,
+          whatsapp_enabled, whatsapp_ordering_enabled, direct_ordering_enabled, counter_ordering_enabled,
+          google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled,
+          dual_printer_enabled, gst_invoice_enabled, custom_domain_enabled
+        )
         VALUES 
-        ('basic', 'Basic Starter Plan', 499, 999, '⚡ BASIC', 'Digital Menu Viewing & Custom Themes', 0, 0, 0, 0, 3, 20, 1, 0, 0, 0, 0, 1, 1, 1),
-        ('pro', 'Pro Luxury Plan', 999, 1999, '👑 PRO', 'Menu + WhatsApp Ordering + Google Reviews', 1, 0, 1, 0, 10, 100, 1, 1, 4, 1, 2, 1, 1, 1),
-        ('enterprise', 'Enterprise VIP Plan', 1999, 3999, '🚀 ENTERPRISE', 'All Features + Direct Table QR KOT Ordering & Kitchen System', 1, 1, 1, 1, 9999, 9999, 1, 1, 9999, 1, 9999, 1, 1, 1)
+        ('basic', 'Basic Starter Plan', 499, 999, '⚡ BASIC', 'Digital Menu Viewing & Custom Themes', 'restaurant', 50, 10, 3, 20, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0),
+        ('pro', 'Pro Luxury Plan', 999, 1999, '👑 PRO', 'Menu + WhatsApp Ordering + Google Reviews', 'restaurant', 500, 50, 10, 100, 1, 1, 4, 1, 2, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0),
+        ('enterprise', 'Enterprise VIP Plan', 1999, 3999, '🚀 ENTERPRISE', 'All Features + Direct Table QR KOT Ordering & Kitchen System', 'restaurant', 9999, 9999, 9999, 9999, 1, 1, 9999, 1, 9999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
       `);
       console.log('💳 Seeded default SaaS Plans into saas_plans table');
     } else {
@@ -2377,8 +2422,8 @@ async function seedData(options = {}) {
       // Seed Cinema Plans
       if (!existingPlanKeys.includes('cinema_basic')) {
         await query(`
-          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled)
-          VALUES ('cinema_basic', 'Cinema Basic (Digital Canteen)', 1499, 2499, '🎬 BASIC', 'Digital Concessions Menu Board & QR Viewing', 'cinema', 1, 200, 50, 10, 5, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1)
+          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, gst_invoice_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled)
+          VALUES ('cinema_basic', 'Cinema Basic (Digital Canteen)', 1499, 2499, '🎬 BASIC', 'Digital Concessions Menu Board & QR Viewing', 'cinema', 1, 200, 50, 10, 5, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1)
         `);
       }
       if (!existingPlanKeys.includes('cinema_pro')) {

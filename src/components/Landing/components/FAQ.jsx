@@ -7,7 +7,7 @@ export default function FAQ({ trialDays = 16 }) {
   const faqItems = [
     {
       q: `What is included in the ${trialDays}-Day Free Trial?`,
-      a: `You get full access to all SaaS features for ${trialDays} days, including Digital QR Menu & Catalog Creation, Multi-Space Ordering (Tables, Rooms, Seats, Counters), ⭐ Smart AI Google Reviews Booster, Live Dispatch Siren Alarm, and Thermal Printing. No credit card required!`
+      a: `You get full access to your selected plan's SaaS features for ${trialDays} days, including Digital QR Menu & Catalog Creation, Multi-Space Ordering (Tables, Rooms, Seats, Counters), Live Dispatch Siren Alarm, and Thermal Printing. Just authorize a quick UPI/Card AutoPay trial mandate (₹0 subscription fee during trial, cancel anytime).`
     },
     {
       q: 'Do customers need to download an app to scan the QR Code?',
@@ -51,12 +51,16 @@ export default function FAQ({ trialDays = 16 }) {
               <div 
                 key={index} 
                 className={`km-faq-item ${isOpen ? 'active' : ''}`}
-                onClick={() => setOpenIndex(isOpen ? null : index)}
               >
-                <div className="km-faq-question">
+                <button
+                  type="button"
+                  className="km-faq-question"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenIndex(isOpen ? null : index)}
+                >
                   <span>{item.q}</span>
-                  {isOpen ? <Minus size={18} color="#D4AF37" /> : <Plus size={18} color="#64748B" />}
-                </div>
+                  {isOpen ? <Minus size={18} color="#B45309" /> : <Plus size={18} color="#475569" />}
+                </button>
 
                 {isOpen && (
                   <div className="km-faq-answer">

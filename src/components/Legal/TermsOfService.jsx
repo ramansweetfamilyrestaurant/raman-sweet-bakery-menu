@@ -78,7 +78,7 @@ export default function TermsOfService({ onOpenLogin, onStartTrial }) {
       <section id="free-trial" className="km-legal-section">
         <h2 className="km-legal-h2">7. Free Trial Terms</h2>
         <p className="km-legal-p">
-          New accounts are eligible for a zero-risk 16-Day Free Trial without entering credit card details. Upon expiration of the free trial period, continued access to public digital menus and management tools requires selecting an active subscription plan.
+          New accounts are eligible for a 16-Day Free Trial with ₹0 subscription plan fee during the trial period (a UPI/Card AutoPay mandate authorization is required during signup and may involve a refundable ₹1 verification charge per payment gateway rules). You may cancel anytime before the trial period expires to avoid recurring charges.
         </p>
       </section>
 

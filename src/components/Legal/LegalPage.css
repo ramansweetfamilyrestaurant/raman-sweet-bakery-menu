@@ -1,5 +1,5 @@
 /* TouchQR SaaS Legal & Security Pages CSS */
-:root {
+.km-legal-wrapper {
   --km-green: #0A2315;
   --km-green-light: #0F321E;
   --km-gold: #D4AF37;
@@ -10,9 +10,6 @@
   --km-white: #FFFFFF;
   --km-border: #E2E8F0;
   --km-radius: 12px;
-}
-
-.km-legal-wrapper {
   min-height: 100dvh;
   background-color: var(--km-bg);
   color: var(--km-text);
@@ -60,6 +57,7 @@
   cursor: pointer;
   text-decoration: none;
   min-width: 0;
+  overflow: hidden;
 }
 
 .km-legal-logo-icon {
@@ -107,10 +105,18 @@
   color: var(--km-green);
 }
 
+.km-legal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .km-legal-back-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
   background: rgba(10, 35, 21, 0.06);
   color: var(--km-green);
   border: 1px solid rgba(10, 35, 21, 0.12);
@@ -400,5 +406,20 @@
     flex-direction: column;
     text-align: center;
     gap: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .km-legal-logo-badge {
+    display: none;
+  }
+
+  .km-legal-actions {
+    gap: 6px;
+  }
+
+  .km-legal-back-btn {
+    padding: 6px 10px;
+    font-size: 0.75rem;
   }
 }

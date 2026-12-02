@@ -94,7 +94,7 @@ export default function Hero({ trialDays = 16, onStartTrial, onLiveDemo }) {
 
             <div className="km-hero-proof-list">
               <div className="km-hero-proof-item">
-                <span>✓</span> No Credit Card Required
+                <span>✓</span> ₹0 Plan Fee During Trial
               </div>
               <div className="km-hero-proof-item">
                 <span>✓</span> Instant 60-Sec Setup

@@ -15,7 +15,7 @@ import { resolveCanonicalSubscriptionState, isAuthoritativeComplimentaryTenant, 
 import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
 import { validateReplyInput, validateStatusTransition, VALID_STATUSES, VALID_PRIORITIES, VALID_CATEGORIES, normalizeCategory } from '../services/supportTicketService.js';
 import { fetchPlatformAuditLogs } from '../services/auditLogService.js';
-import { generateRestaurantQrSecret } from '../utils/qrSecurity.js';
+import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug } from '../utils/qrSecurity.js';
 import auditArchivesRouter from './auditArchives.js';
 
 function getAppBaseUrl(req) {
@@ -201,7 +201,7 @@ router.post('/login', superAdminLoginRateLimiter, async (req, res) => {
     const trimmedUser = username.trim();
 
     // STRICT ROLE SECURITY: Reject Restaurant Owner attempts on Super Admin login
-    const ownerCheck = await query("SELECT id FROM admins WHERE username = $1 AND role != 'superadmin'", [trimmedUser]);
+    const ownerCheck = await query("SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND role != 'superadmin'", [trimmedUser]);
     if (ownerCheck && ownerCheck.length > 0) {
       return res.status(403).json({
         error: 'ACCESS_DENIED_ROLE_MISMATCH',
@@ -209,14 +209,16 @@ router.post('/login', superAdminLoginRateLimiter, async (req, res) => {
       });
     }
 
-    const admins = await query("SELECT * FROM admins WHERE username = $1 AND role = 'superadmin'", [trimmedUser]);
+    const admins = await query("SELECT * FROM admins WHERE LOWER(username) = LOWER($1) AND role = 'superadmin'", [trimmedUser]);
     if (!admins || admins.length === 0) {
+      await logAudit(null, 'superadmin', 'SECURITY_SUPERADMIN_LOGIN_FAILED', 'Failed Super Admin login attempt (account not found)');
       return res.status(401).json({ error: 'Invalid Super Admin credentials' });
     }
 
     const admin = admins[0];
     const valid = await bcrypt.compare(password, admin.password_hash);
     if (!valid) {
+      await logAudit(null, 'superadmin', 'SECURITY_SUPERADMIN_LOGIN_FAILED', `Failed Super Admin login attempt for '${admin.username}' (invalid password)`);
       return res.status(401).json({ error: 'Invalid Super Admin credentials' });
     }
 
@@ -682,25 +684,30 @@ router.post('/restaurants', authenticateToken, requireSuperAdmin, async (req, re
     }
 
     // Clean & sanitize slug (lowercase, hyphenated)
-    const cleanSlug = slug.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    const cleanSlug = sanitizeTenantSlug(slug);
+    if (isReservedSlug(cleanSlug)) {
+      return res.status(400).json({ error: `URL Slug '${cleanSlug || slug}' is invalid or reserved for platform routes.` });
+    }
+
+    const cleanOwnerUsername = owner_username.trim();
 
     // Validate canonical business category / service_model
     const effectiveBiz = business_type || 'restaurant';
     const cleanCategory = resolveBusinessCategoryFromType(effectiveBiz);
 
     // Check if slug or username already exists
-    const slugCheck = await query('SELECT * FROM restaurants WHERE slug = $1', [cleanSlug]);
+    const slugCheck = await query('SELECT id FROM restaurants WHERE LOWER(slug) = LOWER($1)', [cleanSlug]);
     if (slugCheck.length > 0) {
       return res.status(400).json({ error: `URL Slug '${cleanSlug}' is already taken by another business!` });
     }
 
-    const adminCheck = await query('SELECT * FROM admins WHERE username = $1', [owner_username]);
+    const adminCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1)', [cleanOwnerUsername]);
     if (adminCheck.length > 0) {
-      return res.status(400).json({ error: `Owner Username '${owner_username}' is already taken!` });
+      return res.status(400).json({ error: `Owner Username '${cleanOwnerUsername}' is already taken!` });
     }
 
     // 1. Resolve Plan & Expiry Date based on Onboarding Mode
-    const effectivePlanTier = (plan_tier || 'pro').toLowerCase();
+    const effectivePlanTier = (plan_tier || 'pro').toLowerCase().trim();
     const isTrial = (onboarding_mode === 'trial');
     const isVip = (onboarding_mode === 'vip');
 
@@ -716,10 +723,13 @@ router.post('/restaurants', authenticateToken, requireSuperAdmin, async (req, re
       }
     }
 
-    // Resolve authoritative catalog price from saas_plans
+    // Resolve authoritative catalog price from saas_plans (reject unknown plan keys)
     const saasPlanRows = await query('SELECT id, key, price FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [effectivePlanTier]);
     const matchedPlan = saasPlanRows && saasPlanRows[0];
-    const defaultCatalogPrice = matchedPlan ? Number(matchedPlan.price) : (effectivePlanTier === 'enterprise' ? 1999 : effectivePlanTier === 'basic' ? 499 : 999);
+    if (!matchedPlan) {
+      return res.status(400).json({ error: `Unknown subscription plan tier '${effectivePlanTier}'.` });
+    }
+    const defaultCatalogPrice = Number(matchedPlan.price);
     
     // For VIP or Trial, subscription amount is 0; otherwise authoritatively catalog price
     const effectivePlanPrice = (isTrial || isVip) 
@@ -804,13 +814,13 @@ router.post('/restaurants', authenticateToken, requireSuperAdmin, async (req, re
       await txQuery(`
         INSERT INTO admins (restaurant_id, username, password_hash, role)
         VALUES ($1, $2, $3, $4)
-      `, [newRestoId, owner_username, hash, 'restaurant_admin']);
+      `, [newRestoId, cleanOwnerUsername, hash, 'restaurant_admin']);
 
       // 4. Create Audit Log in the same transaction
       await txQuery(`
         INSERT INTO audit_logs (restaurant_id, actor_role, action, details)
         VALUES ($1, $2, $3, $4)
-      `, [newRestoId, 'superadmin', 'Create Tenant', `Created business '${name}' (Slug: ${cleanSlug}, Owner: ${owner_username}, Plan: ${effectivePlanTier}, Mode: ${onboarding_mode || 'active'}, Price: ₹${effectivePlanPrice})`]);
+      `, [newRestoId, 'superadmin', 'Create Tenant', `Created business '${name}' (Slug: ${cleanSlug}, Owner: ${cleanOwnerUsername}, Plan: ${effectivePlanTier}, Mode: ${onboarding_mode || 'active'}, Price: ₹${effectivePlanPrice})`]);
 
       return { id: newRestoId, slug: cleanSlug };
     });
@@ -857,17 +867,22 @@ router.post('/checkout-business', authenticateToken, requireSuperAdmin, async (r
     }
 
     const cleanPhone = (phone || '').replace(/[^0-9]/g, '');
-    const cleanSlug = slug.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    const cleanSlug = sanitizeTenantSlug(slug);
+    if (isReservedSlug(cleanSlug)) {
+      return res.status(400).json({ error: `URL Slug '${cleanSlug || slug}' is invalid or reserved for platform routes.` });
+    }
+
+    const cleanOwnerUsername = owner_username.trim();
 
     // Check slug or username collision
-    const slugCheck = await query('SELECT id FROM restaurants WHERE slug = $1', [cleanSlug]);
+    const slugCheck = await query('SELECT id FROM restaurants WHERE LOWER(slug) = LOWER($1)', [cleanSlug]);
     if (slugCheck.length > 0) {
       return res.status(400).json({ error: `URL Slug '${cleanSlug}' is already taken by another business!` });
     }
 
-    const adminCheck = await query('SELECT id FROM admins WHERE username = $1', [owner_username.trim()]);
+    const adminCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1)', [cleanOwnerUsername]);
     if (adminCheck.length > 0) {
-      return res.status(400).json({ error: `Owner Username '${owner_username}' is already taken!` });
+      return res.status(400).json({ error: `Owner Username '${cleanOwnerUsername}' is already taken!` });
     }
 
     // Resolve authoritative catalog price from saas_plans
@@ -1008,8 +1023,11 @@ router.post('/restaurants/:id/impersonate', authenticateToken, requireSuperAdmin
     }
 
     const resto = restos[0];
-    const admins = await query('SELECT * FROM admins WHERE restaurant_id = $1 ORDER BY id ASC', [id]);
-    const ownerAdmin = admins && admins.length > 0 ? admins[0] : { id: 1, username: 'admin' };
+    const admins = await query('SELECT id, username FROM admins WHERE restaurant_id = $1 ORDER BY id ASC LIMIT 1', [id]);
+    if (!admins || admins.length === 0) {
+      return res.status(404).json({ error: 'No admin account configured for this restaurant tenant.' });
+    }
+    const ownerAdmin = admins[0];
 
     // Generate JWT token scoping to this tenant restaurant with explicit impersonation claim
     const token = jwt.sign(
@@ -1027,7 +1045,7 @@ router.post('/restaurants/:id/impersonate', authenticateToken, requireSuperAdmin
 
     await logAudit(resto.id, 'superadmin', 'IMPERSONATION_STARTED', `Super Admin '${req.user.username}' started impersonating tenant '${resto.name}'`);
 
-    const { qr_secret, ...safeResto } = resto;
+    const { password_hash: _ph, qr_secret: _qs, previous_qr_secret: _pqs, qr_secret_rotated_at: _qsr, kds_pin_hash: _kph, ...safeResto } = resto;
     res.json({
       success: true,
       token,
@@ -1193,10 +1211,11 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
     clearSubStatusCache(id);
 
     // Update owner admin user if username or password provided
-    if (owner_username) {
-      const userCheck = await query('SELECT * FROM admins WHERE username = $1 AND restaurant_id != $2', [owner_username, id]);
+    if (owner_username && owner_username.trim()) {
+      const cleanOwnerUser = owner_username.trim();
+      const userCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND (restaurant_id IS NULL OR restaurant_id != $2)', [cleanOwnerUser, id]);
       if (userCheck && userCheck.length > 0) {
-        return res.status(400).json({ error: `Username '${owner_username}' is already taken by another restaurant owner!` });
+        return res.status(400).json({ error: `Username '${cleanOwnerUser}' is already taken by another restaurant owner!` });
       }
 
       if (owner_password && owner_password.trim() !== '') {
@@ -1204,11 +1223,11 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
         const hash = await bcrypt.hash(owner_password, salt);
         await query(`
           UPDATE admins SET username = $1, password_hash = $2 WHERE restaurant_id = $3 AND role = 'restaurant_admin'
-        `, [owner_username, hash, id]);
+        `, [cleanOwnerUser, hash, id]);
       } else {
         await query(`
           UPDATE admins SET username = $1 WHERE restaurant_id = $2 AND role = 'restaurant_admin'
-        `, [owner_username, id]);
+        `, [cleanOwnerUser, id]);
       }
     }
 

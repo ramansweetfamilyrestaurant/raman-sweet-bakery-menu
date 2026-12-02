@@ -23,28 +23,41 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
+    email: '',
     restaurantName: '',
     subject: 'General Support',
     message: ''
   });
 
   const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [waFallbackUrl, setWaFallbackUrl] = useState('');
+  const [networkFallbackUsed, setNetworkFallbackUsed] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.name || !formData.phone || !formData.message) return;
+    if (!formData.name || !formData.phone || !formData.message || loading) return;
 
     setLoading(true);
+    setSubmitError('');
+    setNetworkFallbackUsed(false);
 
-    // 1. Post to backend contact API if available
+    let savedOnServer = false;
     try {
-      await fetch('/api/contact', {
+      const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData)
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSubmitError(data.message || data.error || 'Could not submit your request. Please check your details and try again.');
+        setLoading(false);
+        return;
+      }
+      savedOnServer = true;
     } catch (err) {
-      // Proceed even if backend API route is silent
+      setNetworkFallbackUsed(true);
     }
 
     // 2. Build WhatsApp support inquiry URL
@@ -57,13 +70,17 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
       `💬 *Message:* ${formData.message}`;
 
     const waUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent(waText)}`;
-
+    setWaFallbackUrl(waUrl);
     setSubmitted(true);
     setLoading(false);
 
+    if (!savedOnServer) {
+      setSubmitError('Could not reach support server directly — please continue via WhatsApp below so our team receives your message.');
+    }
+
     // Auto-open WhatsApp chat with support team
     setTimeout(() => {
-      window.open(waUrl, '_blank');
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
     }, 400);
   };
 
@@ -108,19 +125,48 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
           </h3>
 
           {submitted ? (
-            <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: '10px', padding: '20px', textAlign: 'center', color: '#065F46' }}>
-              <CheckCircle size={32} style={{ margin: '0 auto 8px auto', display: 'block', color: '#10B981' }} />
-              <strong style={{ fontSize: '1.05rem', display: 'block', marginBottom: '4px' }}>Support Request Received!</strong>
-              <p style={{ fontSize: '0.88rem', margin: 0 }}>
-                Thank you for contacting TouchQR. A customer support representative will review your message and reach out to your registered phone number shortly.
+            <div style={{
+              background: networkFallbackUsed ? '#FFFBEB' : '#ECFDF5',
+              border: networkFallbackUsed ? '1px solid #FDE68A' : '1px solid #A7F3D0',
+              borderRadius: '10px',
+              padding: '20px',
+              textAlign: 'center',
+              color: networkFallbackUsed ? '#92400E' : '#065F46'
+            }}>
+              <CheckCircle size={32} style={{ margin: '0 auto 8px auto', display: 'block', color: networkFallbackUsed ? '#D97706' : '#10B981' }} />
+              <strong style={{ fontSize: '1.05rem', display: 'block', marginBottom: '4px' }}>
+                {networkFallbackUsed ? 'Complete Request on WhatsApp' : 'Support Request Received!'}
+              </strong>
+              <p style={{ fontSize: '0.88rem', margin: '0 0 12px 0' }}>
+                {submitError || 'Thank you for contacting TouchQR. A customer support representative will review your message and reach out to your registered phone number shortly.'}
               </p>
+              {waFallbackUrl && (
+                <a
+                  href={waFallbackUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', gap: '8px',
+                    background: '#16A34A', color: '#FFFFFF', textDecoration: 'none',
+                    padding: '10px 18px', borderRadius: '8px', fontSize: '0.86rem', fontWeight: 800
+                  }}
+                >
+                  Open WhatsApp Support
+                </a>
+              )}
             </div>
           ) : (
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {submitError && (
+                <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', padding: '10px 12px', color: '#991B1B', fontSize: '0.84rem', fontWeight: 700 }}>
+                  {submitError}
+                </div>
+              )}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '14px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--km-text)', marginBottom: '4px' }}>Your Name *</label>
+                  <label htmlFor="contact-name" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--km-text)', marginBottom: '4px' }}>Your Name *</label>
                   <input
+                    id="contact-name"
                     type="text"
                     required
                     placeholder="e.g. Ramesh Sharma"
@@ -131,8 +177,9 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--km-text)', marginBottom: '4px' }}>Phone / WhatsApp Number *</label>
+                  <label htmlFor="contact-phone" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--km-text)', marginBottom: '4px' }}>Phone / WhatsApp Number *</label>
                   <input
+                    id="contact-phone"
                     type="tel"
                     required
                     placeholder="e.g. 9876543210"
@@ -141,11 +188,23 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
                     style={{ width: '100%', padding: '10px 12px', border: '1px solid #CBD5E1', borderRadius: '8px', fontSize: '1rem', boxSizing: 'border-box' }}
                   />
                 </div>
+                <div>
+                  <label htmlFor="contact-email" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--km-text)', marginBottom: '4px' }}>Email Address (Optional)</label>
+                  <input
+                    id="contact-email"
+                    type="email"
+                    placeholder="e.g. owner@restaurant.com"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    style={{ width: '100%', padding: '10px 12px', border: '1px solid #CBD5E1', borderRadius: '8px', fontSize: '1rem', boxSizing: 'border-box' }}
+                  />
+                </div>
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--km-text)', marginBottom: '4px' }}>Business / Outlet Name (Optional)</label>
+                <label htmlFor="contact-business" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--km-text)', marginBottom: '4px' }}>Business / Outlet Name (Optional)</label>
                 <input
+                  id="contact-business"
                   type="text"
                   placeholder="e.g. Royal Sweets, Grand Hotel, Star Cinema"
                   value={formData.restaurantName}
@@ -155,8 +214,9 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--km-text)', marginBottom: '4px' }}>Topic / Category</label>
+                <label htmlFor="contact-subject" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--km-text)', marginBottom: '4px' }}>Topic / Category</label>
                 <select
+                  id="contact-subject"
                   value={formData.subject}
                   onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
                   style={{ width: '100%', padding: '10px 12px', border: '1px solid #CBD5E1', borderRadius: '8px', fontSize: '1rem', background: '#FFF', boxSizing: 'border-box' }}
@@ -170,8 +230,9 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--km-text)', marginBottom: '4px' }}>Message Details *</label>
+                <label htmlFor="contact-message" style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--km-text)', marginBottom: '4px' }}>Message Details *</label>
                 <textarea
+                  id="contact-message"
                   required
                   rows={4}
                   placeholder="How can our support team assist your business?"
@@ -183,6 +244,7 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
 
               <button
                 type="submit"
+                disabled={loading}
                 style={{
                   background: 'var(--km-green)',
                   color: 'var(--km-gold)',
@@ -192,14 +254,15 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
                   borderRadius: '8px',
                   fontSize: '0.92rem',
                   fontWeight: 900,
-                  cursor: 'pointer',
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  opacity: loading ? 0.7 : 1,
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '8px'
                 }}
               >
-                <Send size={16} /> Submit Support Request
+                <Send size={16} /> {loading ? 'Sending Request...' : 'Submit Support Request'}
               </button>
             </form>
           )}

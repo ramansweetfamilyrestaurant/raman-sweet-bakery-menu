@@ -1,9 +1,10 @@
-import rateLimit from 'express-rate-limit';
+import rateLimit, { MemoryStore } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import Redis from 'ioredis';
 
 let redisClient = null;
 let isRedisAvailable = false;
+let redisGeneration = 0;
 
 // Optional Distributed Redis Shared Store Initialization
 if (process.env.REDIS_URL) {
@@ -15,18 +16,25 @@ if (process.env.REDIS_URL) {
       enableOfflineQueue: false
     });
 
-    redisClient.on('connect', () => {
+    redisClient.on('ready', () => {
       isRedisAvailable = true;
       console.log('⚡ [DISTRIBUTED RATE LIMITER] Connected to Redis shared store.');
     });
 
+    redisClient.on('close', () => {
+      isRedisAvailable = false;
+      redisGeneration += 1;
+    });
+
     redisClient.on('error', (err) => {
       isRedisAvailable = false;
+      redisGeneration += 1;
       console.warn('⚠️ [DISTRIBUTED RATE LIMITER] Redis connection notice (fallback to MemoryStore):', err.message);
     });
 
     redisClient.connect().catch((err) => {
       isRedisAvailable = false;
+      redisGeneration += 1;
       console.warn('⚠️ [DISTRIBUTED RATE LIMITER] Redis initial connection failed (using MemoryStore fallback):', err.message);
     });
   } catch (err) {
@@ -36,20 +44,121 @@ if (process.env.REDIS_URL) {
 }
 
 /**
- * Returns a Redis-backed store when Redis is available, or undefined for MemoryStore fallback
+ * Returns an adaptive Redis-backed store when REDIS_URL is configured (lazily switching
+ * from per-process MemoryStore to RedisStore once the async Redis connection becomes ready),
+ * or undefined when REDIS_URL is unset.
  */
 export function getRateLimitStore(prefix = 'rl:') {
-  if (redisClient && isRedisAvailable) {
-    try {
-      return new RedisStore({
+  if (!redisClient) return undefined;
+
+  const fallbackStore = new MemoryStore();
+  let redisStore = null;
+  let redisInitPromise = null;
+  let storeGeneration = -1;
+  let storedOptions = null;
+
+  const resetRedisStore = () => {
+    redisStore = null;
+    redisInitPromise = null;
+    storeGeneration = -1;
+  };
+
+  const getActiveStore = async () => {
+    if (!isRedisAvailable || !redisClient || redisClient.status !== 'ready') {
+      return fallbackStore;
+    }
+
+    if (!redisStore || storeGeneration !== redisGeneration) {
+      const candidate = new RedisStore({
         sendCommand: (...args) => redisClient.call(...args),
         prefix: `touchqr:${prefix}`
       });
-    } catch (e) {
-      return undefined;
+      const currentGen = redisGeneration;
+      const initPromise = (storedOptions && typeof candidate.init === 'function')
+        ? Promise.resolve(candidate.init(storedOptions))
+        : Promise.resolve();
+
+      redisStore = candidate;
+      storeGeneration = currentGen;
+      redisInitPromise = initPromise;
+
+      try {
+        await initPromise;
+      } catch (err) {
+        if (redisStore === candidate) resetRedisStore();
+        return fallbackStore;
+      }
+    } else if (redisInitPromise) {
+      try {
+        await redisInitPromise;
+      } catch {
+        resetRedisStore();
+        return fallbackStore;
+      }
     }
-  }
-  return undefined;
+
+    return redisStore || fallbackStore;
+  };
+
+  return {
+    localKeys: false,
+    prefix: `touchqr:${prefix}`,
+    init(options) {
+      storedOptions = options;
+      if (typeof fallbackStore.init === 'function') fallbackStore.init(options);
+      if (redisStore && typeof redisStore.init === 'function') {
+        const currentStore = redisStore;
+        redisInitPromise = Promise.resolve(currentStore.init(options)).catch(() => {
+          if (redisStore === currentStore) resetRedisStore();
+        });
+      }
+    },
+    async get(key) {
+      try {
+        const store = await getActiveStore();
+        if (typeof store.get === 'function') return await store.get(key);
+        return typeof fallbackStore.get === 'function' ? fallbackStore.get(key) : undefined;
+      } catch {
+        return typeof fallbackStore.get === 'function' ? fallbackStore.get(key) : undefined;
+      }
+    },
+    async increment(key) {
+      try {
+        const store = await getActiveStore();
+        return await store.increment(key);
+      } catch {
+        resetRedisStore();
+        return fallbackStore.increment(key);
+      }
+    },
+    async decrement(key) {
+      try {
+        const store = await getActiveStore();
+        return await store.decrement(key);
+      } catch {
+        resetRedisStore();
+        return fallbackStore.decrement(key);
+      }
+    },
+    async resetKey(key) {
+      try {
+        const store = await getActiveStore();
+        return await store.resetKey(key);
+      } catch {
+        resetRedisStore();
+        return fallbackStore.resetKey(key);
+      }
+    },
+    async resetAll() {
+      try {
+        const store = await getActiveStore();
+        if (typeof store.resetAll === 'function') return await store.resetAll();
+      } catch {
+        resetRedisStore();
+      }
+      if (typeof fallbackStore.resetAll === 'function') return fallbackStore.resetAll();
+    }
+  };
 }
 
 /**

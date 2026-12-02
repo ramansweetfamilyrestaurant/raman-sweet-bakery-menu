@@ -26,7 +26,12 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
   return (
     <nav className="km-navbar">
       <div className="km-container km-navbar-container">
-        <div className="km-logo" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+        <button
+          type="button"
+          className="km-logo"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left' }}
+        >
           {resolvedUrl && !logoErr ? (
             <img key={resolvedUrl} src={resolvedUrl} alt="TouchQR Logo" referrerPolicy="no-referrer" onError={() => setLogoErr(true)} style={{ maxHeight: '36px', maxWidth: '140px', width: 'auto', height: 'auto', borderRadius: '8px', objectFit: 'contain', background: '#FFF', padding: '2px', flexShrink: 0 }} />
           ) : (
@@ -34,14 +39,14 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
           )}
           <span className="km-logo-text">TouchQR</span>
           <span className="km-logo-tag">SaaS</span>
-        </div>
+        </button>
 
         {/* Desktop Links */}
         <ul className="km-nav-links">
-          <li><span className="km-nav-link" onClick={() => scrollToSection('features')}>Features</span></li>
-          <li><span className="km-nav-link" onClick={() => scrollToSection('how-it-works')}>How It Works</span></li>
-          <li><span className="km-nav-link" onClick={() => scrollToSection('pricing')}>Pricing</span></li>
-          <li><span className="km-nav-link" onClick={() => scrollToSection('faq')}>FAQ</span></li>
+          <li><a href="#features" className="km-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Features</a></li>
+          <li><a href="#how-it-works" className="km-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('how-it-works'); }}>How It Works</a></li>
+          <li><a href="#pricing" className="km-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a></li>
+          <li><a href="#faq" className="km-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a></li>
         </ul>
 
         {/* Desktop Actions */}

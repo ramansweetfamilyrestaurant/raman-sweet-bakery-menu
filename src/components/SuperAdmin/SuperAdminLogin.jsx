@@ -63,7 +63,8 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
       padding: '24px 16px calc(24px + env(safe-area-inset-bottom, 0px))',
       boxSizing: 'border-box',
       position: 'relative',
-      overflow: 'hidden'
+      overflowX: 'hidden',
+      overflowY: 'auto'
     }}>
       {/* Background Radial Glow */}
       <div style={{

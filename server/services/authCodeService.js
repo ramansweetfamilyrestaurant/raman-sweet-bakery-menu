@@ -95,11 +95,23 @@ export async function exchangeAuthCode(code) {
   );
 
   const restoRows = await query('SELECT * FROM restaurants WHERE id = $1', [record.restaurant_id]);
-  const resto = restoRows[0] ? {
-    ...restoRows[0],
-    onboarding_completed: restoRows[0].onboarding_completed !== undefined && restoRows[0].onboarding_completed !== null ? (restoRows[0].onboarding_completed === true || restoRows[0].onboarding_completed === 1 || restoRows[0].onboarding_completed === 'true') : false,
-    location_initialized: restoRows[0].location_initialized !== undefined && restoRows[0].location_initialized !== null ? (restoRows[0].location_initialized === true || restoRows[0].location_initialized === 1 || restoRows[0].location_initialized === 'true') : false
-  } : null;
+  let resto = null;
+  if (restoRows[0]) {
+    const {
+      password_hash: _ph,
+      qr_secret: _qs,
+      previous_qr_secret: _pqs,
+      qr_secret_rotated_at: _qsr,
+      kds_pin_hash: _kph,
+      ...safeResto
+    } = restoRows[0];
+    resto = {
+      ...safeResto,
+      kds_pin_configured: Boolean(_kph),
+      onboarding_completed: safeResto.onboarding_completed !== undefined && safeResto.onboarding_completed !== null ? (safeResto.onboarding_completed === true || safeResto.onboarding_completed === 1 || safeResto.onboarding_completed === 'true') : false,
+      location_initialized: safeResto.location_initialized !== undefined && safeResto.location_initialized !== null ? (safeResto.location_initialized === true || safeResto.location_initialized === 1 || safeResto.location_initialized === 'true') : false
+    };
+  }
 
   return {
     success: true,

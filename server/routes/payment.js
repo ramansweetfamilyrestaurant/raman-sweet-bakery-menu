@@ -10,7 +10,7 @@ import { JWT_SECRET } from '../config/jwt.js';
 import { registrationRateLimiter } from '../middleware/rateLimiters.js';
 import { resolveBusinessCategoryFromType } from '../config/businessTaxonomy.js';
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
-import { generateRestaurantQrSecret } from '../utils/qrSecurity.js';
+import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
 
 const router = express.Router();
 
@@ -116,6 +116,13 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: 'Owner Username is required!' });
     }
 
+    if (RESERVED_PLATFORM_SLUGS.has(sanitizeTenantSlug(name))) {
+      return res.status(400).json({
+        error: 'reserved_business_name',
+        message: 'Business Name cannot use a reserved platform route name (e.g. Admin, Menu, Kitchen, Register).'
+      });
+    }
+
     if (!owner_password || owner_password.length < 4) {
       return res.status(400).json({ error: 'Password must be at least 4 characters long!' });
     }
@@ -141,7 +148,7 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: `Mobile number '${phone}' is already registered with another restaurant!` });
     }
 
-    const adminCheck = await query('SELECT id FROM admins WHERE username = $1', [owner_username.trim()]);
+    const adminCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1)', [owner_username.trim()]);
     if (adminCheck.length > 0) {
       return res.status(400).json({ error: `Username '${owner_username}' is already taken! Please choose a different username.` });
     }
@@ -353,11 +360,17 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
   // Idempotent Check: Return existing result if already finalized
   if (regRecord.created_jwt && regRecord.created_slug && regRecord.restaurant_id) {
     console.log('[REGISTRATION] Already finalized for session:', reg_id);
+    const restoActiveRows = await preQuery('SELECT active FROM restaurants WHERE id = $1 LIMIT 1', [regRecord.restaurant_id]);
+    const restoRow = restoActiveRows[0];
+    const isRestoActive = restoRow && restoRow.active !== 0 && restoRow.active !== false && restoRow.active !== '0' && restoRow.active !== 'false';
+    const regExpExisting = parseFlexibleDate(regRecord.expires_at);
+    const isSessionExpired = regRecord.status === 'expired' || (regExpExisting && regExpExisting.getTime() < Date.now());
     return {
       already_completed: true,
+      can_claim_auth_code: Boolean(regRecord.created_jwt !== 'CLAIMED' && !isSessionExpired && isRestoActive),
+      is_suspended: Boolean(restoRow && !isRestoActive),
       newRestoId: regRecord.restaurant_id,
       cleanSlug: regRecord.created_slug,
-      jwtToken: regRecord.created_jwt,
       username: regRecord.created_user || regData.owner_username
     };
   }
@@ -412,36 +425,36 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
   console.log('[REGISTRATION] verification successful for subId:', targetSubId);
 
   const runAtomicFinalize = async (txQuery) => {
+    const cleanOwnerUsername = String(regData.owner_username || '').trim();
     const phoneCheck = await txQuery('SELECT id, slug, mandate_id FROM restaurants WHERE phone = $1', [regData.phone]);
-    const adminCheck = await txQuery('SELECT id, username, restaurant_id FROM admins WHERE username = $1', [regData.owner_username]);
+    const adminCheck = await txQuery('SELECT id, username, restaurant_id FROM admins WHERE LOWER(username) = LOWER($1)', [cleanOwnerUsername]);
 
     // Only treat as idempotent recovery if this exact Cashfree mandate created both records
     if (phoneCheck.length > 0 && phoneCheck[0].mandate_id && String(phoneCheck[0].mandate_id) === String(targetSubId)) {
       if (adminCheck.length > 0 && Number(adminCheck[0].restaurant_id) === Number(phoneCheck[0].id)) {
         const cleanSlug = phoneCheck[0].slug;
-        const jwtToken = jwt.sign(
-          { id: adminCheck[0].id, username: adminCheck[0].username, role: 'restaurant_admin', restaurant_id: phoneCheck[0].id, slug: cleanSlug },
-          JWT_SECRET,
-          { expiresIn: '30d' }
-        );
         await txQuery(
-          "UPDATE pending_registrations SET status = 'completed', completed_at = CURRENT_TIMESTAMP, restaurant_id = $1, created_slug = $2, created_jwt = $3, created_user = $4 WHERE id = $5",
-          [phoneCheck[0].id, cleanSlug, jwtToken, adminCheck[0].username, reg_id]
+          "UPDATE pending_registrations SET status = 'completed', completed_at = CURRENT_TIMESTAMP, restaurant_id = $1, created_slug = $2, created_jwt = 'ISSUED', created_user = $3 WHERE id = $4",
+          [phoneCheck[0].id, cleanSlug, adminCheck[0].username, reg_id]
         );
-        return { newRestoId: phoneCheck[0].id, cleanSlug, jwtToken, username: adminCheck[0].username };
+        return { newRestoId: phoneCheck[0].id, cleanSlug, username: adminCheck[0].username, can_claim_auth_code: true };
       }
     }
 
     if (phoneCheck.length > 0) throw new Error('Mobile number already registered');
     if (adminCheck.length > 0) throw new Error('Username already taken');
 
-    let baseSlug = regData.name.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/[\s_]+/g, '-').replace(/-+/g, '-');
-    if (!baseSlug || baseSlug.length < 2) baseSlug = 'resto-' + Math.floor(1000 + Math.random() * 9000);
+    let baseSlug = sanitizeTenantSlug(regData.slug || regData.name);
+    if (!baseSlug || baseSlug.length < 2 || isReservedSlug(baseSlug)) {
+      baseSlug = (baseSlug && !isReservedSlug(baseSlug)) ? baseSlug : `resto-${Math.floor(1000 + Math.random() * 9000)}`;
+    }
     let cleanSlug = baseSlug;
     let counter = 1;
     while (true) {
-      const existing = await txQuery('SELECT id FROM restaurants WHERE slug = $1', [cleanSlug]);
-      if (existing.length === 0) break;
+      if (!isReservedSlug(cleanSlug)) {
+        const existing = await txQuery('SELECT id FROM restaurants WHERE LOWER(slug) = LOWER($1)', [cleanSlug]);
+        if (existing.length === 0) break;
+      }
       cleanSlug = `${baseSlug}-${counter}`;
       counter++;
     }
@@ -470,8 +483,8 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
 
     const restoRes = await txQuery(`
       INSERT INTO restaurants (
-        name, slug, tagline, logo, phone, address, opening_hours, plan_tier, plan_price, plan_expires_at, trial_started_at, trial_ends_at, whatsapp_number, theme_color, business_type, service_model, business_category, active, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats, mandate_status, mandate_id, auto_debit_enabled, onboarding_completed, location_initialized, owner_name, owner_email, subscription_type, qr_secret
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33) RETURNING id
+        name, slug, tagline, logo, phone, address, opening_hours, plan_tier, plan_price, plan_expires_at, trial_started_at, trial_ends_at, whatsapp_number, theme_color, business_type, service_model, business_category, active, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats, mandate_status, mandate_id, auto_debit_enabled, onboarding_completed, location_initialized, owner_name, owner_email, gstin_number, subscription_type, qr_secret
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34) RETURNING id
     `, [
       regData.name, cleanSlug, regData.tagline || '100% Fresh & Authentic Food',
       '/images/default-logo.webp',
@@ -489,6 +502,7 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
       Number(regData.total_seats) || 0,
       mandateStatus, targetSubId || null, autoDebitEnabled, false, false, regData.owner_name || '',
       regData.owner_email || null,
+      regData.gstin_number ? String(regData.gstin_number).trim().toUpperCase() : null,
       subType,
       qrSecret
     ]);
@@ -512,25 +526,17 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
       throw new Error('Registration authentication credentials missing or invalid in session');
     }
 
-    const adminRes = await txQuery(`
+    await txQuery(`
       INSERT INTO admins (restaurant_id, username, password_hash, role)
-      VALUES ($1, $2, $3, $4) RETURNING id
-    `, [newRestoId, regData.owner_username, hash, 'restaurant_admin']);
-
-    const adminId = adminRes[0]?.id || adminRes.lastInsertRowid;
-
-    const jwtToken = jwt.sign(
-      { id: adminId, username: regData.owner_username, role: 'restaurant_admin', restaurant_id: newRestoId, slug: cleanSlug },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
+      VALUES ($1, $2, $3, $4)
+    `, [newRestoId, cleanOwnerUsername, hash, 'restaurant_admin']);
 
     await txQuery(
-      "UPDATE pending_registrations SET status = 'completed', completed_at = CURRENT_TIMESTAMP, restaurant_id = $1, created_slug = $2, created_jwt = $3, created_user = $4, mandate_status = $5 WHERE id = $6",
-      [newRestoId, cleanSlug, jwtToken, regData.owner_username, mandateStatus, reg_id]
+      "UPDATE pending_registrations SET status = 'completed', completed_at = CURRENT_TIMESTAMP, restaurant_id = $1, created_slug = $2, created_jwt = 'ISSUED', created_user = $3, mandate_status = $4 WHERE id = $5",
+      [newRestoId, cleanSlug, cleanOwnerUsername, mandateStatus, reg_id]
     );
 
-    return { newRestoId, cleanSlug, jwtToken, username: regData.owner_username };
+    return { newRestoId, cleanSlug, username: cleanOwnerUsername, can_claim_auth_code: true };
   };
 
   const result = outerTxQuery ? await runAtomicFinalize(outerTxQuery) : await withTransaction(runAtomicFinalize);
@@ -557,15 +563,29 @@ router.all('/register-return', registrationRateLimiter, async (req, res) => {
 
   try {
     const result = await finalizePendingRegistration(reg_id, inputSubId);
+
+    if (isSuperAdminOrigin) {
+      return res.redirect(`${baseUrl}/superadmin?tab=tenants&created=${encodeURIComponent(result.cleanSlug)}&msg=${encodeURIComponent(`Business '${result.cleanSlug}' provisioned successfully with Cashfree mandate!`)}`);
+    }
+
+    if (result.is_suspended || !result.can_claim_auth_code) {
+      return res.redirect(`${baseUrl}/${result.cleanSlug}/admin/login?slug=${encodeURIComponent(result.cleanSlug)}`);
+    }
+
+    // Atomically mark this registration session's auto-login grant as CLAIMED so repeat replays never mint new passwordless sessions
+    const claimRows = await query(
+      "UPDATE pending_registrations SET created_jwt = 'CLAIMED' WHERE id = $1 AND created_jwt != 'CLAIMED' RETURNING id",
+      [reg_id]
+    );
+    if (!claimRows || claimRows.length === 0) {
+      return res.redirect(`${baseUrl}/${result.cleanSlug}/admin/login?slug=${encodeURIComponent(result.cleanSlug)}`);
+    }
+
     const authCode = await createOneTimeAuthCode({
       restaurant_id: result.newRestoId,
       username: result.username,
       slug: result.cleanSlug
     });
-
-    if (isSuperAdminOrigin) {
-      return res.redirect(`${baseUrl}/superadmin?tab=tenants&created=${encodeURIComponent(result.cleanSlug)}&msg=${encodeURIComponent(`Business '${result.cleanSlug}' provisioned successfully with Cashfree mandate!`)}`);
-    }
 
     res.redirect(`${baseUrl}/${result.cleanSlug}/admin?code=${encodeURIComponent(authCode)}&slug=${encodeURIComponent(result.cleanSlug)}`);
   } catch (err) {
@@ -1169,13 +1189,16 @@ export const handleCashfreeWebhook = async (req, res) => {
         );
         if (pendingRows && pendingRows.length > 0) {
           try {
+            await txQuery('SAVEPOINT sp_finalize_reg');
             const finalized = await finalizePendingRegistration(pendingRows[0].id, subscriptionId, txQuery);
+            await txQuery('RELEASE SAVEPOINT sp_finalize_reg');
             restoId = finalized.newRestoId;
             if (restoId && !subDbRecord) {
               const refreshedSubRows = await txQuery('SELECT * FROM subscriptions WHERE gateway_subscription_id = $1 LIMIT 1', [subscriptionId]);
               subDbRecord = refreshedSubRows[0] || null;
             }
           } catch (finErr) {
+            await txQuery('ROLLBACK TO SAVEPOINT sp_finalize_reg').catch(() => {});
             console.warn('[WEBHOOK] Pending registration finalization notice:', finErr.message);
           }
         }

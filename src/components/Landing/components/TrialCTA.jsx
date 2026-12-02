@@ -7,7 +7,7 @@ export default function TrialCTA({ trialDays = 16, onStartTrial }) {
       <div className="km-trial-cta-section">
         <div className="km-badge km-badge-dark" style={{ margin: '0 auto 16px auto' }}>
           <Sparkles size={14} color="#F59E0B" />
-          <span>ZERO-RISK 17-DAY TRIAL</span>
+          <span>ZERO-RISK {trialDays}-DAY TRIAL</span>
         </div>
 
         <h2 className="km-title-lg" style={{ fontSize: 'clamp(1.75rem, 3.5vw, 2.75rem)' }}>
@@ -32,7 +32,7 @@ export default function TrialCTA({ trialDays = 16, onStartTrial }) {
           display: 'flex', justifyContent: 'center', gap: '20px', flexWrap: 'wrap', 
           fontSize: '0.84rem', color: '#CBD5E1', fontWeight: 700 
         }}>
-          <span>✓ No Credit Card Required</span>
+          <span>✓ ₹0 Plan Fee During Trial</span>
           <span>✓ Instant 60-Sec Setup</span>
           <span>✓ Cancel Anytime</span>
         </div>

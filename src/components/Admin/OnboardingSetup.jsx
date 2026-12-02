@@ -25,9 +25,33 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
   const [successMsg, setSuccessMsg] = useState('');
   const [showMapPicker, setShowMapPicker] = useState(false);
 
+  const hydratedRestoIdRef = React.useRef(null);
+  const gpsWatchIdRef = React.useRef(null);
+  const gpsTimeoutRef = React.useRef(null);
+  const completeTimeoutRef = React.useRef(null);
+  const geocodeAbortRef = React.useRef(null);
+  const isMountedRef = React.useRef(true);
+
+  React.useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (gpsWatchIdRef.current !== null && navigator?.geolocation) {
+        try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
+        gpsWatchIdRef.current = null;
+      }
+      if (gpsTimeoutRef.current) clearTimeout(gpsTimeoutRef.current);
+      if (completeTimeoutRef.current) clearTimeout(completeTimeoutRef.current);
+      if (geocodeAbortRef.current) {
+        try { geocodeAbortRef.current.abort(); } catch {}
+      }
+    };
+  }, []);
+
   // Form State initialized from prop or loaded data
   const [formData, setFormData] = useState(() => {
     const profile = resolveBusinessProfile(restaurantInfo || {});
+    if (restaurantInfo?.id) hydratedRestoIdRef.current = restaurantInfo.id;
     return {
       name: restaurantInfo?.name || '',
       owner_name: restaurantInfo?.owner_name || '',
@@ -38,9 +62,9 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
       city: restaurantInfo?.city || '',
       state: restaurantInfo?.state || '',
       pincode: restaurantInfo?.pincode || '',
-      latitude: restaurantInfo?.latitude !== undefined && restaurantInfo?.latitude !== null ? restaurantInfo.latitude : 26.6500,
-      longitude: restaurantInfo?.longitude !== undefined && restaurantInfo?.longitude !== null ? restaurantInfo.longitude : 84.9167,
-      location_initialized: restaurantInfo?.location_initialized || false,
+      latitude: restaurantInfo?.latitude !== undefined && restaurantInfo?.latitude !== null ? restaurantInfo.latitude : '',
+      longitude: restaurantInfo?.longitude !== undefined && restaurantInfo?.longitude !== null ? restaurantInfo.longitude : '',
+      location_initialized: Boolean(restaurantInfo?.location_initialized),
       logo: restaurantInfo?.logo || '',
       openingHours: restaurantInfo?.openingHours || restaurantInfo?.opening_hours || '8:00 AM - 10:30 PM',
       resto_type: restaurantInfo?.resto_type || 'pure_veg',
@@ -94,35 +118,37 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
         bg: 'rgba(34, 197, 94, 0.12)'
       };
 
-  // Sync state if restaurantInfo loads asynchronously
+  // Sync state when restaurantInfo loads asynchronously (without letting initial defaults override tenant industry!)
   useEffect(() => {
     if (restaurantInfo) {
       const profile = resolveBusinessProfile(restaurantInfo);
+      const isFreshHydration = Boolean(restaurantInfo.id && hydratedRestoIdRef.current !== restaurantInfo.id);
+      if (restaurantInfo.id) hydratedRestoIdRef.current = restaurantInfo.id;
       setFormData(prev => ({
         ...prev,
-        name: prev.name || restaurantInfo.name || '',
-        owner_name: prev.owner_name || restaurantInfo.owner_name || '',
-        tagline: prev.tagline || restaurantInfo.tagline || '100% Quality Food & Service',
-        phone: prev.phone || restaurantInfo.phone || '',
-        whatsapp_number: prev.whatsapp_number || restaurantInfo.whatsapp_number || restaurantInfo.phone || '',
-        address: prev.address || restaurantInfo.address || '',
-        city: prev.city || restaurantInfo.city || '',
-        state: prev.state || restaurantInfo.state || '',
-        pincode: prev.pincode || restaurantInfo.pincode || '',
-        latitude: restaurantInfo.latitude !== undefined && restaurantInfo.latitude !== null ? restaurantInfo.latitude : prev.latitude,
-        longitude: restaurantInfo.longitude !== undefined && restaurantInfo.longitude !== null ? restaurantInfo.longitude : prev.longitude,
-        location_initialized: restaurantInfo.location_initialized !== undefined ? restaurantInfo.location_initialized : prev.location_initialized,
-        logo: prev.logo || restaurantInfo.logo || '',
-        openingHours: prev.openingHours || restaurantInfo.openingHours || restaurantInfo.opening_hours || '8:00 AM - 10:30 PM',
-        resto_type: prev.resto_type || restaurantInfo.resto_type || 'pure_veg',
+        name: isFreshHydration ? (restaurantInfo.name || prev.name || '') : (prev.name || restaurantInfo.name || ''),
+        owner_name: isFreshHydration ? (restaurantInfo.owner_name || prev.owner_name || '') : (prev.owner_name || restaurantInfo.owner_name || ''),
+        tagline: isFreshHydration ? (restaurantInfo.tagline || prev.tagline || '100% Quality Food & Service') : (prev.tagline || restaurantInfo.tagline || '100% Quality Food & Service'),
+        phone: isFreshHydration ? (restaurantInfo.phone || prev.phone || '') : (prev.phone || restaurantInfo.phone || ''),
+        whatsapp_number: isFreshHydration ? (restaurantInfo.whatsapp_number || restaurantInfo.phone || prev.whatsapp_number || '') : (prev.whatsapp_number || restaurantInfo.whatsapp_number || restaurantInfo.phone || ''),
+        address: isFreshHydration ? (restaurantInfo.address || prev.address || '') : (prev.address || restaurantInfo.address || ''),
+        city: isFreshHydration ? (restaurantInfo.city || prev.city || '') : (prev.city || restaurantInfo.city || ''),
+        state: isFreshHydration ? (restaurantInfo.state || prev.state || '') : (prev.state || restaurantInfo.state || ''),
+        pincode: isFreshHydration ? (restaurantInfo.pincode || prev.pincode || '') : (prev.pincode || restaurantInfo.pincode || ''),
+        latitude: isFreshHydration ? (restaurantInfo.latitude !== undefined && restaurantInfo.latitude !== null ? restaurantInfo.latitude : prev.latitude) : (prev.latitude !== '' && prev.latitude !== undefined && prev.latitude !== null ? prev.latitude : (restaurantInfo.latitude ?? '')),
+        longitude: isFreshHydration ? (restaurantInfo.longitude !== undefined && restaurantInfo.longitude !== null ? restaurantInfo.longitude : prev.longitude) : (prev.longitude !== '' && prev.longitude !== undefined && prev.longitude !== null ? prev.longitude : (restaurantInfo.longitude ?? '')),
+        location_initialized: isFreshHydration ? (restaurantInfo.location_initialized !== undefined ? Boolean(restaurantInfo.location_initialized) : prev.location_initialized) : (prev.location_initialized || Boolean(restaurantInfo.location_initialized)),
+        logo: isFreshHydration ? (restaurantInfo.logo || prev.logo || '') : (prev.logo || restaurantInfo.logo || ''),
+        openingHours: isFreshHydration ? (restaurantInfo.openingHours || restaurantInfo.opening_hours || prev.openingHours || '8:00 AM - 10:30 PM') : (prev.openingHours || restaurantInfo.openingHours || restaurantInfo.opening_hours || '8:00 AM - 10:30 PM'),
+        resto_type: isFreshHydration ? (restaurantInfo.resto_type || prev.resto_type || 'pure_veg') : (prev.resto_type || restaurantInfo.resto_type || 'pure_veg'),
         total_tables: restaurantInfo.total_tables !== undefined && restaurantInfo.total_tables !== null ? Number(restaurantInfo.total_tables) : (prev.total_tables || 0),
         total_cabins: restaurantInfo.total_cabins !== undefined && restaurantInfo.total_cabins !== null ? Number(restaurantInfo.total_cabins) : (prev.total_cabins || 0),
         total_vip: restaurantInfo.total_vip !== undefined && restaurantInfo.total_vip !== null ? Number(restaurantInfo.total_vip) : (prev.total_vip || 0),
         total_rooms: restaurantInfo.total_rooms !== undefined && restaurantInfo.total_rooms !== null ? Number(restaurantInfo.total_rooms) : (prev.total_rooms || 0),
-        business_type: prev.business_type || restaurantInfo.business_type || profile.business_type || 'restaurant',
-        food_type: prev.food_type || restaurantInfo.food_type || profile.food_type || 'pure_veg',
-        service_model: prev.service_model || restaurantInfo.service_model || profile.service_model || 'dine_in',
-        theme_color: prev.theme_color || restaurantInfo.theme_color || 'gold'
+        business_type: isFreshHydration ? (restaurantInfo.business_type || profile.business_type || 'restaurant') : (prev.business_type || restaurantInfo.business_type || profile.business_type || 'restaurant'),
+        food_type: isFreshHydration ? (restaurantInfo.food_type || profile.food_type || 'pure_veg') : (prev.food_type || restaurantInfo.food_type || profile.food_type || 'pure_veg'),
+        service_model: isFreshHydration ? (restaurantInfo.service_model || profile.service_model || 'dine_in') : (prev.service_model || restaurantInfo.service_model || profile.service_model || 'dine_in'),
+        theme_color: isFreshHydration ? (restaurantInfo.theme_color || 'gold') : (prev.theme_color || restaurantInfo.theme_color || 'gold')
       }));
     }
   }, [restaurantInfo]);
@@ -160,13 +186,17 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
     setSaving(true);
     setErrorMsg('');
     try {
-      const fullAddr = [formData.address.trim(), formData.city.trim(), formData.state.trim(), formData.pincode.trim()].filter(Boolean).join(', ');
+      const baseAddr = formData.address.trim();
+      const baseLower = baseAddr.toLowerCase();
+      const extraParts = [formData.city.trim(), formData.state.trim(), formData.pincode.trim()]
+        .filter(part => part && !baseLower.includes(part.toLowerCase()));
+      const fullAddr = [baseAddr, ...extraParts].filter(Boolean).join(', ');
       await updateTenantSettings(token, {
         name: formData.name.trim(),
         tagline: formData.tagline.trim(),
         phone: formData.phone.trim(),
         whatsapp_number: formData.whatsapp_number.trim() || formData.phone.trim(),
-        address: fullAddr || formData.address.trim(),
+        address: fullAddr || baseAddr,
         city: formData.city.trim(),
         state: formData.state.trim(),
         pincode: formData.pincode.trim()
@@ -187,19 +217,30 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
       return;
     }
 
+    if (gpsWatchIdRef.current !== null) {
+      try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
+      gpsWatchIdRef.current = null;
+    }
+    if (gpsTimeoutRef.current) clearTimeout(gpsTimeoutRef.current);
+
     setDetectingLocation(true);
     setLocationStatus('📍 Accessing high-precision GPS satellite sensor...');
 
     let bestReading = null;
-    let watchId = null;
     let finished = false;
 
     const finalize = (reading) => {
       if (finished) return;
       finished = true;
-      if (watchId !== null) {
-        try { navigator.geolocation.clearWatch(watchId); } catch {}
+      if (gpsWatchIdRef.current !== null) {
+        try { navigator.geolocation.clearWatch(gpsWatchIdRef.current); } catch {}
+        gpsWatchIdRef.current = null;
       }
+      if (gpsTimeoutRef.current) {
+        clearTimeout(gpsTimeoutRef.current);
+        gpsTimeoutRef.current = null;
+      }
+      if (!isMountedRef.current) return;
       setDetectingLocation(false);
 
       if (reading && reading.coords) {
@@ -222,16 +263,15 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
     // 1. Initial High-Accuracy Fix
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (!isMountedRef.current) return;
         bestReading = pos;
-        // If accuracy is sharp (<= 20 meters), finalize immediately
         if (pos.coords.accuracy && pos.coords.accuracy <= 20) {
           finalize(pos);
           return;
         }
 
-        // Otherwise, watch for 3.5 seconds to acquire a tighter GPS fix
         const startTime = Date.now();
-        watchId = navigator.geolocation.watchPosition(
+        gpsWatchIdRef.current = navigator.geolocation.watchPosition(
           (watchPos) => {
             if (!bestReading || (watchPos.coords.accuracy && watchPos.coords.accuracy < bestReading.coords.accuracy)) {
               bestReading = watchPos;
@@ -246,11 +286,12 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
           { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
         );
 
-        setTimeout(() => {
+        gpsTimeoutRef.current = setTimeout(() => {
           finalize(bestReading);
         }, 4000);
       },
       (err) => {
+        if (!isMountedRef.current) return;
         if (err.code === err.PERMISSION_DENIED) {
           setLocationStatus('⚠️ GPS Permission Denied. Please enable location in browser settings or use Address Search.');
           setDetectingLocation(false);
@@ -265,20 +306,34 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
   // Address Geocoder fallback using OpenStreetMap Nominatim API
   const [geocodingAddress, setGeocodingAddress] = useState(false);
   const handleGeocodeAddress = async () => {
-    const queryParts = [formData.address, formData.city, formData.state, formData.pincode, 'India'].filter(Boolean);
+    const baseAddr = String(formData.address || '').trim();
+    const baseLower = baseAddr.toLowerCase();
+    const extraParts = [formData.city, formData.state, formData.pincode]
+      .map(v => String(v || '').trim())
+      .filter(v => v && !baseLower.includes(v.toLowerCase()));
+    const queryParts = [baseAddr, ...extraParts, 'India'].filter(Boolean);
     const fullQuery = queryParts.join(', ').trim();
     if (!fullQuery || fullQuery === 'India') {
       setLocationStatus('⚠️ Please enter your Street Address and City in Step 1 to lookup coordinates.');
       return;
     }
 
+    if (geocodeAbortRef.current) {
+      try { geocodeAbortRef.current.abort(); } catch {}
+    }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    geocodeAbortRef.current = controller;
+
     setGeocodingAddress(true);
     setLocationStatus('🔍 Searching coordinates from address on OpenStreetMap...');
     try {
       const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(fullQuery)}&limit=1`, {
-        headers: { 'Accept-Language': 'en' }
+        headers: { 'Accept-Language': 'en' },
+        ...(controller ? { signal: controller.signal } : {})
       });
+      if (!res.ok) throw new Error(`Geocoder error (${res.status})`);
       const data = await res.json();
+      if (!isMountedRef.current) return;
       if (data && data.length > 0) {
         const item = data[0];
         const lat = parseFloat(parseFloat(item.lat).toFixed(6));
@@ -294,14 +349,28 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
         setLocationStatus('⚠️ Could not find exact coordinates for this address. Try entering nearby landmark or manual lat/lng.');
       }
     } catch (e) {
-      setLocationStatus('⚠️ Address lookup failed. Please enter coordinates manually.');
+      if (e?.name === 'AbortError' || !isMountedRef.current) return;
+      setLocationStatus('⚠️ Address lookup failed. Please enter coordinates manually or skip for now.');
     } finally {
-      setGeocodingAddress(false);
+      if (isMountedRef.current) setGeocodingAddress(false);
     }
+  };
+
+  const hasValidStep2Coords = () => {
+    const rawLat = String(formData.latitude ?? '').trim();
+    const rawLng = String(formData.longitude ?? '').trim();
+    if (!rawLat || !rawLng) return false;
+    const latNum = Number(rawLat);
+    const lngNum = Number(rawLng);
+    return Number.isFinite(latNum) && Number.isFinite(lngNum) && latNum !== 0 && lngNum !== 0 && Math.abs(latNum) <= 90 && Math.abs(lngNum) <= 180;
   };
 
   // Save Step 2
   const handleSaveStep2 = async () => {
+    if (!hasValidStep2Coords()) {
+      setErrorMsg('Please detect GPS, pinpoint on map, enter valid non-zero coordinates, or click Skip GPS for Now.');
+      return;
+    }
     setSaving(true);
     setErrorMsg('');
     try {
@@ -310,7 +379,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
         longitude: Number(formData.longitude),
         location_initialized: true
       });
-
+      setFormData(prev => ({ ...prev, location_initialized: true }));
       setCurrentStep(3);
     } catch (err) {
       setErrorMsg(err.message || 'Failed to save location details. Please try again.');
@@ -327,9 +396,13 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
     setErrorMsg('');
     try {
       const uploadRes = await uploadImage(file, 'logos', token);
-      if (uploadRes && (uploadRes.publicUrl || uploadRes.url)) {
-        const logoUrl = uploadRes.publicUrl || uploadRes.url;
+      const logoUrl = typeof uploadRes === 'string'
+        ? uploadRes.trim()
+        : (uploadRes?.publicUrl || uploadRes?.r2ProxyUrl || uploadRes?.url || '');
+      if (logoUrl) {
         setFormData(prev => ({ ...prev, logo: logoUrl }));
+      } else {
+        setErrorMsg('Image upload succeeded but did not return a valid URL.');
       }
     } catch (err) {
       setErrorMsg(err.message || 'Image upload failed. Please try again.');
@@ -344,6 +417,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
     setErrorMsg('');
     try {
       const safeResto = (formData.food_type === 'pure_veg' ? 'pure_veg' : formData.food_type === 'non_veg' ? 'non_veg' : (formData.business_type === 'bakery_confectionery' ? 'bakery' : 'veg_nonveg'));
+      const hasValidGps = hasValidStep2Coords() && Boolean(formData.location_initialized);
       const payload = {
         logo: formData.logo,
         openingHours: formData.openingHours,
@@ -352,22 +426,21 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
         service_model: formData.service_model,
         resto_type: safeResto,
         theme_color: formData.theme_color,
-        location_initialized: true
+        location_initialized: hasValidGps
       };
-
 
       await updateTenantSettings(token, payload);
 
       await completeOnboarding(token);
 
       setSuccessMsg('✨ Setup Complete! Loading your business dashboard...');
-      setTimeout(() => {
-        if (onComplete) onComplete();
+      completeTimeoutRef.current = setTimeout(() => {
+        if (isMountedRef.current && onComplete) onComplete();
       }, 800);
     } catch (err) {
       setErrorMsg(err.message || 'Failed to complete setup. Please try again.');
     } finally {
-      setSaving(false);
+      if (isMountedRef.current) setSaving(false);
     }
   };
 
@@ -829,7 +902,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
               </div>
 
               {/* Verify on Google Maps preview */}
-              {Boolean(Number(formData.latitude) && Number(formData.longitude)) && (
+              {hasValidStep2Coords() && (
                 <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}>
                   <button
                     type="button"
@@ -858,8 +931,8 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
               <LocationPickerModal
                 isOpen={showMapPicker}
                 onClose={() => setShowMapPicker(false)}
-                initialLat={Number(formData.latitude) || 26.6500}
-                initialLng={Number(formData.longitude) || 86.5800}
+                initialLat={hasValidStep2Coords() ? Number(formData.latitude) : undefined}
+                initialLng={hasValidStep2Coords() ? Number(formData.longitude) : undefined}
                 initialAddress={`${formData.address || ''} ${formData.city || ''} ${formData.state || ''} ${formData.pincode || ''}`.trim()}
                 onSave={(loc) => {
                   setFormData(prev => ({
@@ -872,7 +945,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                 }}
               />
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginTop: '12px' }}>
                 <button
                   type="button"
                   onClick={() => setCurrentStep(1)}
@@ -884,20 +957,38 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                 >
                   <ArrowLeft size={16} /> Back
                 </button>
-                <button
-                  type="button"
-                  onClick={handleSaveStep2}
-                  disabled={saving}
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '8px',
-                    padding: '12px 28px', borderRadius: '14px', border: 'none',
-                    background: 'linear-gradient(135deg, #DFBA67 0%, #C89F43 100%)',
-                    color: '#0A2315', fontWeight: 900, fontSize: '0.9rem', cursor: 'pointer',
-                    boxShadow: '0 4px 15px rgba(223, 186, 103, 0.35)'
-                  }}
-                >
-                  {saving ? <Loader2 size={18} className="animate-spin" /> : <>Save & Continue <ArrowRight size={18} /></>}
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg('');
+                      setFormData(prev => ({ ...prev, location_initialized: hasValidStep2Coords() && prev.location_initialized }));
+                      setCurrentStep(3);
+                    }}
+                    disabled={saving}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '6px',
+                      padding: '12px 18px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.2)',
+                      background: 'transparent', color: '#94A3B8', fontWeight: 700, fontSize: '0.84rem', cursor: 'pointer'
+                    }}
+                  >
+                    Skip GPS for Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveStep2}
+                    disabled={saving}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '8px',
+                      padding: '12px 28px', borderRadius: '14px', border: 'none',
+                      background: 'linear-gradient(135deg, #DFBA67 0%, #C89F43 100%)',
+                      color: '#0A2315', fontWeight: 900, fontSize: '0.9rem', cursor: 'pointer',
+                      boxShadow: '0 4px 15px rgba(223, 186, 103, 0.35)'
+                    }}
+                  >
+                    {saving ? <Loader2 size={18} className="animate-spin" /> : <>Save & Continue <ArrowRight size={18} /></>}
+                  </button>
+                </div>
               </div>
             </div>
           )}

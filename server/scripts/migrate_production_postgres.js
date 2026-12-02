@@ -119,9 +119,47 @@ export const ORDERS_NOTES_MIGRATION_DDL = Object.freeze([
   }
 ]);
 
+export const CONTACT_REQUESTS_MIGRATION_DDL = Object.freeze([
+  {
+    name: 'table:contact_requests',
+    type: 'table',
+    target: 'public.contact_requests',
+    sql: `CREATE TABLE IF NOT EXISTS contact_requests (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(150) NOT NULL,
+      email VARCHAR(200),
+      phone VARCHAR(40),
+      subject VARCHAR(255) NOT NULL,
+      restaurant_name VARCHAR(200),
+      message TEXT NOT NULL,
+      status VARCHAR(40) DEFAULT 'new',
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );`
+  },
+  {
+    name: 'column:contact_requests.restaurant_name',
+    type: 'column',
+    schema: 'public',
+    table: 'contact_requests',
+    column: 'restaurant_name',
+    target: 'contact_requests.restaurant_name',
+    sql: 'ALTER TABLE public.contact_requests ADD COLUMN IF NOT EXISTS restaurant_name VARCHAR(200);'
+  },
+  {
+    name: 'column:contact_requests.phone',
+    type: 'column',
+    schema: 'public',
+    table: 'contact_requests',
+    column: 'phone',
+    target: 'contact_requests.phone',
+    sql: 'ALTER TABLE public.contact_requests ADD COLUMN IF NOT EXISTS phone VARCHAR(40);'
+  }
+]);
+
 export const PRODUCTION_MIGRATION_DDL = Object.freeze([
   ...SUPPORT_TICKET_MIGRATION_DDL,
-  ...ORDERS_NOTES_MIGRATION_DDL
+  ...ORDERS_NOTES_MIGRATION_DDL,
+  ...CONTACT_REQUESTS_MIGRATION_DDL
 ]);
 
 /**

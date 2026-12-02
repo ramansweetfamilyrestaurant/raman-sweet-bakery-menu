@@ -18,11 +18,19 @@ export default function WhatsAppFloat() {
   const handleOpenWhatsApp = () => {
     const cleanPhone = supportPhone.replace(/[^0-9]/g, '') || '919876543210';
     const waText = encodeURIComponent('Hi TouchQR Team 👋 I want to know more about TouchQR digital menu for my restaurant.');
-    window.open(`https://wa.me/${cleanPhone}?text=${waText}`, '_blank');
+    window.open(`https://wa.me/${cleanPhone}?text=${waText}`, '_blank', 'noopener,noreferrer');
   };
 
   return (
-    <div className="km-whatsapp-float" onClick={handleOpenWhatsApp} title="Chat with TouchQR Support">
+    <div
+      className="km-whatsapp-float"
+      role="button"
+      tabIndex={0}
+      aria-label="Chat with TouchQR Support on WhatsApp"
+      onClick={handleOpenWhatsApp}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOpenWhatsApp(); } }}
+      title="Chat with TouchQR Support"
+    >
       <div className="km-whatsapp-pulse" />
       <div className="km-whatsapp-icon">
         <MessageCircle size={24} color="#FFFFFF" />
