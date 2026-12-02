@@ -172,15 +172,18 @@ export default function MenuView({
     prevDishCountRef.current = safeDishes.length;
   }, [safeDishes.length]);
 
-  // Close open menus on outside click / escape
+  // Close open menus and filter modal on escape
   useEffect(() => {
-    if (!openDishMenuId) return;
+    if (!openDishMenuId && !showFilterModal) return;
     const handleKey = (e) => {
-      if (e.key === 'Escape') setOpenDishMenuId(null);
+      if (e.key === 'Escape') {
+        setOpenDishMenuId(null);
+        setShowFilterModal(false);
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [openDishMenuId]);
+  }, [openDishMenuId, showFilterModal]);
 
   // Scroll Category strip
   const handleScrollCategories = (direction) => {
@@ -3828,6 +3831,9 @@ export default function MenuView({
           }}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filter and Sort Menu"
             onClick={(e) => e.stopPropagation()}
             style={{
               background: '#FFFFFF',
@@ -4291,6 +4297,21 @@ function BulkDishUploadModal({
   const [importResults, setImportResults] = useState(null);
   const fileInputRef = useRef(null);
 
+  const handleSafeClose = () => {
+    if (importing) return;
+    onClose();
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !importing) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [importing, onClose]);
+
   // Step 1: Download RFC 4180 CSV Template
   const handleDownloadTemplate = () => {
     const defaultCat = categories[0]?.name || 'Main Course';
@@ -4529,8 +4550,11 @@ function BulkDishUploadModal({
       justifyContent: 'center',
       padding: '12px',
       boxSizing: 'border-box'
-    }} onClick={onClose}>
+    }} onClick={handleSafeClose}>
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Bulk Upload Menu Items"
         onClick={(e) => e.stopPropagation()}
         style={{
           background: '#FFFFFF',
@@ -4576,8 +4600,9 @@ function BulkDishUploadModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
-            style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#94A3B8', padding: '4px' }}
+            disabled={importing}
+            onClick={handleSafeClose}
+            style={{ border: 'none', background: 'transparent', cursor: importing ? 'not-allowed' : 'pointer', color: '#94A3B8', padding: '4px' }}
           >
             <X size={18} />
           </button>
@@ -4814,7 +4839,7 @@ function BulkDishUploadModal({
         }}>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleSafeClose}
             disabled={importing}
             style={{
               padding: '9px 16px',
@@ -4824,7 +4849,7 @@ function BulkDishUploadModal({
               color: '#475569',
               fontSize: '0.78rem',
               fontWeight: 700,
-              cursor: 'pointer'
+              cursor: importing ? 'not-allowed' : 'pointer'
             }}
           >
             {importResults ? 'Close' : 'Cancel'}

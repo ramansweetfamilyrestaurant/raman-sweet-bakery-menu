@@ -28,6 +28,7 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
   const [tempUploadedImages, setTempUploadedImages] = useState([]);
 
   const handleCancelClose = () => {
+    if (saving || uploading) return;
     if (tempUploadedImages.length > 0) {
       tempUploadedImages.forEach(img => {
         if (img && img !== combo?.image) {
@@ -37,6 +38,16 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
     }
     onClose();
   };
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !saving && !uploading) {
+        handleCancelClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [saving, uploading, tempUploadedImages, combo?.image, token, onClose]);
 
   useEffect(() => {
     if (isEdit && combo) {
@@ -50,6 +61,14 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
         const items = typeof combo.items === 'string' ? JSON.parse(combo.items) : (combo.items || []);
         setSelectedItems(Array.isArray(items) ? items : []);
       } catch { setSelectedItems([]); }
+    } else {
+      setName('');
+      setDescription('');
+      setPrice('');
+      setImage('');
+      setBadge('');
+      setSortOrder(0);
+      setSelectedItems([]);
     }
   }, [combo, isEdit]);
 
@@ -210,6 +229,9 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
       boxSizing: 'border-box'
     }} onClick={handleCancelClose}>
       <div 
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEdit ? 'Edit Combo' : 'Create Combo'}
         onClick={(e) => e.stopPropagation()}
         className="combo-modal-container"
         style={{
@@ -773,9 +795,10 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
           gap: '8px',
           background: '#FFFFFF'
         }}>
-          <button 
+          <button
             type="button"
-            onClick={handleCancelClose} 
+            disabled={saving || uploading}
+            onClick={handleCancelClose}
             style={{
               padding: '8px 14px',
               height: '42px',
@@ -785,15 +808,15 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
               color: '#475569',
               fontSize: '0.74rem',
               fontWeight: 650,
-              cursor: 'pointer'
+              cursor: (saving || uploading) ? 'not-allowed' : 'pointer'
             }}
           >
             Cancel
           </button>
-          <button 
+          <button
             type="button"
-            onClick={handleSubmit} 
-            disabled={saving} 
+            onClick={handleSubmit}
+            disabled={saving || uploading}
             style={{
               flex: 1,
               padding: '8px 16px',
@@ -805,7 +828,7 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
               fontWeight: 700,
               fontSize: '0.76rem',
               boxShadow: '0 2px 6px rgba(10, 35, 21, 0.18)',
-              cursor: saving ? 'not-allowed' : 'pointer'
+              cursor: (saving || uploading) ? 'not-allowed' : 'pointer'
             }}
           >
             {saving ? 'Saving...' : isEdit ? '✓ Update Combo' : '✓ Create Combo'}

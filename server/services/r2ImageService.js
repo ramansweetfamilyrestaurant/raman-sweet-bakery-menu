@@ -174,7 +174,7 @@ export function generateObjectKey(restaurantId, entityType = 'dishes', filename 
     throw new Error('restaurantId is required for tenant R2 object key generation');
   }
 
-  const validTypes = ['dishes', 'categories', 'banners', 'avatars', 'logos', 'migrated', 'misc', 'superadmin', 'branding'];
+  const validTypes = ['dishes', 'categories', 'combos', 'banners', 'avatars', 'logos', 'migrated', 'misc', 'superadmin', 'branding'];
   const safeType = validTypes.includes(entityType) ? entityType : 'dishes';
   
   const uuid = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.round(Math.random() * 1e9)}`;

@@ -5308,7 +5308,7 @@ export default function AdminDashboard({
           categories={categories}
           token={token}
           modifiersEnabled={tenantCaps.modifiers_enabled !== false}
-          currencySymbol={mergedRestaurantInfo?.currency_symbol || '₹'}
+          currencySymbol={mergedRestaurantInfo?.currency_symbol !== undefined && mergedRestaurantInfo?.currency_symbol !== null ? mergedRestaurantInfo.currency_symbol : '₹'}
           restaurantInfo={mergedRestaurantInfo}
           onSave={handleSaveDish}
           onClose={() => setDishModalData(null)}

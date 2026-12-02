@@ -904,14 +904,28 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
     return res.status(400).json({ success: false, error: 'Image file size exceeds maximum limit of 10MB' });
   }
 
-  // Validate MIME type
-  const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
-  if (!allowedMimeTypes.includes(req.file.mimetype.toLowerCase())) {
+  // Validate MIME type and file magic bytes
+  const allowedMimeTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
+  const headerMime = String(req.file.mimetype || '').toLowerCase();
+  const detectImageMimeFromBytes = (buf) => {
+    if (!buf || buf.length < 4) return null;
+    if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'image/jpeg';
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'image/png';
+    if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) return 'image/gif';
+    if (buf.length >= 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
+    if (buf.length >= 12 && buf.slice(4, 8).toString('ascii') === 'ftyp' && ['avif', 'avis', 'heic', 'mif1'].includes(buf.slice(8, 12).toString('ascii'))) return 'image/avif';
+    return null;
+  };
+  const detectedMime = detectImageMimeFromBytes(fileBuffer);
+  if (!allowedMimeTypes.includes(headerMime) || !detectedMime) {
     if (req.file.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-    return res.status(400).json({ success: false, error: 'Invalid file type. Only JPEG, PNG, WebP, GIF, and AVIF images are allowed' });
+    return res.status(400).json({ success: false, error: 'Invalid image file. Only genuine JPEG, PNG, WebP, GIF, and AVIF images are allowed' });
   }
+  const effectiveMimeType = detectedMime;
 
-  const entityType = req.query?.entityType || req.body?.entityType || 'dishes';
+  const allowedEntityTypes = new Set(['dishes', 'categories', 'combos', 'banners', 'avatars', 'logos', 'misc', 'superadmin', 'branding']);
+  const rawEntityType = String(req.query?.entityType || req.body?.entityType || 'dishes').trim().toLowerCase();
+  const entityType = allowedEntityTypes.has(rawEntityType) ? rawEntityType : 'dishes';
   const isSuperAdminUpload = req.user?.role === 'superadmin' && (entityType === 'superadmin' || entityType === 'branding' || !req.user?.restaurant_id);
   const restaurantId = isSuperAdminUpload ? null : (req.user ? req.user.restaurant_id : null);
   if (!isSuperAdminUpload && !restaurantId) {
@@ -926,7 +940,7 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
       console.log('[R2 UPLOAD TRACE] Uploading to Cloudflare R2 bucket');
       const r2Result = await uploadImageToR2({
         buffer: fileBuffer,
-        mimeType: req.file.mimetype,
+        mimeType: effectiveMimeType,
         restaurantId,
         entityType
       });
@@ -957,7 +971,7 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
 
   // RESILIENT FALLBACK: Store image buffer in Neon PostgreSQL database stored_images table
   try {
-    const mimeLower = String(req.file.mimetype || '').toLowerCase();
+    const mimeLower = String(effectiveMimeType || '').toLowerCase();
     const ext = mimeLower.includes('png') ? 'png'
       : mimeLower.includes('webp') ? 'webp'
         : mimeLower.includes('gif') ? 'gif'
@@ -971,13 +985,13 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
 
     await saveR2ImageToDb(
       safeFilename,
-      req.file.mimetype,
+      effectiveMimeType,
       objectKey,
       proxyUrl,
       restaurantId,
       fileBuffer
     );
-    await saveImageToDb(safeFilename, req.file.mimetype, fileBuffer);
+    await saveImageToDb(safeFilename, effectiveMimeType, fileBuffer);
 
     if (req.file.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
 
@@ -1417,20 +1431,20 @@ router.put('/categories/:id', authenticateToken, requireActiveSubscription, asyn
       ? await processExternalImageUrl(image, targetId, 'categories')
       : oldCategory.image;
 
-    // Clean up replaced or removed category image
-    try {
-      const oldImage = oldCategory.image;
-      if (oldImage && oldImage !== processedImage) {
-        await cleanupImage(oldImage);
-      }
-    } catch (cleanErr) {
-      console.warn('Notice cleaning up replaced category image:', cleanErr.message);
-    }
-
+    const oldImage = oldCategory.image;
     await query(
       'UPDATE categories SET name = $1, name_hi = $2, image = $3, sort_order = $4 WHERE id = $5 AND restaurant_id = $6',
       [resolvedName, resolvedNameHi, processedImage, resolvedSortOrder, id, targetId]
     );
+
+    // Clean up replaced or removed category image after DB update so isImageKeyInUse does not see this row
+    try {
+      if (oldImage && oldImage !== processedImage) {
+        await cleanupImage(oldImage, targetId);
+      }
+    } catch (cleanErr) {
+      console.warn('Notice cleaning up replaced category image:', cleanErr.message);
+    }
 
     // Invalidate cache
     try {
@@ -1474,11 +1488,11 @@ router.delete('/categories/:id', authenticateToken, requireActiveSubscription, a
     await query('DELETE FROM categories WHERE id = $1 AND restaurant_id = $2', [id, targetId]);
 
     if (deletedCategory.image) {
-      await cleanupImage(deletedCategory.image).catch(() => { });
+      await cleanupImage(deletedCategory.image, targetId).catch(() => { });
     }
     for (const childDish of childDishes || []) {
       if (childDish.image) {
-        await cleanupImage(childDish.image).catch(() => { });
+        await cleanupImage(childDish.image, targetId).catch(() => { });
       }
     }
 
@@ -1824,19 +1838,10 @@ router.put('/dishes/:id', authenticateToken, requireActiveSubscription, async (r
       : oldDish.image;
     const modifiersVal = modCheck.serialized;
 
-    // Clean up replaced or removed dish image
-    try {
-      const oldImage = oldDish.image;
-      if (oldImage && oldImage !== processedImage) {
-        await cleanupImage(oldImage);
-      }
-    } catch (cleanErr) {
-      console.warn('Notice cleaning up replaced dish image:', cleanErr.message);
-    }
-
     const availBool = available === undefined
       ? isFlagEnabled(oldDish.available, true)
       : (available !== false && available !== 0 && available !== 'false' && available !== '0');
+    const oldImage = oldDish.image;
     await query(
       `UPDATE dishes 
        SET category_id = $1, name = $2, name_hi = $3, description = $4, description_hi = $5, image = $6, price = $7, price_half = $8,
@@ -1865,6 +1870,15 @@ router.put('/dishes/:id', authenticateToken, requireActiveSubscription, async (r
         targetId
       ]
     );
+
+    // Clean up replaced or removed dish image after DB update so isImageKeyInUse does not see this row
+    try {
+      if (oldImage && oldImage !== processedImage) {
+        await cleanupImage(oldImage, targetId);
+      }
+    } catch (cleanErr) {
+      console.warn('Notice cleaning up replaced dish image:', cleanErr.message);
+    }
 
     // Invalidate cache
     try {
@@ -2018,11 +2032,11 @@ router.delete('/dishes/:id', authenticateToken, requireActiveSubscription, async
       return res.status(404).json({ error: 'Dish not found' });
     }
     const deletedDish = dishRows[0];
-    if (deletedDish.image) {
-      await cleanupImage(deletedDish.image);
-    }
-
     await query('DELETE FROM dishes WHERE id = $1 AND restaurant_id = $2', [id, targetId]);
+
+    if (deletedDish.image) {
+      await cleanupImage(deletedDish.image, targetId);
+    }
 
     // Invalidate cache
     try {
@@ -7845,7 +7859,7 @@ router.get('/combos', authenticateToken, async (req, res) => {
       query('SELECT * FROM combos WHERE restaurant_id = $1 ORDER BY sort_order ASC, id DESC', [targetId]),
       query('SELECT currency_symbol FROM restaurants WHERE id = $1', [targetId]).catch(() => [])
     ]);
-    const sym = restoRows?.[0]?.currency_symbol || '₹';
+    const sym = (restoRows?.[0]?.currency_symbol !== null && restoRows?.[0]?.currency_symbol !== undefined) ? restoRows[0].currency_symbol : '₹';
     const { enrichedCombos } = await enrichItemsWithActiveOffers(targetId, [], combos || [], sym);
     res.json(enrichedCombos);
   } catch (err) {
@@ -7985,10 +7999,10 @@ router.put('/combos/:id', authenticateToken, requireActiveSubscription, async (r
     const oldCombo = oldComboRows[0];
 
     const cleanName = name !== undefined ? String(name).trim() : oldCombo.name;
-    const hasPriceInput = price !== undefined && price !== null && price !== '';
-    if (price !== undefined && typeof price === 'boolean') {
+    if (price !== undefined && (price === null || price === '' || typeof price === 'boolean')) {
       return res.status(400).json({ error: 'Valid combo name and non-negative price are required' });
     }
+    const hasPriceInput = price !== undefined;
     const numericPrice = hasPriceInput ? Number(price) : Number(oldCombo.price);
     if (!cleanName || !Number.isFinite(numericPrice) || numericPrice < 0) {
       return res.status(400).json({ error: 'Valid combo name and non-negative price are required' });
@@ -8029,20 +8043,20 @@ router.put('/combos/:id', authenticateToken, requireActiveSubscription, async (r
       ? await processExternalImageUrl(image, targetId, 'combos')
       : oldCombo.image;
 
-    // Fetch old combo image to clean up if replaced or removed
-    try {
-      const oldImage = oldCombo.image;
-      if (oldImage && oldImage !== processedImage) {
-        await cleanupImage(oldImage);
-      }
-    } catch (cleanErr) {
-      console.warn('Notice cleaning up replaced combo image:', cleanErr.message);
-    }
-
+    const oldImage = oldCombo.image;
     await query(
       'UPDATE combos SET name = $1, description = $2, price = $3, image = $4, items = $5, badge = $6, sort_order = $7, available = $8 WHERE id = $9 AND restaurant_id = $10',
       [cleanName, description !== undefined ? (description || '') : (oldCombo.description || ''), numericPrice, processedImage, itemsStr, badge !== undefined ? (badge || '') : (oldCombo.badge || ''), nextSortOrder, preservedAvailable, comboId, targetId]
     );
+
+    // Clean up replaced or removed combo image after DB update so isImageKeyInUse does not see this row
+    try {
+      if (oldImage && oldImage !== processedImage) {
+        await cleanupImage(oldImage, targetId);
+      }
+    } catch (cleanErr) {
+      console.warn('Notice cleaning up replaced combo image:', cleanErr.message);
+    }
 
     // Invalidate cache
     try {
@@ -8131,11 +8145,11 @@ router.delete('/combos/:id', authenticateToken, requireActiveSubscription, async
       return res.status(404).json({ error: 'Combo not found' });
     }
     const deletedCombo = comboRows[0];
-    if (deletedCombo.image) {
-      await cleanupImage(deletedCombo.image);
-    }
-
     await query('DELETE FROM combos WHERE id = $1 AND restaurant_id = $2', [id, targetId]);
+
+    if (deletedCombo.image) {
+      await cleanupImage(deletedCombo.image, targetId);
+    }
 
     // Invalidate cache
     try {

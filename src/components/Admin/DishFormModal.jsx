@@ -2,10 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { X, Upload, Sparkles, AlertCircle, Trash2, Tag, Globe, Sliders, Flame, Layers, Utensils, Check } from 'lucide-react';
 import { uploadImage, deleteImageApi } from '../../api/client';
 import { resolveImageUrl, getDishImageUrl } from '../../utils/imageHelper';
+import { getCurrencySymbol } from '../../utils/currencyHelper';
 import { getBusinessTerminology, isAuthoritativePureVeg, resolveBusinessProfile } from '../../utils/businessTaxonomy';
 import { isFlagEnabled } from '../../utils/customerHelpers';
 
 export default function DishFormModal({ dish, defaultCategoryId = '', categories, token, modifiersEnabled = true, currencySymbol = '₹', restaurantInfo = {}, onSave, onClose }) {
+  const displayCurrency = getCurrencySymbol(currencySymbol);
   const terminology = getBusinessTerminology(restaurantInfo || {});
   const itemLabel = terminology.dishSingular || 'Item';
   const businessProfile = resolveBusinessProfile(restaurantInfo || {});
@@ -70,6 +72,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
   const fileInputRef = useRef(null);
 
   const handleCancelClose = () => {
+    if (saving || uploading) return;
     if (tempUploadedImages.length > 0) {
       tempUploadedImages.forEach(img => {
         if (img && img !== dish?.image) {
@@ -79,6 +82,16 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
     }
     onClose();
   };
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !saving && !uploading) {
+        handleCancelClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [saving, uploading, tempUploadedImages, dish?.image, token, onClose]);
 
   const handleAddModifier = () => {
     setModifiers([...modifiers, { name: '', price: '' }]);
@@ -133,7 +146,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
         return false;
       }
 
-      if (image && !image.startsWith('http://') && !image.startsWith('https://') && !image.startsWith('/api/') && !image.startsWith('/uploads/')) {
+      if (image && !image.startsWith('http://') && !image.startsWith('https://') && !image.startsWith('/api/') && !image.startsWith('/uploads/') && !image.startsWith('/images/')) {
         setActiveTab('basic');
         setError('Please enter a valid image URL (must start with http://, https://, or local paths).');
         return false;
@@ -255,6 +268,9 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
       boxSizing: 'border-box'
     }} onClick={handleCancelClose}>
       <div 
+        role="dialog"
+        aria-modal="true"
+        aria-label={dish ? `Edit ${itemLabel}` : `Add New ${itemLabel}`}
         onClick={(e) => e.stopPropagation()}
         className="dish-modal-container"
         style={{
@@ -622,7 +638,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                   <span style={{ fontSize: '0.72rem', fontWeight: 750, color: '#334155' }}>
-                    Pricing ({currencySymbol}) *
+                    Pricing{displayCurrency ? ` (${displayCurrency})` : ''} *
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <input
@@ -642,7 +658,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
                   <div>
                     {hasHalf && (
                       <label style={{ display: 'block', fontSize: '0.66rem', fontWeight: 700, color: '#475569', marginBottom: '3px' }}>
-                        Full Price ({currencySymbol}) *
+                        Full Price{displayCurrency ? ` (${displayCurrency})` : ''} *
                       </label>
                     )}
                     <input
@@ -659,7 +675,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
                   {hasHalf && (
                     <div>
                       <label style={{ display: 'block', fontSize: '0.66rem', fontWeight: 700, color: '#B45309', marginBottom: '3px' }}>
-                        Half Price ({currencySymbol}) *
+                        Half Price{displayCurrency ? ` (${displayCurrency})` : ''} *
                       </label>
                       <input
                         type="number"
@@ -833,7 +849,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
                 <div style={{ display: 'grid', gridTemplateColumns: hasHalf ? '1fr 1fr' : '1fr', gap: '8px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 700, color: '#475569', marginBottom: '3px' }}>
-                      Full Price ({currencySymbol}) *
+                      Full Price{displayCurrency ? ` (${displayCurrency})` : ''} *
                     </label>
                     <input
                       type="number"
@@ -849,7 +865,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
                   {hasHalf && (
                     <div>
                       <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 700, color: '#B45309', marginBottom: '3px' }}>
-                        Half Price ({currencySymbol}) *
+                        Half Price{displayCurrency ? ` (${displayCurrency})` : ''} *
                       </label>
                       <input
                         type="number"
@@ -939,7 +955,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
                             style={{ flex: '2 1 130px', minWidth: 0, padding: '6px 8px', fontSize: '0.78rem' }}
                           />
                           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flex: 1, minWidth: '88px' }}>
-                            <span style={{ fontSize: '0.74rem', fontWeight: 750, color: '#475569' }}>+{currencySymbol}</span>
+                            <span style={{ fontSize: '0.74rem', fontWeight: 750, color: '#475569' }}>+{displayCurrency}</span>
                             <input
                               type="number"
                               placeholder="30"
@@ -1150,6 +1166,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
               <button
                 type="button"
                 className="dish-modal-focus-btn"
+                disabled={saving || uploading}
                 onClick={handleCancelClose}
                 style={{
                   padding: '0 14px',
@@ -1160,7 +1177,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
                   color: '#475569',
                   fontSize: '0.74rem',
                   fontWeight: 700,
-                  cursor: 'pointer'
+                  cursor: (saving || uploading) ? 'not-allowed' : 'pointer'
                 }}
               >
                 Cancel

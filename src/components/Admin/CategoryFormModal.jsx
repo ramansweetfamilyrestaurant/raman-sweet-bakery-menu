@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { X, Upload, Trash2, FolderOpen, ArrowUpDown, Globe, Sparkles } from 'lucide-react';
 import { uploadImage, deleteImageApi } from '../../api/client';
 import { resolveImageUrl, getCategoryImageUrl, hasCustomCategoryImage } from '../../utils/imageHelper';
@@ -96,6 +96,7 @@ export default function CategoryFormModal({ category, token, onSave, onClose, re
   const fileInputRef = useRef(null);
 
   const handleCancelClose = () => {
+    if (saving || uploading) return;
     if (tempUploadedImages.length > 0) {
       tempUploadedImages.forEach(img => {
         if (img && img !== category?.image) {
@@ -105,6 +106,16 @@ export default function CategoryFormModal({ category, token, onSave, onClose, re
     }
     onClose();
   };
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !saving && !uploading) {
+        handleCancelClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [saving, uploading, tempUploadedImages, category?.image, token, onClose]);
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -174,6 +185,9 @@ export default function CategoryFormModal({ category, token, onSave, onClose, re
       boxSizing: 'border-box'
     }} onClick={handleCancelClose}>
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={category ? 'Edit Category' : 'Create New Category'}
         onClick={(e) => e.stopPropagation()}
         className="cat-modal-container"
         style={{
@@ -515,6 +529,7 @@ export default function CategoryFormModal({ category, token, onSave, onClose, re
           <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', borderTop: '1px solid #CBD5E1', paddingTop: '12px', marginTop: '14px' }}>
             <button
               type="button"
+              disabled={saving || uploading}
               onClick={handleCancelClose}
               style={{
                 padding: '0 14px',
@@ -525,7 +540,7 @@ export default function CategoryFormModal({ category, token, onSave, onClose, re
                 color: '#475569',
                 fontSize: '0.74rem',
                 fontWeight: 700,
-                cursor: 'pointer'
+                cursor: (saving || uploading) ? 'not-allowed' : 'pointer'
               }}
             >
               Cancel
