@@ -2873,15 +2873,16 @@ router.get('/support/operators', authenticateToken, requireSuperAdmin, async (re
 // GET /api/superadmin/support/tickets - View, search and filter all tenant tickets with KPIs
 router.get('/support/tickets', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const page = Math.max(1, parseInt(req.query.page || 1, 10));
-    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit || 50, 10)));
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
     const offset = (page - 1) * limit;
 
     const statusFilter = String(req.query.status || '').trim().toLowerCase();
     const priorityFilter = String(req.query.priority || '').trim().toLowerCase();
     const categoryFilter = String(req.query.category || '').trim().toLowerCase();
     const businessTypeFilter = String(req.query.business_type || '').trim().toLowerCase();
-    const restaurantIdFilter = req.query.restaurant_id ? parseInt(req.query.restaurant_id, 10) : null;
+    const rawRestaurantId = String(req.query.restaurant_id || '').trim();
+    const restaurantIdFilter = /^\d+$/.test(rawRestaurantId) ? parseInt(rawRestaurantId, 10) : null;
     const search = String(req.query.search || '').trim().toLowerCase();
 
     let whereConditions = [];
@@ -3037,7 +3038,8 @@ router.get('/support/tickets', authenticateToken, requireSuperAdmin, async (req,
 // GET /api/superadmin/support/tickets/:id - Get full ticket details with conversation thread
 router.get('/support/tickets/:id', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const ticketId = parseInt(req.params.id, 10);
+    const rawId = String(req.params.id || '').trim();
+    const ticketId = /^\d+$/.test(rawId) ? parseInt(rawId, 10) : NaN;
     if (!ticketId || isNaN(ticketId)) {
       return res.status(400).json({ error: 'INVALID_ID', message: 'Invalid ticket identifier.' });
     }
@@ -3079,7 +3081,8 @@ router.get('/support/tickets/:id', authenticateToken, requireSuperAdmin, async (
 // PATCH /api/superadmin/support/tickets/:id - Update status, priority, or operator assignment
 router.patch('/support/tickets/:id', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const ticketId = parseInt(req.params.id, 10);
+    const rawId = String(req.params.id || '').trim();
+    const ticketId = /^\d+$/.test(rawId) ? parseInt(rawId, 10) : NaN;
     if (!ticketId || isNaN(ticketId)) {
       return res.status(400).json({ error: 'INVALID_ID', message: 'Invalid ticket identifier.' });
     }
@@ -3144,7 +3147,15 @@ router.patch('/support/tickets/:id', authenticateToken, requireSuperAdmin, async
         targetAssignedId = null;
         targetAssignedName = null;
       } else {
-        const opId = parseInt(assignedIdInput, 10);
+        const rawOpId = String(assignedIdInput).trim();
+        const opId = /^\d+$/.test(rawOpId) ? parseInt(rawOpId, 10) : NaN;
+        if (!opId || isNaN(opId)) {
+          return res.status(400).json({
+            error: 'INVALID_OPERATOR',
+            code: 'INVALID_OPERATOR',
+            message: 'Assigned operator must be an active Super Admin account.'
+          });
+        }
         const opRes = await query("SELECT id, username, role FROM admins WHERE id = $1 AND role = 'superadmin'", [opId]);
         const opCheck = opRes.rows || opRes;
         if (!opCheck || opCheck.length === 0) {
@@ -3208,7 +3219,8 @@ router.patch('/support/tickets/:id', authenticateToken, requireSuperAdmin, async
 // POST /api/superadmin/support/tickets/:id/reply - Post official Super Admin reply
 router.post('/support/tickets/:id/reply', authenticateToken, requireSuperAdmin, supportTicketReplyRateLimiter, async (req, res) => {
   try {
-    const ticketId = parseInt(req.params.id, 10);
+    const rawId = String(req.params.id || '').trim();
+    const ticketId = /^\d+$/.test(rawId) ? parseInt(rawId, 10) : NaN;
     if (!ticketId || isNaN(ticketId)) {
       return res.status(400).json({ error: 'INVALID_ID', message: 'Invalid ticket identifier.' });
     }

@@ -216,6 +216,9 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
   };
 
   useEffect(() => {
+    setReplyText('');
+    setDetailError('');
+    setActionSuccess('');
     if (selectedTicketId) {
       loadTicketDetail(selectedTicketId);
     } else {
@@ -225,7 +228,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
 
   // Update status / priority / assignment
   const handleUpdateTicketMeta = async (fields) => {
-    if (!selectedTicketId || !authToken) return;
+    if (!selectedTicketId || !authToken || updatingTicket || replying) return;
     const prevTicket = activeTicketData?.ticket;
     setUpdatingTicket(true);
     setDetailError('');
@@ -259,7 +262,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
   // Post Super Admin reply
   const handleSendAdminReply = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    if (!replyText.trim() || !selectedTicketId || !authToken) return;
+    if (!replyText.trim() || !selectedTicketId || !authToken || replying || updatingTicket) return;
     setReplying(true);
     setDetailError('');
     setActionSuccess('');
@@ -930,8 +933,10 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
       <Drawer
         isOpen={Boolean(selectedTicketId)}
         onClose={() => {
+          if (replying || updatingTicket) return;
           setSelectedTicketId(null);
           setActiveTicketData(null);
+          setReplyText('');
         }}
         title={`Ticket #${activeTicketData?.ticket?.ticket_ref || selectedTicketId}`}
         subtitle={activeTicketData?.ticket?.subject || 'Support Ticket Thread'}
@@ -1091,7 +1096,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                 </label>
                 <select
                   value={editStatus}
-                  disabled={updatingTicket}
+                  disabled={updatingTicket || replying}
                   onChange={(e) => {
                     const newStatus = e.target.value;
                     setEditStatus(newStatus);
@@ -1123,7 +1128,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                 </label>
                 <select
                   value={editPriority}
-                  disabled={updatingTicket}
+                  disabled={updatingTicket || replying}
                   onChange={(e) => {
                     const newPriority = e.target.value;
                     setEditPriority(newPriority);
@@ -1154,7 +1159,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                 </label>
                 <select
                   value={editAssignedId}
-                  disabled={updatingTicket}
+                  disabled={updatingTicket || replying}
                   onChange={(e) => {
                     const targetVal = e.target.value ? Number(e.target.value) : null;
                     setEditAssignedId(e.target.value);
@@ -1200,7 +1205,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                 {activeTicketData.ticket.status !== 'resolved' && activeTicketData.ticket.status !== 'closed' && (
                   <button
                     type="button"
-                    disabled={updatingTicket}
+                    disabled={updatingTicket || replying}
                     onClick={() => handleUpdateTicketMeta({ status: 'resolved' })}
                     style={{
                       padding: '4px 10px',
@@ -1223,7 +1228,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                 {activeTicketData.ticket.status !== 'closed' && (
                   <button
                     type="button"
-                    disabled={updatingTicket}
+                    disabled={updatingTicket || replying}
                     onClick={() => handleUpdateTicketMeta({ status: 'closed' })}
                     style={{
                       padding: '4px 10px',
@@ -1246,7 +1251,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                 {(activeTicketData.ticket.status === 'resolved' || activeTicketData.ticket.status === 'closed') && (
                   <button
                     type="button"
-                    disabled={updatingTicket}
+                    disabled={updatingTicket || replying}
                     onClick={() => handleUpdateTicketMeta({ status: 'in_progress' })}
                     style={{
                       padding: '4px 10px',
@@ -1392,6 +1397,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                       <button
                         key={idx}
                         type="button"
+                        disabled={replying || updatingTicket}
                         onClick={() => setReplyText(prev => prev ? `${prev}\n${cr.text}` : cr.text)}
                         style={{
                           fontSize: '0.66rem',
@@ -1434,7 +1440,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                     </span>
                     <button
                       type="submit"
-                      disabled={replying || replyText.trim().length < 2 || replyText.trim().length > 5000}
+                      disabled={replying || updatingTicket || replyText.trim().length < 2 || replyText.trim().length > 5000}
                       className="sa-btn sa-btn-accent sa-btn-sm"
                       style={{ padding: '8px 16px', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '6px' }}
                     >

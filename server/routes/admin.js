@@ -8843,8 +8843,8 @@ router.get('/support/tickets', authenticateToken, async (req, res) => {
       return res.status(401).json({ error: 'UNAUTHORIZED', message: 'Tenant identity is missing from authentication token.' });
     }
 
-    const page = Math.max(1, parseInt(req.query.page || 1, 10));
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit || 20, 10)));
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const offset = (page - 1) * limit;
     const statusFilter = String(req.query.status || '').trim().toLowerCase();
 
@@ -8982,7 +8982,8 @@ router.get('/support/tickets/:id', authenticateToken, async (req, res) => {
       return res.status(401).json({ error: 'UNAUTHORIZED', message: 'Tenant identity is missing from authentication token.' });
     }
 
-    const ticketId = parseInt(req.params.id, 10);
+    const rawId = String(req.params.id || '').trim();
+    const ticketId = /^\d+$/.test(rawId) ? parseInt(rawId, 10) : NaN;
     if (!ticketId || isNaN(ticketId)) {
       return res.status(400).json({ error: 'INVALID_ID', message: 'Invalid ticket identifier.' });
     }
@@ -9017,7 +9018,8 @@ router.post('/support/tickets/:id/reply', authenticateToken, supportTicketReplyR
       return res.status(401).json({ error: 'UNAUTHORIZED', message: 'Tenant identity is missing from authentication token.' });
     }
 
-    const ticketId = parseInt(req.params.id, 10);
+    const rawId = String(req.params.id || '').trim();
+    const ticketId = /^\d+$/.test(rawId) ? parseInt(rawId, 10) : NaN;
     if (!ticketId || isNaN(ticketId)) {
       return res.status(400).json({ error: 'INVALID_ID', message: 'Invalid ticket identifier.' });
     }

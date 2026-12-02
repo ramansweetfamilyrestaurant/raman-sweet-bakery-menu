@@ -20,8 +20,11 @@ export default function Drawer({ isOpen, onClose, title, subtitle, children, foo
 
   return (
     <div className="sa-drawer-overlay" onClick={onClose} style={{ zIndex: 1200 }}>
-      <div 
-        className="sa-drawer" 
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title || 'Details drawer'}
+        className="sa-drawer"
         onClick={(e) => e.stopPropagation()}
         style={width ? { maxWidth: width } : {}}
       >

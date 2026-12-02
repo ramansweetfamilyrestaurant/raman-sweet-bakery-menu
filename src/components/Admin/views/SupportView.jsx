@@ -83,6 +83,7 @@ export default function SupportView({
   // Real Backend Persistent Tickets State
   const [tickets, setTickets] = useState([]);
   const [loadingTickets, setLoadingTickets] = useState(false);
+  const [ticketsError, setTicketsError] = useState('');
   const [ticketPage, setTicketPage] = useState(1);
   const [ticketPagination, setTicketPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
 
@@ -98,6 +99,7 @@ export default function SupportView({
   const loadTickets = async (p = 1) => {
     if (!effectiveToken) return;
     setLoadingTickets(true);
+    setTicketsError('');
     try {
       const res = await fetchTenantSupportTickets(effectiveToken, { page: p, limit: 10 });
       setTickets(res.tickets || []);
@@ -105,6 +107,7 @@ export default function SupportView({
       if (res.support_whatsapp) setServerWhatsapp(res.support_whatsapp);
     } catch (err) {
       console.warn('Failed to load support tickets from server:', err.message);
+      setTicketsError(err.message || 'Failed to load support tickets. Please try again.');
     } finally {
       setLoadingTickets(false);
     }
@@ -131,6 +134,8 @@ export default function SupportView({
   };
 
   useEffect(() => {
+    setReplyText('');
+    setReplyError('');
     if (activeTicketId) {
       loadTicketThread(activeTicketId);
       const interval = setInterval(() => {
@@ -142,9 +147,28 @@ export default function SupportView({
     }
   }, [activeTicketId, effectiveToken]);
 
+  useEffect(() => {
+    if (!activeGuide && !activeTicketId) return;
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (activeTicketId) {
+        if (!replySubmitting) {
+          setActiveTicketId(null);
+          setActiveTicketData(null);
+          setReplyText('');
+        }
+        return;
+      }
+      if (activeGuide) setActiveGuide(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeGuide, activeTicketId, replySubmitting]);
+
   // Real backend submission with mandatory server persistence confirmation
   const handleCreateTicket = async (e) => {
     e.preventDefault();
+    if (supportSubmitting) return;
     if (!supportSubject.trim() || !supportMessage.trim()) {
       setSupportError('Please enter both a subject and a description for your support request.');
       return;
@@ -185,7 +209,7 @@ export default function SupportView({
   // Real backend tenant reply handler
   const handleSendReply = async (e) => {
     e.preventDefault();
-    if (!replyText.trim() || !activeTicketId) return;
+    if (!replyText.trim() || !activeTicketId || replySubmitting) return;
 
     setReplySubmitting(true);
     setReplyError('');
@@ -374,7 +398,7 @@ export default function SupportView({
   const handleOpenWhatsApp = () => {
     const restoName = restaurantInfo?.name || settingsForm?.name || 'My Business';
     const msg = encodeURIComponent(`Hello TouchQR Support Team, I am an admin of "${restoName}". I need assistance with my TouchQR dashboard.`);
-    window.open(`https://wa.me/${cleanWhatsappNumber}?text=${msg}`, '_blank');
+    window.open(`https://wa.me/${cleanWhatsappNumber}?text=${msg}`, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -1067,7 +1091,7 @@ export default function SupportView({
                       type="button"
                       onClick={() => {
                         const text = `*TouchQR Support Escalation*\n*Ticket Ref:* ${confirmedTicket.ticket_ref}\n*Business:* ${restoName} (${businessSlug})\n*Subject:* ${confirmedTicket.subject}\n\nI created this ticket on the dashboard and am reaching out on WhatsApp for urgent assistance.`;
-                        window.open(`https://wa.me/${cleanWhatsappNumber}?text=${encodeURIComponent(text)}`, '_blank');
+                        window.open(`https://wa.me/${cleanWhatsappNumber}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
                       }}
                       style={{
                         padding: '6px 12px',
@@ -1299,11 +1323,45 @@ export default function SupportView({
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {ticketsError && (
+                  <div style={{
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    background: '#FEF2F2',
+                    border: '1px solid #FECACA',
+                    color: '#B91C1C',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px'
+                  }}>
+                    <span>{ticketsError}</span>
+                    <button
+                      type="button"
+                      onClick={() => loadTickets(ticketPage)}
+                      style={{
+                        padding: '4px 8px',
+                        borderRadius: '6px',
+                        border: '1px solid #FCA5A5',
+                        background: '#FFFFFF',
+                        color: '#B91C1C',
+                        fontSize: '0.70rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        flexShrink: 0
+                      }}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
                 {loadingTickets && tickets.length === 0 ? (
                   <div style={{ padding: '20px', textAlign: 'center', fontSize: '0.76rem', color: '#64748B', background: '#FAF8F5', borderRadius: '10px' }}>
                     Loading support tickets...
                   </div>
-                ) : tickets.length === 0 ? (
+                ) : tickets.length === 0 && !ticketsError ? (
                   <div style={{ padding: '20px', textAlign: 'center', fontSize: '0.76rem', color: '#64748B', background: '#FAF8F5', borderRadius: '10px' }}>
                     No support tickets created yet. Use the form above to submit an inquiry.
                   </div>
@@ -1615,7 +1673,9 @@ export default function SupportView({
           FOCUSED TROUBLESHOOTING GUIDE MODAL
          ========================================================================= */}
       {activeGuide && (
-        <div style={{
+        <div
+          onClick={() => setActiveGuide(null)}
+          style={{
           position: 'fixed',
           top: 0,
           left: 0,
@@ -1630,7 +1690,12 @@ export default function SupportView({
           padding: '16px',
           boxSizing: 'border-box'
         }}>
-          <div style={{
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeGuide.title || 'Troubleshooting guide'}
+            onClick={(e) => e.stopPropagation()}
+            style={{
             background: '#FFFFFF',
             borderRadius: '20px',
             maxWidth: '520px', maxHeight: '90dvh', overflowY: 'auto',
@@ -1708,7 +1773,14 @@ export default function SupportView({
           TICKET CONVERSATION DRAWER & THREAD MODAL
          ========================================================================= */}
       {activeTicketId && (
-        <div style={{
+        <div
+          onClick={() => {
+            if (replySubmitting) return;
+            setActiveTicketId(null);
+            setActiveTicketData(null);
+            setReplyText('');
+          }}
+          style={{
           position: 'fixed',
           top: 0,
           left: 0,
@@ -1723,7 +1795,12 @@ export default function SupportView({
           padding: '16px',
           boxSizing: 'border-box'
         }}>
-          <div style={{
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeTicketData?.ticket?.subject || 'Support ticket conversation'}
+            onClick={(e) => e.stopPropagation()}
+            style={{
             background: '#FFFFFF',
             borderRadius: '20px',
             maxWidth: '640px',
@@ -1824,16 +1901,21 @@ export default function SupportView({
                 )}
                 <button
                   type="button"
+                  disabled={replySubmitting}
+                  aria-label="Close ticket conversation"
                   onClick={() => {
+                    if (replySubmitting) return;
                     setActiveTicketId(null);
                     setActiveTicketData(null);
+                    setReplyText('');
                   }}
                   style={{
                     background: 'none',
                     border: 'none',
-                    cursor: 'pointer',
+                    cursor: replySubmitting ? 'not-allowed' : 'pointer',
                     color: '#64748B',
-                    padding: '4px'
+                    padding: '4px',
+                    opacity: replySubmitting ? 0.5 : 1
                   }}
                 >
                   <X size={20} />
@@ -2008,7 +2090,7 @@ export default function SupportView({
                         type="button"
                         onClick={() => {
                           const text = `*TouchQR Support Escalation*\n*Ticket Ref:* ${activeTicketData.ticket.ticket_ref}\n*Business:* ${restoName} (${businessSlug})\n*Subject:* ${activeTicketData.ticket.subject}\n\nI am contacting on WhatsApp regarding open ticket #${activeTicketData.ticket.ticket_ref}.`;
-                          window.open(`https://wa.me/${cleanWhatsappNumber}?text=${encodeURIComponent(text)}`, '_blank');
+                          window.open(`https://wa.me/${cleanWhatsappNumber}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
                         }}
                         style={{
                           background: 'none',

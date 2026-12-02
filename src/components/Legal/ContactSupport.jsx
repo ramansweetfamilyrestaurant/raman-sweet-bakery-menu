@@ -36,7 +36,7 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.name || !formData.phone || !formData.message || loading) return;
+    if (!formData.name.trim() || !formData.phone.trim() || !formData.message.trim() || loading) return;
 
     setLoading(true);
     setSubmitError('');
