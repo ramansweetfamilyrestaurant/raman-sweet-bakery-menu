@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Store, 
   Bell, 
@@ -8,7 +9,7 @@ import {
   X
 } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
-import { MOBILE_DRAWER_ITEMS, isNavItemActive, getLocalizedNavLabel } from '../adminNavigation';
+import { DESKTOP_SIDEBAR_ITEMS, MOBILE_DRAWER_ITEMS, isNavItemActive, getLocalizedNavLabel } from '../adminNavigation';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
 
 export default function AdminHeader({
@@ -29,6 +30,12 @@ export default function AdminHeader({
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [showMobileDrawer, setShowMobileDrawer] = useState(false);
+  const [mobileLogoFailed, setMobileLogoFailed] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSearchResults, setShowSearchResults] = useState(false);
+  const searchInputRef = useRef(null);
+  const searchContainerRef = useRef(null);
+  const userMenuContainerRef = useRef(null);
   const terms = getBusinessTerminology(restaurantInfo || {});
   const isCinema = terms?.serviceModel === 'cinema';
   const isHotel = terms?.serviceModel === 'hotel';
@@ -37,13 +44,105 @@ export default function AdminHeader({
   const categoryMobileLabel = terms?.venueName || 'Restaurant';
 
   useEffect(() => {
-    if (!showUserMenu) return;
+    setMobileLogoFailed(false);
+  }, [resolvedMobileLogo]);
+
+  const quickNavActions = useMemo(() => {
+    const navItems = DESKTOP_SIDEBAR_ITEMS
+      .filter((item) => {
+        if (item.id === 'analytics' && !analyticsEnabled) return false;
+        if (item.id === 'orders' && !ordersEnabled) return false;
+        return true;
+      })
+      .map((item) => ({
+        id: item.id,
+        label: getLocalizedNavLabel(item, restaurantInfo, 'desktopSidebar'),
+        onSelect: () => {
+          if (setActiveTab) setActiveTab(item.id);
+        }
+      }));
+    if (ordersEnabled) {
+      navItems.push({
+        id: 'notifications',
+        label: 'Notifications & Alerts',
+        onSelect: () => {
+          if (setActiveTab) setActiveTab('notifications');
+        }
+      });
+    }
+    if (onOpenDayClosing) {
+      navItems.push({
+        id: 'action-day-closing',
+        label: isCinema ? 'Cinema Shift Closing' : isHotel ? 'Hotel Night Audit' : 'Day Closing Report',
+        onSelect: () => onOpenDayClosing()
+      });
+    }
+    if (onOpenHelp) {
+      navItems.push({
+        id: 'action-help',
+        label: 'Help & Support',
+        onSelect: () => onOpenHelp()
+      });
+    }
+    return navItems;
+  }, [analyticsEnabled, ordersEnabled, restaurantInfo, setActiveTab, onOpenDayClosing, onOpenHelp, isCinema, isHotel]);
+
+  const filteredQuickActions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return quickNavActions;
+    return quickNavActions.filter((entry) =>
+      entry.label.toLowerCase().includes(q) || entry.id.toLowerCase().includes(q)
+    );
+  }, [quickNavActions, searchQuery]);
+
+  useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setShowUserMenu(false);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (showLogoutConfirm || showMobileDrawer) return;
+        if (typeof window !== 'undefined' && window.innerWidth <= 900) return;
+        e.preventDefault();
+        setShowSearchResults(true);
+        searchInputRef.current?.focus();
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (showLogoutConfirm) setShowLogoutConfirm(false);
+        if (showMobileDrawer) setShowMobileDrawer(false);
+        if (showUserMenu) setShowUserMenu(false);
+        if (showSearchResults) {
+          setShowSearchResults(false);
+          searchInputRef.current?.blur();
+        }
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showUserMenu]);
+  }, [showUserMenu, showLogoutConfirm, showMobileDrawer, showSearchResults]);
+
+  useEffect(() => {
+    if (!showUserMenu && !showSearchResults) return;
+    const handlePointerDown = (e) => {
+      if (showUserMenu && userMenuContainerRef.current && !userMenuContainerRef.current.contains(e.target)) {
+        setShowUserMenu(false);
+      }
+      if (showSearchResults && searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
+        setShowSearchResults(false);
+      }
+    };
+    const handleFocusIn = (e) => {
+      if (showSearchResults && searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
+        setShowSearchResults(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('focusin', handleFocusIn);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('focusin', handleFocusIn);
+    };
+  }, [showUserMenu, showSearchResults]);
 
   const currentHour = new Date().getHours();
   const greeting = currentHour < 12 ? 'Good morning' : currentHour < 17 ? 'Good afternoon' : 'Good evening';
@@ -113,7 +212,7 @@ export default function AdminHeader({
           <div style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {greeting},
           </div>
-          <div style={{ fontSize: '0.96rem', fontWeight: 800, color: '#0F172A', lineHeight: 1.2, letterSpacing: '-0.01em', display: 'flex', alignItems: 'center', gap: '3px' }}>
+          <div style={{ fontSize: '0.96rem', fontWeight: 800, color: '#0F172A', lineHeight: 1.2, letterSpacing: '-0.01em', display: 'flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap' }}>
             <span>Admin!</span>
             <span>👋</span>
           </div>
@@ -123,19 +222,40 @@ export default function AdminHeader({
       {/* RIGHT: Global Search + Storefront + Bell + User Avatar */}
       <div className="adm-header-right" style={{ display: 'flex', alignItems: 'center', gap: '8px', position: 'relative', flexShrink: 0 }}>
         {/* Global Search Bar (Desktop) */}
-        <div className="header-global-search" style={{
-          position: 'relative',
-          alignItems: 'center',
-          background: '#F8FAFC',
-          border: '1px solid #E2E8F0',
-          borderRadius: '10px',
-          padding: '6px 12px',
-          width: '240px'
-        }}>
+        <div
+          ref={searchContainerRef}
+          className="header-global-search"
+          style={{
+            position: 'relative',
+            alignItems: 'center',
+            background: '#F8FAFC',
+            border: showSearchResults ? '1px solid #94A3B8' : '1px solid #E2E8F0',
+            borderRadius: '10px',
+            padding: '6px 12px',
+            width: '240px'
+          }}
+        >
           <span style={{ color: '#94A3B8', fontSize: '0.80rem', marginRight: '6px' }}>🔍</span>
           <input
+            ref={searchInputRef}
             type="text"
-            placeholder="Search anything..."
+            aria-label="Quick navigation search"
+            value={searchQuery}
+            onFocus={() => setShowSearchResults(true)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setShowSearchResults(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && filteredQuickActions.length > 0) {
+                e.preventDefault();
+                filteredQuickActions[0].onSelect();
+                setSearchQuery('');
+                setShowSearchResults(false);
+                searchInputRef.current?.blur();
+              }
+            }}
+            placeholder="Jump to section..."
             style={{
               border: 'none',
               background: 'transparent',
@@ -157,13 +277,68 @@ export default function AdminHeader({
           }}>
             Ctrl K
           </span>
+
+          {showSearchResults && (
+            <div style={{
+              position: 'absolute',
+              top: 'calc(100% + 6px)',
+              left: 0,
+              right: 0,
+              background: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              borderRadius: '12px',
+              boxShadow: '0 12px 28px rgba(15, 23, 42, 0.14)',
+              padding: '6px',
+              maxHeight: '280px',
+              overflowY: 'auto',
+              zIndex: 120
+            }}>
+              {filteredQuickActions.length === 0 ? (
+                <div style={{ padding: '10px', fontSize: '0.76rem', color: '#64748B', textAlign: 'center' }}>
+                  No matching admin section
+                </div>
+              ) : (
+                filteredQuickActions.map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => {
+                      entry.onSelect();
+                      setSearchQuery('');
+                      setShowSearchResults(false);
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: entry.id === activeTab ? '#F1F5F9' : 'transparent',
+                      color: '#0F172A',
+                      fontSize: '0.78rem',
+                      fontWeight: entry.id === activeTab ? 800 : 600,
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between'
+                    }}
+                  >
+                    <span>{entry.label}</span>
+                    {entry.id === activeTab && (
+                      <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700 }}>Active</span>
+                    )}
+                  </button>
+                ))
+              )}
+            </div>
+          )}
         </div>
 
         {/* Business View Storefront Button */}
         <button
           onClick={() => {
             if (onReturnToMenu) onReturnToMenu(restaurantInfo?.slug);
-            else if (restaurantInfo?.slug) window.open(`/r/${restaurantInfo.slug}`, '_blank');
+            else if (restaurantInfo?.slug) window.open(`/r/${restaurantInfo.slug}`, '_blank', 'noopener,noreferrer');
           }}
           style={{
             height: '36px',
@@ -249,9 +424,11 @@ export default function AdminHeader({
               color: '#FFFFFF',
               fontSize: '0.58rem',
               fontWeight: 900,
-              width: '15px',
+              minWidth: '15px',
               height: '15px',
-              borderRadius: '50%',
+              padding: '0 4px',
+              boxSizing: 'border-box',
+              borderRadius: '9999px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -262,132 +439,153 @@ export default function AdminHeader({
           )}
         </button>
 
-        {/* User Avatar Circle */}
-        <div
-          onClick={() => setShowUserMenu(!showUserMenu)}
-          style={{
-            width: '36px',
-            height: '36px',
-            borderRadius: '50%',
-            background: '#0F172A',
-            color: '#FFFFFF',
-            fontSize: '0.80rem',
-            fontWeight: 800,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            flexShrink: 0,
-            userSelect: 'none'
-          }}
-          title={`Admin User: ${username}`}
-        >
-          {initials}
+        {/* User Avatar Circle & Dropdown */}
+        <div ref={userMenuContainerRef} style={{ position: 'relative', flexShrink: 0 }}>
+          <div
+            role="button"
+            tabIndex={0}
+            aria-haspopup="menu"
+            aria-expanded={showUserMenu}
+            aria-label={`Account menu for ${username}`}
+            onClick={() => setShowUserMenu(!showUserMenu)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setShowUserMenu(prev => !prev);
+              }
+            }}
+            style={{
+              width: '36px',
+              height: '36px',
+              borderRadius: '50%',
+              background: '#0F172A',
+              color: '#FFFFFF',
+              fontSize: '0.80rem',
+              fontWeight: 800,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+              userSelect: 'none'
+            }}
+            title={`Admin User: ${username}`}
+          >
+            {initials}
+          </div>
+
+          {/* Dropdown Menu */}
+          {showUserMenu && (
+            <div style={{
+              position: 'absolute',
+              top: '46px',
+              right: 0,
+              background: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              borderRadius: '12px',
+              boxShadow: '0 10px 25px rgba(0,0,0,0.1)',
+              padding: '8px',
+              width: '180px',
+              zIndex: 100
+            }}>
+              <div style={{ padding: '6px 10px', borderBottom: '1px solid #F1F5F9', marginBottom: '4px' }}>
+                <strong style={{ fontSize: '0.80rem', color: '#0F172A', display: 'block' }}>{username}</strong>
+                <span style={{ fontSize: '0.70rem', color: '#64748B' }}>{terms.businessNoun ? `${terms.businessNoun} Admin` : 'Business Admin'}</span>
+              </div>
+
+              <button
+                onClick={() => {
+                  setShowUserMenu(false);
+                  if (onOpenDayClosing) onOpenDayClosing();
+                }}
+                style={{
+                  width: '100%',
+                  padding: '8px 10px',
+                  textAlign: 'left',
+                  background: 'none',
+                  border: 'none',
+                  fontSize: '0.78rem',
+                  color: '#064E3B',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  borderRadius: '6px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                <span>{isCinema ? '🎬' : isHotel ? '🏨' : '🌙'}</span> {isCinema ? 'Cinema Shift Closing' : isHotel ? 'Hotel Night Audit' : 'Day Closing Report'}
+              </button>
+
+              <button
+                onClick={() => {
+                  setShowUserMenu(false);
+                  if (onOpenHelp) onOpenHelp();
+                }}
+                style={{
+                  width: '100%',
+                  padding: '8px 10px',
+                  textAlign: 'left',
+                  background: 'none',
+                  border: 'none',
+                  fontSize: '0.78rem',
+                  color: '#334155',
+                  cursor: 'pointer',
+                  borderRadius: '6px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                <HelpCircle size={14} /> Help & Support
+              </button>
+
+              <button
+                onClick={() => {
+                  setShowUserMenu(false);
+                  setShowLogoutConfirm(true);
+                }}
+                style={{
+                  width: '100%',
+                  padding: '8px 10px',
+                  textAlign: 'left',
+                  background: 'none',
+                  border: 'none',
+                  fontSize: '0.78rem',
+                  color: '#DC2626',
+                  cursor: 'pointer',
+                  borderRadius: '6px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                <LogOut size={14} /> Logout
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Dropdown Menu */}
-        {showUserMenu && (
-          <div style={{
-            position: 'absolute',
-            top: '46px',
-            right: 0,
-            background: '#FFFFFF',
-            border: '1px solid #E2E8F0',
-            borderRadius: '12px',
-            boxShadow: '0 10px 25px rgba(0,0,0,0.1)',
-            padding: '8px',
-            width: '180px',
-            zIndex: 100
-          }}>
-            <div style={{ padding: '6px 10px', borderBottom: '1px solid #F1F5F9', marginBottom: '4px' }}>
-              <strong style={{ fontSize: '0.80rem', color: '#0F172A', display: 'block' }}>{username}</strong>
-              <span style={{ fontSize: '0.70rem', color: '#64748B' }}>{terms.businessNoun ? `${terms.businessNoun} Admin` : 'Business Admin'}</span>
-            </div>
-
-            <button
-              onClick={() => {
-                setShowUserMenu(false);
-                if (onOpenDayClosing) onOpenDayClosing();
-              }}
-              style={{
-                width: '100%',
-                padding: '8px 10px',
-                textAlign: 'left',
-                background: 'none',
-                border: 'none',
-                fontSize: '0.78rem',
-                color: '#064E3B',
-                fontWeight: 700,
-                cursor: 'pointer',
-                borderRadius: '6px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              <span>{isCinema ? '🎬' : isHotel ? '🏨' : '🌙'}</span> {isCinema ? 'Cinema Shift Closing' : isHotel ? 'Hotel Night Audit' : 'Day Closing Report'}
-            </button>
-
-            <button
-              onClick={() => {
-                setShowUserMenu(false);
-                if (onOpenHelp) onOpenHelp();
-              }}
-              style={{
-                width: '100%',
-                padding: '8px 10px',
-                textAlign: 'left',
-                background: 'none',
-                border: 'none',
-                fontSize: '0.78rem',
-                color: '#334155',
-                cursor: 'pointer',
-                borderRadius: '6px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              <HelpCircle size={14} /> Help & Support
-            </button>
-
-            <button
-              onClick={() => {
-                setShowUserMenu(false);
-                setShowLogoutConfirm(true);
-              }}
-              style={{
-                width: '100%',
-                padding: '8px 10px',
-                textAlign: 'left',
-                background: 'none',
-                border: 'none',
-                fontSize: '0.78rem',
-                color: '#DC2626',
-                cursor: 'pointer',
-                borderRadius: '6px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              <LogOut size={14} /> Logout
-            </button>
-          </div>
-        )}
-
-        {/* Logout Confirmation Modal */}
-        {showLogoutConfirm && (
-          <div style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 9999,
-            padding: '16px'
-          }}>
+        {/* Logout Confirmation Modal (Portaled to document.body above AdminBottomNavigation) */}
+        {showLogoutConfirm && typeof document !== 'undefined' && createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm Logout"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowLogoutConfirm(false);
+            }}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(0, 0, 0, 0.5)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 9999,
+              padding: '16px'
+            }}
+          >
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
@@ -441,16 +639,22 @@ export default function AdminHeader({
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
-        {/* Mobile Navigation Drawer */}
-        {showMobileDrawer && (
-          <div style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 10000,
-            display: 'flex'
-          }}>
+        {/* Mobile Navigation Drawer (Portaled to document.body above AdminBottomNavigation) */}
+        {showMobileDrawer && typeof document !== 'undefined' && createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile Admin Navigation"
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 10000,
+              display: 'flex'
+            }}
+          >
             {/* Backdrop */}
             <div
               onClick={() => setShowMobileDrawer(false)}
@@ -496,12 +700,12 @@ export default function AdminHeader({
                       overflow: 'hidden',
                       boxShadow: '0 2px 8px rgba(0,0,0,0.4)'
                     }}>
-                      {resolvedMobileLogo ? (
+                      {resolvedMobileLogo && !mobileLogoFailed ? (
                         <img
                           src={resolvedMobileLogo}
                           alt={restoMobileName}
                           style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          onError={(e) => { e.target.style.display = 'none'; }}
+                          onError={() => setMobileLogoFailed(true)}
                         />
                       ) : (
                         <span style={{ color: '#D4AF37', fontWeight: 900, fontSize: '1.05rem' }}>
@@ -540,6 +744,8 @@ export default function AdminHeader({
                   </div>
 
                   <button
+                    type="button"
+                    aria-label="Close navigation menu"
                     onClick={() => setShowMobileDrawer(false)}
                     style={{
                       background: '#1E293B',
@@ -682,7 +888,8 @@ export default function AdminHeader({
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
     </header>

@@ -377,7 +377,7 @@ export default function AdminDashboard({
       watermark_removal_enabled: false,
       custom_domain_enabled: false,
       analytics_export_enabled: false,
-      gst_invoice_enabled: false,
+      gst_invoice_enabled: true,
       ai_review_enabled: false,
       bluetooth_kot_enabled: false,
       kds_enabled: false,
@@ -407,6 +407,24 @@ export default function AdminDashboard({
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showPrinterModal, setShowPrinterModal] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+
+  useEffect(() => {
+    if (!showPrinterModal) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setShowPrinterModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showPrinterModal]);
+
+  useEffect(() => {
+    if (!showHelpModal) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setShowHelpModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showHelpModal]);
 
   const [subscriptionStatus, setSubscriptionStatus] = useState(() => getInitialAdminState('subscription_status', null));
 
@@ -468,26 +486,29 @@ export default function AdminDashboard({
     const payeeName = restaurantInfo?.upi_payee_name || settingsForm?.upi_payee_name || restaurantInfo?.name || settingsForm?.name;
     if (upiId) {
       const billData = billOrderModal.__billSnapshot || calculateBillDetails(billOrderModal, orders, restaurantInfo, settingsForm);
-      const snapshotKey = getModalQrSnapshotKey(billOrderModal, billData, upiId, payeeName);
-      const uri = buildUpiPaymentUri({
-        upiId,
-        payeeName,
-        amount: billData.grandTotal,
-        invoiceId: resolveBusinessOrderNumber(billOrderModal),
-        spaceLabel: billData.spaceLabel
-      });
-      if (uri) {
-        QRCode.toDataURL(uri, { width: 220, margin: 1, errorCorrectionLevel: 'M' })
-          .then(url => {
-            if (cancelled || modalQrRequestRef.current !== requestId) return;
-            setModalUpiQrUrl(url);
-            setModalUpiQrSnapshotKey(snapshotKey);
-          })
-          .catch(() => {
-            if (cancelled || modalQrRequestRef.current !== requestId) return;
-            setModalUpiQrUrl(null);
-            setModalUpiQrSnapshotKey(null);
-          });
+      if (Number(billData.grandTotal) > 0) {
+        const snapshotKey = getModalQrSnapshotKey(billOrderModal, billData, upiId, payeeName);
+        const anchorOrder = billData?.sessionOrders?.[0] || billOrderModal;
+        const uri = buildUpiPaymentUri({
+          upiId,
+          payeeName,
+          amount: billData.grandTotal,
+          invoiceId: resolveBusinessOrderNumber(anchorOrder),
+          spaceLabel: billData.spaceLabel
+        });
+        if (uri) {
+          QRCode.toDataURL(uri, { width: 220, margin: 1, errorCorrectionLevel: 'M' })
+            .then(url => {
+              if (cancelled || modalQrRequestRef.current !== requestId) return;
+              setModalUpiQrUrl(url);
+              setModalUpiQrSnapshotKey(snapshotKey);
+            })
+            .catch(() => {
+              if (cancelled || modalQrRequestRef.current !== requestId) return;
+              setModalUpiQrUrl(null);
+              setModalUpiQrSnapshotKey(null);
+            });
+        }
       }
     }
 
@@ -498,13 +519,27 @@ export default function AdminDashboard({
 
   const billModalComputed = useMemo(() => {
     if (!billOrderModal) return null;
+    const freshTargetOrder = Array.isArray(orders)
+      ? orders.find(o => String(o.id) === String(billOrderModal.id))
+      : null;
     const billData = billOrderModal.__billSnapshot || calculateBillDetails(billOrderModal, orders, restaurantInfo, settingsForm);
-    const liveBillData = calculateBillDetails(billOrderModal, orders, restaurantInfo, settingsForm);
+    const liveBillData = freshTargetOrder
+      ? calculateBillDetails(freshTargetOrder, orders, restaurantInfo, settingsForm)
+      : { sessionOrders: [], totalRoundsCount: 0, subtotal: 0, cgst: 0, sgst: 0, grandTotal: 0, isGst: false };
     const capIds = Array.isArray(billData?.sessionOrders) ? billData.sessionOrders.map(o => String(o.id)) : [String(billOrderModal.id)];
-    const liveIds = Array.isArray(liveBillData?.sessionOrders) ? liveBillData.sessionOrders.map(o => String(o.id)) : [String(billOrderModal.id)];
+    const liveIds = Array.isArray(liveBillData?.sessionOrders) ? liveBillData.sessionOrders.map(o => String(o.id)) : [];
     const capIdSet = new Set(capIds);
-    const hasBillSnapshotChanged = capIds.length !== liveIds.length || liveIds.some(id => !capIdSet.has(id)) || Math.abs(Number(billData?.grandTotal || 0) - Number(liveBillData?.grandTotal || 0)) > 0.01;
-    const currency = (restaurantInfo?.currency_symbol !== undefined && restaurantInfo?.currency_symbol !== null ? restaurantInfo.currency_symbol : (settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'));
+    const targetSettledLive = Boolean(freshTargetOrder && (freshTargetOrder.is_settled === 1 || freshTargetOrder.is_settled === '1' || freshTargetOrder.is_settled === true));
+    const isOrderSettledOrRemoved = !freshTargetOrder || targetSettledLive;
+    const hasBillSnapshotChanged = !isOrderSettledOrRemoved && (
+      capIds.length !== liveIds.length ||
+      liveIds.some(id => !capIdSet.has(id)) ||
+      Math.abs(Number(billData?.grandTotal || 0) - Number(liveBillData?.grandTotal || 0)) > 0.01
+    );
+    const rawCurrency = (restaurantInfo?.currency_symbol !== undefined && restaurantInfo?.currency_symbol !== null)
+      ? restaurantInfo.currency_symbol
+      : (settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹');
+    const currency = getCurrencySymbol(rawCurrency);
     const upiId = restaurantInfo?.upi_id || settingsForm?.upi_id;
     const payeeName = restaurantInfo?.upi_payee_name || settingsForm?.upi_payee_name || restaurantInfo?.name || settingsForm?.name;
     const currentQrSnapshotKey = getModalQrSnapshotKey(billOrderModal, billData, upiId, payeeName);
@@ -514,6 +549,7 @@ export default function AdminDashboard({
     return {
       billData,
       liveBillData,
+      isOrderSettledOrRemoved,
       hasBillSnapshotChanged,
       currency,
       upiId,
@@ -640,7 +676,7 @@ export default function AdminDashboard({
         const sentinel = await pendingRequest;
         if (disposed) {
           if (sentinel && typeof sentinel.release === 'function') {
-            sentinel.release().catch(() => {});
+            sentinel.release().catch(() => { });
           }
           return;
         }
@@ -663,7 +699,7 @@ export default function AdminDashboard({
       disposed = true;
       document.removeEventListener('visibilitychange', handleVisibility);
       if (wakeSentinel && typeof wakeSentinel.release === 'function') {
-        wakeSentinel.release().catch(() => {});
+        wakeSentinel.release().catch(() => { });
       }
     };
   }, [token, isAudioReady]);
@@ -909,7 +945,7 @@ export default function AdminDashboard({
 
   const buildOrdersSignature = (list) => {
     if (!Array.isArray(list) || list.length === 0) return '0';
-    return `${list.length}:${list.map(o => `${o.id}|${o.status}|${o.is_settled ?? 0}|${o.kitchen_prepared ?? 0}|${o.sent_to_kds ?? 0}|${o.round_number ?? 1}|${o.total_amount ?? 0}|${o.payment_method || ''}|${o.terminal_at || ''}`).join(';')}`;
+    return `${list.length}:${list.map(o => `${o.id}|${o.order_number || ''}|${o.status}|${o.is_settled ?? 0}|${o.kitchen_prepared ?? 0}|${o.sent_to_kds ?? 0}|${o.round_number ?? 1}|${o.session_id || ''}|${o.parent_order_id || ''}|${o.subtotal_amount ?? 0}|${o.tax_amount ?? 0}|${o.total_amount ?? 0}|${o.token_display || ''}|${o.payment_method || ''}|${o.terminal_at || ''}`).join(';')}`;
   };
 
   useEffect(() => {
@@ -1390,80 +1426,105 @@ export default function AdminDashboard({
     .replace(/'/g, '&#39;');
 
   // ⚡ RawBT Direct Thermal Printer ESC/POS Generator
-  const generateRawBTText = (order, type = 'kot', restoInfo = {}, isReprint = false, paymentMode = 'CASH', upiUri = null) => {
+  const generateRawBTText = (order, type = 'kot', restoInfo = {}, isReprint = false, paymentMode = 'CASH', upiUri = null, paperWidth = '80mm', billDataOverride = null) => {
     let text = '';
+    const effectiveInfo = { ...(restoInfo || {}), ...(settingsForm || {}) };
     const orderItems = safeParseItems(order.items);
-    const currency = getCurrencySymbol(restoInfo?.currency_symbol);
+    const currency = getCurrencySymbol(effectiveInfo?.currency_symbol);
+    const is80mm = (paperWidth || settingsForm?.printer_paper_width) !== '58mm';
+    const colWidth = is80mm ? 42 : 32;
+    const eqLine = '='.repeat(colWidth) + '\n';
+    const dashLine = '-'.repeat(colWidth) + '\n';
+    const bizType = String(effectiveInfo?.business_type || '').toLowerCase();
+    const svcModel = String(effectiveInfo?.service_model || '').toLowerCase();
+    const isHotel = bizType === 'hotel_resort' || svcModel === 'hotel';
+    const isCinema = bizType === 'cinema_theatre' || svcModel === 'cinema';
+    const spaceLoc = formatOrderLocation(order, effectiveInfo);
+    const cleanToken = resolveTakeawayToken(order) || null;
 
     if (type === 'kot') {
-      text += "================================" + "\n";
-      text += "       *** KITCHEN KOT ***      " + "\n";
+      const kotHeaderTitle = isHotel ? '*** IN-ROOM KOT ***' : isCinema ? '*** CONCESSION KOT ***' : '*** KITCHEN KOT ***';
+      let totalKotQty = 0;
+      text += eqLine;
+      text += `  ${kotHeaderTitle}\n`;
       if (isReprint) {
-        text += "      *** [ REPRINT ] ***       \n";
+        text += '      *** [ REPRINT ] ***\n';
       }
-      text += "================================" + "\n";
+      text += eqLine;
       text += `KOT No: ${resolveBusinessOrderNumber(order)}\n`;
-      if (order.token_display || order.token_number) {
-        text += `*** TOKEN: ${resolveTakeawayToken(order)} [TAKEAWAY] ***\n`;
-      }
-      text += `Time: ${new Date(order.created_at || Date.now()).toLocaleTimeString('en-IN')}\n`;
-      text += `Location: ${formatOrderLocation(order, restoInfo)}\n`;
-      text += `Server/Guest: ${order.customer_name || 'Walk-In'}\n`;
-      text += "--------------------------------" + "\n";
-      text += "QTY  ITEM NAME\n";
-      text += "--------------------------------" + "\n";
-      orderItems.forEach(i => {
-        const name = (i.name + (i.portion ? ` (${i.portion})` : '')).substring(0, 26);
-        const qty = String(i.quantity).padEnd(4);
-        text += `${qty} ${name}\n`;
-        const mods = safeParseModifiers(i.modifiers);
-        if (mods.length > 0) {
-          text += `    ↳ + ${mods.map(m => m.name).join(', ')}\n`;
-        }
-      });
-      text += "--------------------------------" + "\n";
-      const kotRawNote = String(order.notes || order.special_instructions || order.customer_notes || '').trim();
-      if (kotRawNote) {
-        text += `*** KITCHEN NOTE: ${kotRawNote} ***\n`;
-        text += "--------------------------------" + "\n";
-      }
-      text += `TOTAL BILL: ${currency}${formatPriceNumber(order.total_amount)}\n`;
-      text += "================================" + "\n";
-      text += "  *** READY FOR PREPARATION / DISPATCH ***\n\n\n";
-    } else {
-      const gstin = restoInfo?.gstin_number || '';
-      const fssai = restoInfo?.fssai_lic_no || '';
-
-      const billData = calculateBillDetails(order, orders, restoInfo, settingsForm);
-      const { sessionOrders, totalRoundsCount, subtotal, cgst, sgst, grandTotal, serviceChargeAmount } = billData;
-      const isGst = Boolean(cgst > 0 || sgst > 0);
-      const cleanAddress = formatCleanAddress(restoInfo?.address);
-
-      const isTakeaway = Boolean(order.token_display || order.token_number || order.order_type === 'takeaway' || order.order_type === 'counter');
-      const cleanToken = resolveTakeawayToken(order) || null;
-      const rawCust = (order.customer_name || '').trim();
-      const isAutoName = !rawCust || /^(Takeaway Guest|Counter Customer|Valued Guest|Walk-in Guest)/i.test(rawCust) || (cleanToken && rawCust.includes(cleanToken));
-      const customerDisplayName = isAutoName ? (isTakeaway ? 'Walk-in Guest' : 'Dine-in Guest') : rawCust;
-      const isUnsettledSlip = paymentMode === 'CHECK_SLIP' || (!order.is_settled && paymentMode !== 'CASH' && paymentMode !== 'CARD' && paymentMode !== 'UPI');
-      const rawBillAnchor = sessionOrders[0] || order;
-      const rawBillNumberText = formatOrderBillNumber(rawBillAnchor, isGst);
-
-      text += "================================" + "\n";
-      text += `   ${(restoInfo?.name || 'TOUCHQR OUTLET').toUpperCase()}\n`;
-      if (cleanAddress) text += `   ${cleanAddress}\n`;
-      if (restoInfo?.phone) text += `   Ph: ${restoInfo.phone}\n`;
-      if (fssai) text += `   FSSAI Lic: ${fssai}\n`;
-      if (gstin) text += `   GSTIN: ${gstin}\n`;
-      text += `   --- ${paymentMode === 'CHECK_SLIP' ? 'TABLE CHECK SLIP' : (isGst ? 'TAX INVOICE' : 'RETAIL BILL')} ---\n`;
-      if (isReprint) {
-        text += "      *** [ REPRINT ] ***       \n";
-      }
-      text += "================================" + "\n";
       if (cleanToken) {
         text += `*** TOKEN: ${cleanToken} [TAKEAWAY] ***\n`;
       }
+      text += `Time: ${formatDateTimeString(order.created_at || Date.now())}\n`;
+      text += `Location: ${spaceLoc}\n`;
+      text += `Guest: ${order.customer_name || (isHotel ? 'In-Room Guest' : isCinema ? 'Cinema Guest' : 'Dine-In Guest')}\n`;
+      text += dashLine;
+      text += 'QTY  ITEM NAME\n';
+      text += dashLine;
+      orderItems.forEach(i => {
+        const q = Number(i.qty ?? i.quantity ?? 1) || 1;
+        totalKotQty += q;
+        const itemTitle = String(i.name || 'Item');
+        const name = itemTitle + (i.portion ? ` (${i.portion})` : '');
+        const qtyStr = String(q).padEnd(4);
+        text += `${qtyStr} ${name}\n`;
+        const comboDesc = i.includes || i.comboIncludes;
+        if (comboDesc) {
+          text += `     [Items: ${comboDesc}]\n`;
+        }
+        const mods = safeParseModifiers(i.modifiers);
+        if (mods.length > 0) {
+          text += `     + ${mods.map(m => m.name || m).join(', ')}\n`;
+        }
+      });
+      text += dashLine;
+      const kotRawNote = String(order.notes || order.special_instructions || order.customer_notes || '').trim();
+      if (kotRawNote) {
+        text += `*** KITCHEN NOTE: ${kotRawNote} ***\n`;
+        text += dashLine;
+      }
+      text += `TOTAL ITEMS IN TICKET: ${totalKotQty}\n`;
+      text += eqLine;
+      text += '  *** COOK ONLY ITEMS LISTED IN KOT ***\n\n\n';
+    } else {
+      const gstin = effectiveInfo?.gstin_number || '';
+      const fssai = effectiveInfo?.fssai_lic_no || '';
+
+      const billData = billDataOverride || calculateBillDetails(order, orders, effectiveInfo, settingsForm);
+      const { sessionOrders, totalRoundsCount, subtotal, cgst, sgst, grandTotal, serviceChargeAmount, savingsAmount, isGst: computedIsGst, gstRate } = billData;
+      const isGst = Boolean(computedIsGst ?? (cgst > 0 || sgst > 0));
+      const halfRateStr = `${(Number(gstRate || 5) / 2)}%`;
+      const cleanAddress = formatCleanAddress(effectiveInfo?.address);
+
+      const isTakeaway = Boolean(order.token_display || order.token_number || order.counter_token || order.order_type === 'takeaway' || order.order_type === 'counter');
+      const rawCust = (order.customer_name || '').trim();
+      const isAutoName = !rawCust || /^(Takeaway Guest|Counter Customer|Valued Guest|Walk-in Guest)/i.test(rawCust) || (cleanToken && rawCust.includes(cleanToken));
+      const customerDisplayName = isAutoName ? (isTakeaway ? 'Walk-in Guest' : 'Dine-in Guest') : rawCust;
+      const cleanModeUpper = String(paymentMode || '').toUpperCase().trim();
+      const isPaidMode = cleanModeUpper === 'CASH' || cleanModeUpper === 'CARD' || cleanModeUpper === 'UPI' || cleanModeUpper === 'UPI / QR' || cleanModeUpper === 'QR';
+      const isUnsettledSlip = paymentMode === 'CHECK_SLIP' || (!order.is_settled && !isPaidMode);
+      const rawBillAnchor = sessionOrders[0] || order;
+      const rawBillNumberText = formatOrderBillNumber(rawBillAnchor, isGst);
+      const checkSlipLabel = isHotel ? 'ROOM CHECK SLIP' : isCinema ? 'ORDER CHECK SLIP' : isTakeaway ? 'COUNTER CHECK SLIP' : 'TABLE CHECK SLIP';
+
+      text += eqLine;
+      text += `   ${(effectiveInfo?.name || 'TOUCHQR OUTLET').toUpperCase()}\n`;
+      if (cleanAddress) text += `   ${cleanAddress}\n`;
+      if (effectiveInfo?.phone) text += `   Ph: ${effectiveInfo.phone}\n`;
+      if (fssai) text += `   FSSAI Lic: ${fssai}\n`;
+      if (gstin) text += `   GSTIN: ${gstin}\n`;
+      text += `   --- ${paymentMode === 'CHECK_SLIP' ? checkSlipLabel : (isGst ? 'TAX INVOICE' : 'RETAIL BILL')} ---\n`;
+      if (isReprint) {
+        text += '      *** [ REPRINT ] ***\n';
+      }
+      text += eqLine;
+      if (cleanToken) {
+        text += `*** TOKEN: ${cleanToken} [TAKEAWAY] ***\n`;
+      } else {
+        text += `Location: ${spaceLoc}\n`;
+      }
       text += `${isGst ? 'Invoice No:' : 'Bill No:'} ${rawBillNumberText}\n`;
-      text += `Date: ${new Date(order.created_at || Date.now()).toLocaleString('en-IN')}\n`;
+      text += `Date: ${formatDateTimeString(order.created_at || Date.now())}\n`;
       if (!isAutoName) {
         text += `Customer: ${customerDisplayName}\n`;
       }
@@ -1473,73 +1534,87 @@ export default function AdminDashboard({
       if (totalRoundsCount > 1) {
         text += `Consolidated: ${totalRoundsCount} Ordering Rounds\n`;
       }
-      text += "--------------------------------" + "\n";
-      text += "QTY  ITEM NAME            AMOUNT" + "\n";
-      text += "--------------------------------" + "\n";
+      text += dashLine;
+      const nameCol = is80mm ? 28 : 18;
+      text += `${'QTY'.padEnd(4)} ${'ITEM NAME'.padEnd(nameCol)} ${'AMOUNT'.padStart(colWidth - nameCol - 6)}\n`;
+      text += dashLine;
       sessionOrders.forEach((ord, oIdx) => {
         const ordItems = safeParseItems(ord.items);
         if (totalRoundsCount > 1) {
-          text += `--- ROUND ${ord.round_number || (oIdx + 1)} (KOT ${ord.id}) ---\n`;
+          text += `--- ROUND ${ord.round_number || (oIdx + 1)} (KOT ${resolveBusinessOrderNumber(ord)}) ---\n`;
         }
         ordItems.forEach(i => {
-          const itemLineTotal = Number(i.price) * Number(i.quantity);
-          const name = (i.name + (i.portion ? ` (${i.portion})` : '')).padEnd(20).substring(0, 20);
-          const qty = String(i.quantity).padEnd(4);
-          const amt = `${currency}${formatPriceNumber(itemLineTotal)}`.padStart(7);
-          text += `${qty}${name}${amt}\n`;
+          const qtyNum = Number(i.qty ?? i.quantity ?? 1) || 1;
+          const itemLineTotal = (Number(i.price) || 0) * qtyNum;
+          const itemTitle = String(i.name || 'Item');
+          const fullName = itemTitle + (i.portion ? ` (${i.portion})` : '');
+          const qty = String(qtyNum).padEnd(4);
+          const amtText = `${currency}${formatPriceNumber(itemLineTotal)}`;
+          const maxLeftWidth = Math.max(8, colWidth - qty.length - amtText.length - 2);
+          const namePart = fullName.length > maxLeftWidth
+            ? fullName.slice(0, Math.max(1, maxLeftWidth - 1)) + '.'
+            : fullName;
+          const leftRow = `${qty} ${namePart}`;
+          const gap = ' '.repeat(Math.max(1, colWidth - leftRow.length - amtText.length));
+          text += `${leftRow}${gap}${amtText}\n`;
           const mods = safeParseModifiers(i.modifiers);
           if (mods.length > 0) {
-            text += `    ↳ + ${mods.map(m => m.name).join(', ')}\n`;
+            text += `     + ${mods.map(m => m.name || m).join(', ')}\n`;
           }
         });
       });
-      text += "--------------------------------" + "\n";
+      text += dashLine;
+      const amtPad = colWidth - 15;
       if (isGst) {
-        text += `Subtotal:      ${(currency + formatPriceNumber(subtotal)).padStart(17)}\n`;
-        text += `CGST (2.5%):   ${(currency + formatPriceNumber(cgst)).padStart(17)}\n`;
-        text += `SGST (2.5%):   ${(currency + formatPriceNumber(sgst)).padStart(17)}\n`;
+        text += `${'Subtotal:'.padEnd(15)}${(currency + formatPriceNumber(subtotal)).padStart(amtPad)}\n`;
+        text += `${(`CGST (${halfRateStr}):`).padEnd(15)}${(currency + formatPriceNumber(cgst)).padStart(amtPad)}\n`;
+        text += `${(`SGST (${halfRateStr}):`).padEnd(15)}${(currency + formatPriceNumber(sgst)).padStart(amtPad)}\n`;
         if (serviceChargeAmount > 0) {
-          text += `Service Charge:${(currency + formatPriceNumber(serviceChargeAmount)).padStart(17)}\n`;
+          text += `${'Service Chg:'.padEnd(15)}${(currency + formatPriceNumber(serviceChargeAmount)).padStart(amtPad)}\n`;
         }
-        text += "--------------------------------\n";
-        text += `Grand Total:   ${(currency + formatPriceNumber(grandTotal)).padStart(17)}\n`;
+        text += dashLine;
+        text += `${'Grand Total:'.padEnd(15)}${(currency + formatPriceNumber(grandTotal)).padStart(amtPad)}\n`;
       } else {
-        if (subtotal !== grandTotal) {
-          text += `Subtotal:      ${(currency + formatPriceNumber(subtotal)).padStart(17)}\n`;
+        if (Math.abs(subtotal - grandTotal) > 0.01) {
+          text += `${'Subtotal:'.padEnd(15)}${(currency + formatPriceNumber(subtotal)).padStart(amtPad)}\n`;
         }
         if (serviceChargeAmount > 0) {
-          text += `Service Charge:${(currency + formatPriceNumber(serviceChargeAmount)).padStart(17)}\n`;
+          text += `${'Service Chg:'.padEnd(15)}${(currency + formatPriceNumber(serviceChargeAmount)).padStart(amtPad)}\n`;
         }
-        text += `Grand Total:   ${(currency + formatPriceNumber(grandTotal)).padStart(17)}\n`;
+        text += `${'Grand Total:'.padEnd(15)}${(currency + formatPriceNumber(grandTotal)).padStart(amtPad)}\n`;
       }
-      text += "================================" + "\n";
-      const upiId = restoInfo?.upi_id || settingsForm?.upi_id;
+      if (savingsAmount > 0) {
+        text += `You Saved: ${currency}${formatPriceNumber(savingsAmount)} on offers!\n`;
+      }
+      text += eqLine;
+      const upiId = effectiveInfo?.upi_id;
       if (!isUnsettledSlip) {
-        text += "--------------------------------\n";
-        text += `   *** PAID (${paymentMode.toUpperCase()}) ***   \n`;
+        text += dashLine;
+        text += `   *** PAID (${String(paymentMode || 'CASH').toUpperCase()}) ***\n`;
         text += `   Amount: ${currency}${formatPriceNumber(grandTotal)}\n`;
-        text += "--------------------------------\n";
-      } else if (type !== 'kot' && upiUri && upiId) {
-        text += "--------------------------------\n";
-        text += "     SCAN TO PAY VIA UPI        \n";
-        text += " GPay • PhonePe • Paytm • BHIM  \n";
+        text += dashLine;
+      } else if (type !== 'kot' && upiUri && upiId && Number(grandTotal) > 0) {
+        upiUri = String(upiUri).replace(/[<>]/g, '');
+        text += dashLine;
+        text += '     SCAN TO PAY VIA UPI\n';
+        text += ' GPay • PhonePe • Paytm • BHIM\n';
         text += `<qrcode size="5">${upiUri}</qrcode>\n`;
         text += `UPI ID: ${upiId}\n`;
-        text += "--------------------------------\n";
+        text += dashLine;
       }
-      text += "   Thank you! Visit Again 🙏\n\n\n";
+      text += '   Thank you! Visit Again 🙏\n\n\n';
     }
     return text;
   };
 
   // 🖨️ Silent Thermal Printer Engine (Zero-Popup Hidden Iframe / RawBT Printer)
-  const silentIframePrint = (htmlContent, order = null, type = 'kot', isReprint = false, paymentMode = 'CASH', upiUri = null) => {
+  const silentIframePrint = (htmlContent, order = null, type = 'kot', isReprint = false, paymentMode = 'CASH', upiUri = null, billDataOverride = null) => {
     return new Promise((resolve, reject) => {
       try {
         const isAndroid = /Android/i.test(navigator.userAgent);
         if (isAndroid && order) {
           try {
-            const rawText = generateRawBTText(order, type, restaurantInfo, isReprint, paymentMode, upiUri);
+            const rawText = generateRawBTText(order, type, mergedRestaurantInfo, isReprint, paymentMode, upiUri, settingsForm?.printer_paper_width || '80mm', billDataOverride);
             const b64Data = btoa(unescape(encodeURIComponent(rawText)));
             window.location.href = `intent:base64,${b64Data}#Intent;scheme=rawbt;package=ru.a2o.rawbtprinter;end;`;
             resolve(true);
@@ -1621,12 +1696,27 @@ export default function AdminDashboard({
   const [printingType, setPrintingType] = useState(null);
   const [printToast, setPrintToast] = useState(null);
   const [printedOrdersMap, setPrintedOrdersMap] = useState({}); // { orderId_type: count }
+  const activePrintKeysRef = useRef(new Set());
+  const printQueueRef = useRef(Promise.resolve());
+  const printToastTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (printToastTimerRef.current) clearTimeout(printToastTimerRef.current);
+    };
+  }, []);
 
   const showPrintToast = (type, message, order = null, printType = null, paymentMode = 'CASH', billDataOverride = null) => {
-    setPrintToast({ type, message, order, printType, paymentMode, billDataOverride });
+    if (printToastTimerRef.current) {
+      clearTimeout(printToastTimerRef.current);
+      printToastTimerRef.current = null;
+    }
+    const toastId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setPrintToast({ id: toastId, type, message, order, printType, paymentMode, billDataOverride });
     if (type === 'success') {
-      setTimeout(() => {
-        setPrintToast(prev => (prev?.message === message ? null : prev));
+      printToastTimerRef.current = setTimeout(() => {
+        setPrintToast(prev => (prev?.id === toastId ? null : prev));
+        printToastTimerRef.current = null;
       }, 3500);
     }
   };
@@ -1637,14 +1727,15 @@ export default function AdminDashboard({
     const parsedItems = safeParseItems(order.items);
     const selectedWidth = (paperWidth || settingsForm.printer_paper_width) === '58mm' ? '58mm' : '80mm';
     const bodyWidth = selectedWidth === '58mm' ? '48mm' : '72mm';
-    const spaceLoc = formatOrderLocation(order, restaurantInfo || settingsForm);
-    const bizType = String(restaurantInfo?.business_type || '').toLowerCase();
-    const isHotel = bizType === 'hotel_resort';
-    const isCinema = bizType === 'cinema_theatre';
+    const spaceLoc = formatOrderLocation(order, mergedRestaurantInfo);
+    const bizType = String(mergedRestaurantInfo?.business_type || '').toLowerCase();
+    const svcModel = String(mergedRestaurantInfo?.service_model || '').toLowerCase();
+    const isHotel = bizType === 'hotel_resort' || svcModel === 'hotel';
+    const isCinema = bizType === 'cinema_theatre' || svcModel === 'cinema';
     const ticketTitle = isHotel ? 'IN-ROOM DINING TICKET' : isCinema ? 'CONCESSION DISPATCH TICKET' : 'KITCHEN ORDER TICKET';
 
     parsedItems.forEach(i => {
-      const q = Number(i.quantity) || 1;
+      const q = Number(i.qty ?? i.quantity ?? 1) || 1;
       totalQty += q;
       const portionText = i.portion ? ` [${escapeThermalHtml(i.portion)}]` : '';
       const mods = safeParseModifiers(i.modifiers);
@@ -1760,7 +1851,7 @@ export default function AdminDashboard({
 
           <div class="meta">
             <div><strong>Location:</strong> ${escapeThermalHtml(spaceLoc)}</div>
-            <div><strong>Date & Time:</strong> ${escapeThermalHtml(formatDateTimeString(order.created_at))}</div>
+            <div><strong>Date & Time:</strong> ${escapeThermalHtml(formatDateTimeString(order.created_at || Date.now()))}</div>
             <div><strong>Customer:</strong> ${escapeThermalHtml(order.customer_name || (isHotel ? 'In-Room Guest' : isCinema ? 'Cinema Guest' : 'Dine-In Guest'))}</div>
           </div>
 
@@ -1796,30 +1887,35 @@ export default function AdminDashboard({
   };
 
   const getBillHTML = (order, paymentMode = 'CASH', isReprint = false, paperWidth = '80mm', upiQrDataUrl = null, upiDetails = null, billDataOverride = null) => {
-    const gstin = restaurantInfo?.gstin_number || '';
-    const fssai = restaurantInfo?.fssai_lic_no || '';
-    const currency = (restaurantInfo?.currency_symbol !== undefined && restaurantInfo?.currency_symbol !== null) ? restaurantInfo.currency_symbol : '₹';
+    const gstin = mergedRestaurantInfo?.gstin_number || '';
+    const fssai = mergedRestaurantInfo?.fssai_lic_no || '';
     const selectedWidth = (paperWidth || settingsForm.printer_paper_width) === '58mm' ? '58mm' : '80mm';
     const bodyWidth = selectedWidth === '58mm' ? '48mm' : '72mm';
 
     const billData = calculateBillDetails(order, orders, restaurantInfo, settingsForm);
     const activeBillData = billDataOverride || billData;
-    const { sessionOrders, totalRoundsCount, subtotal, cgst, sgst, grandTotal, serviceChargeAmount, spaceLabel } = activeBillData;
-    const resolvedSpace = spaceLabel || formatOrderLocation(order, restaurantInfo || settingsForm);
-    const isGst = Boolean((restaurantInfo?.gst_enabled ?? settingsForm?.gst_enabled) || (cgst > 0) || (sgst > 0));
-    const bizType = String(restaurantInfo?.business_type || '').toLowerCase();
-    const isHotel = bizType === 'hotel_resort';
-    const isCinema = bizType === 'cinema_theatre';
-    const cleanAddress = formatCleanAddress(restaurantInfo?.address || settingsForm?.address);
+    const { sessionOrders, totalRoundsCount, subtotal, cgst, sgst, grandTotal, serviceChargeAmount, savingsAmount, spaceLabel, gstRate } = activeBillData;
+    const currency = activeBillData.currency || getCurrencySymbol(mergedRestaurantInfo?.currency_symbol);
+    const resolvedSpace = spaceLabel || formatOrderLocation(order, mergedRestaurantInfo);
+    const isGst = Boolean(activeBillData.isGst !== undefined ? activeBillData.isGst : (cgst > 0 || sgst > 0));
+    const halfGstRateLabel = `${Number(gstRate || 5) / 2}%`;
+    const bizType = String(mergedRestaurantInfo?.business_type || '').toLowerCase();
+    const svcModel = String(mergedRestaurantInfo?.service_model || '').toLowerCase();
+    const isHotel = bizType === 'hotel_resort' || svcModel === 'hotel';
+    const isCinema = bizType === 'cinema_theatre' || svcModel === 'cinema';
+    const cleanAddress = formatCleanAddress(mergedRestaurantInfo?.address);
 
-    const isTakeaway = Boolean(order.token_display || order.token_number || order.order_type === 'takeaway' || order.order_type === 'counter');
+    const isTakeaway = Boolean(order.token_display || order.token_number || order.counter_token || order.order_type === 'takeaway' || order.order_type === 'counter');
     const cleanToken = resolveTakeawayToken(order) || null;
     const rawCust = (order.customer_name || '').trim();
     const isAutoName = !rawCust || /^(Takeaway Guest|Counter Customer|Valued Guest|Walk-in Guest)/i.test(rawCust) || (cleanToken && rawCust.includes(cleanToken));
     const customerDisplayName = isAutoName ? (isTakeaway ? 'Walk-in Guest' : 'Dine-in Guest') : rawCust;
 
-    const isUnsettledSlip = paymentMode === 'CHECK_SLIP' || (!order.is_settled && paymentMode !== 'CASH' && paymentMode !== 'CARD' && paymentMode !== 'UPI');
-    const cleanPaymentMode = paymentMode === 'CHECK_SLIP' ? 'UNPAID' : paymentMode.toUpperCase();
+    const cleanModeUpper = String(paymentMode || '').toUpperCase().trim();
+    const isPaidMode = cleanModeUpper === 'CASH' || cleanModeUpper === 'CARD' || cleanModeUpper === 'UPI' || cleanModeUpper === 'UPI / QR' || cleanModeUpper === 'QR';
+    const isUnsettledSlip = paymentMode === 'CHECK_SLIP' || (!order.is_settled && !isPaidMode);
+    const cleanPaymentMode = paymentMode === 'CHECK_SLIP' ? 'UNPAID' : (cleanModeUpper || 'CASH');
+    const checkSlipHeading = isHotel ? 'ROOM CHECK SLIP' : isCinema ? 'ORDER CHECK SLIP' : isTakeaway ? 'COUNTER CHECK SLIP' : 'TABLE CHECK SLIP';
 
     const billAnchorOrder = sessionOrders[0] || order;
     const billNumberDisplay = formatOrderBillNumber(billAnchorOrder, isGst);
@@ -1833,27 +1929,27 @@ export default function AdminDashboard({
         itemsHtml += `
           <tr style="background:#F1F5F9;">
             <td colspan="2" style="padding:4px 6px;font-weight:900;font-size:11px;color:#334155;border-top:1px solid #000;">
-              ROUND ${ord.round_number || (oIdx + 1)} • KOT No: ${escapeThermalHtml(resolveBusinessOrderNumber(ord))}
+              ROUND ${escapeThermalHtml(ord.round_number || (oIdx + 1))} • KOT No: ${escapeThermalHtml(resolveBusinessOrderNumber(ord))}
             </td>
           </tr>
         `;
       }
       parsed.forEach(i => {
-        const qtyNum = Number(i.quantity) || 1;
+        const qtyNum = Number(i.qty ?? i.quantity ?? 1) || 1;
         totalItemCount += qtyNum;
         const portionText = i.portion ? ` (${escapeThermalHtml(i.portion)})` : '';
         const mods = safeParseModifiers(i.modifiers);
         const modText = mods.length > 0
           ? `<div style="font-size:10px;color:#333;font-weight:normal;padding-left:4px;margin-top:2px;word-break:break-word;">+ ${mods.map(m => `${escapeThermalHtml(m.name || m)} (+${escapeThermalHtml(currency)}${formatPriceNumber(m.price)})`).join(', ')}</div>`
           : '';
-        const lineTotal = Number(i.price) * qtyNum;
+        const lineTotal = (Number(i.price) || 0) * qtyNum;
         itemsHtml += `
           <tr>
-            <td style="padding:4px 0;font-weight:bold;font-size:12px;border-bottom:1px dashed #888;width:72%;vertical-align:top;word-break:break-word;">
-              ${qtyNum}x ${escapeThermalHtml(i.name)}${portionText}
+            <td style="padding:4px 6px 4px 0;font-weight:bold;font-size:${selectedWidth === '58mm' ? '11px' : '12px'};border-bottom:1px dashed #888;vertical-align:top;word-break:break-word;">
+              ${qtyNum}x ${escapeThermalHtml(i.name || 'Item')}${portionText}
               ${modText}
             </td>
-            <td style="text-align:right;font-weight:bold;font-size:12px;border-bottom:1px dashed #888;vertical-align:top;width:28%;white-space:nowrap;">${escapeThermalHtml(currency)}${formatPriceNumber(lineTotal)}</td>
+            <td style="padding:4px 0;text-align:right;font-weight:bold;font-size:${selectedWidth === '58mm' ? '11px' : '12px'};border-bottom:1px dashed #888;vertical-align:top;white-space:nowrap;">${escapeThermalHtml(currency)}${formatPriceNumber(lineTotal)}</td>
           </tr>
         `;
       });
@@ -1902,7 +1998,7 @@ export default function AdminDashboard({
             .header h2 { margin: 0; font-size: ${selectedWidth === '58mm' ? '15px' : '17px'}; font-weight: 900; word-break: break-word; text-transform: uppercase; }
             .header p { margin: 2px 0; font-size: 10px; word-break: break-word; }
             .meta { border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 6px; font-size: 11px; line-height: 1.4; word-break: break-word; }
-            table { width: 100%; font-size: 12px; border-collapse: collapse; margin-bottom: 6px; table-layout: fixed; }
+            table { width: 100%; font-size: 12px; border-collapse: collapse; margin-bottom: 6px; table-layout: auto; }
             th, td { word-break: break-word; overflow-wrap: break-word; }
             .totals { border-top: 1px dashed #000; padding-top: 5px; margin-bottom: 6px; }
             .grand-total { border-top: 2px solid #000; border-bottom: 2px solid #000; padding: 5px 0; font-weight: 900; font-size: 15px; display: flex; justify-content: space-between; margin-top: 4px; }
@@ -1913,16 +2009,16 @@ export default function AdminDashboard({
         <body>
           ${isReprint ? `<div class="reprint-banner">*** [ REPRINT ] ***</div>` : ''}
           <div class="header">
-            <h2>${escapeThermalHtml(restaurantInfo?.name || 'TouchQR Store')}</h2>
+            <h2>${escapeThermalHtml(mergedRestaurantInfo?.name || 'TouchQR Store')}</h2>
             ${cleanAddress ? `<p>${escapeThermalHtml(cleanAddress)}</p>` : ''}
-            ${restaurantInfo?.phone ? `<p>Tel: ${escapeThermalHtml(restaurantInfo.phone)}</p>` : ''}
+            ${mergedRestaurantInfo?.phone ? `<p>Tel: ${escapeThermalHtml(mergedRestaurantInfo.phone)}</p>` : ''}
             ${gstin ? `<p style="font-weight:bold;">GSTIN: ${escapeThermalHtml(gstin)}</p>` : ''}
             ${fssai ? `<p>FSSAI: ${escapeThermalHtml(fssai)}</p>` : ''}
           </div>
 
           <div class="meta">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong>${paymentMode === 'CHECK_SLIP' ? 'TABLE CHECK SLIP' : (isGst ? 'TAX INVOICE' : 'RETAIL BILL')}</strong>
+              <strong>${paymentMode === 'CHECK_SLIP' ? checkSlipHeading : (isGst ? 'TAX INVOICE' : 'RETAIL BILL')}</strong>
               <span class="badge" style="${paymentMode === 'CHECK_SLIP' ? 'background:#7E22CE;' : ''}">
                 ${paymentMode === 'CHECK_SLIP' ? 'UNSETTLED SLIP' : escapeThermalHtml(cleanPaymentMode)}
               </span>
@@ -1931,18 +2027,18 @@ export default function AdminDashboard({
         ? `<div style="text-align:center;font-size:${selectedWidth === '58mm' ? '18px' : '22px'};font-weight:900;border:2px solid #000;padding:6px 4px;margin:6px 0;letter-spacing:1px;border-radius:4px;background:#FFF;color:#000;word-break:break-word;">TOKEN ${escapeThermalHtml(cleanToken)}</div>`
         : `<div style="text-align:center;font-size:${selectedWidth === '58mm' ? '15px' : '18px'};font-weight:900;border:2px solid #000;padding:5px 4px;margin:5px 0;border-radius:4px;letter-spacing:0.5px;word-break:break-word;">${escapeThermalHtml(resolvedSpace.toUpperCase())}</div>`
       }
-            ${isTakeaway ? `<div><strong>Order Type:</strong> Takeaway / Counter</div>` : `<div><strong>Table / Space:</strong> ${escapeThermalHtml(resolvedSpace)}</div>`}
+            ${isTakeaway ? `<div><strong>Order Type:</strong> Takeaway / Counter</div>` : `<div><strong>Location:</strong> ${escapeThermalHtml(resolvedSpace)}</div>`}
             <div><strong>Date:</strong> ${escapeThermalHtml(formatDateTimeString(order.created_at || Date.now()))}</div>
             <div><strong>${isGst ? 'Invoice No:' : 'Bill No:'}</strong> ${escapeThermalHtml(billNumberDisplay)}</div>
             ${!isAutoName ? `<div><strong>Customer:</strong> ${escapeThermalHtml(customerDisplayName)}</div>` : ''}
             ${totalRoundsCount > 1 ? `<div style="font-weight:bold;color:#0F766E;">Consolidated Bill: ${totalRoundsCount} Rounds</div>` : ''}
           </div>
 
-          <table>
+          <table style="table-layout:auto;">
             <thead>
               <tr style="border-bottom:1.5px solid #000;text-align:left;font-size:11px;">
-                <th style="width:72%;padding-bottom:3px;">ITEM</th>
-                <th style="width:28%;text-align:right;padding-bottom:3px;">AMOUNT</th>
+                <th style="padding-bottom:3px;">ITEM</th>
+                <th style="text-align:right;padding-bottom:3px;white-space:nowrap;">AMOUNT</th>
               </tr>
             </thead>
             <tbody>
@@ -1957,37 +2053,43 @@ export default function AdminDashboard({
             </div>
             <div style="display:flex;justify-content:space-between;font-size:11px;">
               <span>Subtotal:</span>
-              <span>${currency}${formatPriceNumber(subtotal)}</span>
+              <span>${escapeThermalHtml(currency)}${formatPriceNumber(subtotal)}</span>
             </div>
             ${isGst ? `
               <div style="display:flex;justify-content:space-between;font-size:11px;color:#333;">
-                <span>CGST @ 2.5%:</span>
-                <span>${currency}${formatPriceNumber(cgst)}</span>
+                <span>CGST @ ${escapeThermalHtml(halfGstRateLabel)}:</span>
+                <span>${escapeThermalHtml(currency)}${formatPriceNumber(cgst)}</span>
               </div>
               <div style="display:flex;justify-content:space-between;font-size:11px;color:#333;">
-                <span>SGST @ 2.5%:</span>
-                <span>${currency}${formatPriceNumber(sgst)}</span>
+                <span>SGST @ ${escapeThermalHtml(halfGstRateLabel)}:</span>
+                <span>${escapeThermalHtml(currency)}${formatPriceNumber(sgst)}</span>
               </div>
             ` : ''}
             ${serviceChargeAmount > 0 ? `
               <div style="display:flex;justify-content:space-between;font-size:11px;color:#333;">
                 <span>Service Charge:</span>
-                <span>${currency}${formatPriceNumber(serviceChargeAmount)}</span>
+                <span>${escapeThermalHtml(currency)}${formatPriceNumber(serviceChargeAmount)}</span>
               </div>
             ` : ''}
             <div class="grand-total">
               <span>GRAND TOTAL:</span>
-              <span>${currency}${formatPriceNumber(grandTotal)}</span>
+              <span>${escapeThermalHtml(currency)}${formatPriceNumber(grandTotal)}</span>
             </div>
+            ${savingsAmount > 0 ? `
+              <div style="display:flex;justify-content:space-between;font-size:10px;color:#047857;font-weight:800;margin-top:3px;">
+                <span>Offer Savings:</span>
+                <span>-${escapeThermalHtml(currency)}${formatPriceNumber(savingsAmount)}</span>
+              </div>
+            ` : ''}
           </div>
 
           ${!isUnsettledSlip ? `
             <div style="margin: 8px auto 4px auto; text-align: center; border: 1.5px solid #000; padding: 6px; border-radius: 4px; background: #FFF;">
               <div style="font-size: 13px; font-weight: 900; letter-spacing: 0.5px; text-transform: uppercase;">
-                ✓ PAID (${cleanPaymentMode})
+                ✓ PAID (${escapeThermalHtml(cleanPaymentMode)})
               </div>
               <div style="font-size: 9.5px; color: #333; margin-top: 2px;">
-                Amount: ${currency}${formatPriceNumber(grandTotal)}
+                Amount: ${escapeThermalHtml(currency)}${formatPriceNumber(grandTotal)}
               </div>
             </div>
           ` : (upiQrDataUrl ? `
@@ -2002,10 +2104,10 @@ export default function AdminDashboard({
                 <img src="${upiQrDataUrl}" style="width: ${selectedWidth === '58mm' ? '110px' : '135px'}; height: ${selectedWidth === '58mm' ? '110px' : '135px'}; display: block; margin: 0 auto; image-rendering: pixelated;" alt="Scan UPI to Pay" />
               </div>
               <div style="font-size: 12px; font-weight: 900; margin-top: 3px;">
-                EXACT AMOUNT: ${currency}${formatPriceNumber(grandTotal)}
+                EXACT AMOUNT: ${escapeThermalHtml(currency)}${formatPriceNumber(grandTotal)}
               </div>
-              ${upiDetails?.upiId ? `<div style="font-size: 9px; color: #444; word-break: break-all; margin-top: 2px;">UPI ID: <strong>${upiDetails.upiId}</strong></div>` : ''}
-              ${upiDetails?.payeeName ? `<div style="font-size: 8.5px; color: #666; margin-top: 1px;">Payee: ${upiDetails.payeeName}</div>` : ''}
+              ${upiDetails?.upiId ? `<div style="font-size: 9px; color: #444; word-break: break-all; margin-top: 2px;">UPI ID: <strong>${escapeThermalHtml(upiDetails.upiId)}</strong></div>` : ''}
+              ${upiDetails?.payeeName ? `<div style="font-size: 8.5px; color: #666; margin-top: 1px;">Payee: ${escapeThermalHtml(upiDetails.payeeName)}</div>` : ''}
             </div>
           ` : '')}
 
@@ -2018,53 +2120,68 @@ export default function AdminDashboard({
     `;
   };
 
-  const handlePrintKOT = async (order) => {
-    if (!order || (printingOrderId === order.id && printingType === 'kot')) return;
-    setPrintingOrderId(order.id);
-    setPrintingType('kot');
+  const handlePrintKOT = (order) => {
+    const printKey = order ? `${order.id}_kot` : '';
+    if (!order || activePrintKeysRef.current.has(printKey)) return Promise.resolve();
+    activePrintKeysRef.current.add(printKey);
 
-    const printKey = `${order.id}_kot`;
-    const isReprint = Boolean(printedOrdersMap[printKey]);
+    const runJob = async () => {
+      setPrintingOrderId(order.id);
+      setPrintingType('kot');
+      let isReprint = Boolean(printedOrdersMap[printKey]);
 
-    try {
-      const isDual = (settingsForm.printer_mode === 'dual' && Boolean(
-        restaurantInfo?.dual_printer_enabled === 1 ||
-        restaurantInfo?.permissions?.dual_printer_enabled ||
-        resolveTenantCapabilities(restaurantInfo, settingsForm)?.dual_printer_enabled
-      ));
-      const printerRole = isDual ? 'kitchen' : 'single';
-      const paperWidth = settingsForm.printer_paper_width || '80mm';
-
-      // Log print attempt to server
       try {
-        await fetch('/api/admin/print/log', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-          body: JSON.stringify({
-            order_id: order.id,
-            session_id: order.session_id || null,
-            round_number: order.round_number || 1,
-            print_type: 'kot',
-            printer_role: printerRole,
-            status: 'printed'
-          })
-        });
-      } catch (logErr) {
-        console.warn('Notice logging print job:', logErr);
-      }
+        const isDual = (settingsForm.printer_mode === 'dual' && Boolean(
+          restaurantInfo?.dual_printer_enabled === 1 ||
+          restaurantInfo?.permissions?.dual_printer_enabled ||
+          resolveTenantCapabilities(restaurantInfo, settingsForm)?.dual_printer_enabled
+        ));
+        const printerRole = isDual ? 'kitchen' : 'single';
+        const paperWidth = settingsForm.printer_paper_width || '80mm';
 
-      const htmlContent = getKOTHTML(order, isReprint, paperWidth);
-      await silentIframePrint(htmlContent, order, 'kot', isReprint);
-      setPrintedOrdersMap(prev => ({ ...prev, [printKey]: (prev[printKey] || 0) + 1 }));
-      setPrintingOrderId(null);
-      setPrintingType(null);
-      showPrintToast('success', isReprint ? '✓ KOT re-printed' : '✓ KOT printed', order, 'kot');
-    } catch (err) {
-      console.error('KOT printing error:', err);
-      setPrintingOrderId(null);
-      setPrintingType(null);
-      showPrintToast('error', '⚠ Printer unavailable', order, 'kot');
-    }
+        // Log print attempt and sync cross-device reprint state
+        try {
+          const logRes = await fetch('/api/admin/print/log', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({
+              order_id: order.id,
+              session_id: order.session_id || null,
+              round_number: order.round_number || 1,
+              print_type: 'kot',
+              printer_role: printerRole,
+              status: 'printed'
+            })
+          });
+          if (logRes?.ok) {
+            const logData = await logRes.json().catch(() => null);
+            if (logData && Number(logData.is_reprint) === 1) {
+              isReprint = true;
+            }
+          }
+        } catch (logErr) {
+          console.warn('Notice logging print job:', logErr);
+        }
+
+        const htmlContent = getKOTHTML(order, isReprint, paperWidth);
+        await silentIframePrint(htmlContent, order, 'kot', isReprint);
+        setPrintedOrdersMap(prev => ({ ...prev, [printKey]: (prev[printKey] || 0) + 1 }));
+        setPrintingOrderId(null);
+        setPrintingType(null);
+        showPrintToast('success', isReprint ? '✓ KOT re-printed' : '✓ KOT printed', order, 'kot');
+      } catch (err) {
+        console.error('KOT printing error:', err);
+        setPrintingOrderId(null);
+        setPrintingType(null);
+        showPrintToast('error', '⚠ Printer unavailable', order, 'kot');
+      } finally {
+        activePrintKeysRef.current.delete(printKey);
+      }
+    };
+
+    const queued = printQueueRef.current.then(runJob, runJob);
+    printQueueRef.current = queued.catch(() => { });
+    return queued;
   };
 
   const openBillModalWithSnapshot = (order) => {
@@ -2078,6 +2195,20 @@ export default function AdminDashboard({
     setBillOrderModal({ ...order, __billSnapshot: capturedSnapshot });
   };
 
+  const handleTestPrinterOutput = async (sampleOrder, testType = 'kot') => {
+    const paperWidth = settingsForm.printer_paper_width || '80mm';
+    try {
+      const htmlContent = testType === 'kot'
+        ? getKOTHTML(sampleOrder, false, paperWidth)
+        : getBillHTML(sampleOrder, 'CASH', false, paperWidth);
+      await silentIframePrint(htmlContent, sampleOrder, testType, false, 'CASH');
+      showPrintToast('success', testType === 'kot' ? '✓ Sample KOT printed' : '✓ Sample Bill printed');
+    } catch (err) {
+      console.error('Test printer output error:', err);
+      showPrintToast('error', '⚠ Printer unavailable');
+    }
+  };
+
   const handleDirectBluetoothPrint = (order, printType = 'kot') => {
     if (printType === 'kot') {
       handlePrintKOT(order);
@@ -2086,84 +2217,108 @@ export default function AdminDashboard({
     }
   };
 
-  const handlePrintCustomerBill = async (order, paymentMode = 'CASH', billDataOverride = null) => {
-    if (!order || (printingOrderId === order.id && printingType === 'bill')) return;
-    setPrintingOrderId(order.id);
-    setPrintingType('bill');
+  const handlePrintCustomerBill = (order, paymentMode = 'CASH', billDataOverride = null) => {
+    const cleanModePre = String(paymentMode || '').toUpperCase().trim();
+    const isPaidJob = cleanModePre !== 'CHECK_SLIP' && (
+      Boolean(order?.is_settled) ||
+      ['CASH', 'CARD', 'UPI', 'UPI / QR', 'QR'].includes(cleanModePre)
+    );
+    const printKey = order ? `${order.id}_bill_${isPaidJob ? 'paid' : 'slip'}` : '';
+    const reprintMapKey = order ? `${order.id}_bill` : '';
+    if (!order || activePrintKeysRef.current.has(printKey)) return Promise.resolve();
+    activePrintKeysRef.current.add(printKey);
 
-    const printKey = `${order.id}_bill`;
-    const isReprint = Boolean(printedOrdersMap[printKey]);
+    const runJob = async () => {
+      setPrintingOrderId(order.id);
+      setPrintingType('bill');
+      let isReprint = Boolean(printedOrdersMap[reprintMapKey]);
 
-    try {
-      const isDual = (settingsForm.printer_mode === 'dual' && Boolean(
-        restaurantInfo?.dual_printer_enabled === 1 ||
-        restaurantInfo?.permissions?.dual_printer_enabled ||
-        resolveTenantCapabilities(restaurantInfo, settingsForm)?.dual_printer_enabled
-      ));
-      const printerRole = isDual ? 'billing' : 'single';
-      const paperWidth = settingsForm.printer_paper_width || '80mm';
-
-      // Log print attempt to server
       try {
-        await fetch('/api/admin/print/log', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-          body: JSON.stringify({
-            order_id: order.id,
-            session_id: order.session_id || null,
-            round_number: order.round_number || 1,
-            print_type: 'bill',
-            printer_role: printerRole,
-            status: 'printed'
-          })
-        });
-      } catch (logErr) {
-        console.warn('Notice logging print job:', logErr);
-      }
+        const isDual = (settingsForm.printer_mode === 'dual' && Boolean(
+          restaurantInfo?.dual_printer_enabled === 1 ||
+          restaurantInfo?.permissions?.dual_printer_enabled ||
+          resolveTenantCapabilities(restaurantInfo, settingsForm)?.dual_printer_enabled
+        ));
+        const printerRole = isDual ? 'billing' : 'single';
+        const paperWidth = settingsForm.printer_paper_width || '80mm';
 
-      // 📱 Resolve Dynamic UPI Payment QR (Only for Unpaid Check Slips)
-      const upiId = restaurantInfo?.upi_id || settingsForm?.upi_id;
-      const payeeName = restaurantInfo?.upi_payee_name || settingsForm?.upi_payee_name || restaurantInfo?.name || settingsForm?.name;
-      const printUpiQr = (restaurantInfo?.print_upi_qr ?? settingsForm?.print_upi_qr) !== 0;
-      const isUnsettledSlip = paymentMode === 'CHECK_SLIP' || (!order.is_settled && paymentMode !== 'CASH' && paymentMode !== 'CARD' && paymentMode !== 'UPI');
+        // Log print attempt and sync cross-device reprint state
+        try {
+          const logRes = await fetch('/api/admin/print/log', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify({
+              order_id: order.id,
+              session_id: order.session_id || null,
+              round_number: order.round_number || 1,
+              print_type: 'bill',
+              printer_role: printerRole,
+              status: 'printed'
+            })
+          });
+          if (logRes?.ok) {
+            const logData = await logRes.json().catch(() => null);
+            if (logData && Number(logData.is_reprint) === 1) {
+              isReprint = true;
+            }
+          }
+        } catch (logErr) {
+          console.warn('Notice logging print job:', logErr);
+        }
 
-      let upiQrDataUrl = null;
-      let upiUri = null;
-      if (printUpiQr && upiId && isUnsettledSlip) {
+        // 📱 Resolve Dynamic UPI Payment QR (Only for Unpaid Check Slips with amount > 0)
+        const upiId = mergedRestaurantInfo?.upi_id;
+        const payeeName = mergedRestaurantInfo?.upi_payee_name || mergedRestaurantInfo?.name;
+        const printUpiQr = mergedRestaurantInfo?.print_upi_qr !== 0;
+        const cleanModeUpper = String(paymentMode || '').toUpperCase().trim();
+        const isPaidMode = cleanModeUpper === 'CASH' || cleanModeUpper === 'CARD' || cleanModeUpper === 'UPI' || cleanModeUpper === 'UPI / QR' || cleanModeUpper === 'QR';
+        const isUnsettledSlip = paymentMode === 'CHECK_SLIP' || (!order.is_settled && !isPaidMode);
+
+        let upiQrDataUrl = null;
+        let upiUri = null;
         const billData = billDataOverride || calculateBillDetails(order, orders, restaurantInfo, settingsForm);
-        upiUri = buildUpiPaymentUri({
-          upiId,
-          payeeName,
-          amount: billData.grandTotal,
-          invoiceId: resolveBusinessOrderNumber(order),
-          spaceLabel: billData.spaceLabel
-        });
-        if (upiUri) {
-          try {
-            upiQrDataUrl = await QRCode.toDataURL(upiUri, {
-              width: 160,
-              margin: 1,
-              errorCorrectionLevel: 'M',
-              color: { dark: '#000000', light: '#FFFFFF' }
-            });
-          } catch (qrErr) {
-            console.warn('Failed to generate bill UPI QR data URL:', qrErr);
+        if (printUpiQr && upiId && isUnsettledSlip && Number(billData.grandTotal) > 0) {
+          const anchorOrder = billData?.sessionOrders?.[0] || order;
+          upiUri = buildUpiPaymentUri({
+            upiId,
+            payeeName,
+            amount: billData.grandTotal,
+            invoiceId: resolveBusinessOrderNumber(anchorOrder),
+            spaceLabel: billData.spaceLabel
+          });
+          if (upiUri) {
+            try {
+              upiQrDataUrl = await QRCode.toDataURL(upiUri, {
+                width: 160,
+                margin: 1,
+                errorCorrectionLevel: 'M',
+                color: { dark: '#000000', light: '#FFFFFF' }
+              });
+            } catch (qrErr) {
+              console.warn('Failed to generate bill UPI QR data URL:', qrErr);
+            }
           }
         }
-      }
 
-      const htmlContent = getBillHTML(order, paymentMode, isReprint, paperWidth, upiQrDataUrl, { upiId, payeeName }, billDataOverride);
-      await silentIframePrint(htmlContent, order, 'bill', isReprint, paymentMode, upiUri);
-      setPrintedOrdersMap(prev => ({ ...prev, [printKey]: (prev[printKey] || 0) + 1 }));
-      setPrintingOrderId(null);
-      setPrintingType(null);
-      showPrintToast('success', isReprint ? '✓ Bill re-printed' : '✓ Bill printed', order, 'bill', paymentMode, billDataOverride);
-    } catch (err) {
-      console.error('Bill printing error:', err);
-      setPrintingOrderId(null);
-      setPrintingType(null);
-      showPrintToast('error', '⚠ Printer unavailable', order, 'bill', paymentMode, billDataOverride);
-    }
+        const htmlContent = getBillHTML(order, paymentMode, isReprint, paperWidth, upiQrDataUrl, { upiId, payeeName }, billDataOverride);
+        await silentIframePrint(htmlContent, order, 'bill', isReprint, paymentMode, upiUri, billDataOverride);
+        setPrintedOrdersMap(prev => ({ ...prev, [reprintMapKey]: (prev[reprintMapKey] || 0) + 1 }));
+        setPrintingOrderId(null);
+        setPrintingType(null);
+        showPrintToast('success', isReprint ? '✓ Bill re-printed' : '✓ Bill printed', order, 'bill', paymentMode, billDataOverride);
+      } catch (err) {
+        console.error('Bill printing error:', err);
+        setPrintingOrderId(null);
+        setPrintingType(null);
+        showPrintToast('error', '⚠ Printer unavailable', order, 'bill', paymentMode, billDataOverride);
+      } finally {
+        activePrintKeysRef.current.delete(printKey);
+      }
+    };
+
+    const queued = printQueueRef.current.then(runJob, runJob);
+    printQueueRef.current = queued.catch(() => { });
+    return queued;
   };
 
   const handleSettleAndCompleteOrder = async (order, paymentMode = 'CASH', explicitSnapshot = null, printReceiptOverride = null) => {
@@ -2180,8 +2335,13 @@ export default function AdminDashboard({
 
     try {
       // 1. Compare retained payment-time snapshot with current live orders before settling
+      const freshTargetOrder = Array.isArray(orders)
+        ? orders.find(o => String(o.id) === String(orderId))
+        : null;
       const paidSnapshot = explicitSnapshot || order.__billSnapshot || (billOrderModal?.id === orderId ? billOrderModal.__billSnapshot : null) || calculateBillDetails(order, orders, restaurantInfo, settingsForm);
-      const latestBillSnapshot = calculateBillDetails(order, orders, restaurantInfo, settingsForm);
+      const latestBillSnapshot = freshTargetOrder
+        ? calculateBillDetails(freshTargetOrder, orders, restaurantInfo, settingsForm)
+        : paidSnapshot;
       const paidIds = Array.isArray(paidSnapshot?.sessionOrders) ? paidSnapshot.sessionOrders.map(o => String(o.id)) : [key];
       const latestIds = Array.isArray(latestBillSnapshot?.sessionOrders) ? latestBillSnapshot.sessionOrders.map(o => String(o.id)) : [key];
       const paidIdSet = new Set(paidIds);
@@ -2285,7 +2445,8 @@ export default function AdminDashboard({
       const willPrintReceipt = printReceiptOverride !== null ? Boolean(printReceiptOverride) : Boolean(shouldPrintOnSettle);
       if (willPrintReceipt) {
         try {
-          await handlePrintCustomerBill(order, paymentMode, paidSnapshot);
+          const settledOrderSnapshot = { ...order, is_settled: 1, payment_method: paymentMode };
+          await handlePrintCustomerBill(settledOrderSnapshot, paymentMode, paidSnapshot);
         } catch (printErr) {
           console.warn('Post-settlement print notice:', printErr);
         }
@@ -2311,23 +2472,27 @@ export default function AdminDashboard({
       alert('Please allow popups to open the print preview.');
       return;
     }
+    try { printWindow.opener = null; } catch (_) { }
     const isReprint = Boolean(printedOrdersMap[`${order.id}_${type}`]);
     let htmlContent = '';
     if (type === 'kot') {
-      htmlContent = getKOTHTML(order, isReprint);
+      htmlContent = getKOTHTML(order, isReprint, settingsForm.printer_paper_width || '80mm');
     } else {
-      const upiId = restaurantInfo?.upi_id || settingsForm?.upi_id;
-      const payeeName = restaurantInfo?.upi_payee_name || settingsForm?.upi_payee_name || restaurantInfo?.name || settingsForm?.name;
-      const printUpiQr = (restaurantInfo?.print_upi_qr ?? settingsForm?.print_upi_qr) !== 0;
-      const isUnsettledSlip = paymentMode === 'CHECK_SLIP' || (!order.is_settled && paymentMode !== 'CASH' && paymentMode !== 'CARD' && paymentMode !== 'UPI');
+      const upiId = mergedRestaurantInfo?.upi_id;
+      const payeeName = mergedRestaurantInfo?.upi_payee_name || mergedRestaurantInfo?.name;
+      const printUpiQr = mergedRestaurantInfo?.print_upi_qr !== 0;
+      const cleanModeUpper = String(paymentMode || '').toUpperCase().trim();
+      const isPaidMode = cleanModeUpper === 'CASH' || cleanModeUpper === 'CARD' || cleanModeUpper === 'UPI' || cleanModeUpper === 'UPI / QR' || cleanModeUpper === 'QR';
+      const isUnsettledSlip = paymentMode === 'CHECK_SLIP' || (!order.is_settled && !isPaidMode);
       let upiQrDataUrl = null;
-      if (printUpiQr && upiId && isUnsettledSlip) {
-        const billData = calculateBillDetails(order, orders, restaurantInfo, settingsForm);
+      const billData = calculateBillDetails(order, orders, restaurantInfo, settingsForm);
+      if (printUpiQr && upiId && isUnsettledSlip && Number(billData.grandTotal) > 0) {
+        const anchorOrder = billData?.sessionOrders?.[0] || order;
         const upiUri = buildUpiPaymentUri({
           upiId,
           payeeName,
           amount: billData.grandTotal,
-          invoiceId: resolveBusinessOrderNumber(order),
+          invoiceId: resolveBusinessOrderNumber(anchorOrder),
           spaceLabel: billData.spaceLabel
         });
         if (upiUri) {
@@ -2338,7 +2503,7 @@ export default function AdminDashboard({
               errorCorrectionLevel: 'M',
               color: { dark: '#000000', light: '#FFFFFF' }
             });
-          } catch (_) {}
+          } catch (_) { }
         }
       }
       htmlContent = getBillHTML(order, paymentMode, isReprint, settingsForm.printer_paper_width || '80mm', upiQrDataUrl, { upiId, payeeName });
@@ -2474,7 +2639,7 @@ export default function AdminDashboard({
         ) {
           try {
             localStorage.setItem(`admin_cache_${effectSlug}_analytics`, JSON.stringify(data));
-          } catch (_) {}
+          } catch (_) { }
         }
       },
       onStatusChange: (nextState) => setAnalyticsSyncState(nextState),
@@ -2907,7 +3072,9 @@ export default function AdminDashboard({
             infoData.analytics_export_enabled === true ||
             infoData.analytics_export_enabled === '1'
           ),
-          gst_invoice_enabled: infoData.gst_invoice_enabled === 1 || infoData.gst_invoice_enabled === true || infoData.gst_invoice_enabled === '1',
+          gst_invoice_enabled: (infoData.gst_invoice_enabled !== undefined && infoData.gst_invoice_enabled !== null)
+            ? Boolean(infoData.gst_invoice_enabled === 1 || infoData.gst_invoice_enabled === true || infoData.gst_invoice_enabled === '1')
+            : true,
           ai_review_enabled: infoData.ai_review_enabled === 1 || infoData.ai_review_enabled === true || infoData.ai_review_enabled === '1',
           ai_review_tone: infoData.ai_review_tone || 'warm',
           ai_review_language: infoData.ai_review_language || 'English',
@@ -3101,7 +3268,7 @@ export default function AdminDashboard({
           }
         };
       }
-    } catch (_) {}
+    } catch (_) { }
 
     const handleWakeSync = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -3123,8 +3290,8 @@ export default function AdminDashboard({
       if (ordersTimerId) clearTimeout(ordersTimerId);
       if (serviceReqTimerId) clearTimeout(serviceReqTimerId);
       if (streamReconnectTimer) clearTimeout(streamReconnectTimer);
-      try { streamAbort?.abort(); } catch (_) {}
-      try { if (bcChannel) bcChannel.close(); } catch (_) {}
+      try { streamAbort?.abort(); } catch (_) { }
+      try { if (bcChannel) bcChannel.close(); } catch (_) { }
       if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('focus', handleWakeSync);
       }
@@ -3457,6 +3624,7 @@ export default function AdminDashboard({
         console.error('Print iframe error, fallback to window:', err);
         const win = window.open('', '_blank');
         if (win) {
+          try { win.opener = null; } catch (_) { }
           win.document.open();
           win.document.write(htmlContent);
           win.document.close();
@@ -5291,7 +5459,7 @@ export default function AdminDashboard({
           <AdminBottomNavigation
             activeTab={activeTab}
             setActiveTab={setActiveTab}
-            pendingOrdersCount={orders.filter(o => o.status === 'pending').length}
+            pendingOrdersCount={orders.filter(o => o.status === 'pending' || o.status === 'ordered').length}
             analyticsEnabled={isAnalyticsEnabled}
             ordersEnabled={isDirectOrderingEnabled}
             restaurantInfo={restaurantInfo}
@@ -5443,10 +5611,10 @@ export default function AdminDashboard({
                 {acceptRoutingModal.token_display
                   ? `⚡ Takeaway • Token ${acceptRoutingModal.token_display}`
                   : (((String(acceptRoutingModal.table_number || '').trim().toLowerCase() === 'counter') || (String(acceptRoutingModal.space_type || '').trim().toLowerCase() === 'counter')) ? '⚡ Billing Counter' : `Table ${acceptRoutingModal.table_number || 'Takeaway'}`)
-                } • Order {acceptRoutingModal.id}
+                } • {formatOrderLabel(acceptRoutingModal)}
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--adm-muted)', marginTop: '2px' }}>
-                Customer: {acceptRoutingModal.customer_name || 'Guest'} • Total: {settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}{acceptRoutingModal.total_amount}
+                Customer: {acceptRoutingModal.customer_name || 'Guest'} • Total: {getCurrencySymbol(settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹')}{formatPriceNumber(acceptRoutingModal.total_amount)}
               </div>
             </div>
 
@@ -5627,6 +5795,7 @@ export default function AdminDashboard({
         const {
           billData,
           liveBillData,
+          isOrderSettledOrRemoved,
           hasBillSnapshotChanged,
           currency,
           upiId,
@@ -5758,6 +5927,12 @@ export default function AdminDashboard({
                         <span>{currency}{formatPriceNumber(modalServiceCharge)}</span>
                       </div>
                     )}
+                    {Number(billData.savingsAmount || 0) > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#047857' }}>
+                        <span>Offer Savings</span>
+                        <span>-{currency}{formatPriceNumber(billData.savingsAmount)}</span>
+                      </div>
+                    )}
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -5784,10 +5959,38 @@ export default function AdminDashboard({
                 </div>
               )}
 
+              {isOrderSettledOrRemoved && (
+                <div style={{ marginBottom: '14px', padding: '10px 12px', background: '#EFF6FF', border: '1px solid #93C5FD', borderRadius: '12px', textAlign: 'left' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#1E40AF', marginBottom: '6px' }}>
+                    ℹ This order was already settled or removed in another update.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettleModalError('');
+                      setBillOrderModal(null);
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      background: '#2563EB',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: '8px',
+                      fontSize: '0.76rem',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Close Payment Modal
+                  </button>
+                </div>
+              )}
+
               {hasBillSnapshotChanged && (
                 <div style={{ marginBottom: '14px', padding: '10px 12px', background: '#FEF3C7', border: '1px solid #F59E0B', borderRadius: '12px', textAlign: 'left' }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#92400E', marginBottom: '6px' }}>
-                    ⚠ Order updated! New total: {currency}{liveBillData.grandTotal} ({liveBillData.totalRoundsCount} rounds)
+                    ⚠ Order updated! New total: {currency}{formatPriceNumber(liveBillData.grandTotal)} ({liveBillData.totalRoundsCount} rounds)
                   </div>
                   <button
                     type="button"
@@ -5845,7 +6048,7 @@ export default function AdminDashboard({
                         </span>
                         <img src={modalUpiQrUrl} alt="UPI Payment QR" style={{ width: '150px', height: '150px', margin: '8px auto', display: 'block', borderRadius: '8px', background: '#FFFFFF', padding: '6px', border: '1px solid #E2E8F0' }} />
                         <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0F172A' }}>
-                          Pay Exact: {currency}{billData.grandTotal}
+                          Pay Exact: {currency}{formatPriceNumber(billData.grandTotal)}
                         </div>
                         <div style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '2px', overflowWrap: 'anywhere', wordBreak: 'break-all' }}>
                           UPI ID: <strong>{upiId}</strong>
@@ -5902,7 +6105,7 @@ export default function AdminDashboard({
                 ].map(m => {
                   const isThisSettling = isSettlingOrder && settlingMethod === m.id;
                   const isOtherSettling = isSettlingOrder && !isThisSettling;
-                  const isBlocked = isSettlingOrder || hasBillSnapshotChanged;
+                  const isBlocked = isSettlingOrder || hasBillSnapshotChanged || isOrderSettledOrRemoved;
                   return (
                     <button
                       type="button"
@@ -5914,10 +6117,10 @@ export default function AdminDashboard({
                         handleSettleAndCompleteOrder(billOrderModal, m.id, billData);
                       }}
                       style={{
-                        background: hasBillSnapshotChanged
+                        background: (hasBillSnapshotChanged || isOrderSettledOrRemoved)
                           ? '#94A3B8'
                           : (isOtherSettling ? '#E2E8F0' : m.bg),
-                        color: hasBillSnapshotChanged
+                        color: (hasBillSnapshotChanged || isOrderSettledOrRemoved)
                           ? '#FFFFFF'
                           : (isOtherSettling ? '#64748B' : m.color),
                         border: isThisSettling ? '2px solid #0F172A' : 'none',
@@ -5982,11 +6185,19 @@ export default function AdminDashboard({
 
       {/* 📖 Interactive System Help & Video Guide Modal */}
       {showHelpModal && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 11000,
-          background: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-        }}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="TouchQR Owner Guide and Help Center"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowHelpModal(false);
+          }}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 11000,
+            background: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+          }}
+        >
           <div style={{
             background: '#111827', border: '2px solid #DFBA67', borderRadius: '24px',
             padding: '24px', maxWidth: '640px', width: '100%', maxHeight: '90dvh',
@@ -6099,17 +6310,27 @@ export default function AdminDashboard({
 
       {/* 🖨️ Custom Bluetooth Thermal Printer Setup Modal */}
       {showPrinterModal && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 11000,
-          background: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-        }}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Thermal Printer Setup & Pairing Guide"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowPrinterModal(false);
+          }}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 11000,
+            background: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(8px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+          }}
+        >
           <div style={{
             background: '#111827', border: '2px solid #0EA5E9', borderRadius: '24px',
             padding: '24px', maxWidth: '540px', width: '100%', maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box', color: '#FFFFFF',
             boxShadow: '0 25px 60px rgba(0,0,0,0.9)', position: 'relative'
           }}>
             <button
+              type="button"
+              aria-label="Close printer setup modal"
               onClick={() => setShowPrinterModal(false)}
               style={{
                 position: 'absolute', top: '16px', right: '16px',
@@ -6163,9 +6384,10 @@ export default function AdminDashboard({
                 return isDual ? (
                   <>
                     <button
+                      type="button"
                       onClick={() => {
                         setShowPrinterModal(false);
-                        handleDirectBluetoothPrint(sampleKOT, 'kot');
+                        handleTestPrinterOutput(sampleKOT, 'kot');
                       }}
                       style={{
                         flex: 1, minWidth: '140px', padding: '10px 14px', borderRadius: '9999px', border: 'none',
@@ -6175,9 +6397,10 @@ export default function AdminDashboard({
                       🍳 Test Kitchen KOT
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
                         setShowPrinterModal(false);
-                        handleDirectBluetoothPrint(sampleBill, 'bill');
+                        handleTestPrinterOutput(sampleBill, 'bill');
                       }}
                       style={{
                         flex: 1, minWidth: '140px', padding: '10px 14px', borderRadius: '9999px', border: 'none',
@@ -6190,9 +6413,10 @@ export default function AdminDashboard({
                 ) : (
                   <>
                     <button
+                      type="button"
                       onClick={() => {
                         setShowPrinterModal(false);
-                        handleDirectBluetoothPrint(sampleKOT, 'kot');
+                        handleTestPrinterOutput(sampleKOT, 'kot');
                       }}
                       style={{
                         flex: 1, minWidth: '140px', padding: '10px 14px', borderRadius: '9999px', border: 'none',
@@ -6203,9 +6427,10 @@ export default function AdminDashboard({
                       ⚡ Test KOT Receipt
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
                         setShowPrinterModal(false);
-                        handleDirectBluetoothPrint(sampleBill, 'bill');
+                        handleTestPrinterOutput(sampleBill, 'bill');
                       }}
                       style={{
                         flex: 1, minWidth: '140px', padding: '10px 14px', borderRadius: '9999px', border: 'none',
@@ -6290,7 +6515,9 @@ export default function AdminDashboard({
       {printToast && (
         <div style={{
           position: 'fixed',
-          bottom: '80px',
+          bottom: toastMessage
+            ? 'calc(126px + env(safe-area-inset-bottom, 0px))'
+            : 'calc(76px + env(safe-area-inset-bottom, 0px))',
           left: '50%',
           transform: 'translateX(-50%)',
           zIndex: 12000,
@@ -6310,6 +6537,7 @@ export default function AdminDashboard({
           <span>{printToast.message}</span>
           {printToast.type === 'error' && printToast.order && (
             <button
+              type="button"
               onClick={() => {
                 setPrintToast(null);
                 if (printToast.printType === 'kot') {
@@ -6332,6 +6560,26 @@ export default function AdminDashboard({
               🔄 Retry
             </button>
           )}
+          <button
+            type="button"
+            aria-label="Dismiss print notification"
+            onClick={() => setPrintToast(null)}
+            style={{
+              background: 'rgba(255,255,255,0.18)',
+              border: 'none',
+              color: '#FFFFFF',
+              borderRadius: '50%',
+              width: '22px',
+              height: '22px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0
+            }}
+          >
+            <X size={13} />
+          </button>
         </div>
       )}
     </div>

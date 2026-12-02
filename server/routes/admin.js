@@ -3612,17 +3612,25 @@ const handleSavePrinters = async (req, res) => {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
 
-    const { printer_mode, auto_print_kot, auto_print_bill, printer_paper_width, printers } = req.body;
+    const { printer_mode, auto_print_kot, auto_print_bill, printer_paper_width, printers } = req.body || {};
 
-    const restoRows = await query('SELECT id, plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query(
+      'SELECT id, plan_tier, subscription_type, mandate_status, printer_mode, auto_print_kot, auto_print_bill, printer_paper_width FROM restaurants WHERE id = $1',
+      [targetId]
+    );
     if (!restoRows || restoRows.length === 0) {
       return res.status(404).json({ error: 'Restaurant not found' });
     }
+    const existingResto = restoRows[0];
 
-    const { isDualAllowed, isBluetoothAllowed } = await resolvePlanPrinterPermissions(query, restoRows[0]);
+    const { isDualAllowed, isBluetoothAllowed } = await resolvePlanPrinterPermissions(query, existingResto);
 
-    // Strict SaaS plan enforcement: Block dual mode if not allowed
-    if (printer_mode === 'dual' && !isDualAllowed) {
+    // Strict SaaS plan enforcement: Block dual mode or kitchen/billing role profiles if not allowed
+    const requestedDualRoles = Array.isArray(printers) && printers.some(p => {
+      const r = String(p?.role || '').toLowerCase().trim();
+      return r === 'kitchen' || r === 'billing';
+    });
+    if ((printer_mode === 'dual' || requestedDualRoles) && !isDualAllowed) {
       return res.status(403).json({
         error: 'feature_locked',
         feature: 'dual_printer_enabled',
@@ -3667,10 +3675,18 @@ const handleSavePrinters = async (req, res) => {
       }
     }
 
-    const effectiveMode = (printer_mode === 'dual' && isDualAllowed) ? 'dual' : 'single';
-    const cleanAutoKot = auto_print_kot !== undefined ? (auto_print_kot ? 1 : 0) : 0;
-    const cleanAutoBill = auto_print_bill !== undefined ? (auto_print_bill ? 1 : 0) : 0;
-    const cleanPaperWidth = printer_paper_width === '58mm' ? '58mm' : '80mm';
+    const effectiveMode = printer_mode !== undefined
+      ? ((printer_mode === 'dual' && isDualAllowed) ? 'dual' : 'single')
+      : (existingResto.printer_mode === 'dual' && isDualAllowed ? 'dual' : 'single');
+    const cleanAutoKot = auto_print_kot !== undefined
+      ? (isFlagEnabled(auto_print_kot, false) ? 1 : 0)
+      : (isFlagEnabled(existingResto.auto_print_kot, false) ? 1 : 0);
+    const cleanAutoBill = auto_print_bill !== undefined
+      ? (isFlagEnabled(auto_print_bill, false) ? 1 : 0)
+      : (isFlagEnabled(existingResto.auto_print_bill, false) ? 1 : 0);
+    const cleanPaperWidth = printer_paper_width !== undefined
+      ? (printer_paper_width === '58mm' ? '58mm' : '80mm')
+      : (existingResto.printer_paper_width === '58mm' ? '58mm' : '80mm');
 
     await withTransaction(async (txQuery) => {
       await txQuery(`
@@ -3689,9 +3705,9 @@ const handleSavePrinters = async (req, res) => {
           const pConn = VALID_CONN_TYPES.includes(rawConn) ? rawConn : 'browser_dialog';
           const pTarget = p.target_address ? String(p.target_address).trim().slice(0, 120) : '';
           const pWidth = p.paper_width === '58mm' ? '58mm' : '80mm';
-          const pAutoKot = p.auto_print_kot !== undefined ? (p.auto_print_kot ? 1 : 0) : 0;
-          const pAutoBill = p.auto_print_bill !== undefined ? (p.auto_print_bill ? 1 : 0) : 0;
-          const pActive = p.active !== undefined ? (p.active ? 1 : 0) : 1;
+          const pAutoKot = p.auto_print_kot !== undefined ? (isFlagEnabled(p.auto_print_kot, false) ? 1 : 0) : 0;
+          const pAutoBill = p.auto_print_bill !== undefined ? (isFlagEnabled(p.auto_print_bill, false) ? 1 : 0) : 0;
+          const pActive = p.active !== undefined ? (isFlagEnabled(p.active, true) ? 1 : 0) : 1;
 
           const existingRows = await txQuery(
             'SELECT id FROM restaurant_printers WHERE restaurant_id = $1 AND role = $2',
@@ -3758,7 +3774,7 @@ router.post('/print/log', authenticateToken, requireActiveSubscription, async (r
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
 
-    const { order_id, session_id, round_number, print_type, printer_role, status, error_message } = req.body;
+    const { order_id, session_id, round_number, print_type, printer_role, status, error_message } = req.body || {};
     const validOrderId = parsePositiveInt(order_id);
     if (!validOrderId || !print_type) {
       return res.status(400).json({ error: 'Valid positive integer order_id and print_type are required' });
@@ -3775,28 +3791,32 @@ router.post('/print/log', authenticateToken, requireActiveSubscription, async (r
     if (!['printed', 'failed', 'pending'].includes(cleanStatus)) {
       return res.status(400).json({ error: "status must be 'printed', 'failed', or 'pending'" });
     }
-    const cleanRound = Math.max(1, parseInt(round_number, 10) || 1);
+    const cleanRound = Math.min(Math.max(1, parseInt(round_number, 10) || 1), 1000000);
 
     const ordCheck = await query('SELECT id FROM orders WHERE id = $1 AND restaurant_id = $2', [validOrderId, targetId]);
     if (!ordCheck || ordCheck.length === 0) {
       return res.status(404).json({ error: 'Order not found or does not belong to this restaurant' });
     }
 
-    // Check if this order + type was previously printed successfully
-    const prevPrints = await query(`
-      SELECT COUNT(*) as count 
-      FROM print_jobs 
-      WHERE restaurant_id = $1 AND order_id = $2 AND print_type = $3 AND status = 'printed'
-    `, [targetId, validOrderId, cleanType]);
+    // Check prior successful print & insert atomically to prevent concurrent reprint race
+    const { insertRes, printCount, isReprint } = await withTransaction(async (txQuery) => {
+      const prevPrints = await txQuery(`
+        SELECT COUNT(*) as count
+        FROM print_jobs
+        WHERE restaurant_id = $1 AND order_id = $2 AND print_type = $3 AND status = 'printed'
+      `, [targetId, validOrderId, cleanType]);
 
-    const printCount = parseInt(prevPrints[0]?.count || 0, 10);
-    const isReprint = printCount > 0 ? 1 : 0;
+      const count = parseInt(prevPrints[0]?.count || 0, 10);
+      const reprintFlag = count > 0 ? 1 : 0;
 
-    const insertRes = await query(`
-      INSERT INTO print_jobs (restaurant_id, printer_role, order_id, session_id, round_number, print_type, is_reprint, status, error_message, printed_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $8 = 'printed' THEN CURRENT_TIMESTAMP ELSE NULL END)
-      RETURNING id, is_reprint
-    `, [targetId, cleanRole, validOrderId, session_id ? String(session_id).slice(0, 100) : null, cleanRound, cleanType, isReprint, cleanStatus, error_message ? String(error_message).slice(0, 240) : null]);
+      const inserted = await txQuery(`
+        INSERT INTO print_jobs (restaurant_id, printer_role, order_id, session_id, round_number, print_type, is_reprint, status, error_message, printed_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $8 = 'printed' THEN CURRENT_TIMESTAMP ELSE NULL END)
+        RETURNING id, is_reprint
+      `, [targetId, cleanRole, validOrderId, session_id ? String(session_id).slice(0, 100) : null, cleanRound, cleanType, reprintFlag, cleanStatus, error_message ? String(error_message).slice(0, 240) : null]);
+
+      return { insertRes: inserted, printCount: count, isReprint: reprintFlag };
+    });
 
     res.json({
       success: true,
@@ -3863,17 +3883,31 @@ router.post('/printers/test', authenticateToken, requireActiveSubscription, asyn
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { role, paper_width } = req.body;
-    const cleanRole = ['single', 'kitchen', 'billing'].includes(String(role || 'single').toLowerCase().trim())
-      ? String(role || 'single').toLowerCase().trim()
-      : 'single';
+    const { role, paper_width } = req.body || {};
+    const rawRole = role === undefined ? 'single' : String(role).toLowerCase().trim();
+    if (!['single', 'kitchen', 'billing'].includes(rawRole)) {
+      return res.status(400).json({ error: "role must be 'single', 'kitchen', or 'billing'" });
+    }
+    if (paper_width !== undefined && !['58mm', '80mm'].includes(String(paper_width).trim())) {
+      return res.status(400).json({ error: "paper_width must be '58mm' or '80mm'" });
+    }
+    const cleanRole = rawRole;
     const cleanWidth = paper_width === '58mm' ? '58mm' : '80mm';
 
-    const restoRows = await query('SELECT name, address, phone, gstin_number, fssai_lic_no, currency_symbol FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query('SELECT name, address, phone, gstin_number, fssai_lic_no, currency_symbol, plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
     if (!restoRows || restoRows.length === 0) {
       return res.status(404).json({ error: 'Restaurant not found' });
     }
     const resto = restoRows[0];
+
+    const { isDualAllowed } = await resolvePlanPrinterPermissions(query, resto);
+    if ((cleanRole === 'kitchen' || cleanRole === 'billing') && !isDualAllowed) {
+      return res.status(403).json({
+        error: 'feature_locked',
+        feature: 'dual_printer_enabled',
+        message: 'Dual printer testing is not included in your current SaaS plan.'
+      });
+    }
 
     const testPayload = {
       test: true,
@@ -4272,7 +4306,7 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
     const cleanNotes = String(notes || '').trim().substring(0, 500);
     const createdAt = new Date().toISOString();
     const sessionId = isTakeaway
-      ? `sess_${targetId}_counter_${Date.now()}`
+      ? `sess_${targetId}_counter_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
       : `sess_${targetId}_${cleanTable}_${Date.now()}`;
 
     // 3 & 4. Atomically allocate per-business order_number + IST daily takeaway token & insert POS order
@@ -7536,18 +7570,23 @@ async function computeDayClosingReport(targetId, qDate = '') {
   const isHotel = restoServiceModel === 'hotel' || restoServiceModel === 'in_room_dining' || restoBizType === 'hotel_resort' || restoBizType === 'hotel';
 
   let planRow = null;
+  const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
+  const planTier = String(resto.plan_tier || 'pro').toLowerCase().trim();
+  const altTier = planTier === 'vip_ultra' ? 'vip_ultra_plan' : (planTier === 'vip_ultra_plan' ? 'vip_ultra' : planTier);
   try {
-    const pRows = await query('SELECT gst_invoice_enabled FROM saas_plans WHERE LOWER(key) = LOWER($1)', [String(resto.plan_tier || 'pro')]);
+    const pRows = await query('SELECT gst_invoice_enabled FROM saas_plans WHERE LOWER(key) IN ($1, $2) LIMIT 1', [planTier, altTier]);
     planRow = (pRows?.rows || pRows)?.[0] || null;
   } catch (_) { }
-  const isPlanGstEnabled = planRow
-    ? (planRow.gst_invoice_enabled === undefined || planRow.gst_invoice_enabled === null || planRow.gst_invoice_enabled === 1 || planRow.gst_invoice_enabled === true || planRow.gst_invoice_enabled === '1' || planRow.gst_invoice_enabled === 'true')
-    : true;
+  const isPlanGstEnabled = isComplimentary
+    ? true
+    : (planRow
+      ? (planRow.gst_invoice_enabled === undefined || planRow.gst_invoice_enabled === null || planRow.gst_invoice_enabled === 1 || planRow.gst_invoice_enabled === true || planRow.gst_invoice_enabled === '1' || planRow.gst_invoice_enabled === 'true')
+      : true);
 
   const orders = await query(`
     SELECT id, total_amount, tax_amount, subtotal_amount, gst_rate, status, payment_method, is_settled, items, created_at, table_number, order_type, token_number, token_display
     FROM orders
-    WHERE restaurant_id = $1 AND status NOT IN ('cancelled', 'rejected')
+    WHERE restaurant_id = $1 AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'rejected')
     ORDER BY id ASC
   `, [targetId]);
 
@@ -7757,18 +7796,25 @@ router.post('/day-closing/submit', authenticateToken, requireActiveSubscription,
       closed_by,
       actual_cash_counted = 0,
       notes = ''
-    } = req.body;
+    } = req.body || {};
 
-    if (!closing_date) {
-      return res.status(400).json({ error: 'closing_date is required' });
+    const cleanClosingDate = typeof closing_date === 'string' ? closing_date.trim() : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanClosingDate)) {
+      return res.status(400).json({ error: 'Valid closing_date (YYYY-MM-DD) is required' });
+    }
+    const parsedCash = Number(actual_cash_counted ?? 0);
+    if (!Number.isFinite(parsedCash) || parsedCash < 0) {
+      return res.status(400).json({ error: 'actual_cash_counted must be a finite non-negative number' });
     }
 
-    const { summary } = await computeDayClosingReport(targetId, closing_date);
+    const { summary } = await computeDayClosingReport(targetId, cleanClosingDate);
 
-    const countedCash = Number(actual_cash_counted) || 0;
+    const countedCash = Math.round(parsedCash * 100) / 100;
     const expectedCash = summary.cash_sales;
     const cashDiscrepancy = Math.round((countedCash - expectedCash) * 100) / 100;
-    const callerName = closed_by || req.user?.username || 'Staff';
+    const cleanShiftName = String(shift_name || 'Full Day').trim().slice(0, 50) || 'Full Day';
+    const callerName = String(closed_by || req.user?.username || 'Staff').trim().slice(0, 100) || 'Staff';
+    const cleanNotes = String(notes || '').slice(0, 1000);
 
     const insertResult = await query(`
       INSERT INTO day_closings (
@@ -7784,8 +7830,8 @@ router.post('/day-closing/submit', authenticateToken, requireActiveSubscription,
       ) RETURNING *
     `, [
       targetId,
-      closing_date,
-      shift_name,
+      cleanClosingDate,
+      cleanShiftName,
       callerName,
       summary.total_orders,
       summary.gross_sales,
@@ -7807,7 +7853,7 @@ router.post('/day-closing/submit', authenticateToken, requireActiveSubscription,
       summary.room_orders,
       summary.cinema_sales,
       summary.cinema_orders,
-      notes || '',
+      cleanNotes,
       JSON.stringify(summary.top_items)
     ]);
 

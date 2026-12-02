@@ -492,15 +492,24 @@ export default function PosBillingView({
     return cart.reduce((acc, it) => acc + (it.price * it.quantity), 0);
   }, [cart]);
 
-  const isPlanGstAllowed = restaurantInfo?.gst_invoice_enabled !== false && settingsForm?.gst_invoice_enabled !== false;
+  const rawPlanGst = restaurantInfo?.gst_invoice_enabled !== undefined && restaurantInfo?.gst_invoice_enabled !== null
+    ? restaurantInfo.gst_invoice_enabled
+    : settingsForm?.gst_invoice_enabled;
+  const isPlanGstAllowed = !(
+    rawPlanGst === false ||
+    rawPlanGst === 0 ||
+    rawPlanGst === '0' ||
+    String(rawPlanGst || '').trim().toLowerCase() === 'false'
+  );
+  const rawGstEnabled = restaurantInfo?.gst_enabled !== undefined && restaurantInfo?.gst_enabled !== null
+    ? restaurantInfo.gst_enabled
+    : settingsForm?.gst_enabled;
   const isGstEnabled = Boolean(
     isPlanGstAllowed && (
-      restaurantInfo?.gst_enabled === 1 ||
-      restaurantInfo?.gst_enabled === true ||
-      restaurantInfo?.gst_enabled === '1' ||
-      settingsForm?.gst_enabled === 1 ||
-      settingsForm?.gst_enabled === true ||
-      settingsForm?.gst_enabled === '1'
+      rawGstEnabled === 1 ||
+      rawGstEnabled === true ||
+      rawGstEnabled === '1' ||
+      String(rawGstEnabled || '').trim().toLowerCase() === 'true'
     )
   );
 
@@ -653,7 +662,7 @@ export default function PosBillingView({
         );
         if (shouldAutoKot && typeof onPrintKot === 'function') {
           try {
-            onPrintKot(orderData);
+            await onPrintKot(orderData);
           } catch (printErr) {
             console.error('Auto KOT print error:', printErr);
           }
@@ -668,7 +677,7 @@ export default function PosBillingView({
         );
         if (shouldAutoBill && typeof onPrintBill === 'function') {
           try {
-            onPrintBill(orderData, paymentMethod.toUpperCase());
+            await onPrintBill(orderData, paymentMethod.toUpperCase());
           } catch (printErr) {
             console.error('Auto Bill print error:', printErr);
           }

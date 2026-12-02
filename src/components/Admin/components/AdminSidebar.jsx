@@ -198,6 +198,8 @@ export default function AdminSidebar({
 
             return (
               <button
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
                 className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
@@ -276,7 +278,15 @@ export default function AdminSidebar({
         
         {/* Support Card (Warm Terracotta Tone) */}
         <div
+          role="button"
+          tabIndex={0}
           onClick={onOpenHelp}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onOpenHelp?.();
+            }
+          }}
           className="sidebar-support-card"
           style={{
             background: 'rgba(255, 255, 255, 0.04)',
@@ -330,6 +340,7 @@ export default function AdminSidebar({
 
         {/* Logout */}
         <button
+          type="button"
           onClick={onLogout}
           className="sidebar-logout-btn"
           style={{

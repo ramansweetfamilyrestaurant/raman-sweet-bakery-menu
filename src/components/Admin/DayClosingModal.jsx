@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { X, Printer, Send, CheckCircle2, AlertTriangle, Clock, Calendar, RefreshCw, History, DollarSign, Smartphone, CreditCard, ChevronRight } from 'lucide-react';
 import { fetchDayClosingSummary, submitDayClosing, fetchDayClosingHistory } from '../../api/client';
 import { buildDayClosingSlipHtml, buildDayClosingWhatsAppMessage } from '../../utils/billingHelper';
@@ -32,6 +32,20 @@ export default function DayClosingModal({
   const [notesInput, setNotesInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !submitting) {
+        if (e.target?.tagName === 'SELECT') return;
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, submitting, onClose]);
 
   // History state
   const [historyList, setHistoryList] = useState([]);
@@ -43,13 +57,16 @@ export default function DayClosingModal({
   const currency = getCurrencySymbol(rawCurr);
 
   const loadSummary = async (date) => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError('');
+    setSaveError('');
     try {
       const res = await fetchDayClosingSummary(token, date);
+      if (seq !== loadSeqRef.current) return;
       if (res && res.success) {
         setData(res);
-        // Pre-fill if already closed previously
+        // Pre-fill if already closed previously, otherwise reset editable drawer defaults cleanly
         if (res.latest_closing) {
           setActualCashInput(String(res.latest_closing.actual_cash_counted ?? res.summary?.cash_sales ?? 0));
           setClosedByInput(res.latest_closing.closed_by || 'Cashier');
@@ -57,14 +74,20 @@ export default function DayClosingModal({
           setNotesInput(res.latest_closing.notes || '');
         } else {
           setActualCashInput(String(res.summary?.cash_sales ?? 0));
+          setClosedByInput('Cashier');
+          setShiftName('Full Day');
+          setNotesInput('');
         }
       } else {
         setError(res?.error || 'Could not load summary');
       }
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(err.message || 'Failed to fetch summary');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -83,9 +106,10 @@ export default function DayClosingModal({
 
   useEffect(() => {
     if (isOpen) {
+      setSaveSuccess(false);
+      setSaveError('');
       loadSummary(selectedDate);
       loadHistory();
-      setSaveSuccess(false);
     }
   }, [isOpen, selectedDate]);
 
@@ -116,7 +140,10 @@ export default function DayClosingModal({
   const isHotel = serviceModel === 'hotel' || businessType === 'hotel_resort' || Boolean(data?.restaurant?.is_hotel || data?.summary?.is_hotel);
 
   const expectedCash = Number(summary.cash_sales) || 0;
-  const countedCash = actualCashInput === '' ? expectedCash : (parseFloat(String(actualCashInput).replace(/,/g, '')) || 0);
+  const parsedActualCash = parseFloat(String(actualCashInput).replace(/,/g, ''));
+  const countedCash = String(actualCashInput).trim() === ''
+    ? 0
+    : (Number.isFinite(parsedActualCash) ? parsedActualCash : 0);
   const discrepancy = Math.round((countedCash - expectedCash) * 100) / 100;
 
   const isMatched = discrepancy === 0;
@@ -126,9 +153,10 @@ export default function DayClosingModal({
   const fallbackPrintWindow = (htmlContent) => {
     const printWindow = window.open('', '_blank', 'width=420,height=600');
     if (!printWindow) {
-      alert('Please allow popups to print closing slips');
+      setSaveError('Please allow popups to print closing slips.');
       return;
     }
+    try { printWindow.opener = null; } catch (_) { }
     printWindow.document.open();
     printWindow.document.write(`
       ${htmlContent}
@@ -150,6 +178,7 @@ export default function DayClosingModal({
   };
 
   const handlePrintSlip = () => {
+    setSaveError('');
     const paperWidth = settingsForm?.printer_paper_width || '80mm';
     const htmlContent = buildDayClosingSlipHtml({
       restaurant: {
@@ -216,11 +245,16 @@ export default function DayClosingModal({
       ? `https://wa.me/${targetPhone}?text=${encodeURIComponent(msg)}`
       : `https://wa.me/?text=${encodeURIComponent(msg)}`;
 
-    window.open(url, '_blank');
+    setSaveError('');
+    const waWin = window.open(url, '_blank', 'noopener,noreferrer');
+    if (!waWin) {
+      setSaveError('Please allow popups to share report on WhatsApp.');
+    }
   };
 
   const handleSaveClosingRecord = async () => {
     setSubmitting(true);
+    setSaveError('');
     try {
       const payload = {
         closing_date: selectedDate,
@@ -235,10 +269,10 @@ export default function DayClosingModal({
         loadHistory();
         setTimeout(() => setSaveSuccess(false), 3500);
       } else {
-        alert(res?.error || 'Failed to save closing record');
+        setSaveError(res?.error || 'Failed to save closing record');
       }
     } catch (err) {
-      alert(err.message || 'Error submitting day closing');
+      setSaveError(err.message || 'Error submitting day closing');
     } finally {
       setSubmitting(false);
     }
@@ -247,21 +281,31 @@ export default function DayClosingModal({
   if (!isOpen) return null;
 
   return (
-    <div style={{
-      position: 'fixed',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      background: 'rgba(15, 23, 42, 0.75)',
-      backdropFilter: 'blur(4px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 99999,
-      padding: '16px',
-      overflowY: 'auto'
-    }}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Day Closing and Cash Reconciliation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !submitting) {
+          onClose();
+        }
+      }}
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        background: 'rgba(15, 23, 42, 0.75)',
+        backdropFilter: 'blur(4px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 99999,
+        padding: '16px',
+        overflowY: 'auto'
+      }}
+    >
       <div style={{
         background: '#FFFFFF',
         borderRadius: '20px',
@@ -294,20 +338,25 @@ export default function DayClosingModal({
                 {isCinema
                   ? 'Cinema Concessions & Seat Shift Closing'
                   : isHotel
-                  ? 'Hotel Day-End Closing & Night Audit'
-                  : 'Day-End Closing & Cash Tally'}
+                    ? 'Hotel Day-End Closing & Night Audit'
+                    : 'Day-End Closing & Cash Tally'}
               </strong>
             </div>
             <p style={{ margin: '3px 0 0 0', fontSize: '0.74rem', color: '#64748B' }}>
               {isCinema
                 ? 'Audit screen seat deliveries, interval canteen counter, and cashier cash drawer'
                 : isHotel
-                ? 'Audit in-room dining, hotel restaurant billing, front desk cash, and daily guest revenue'
-                : 'Audit daily cash in drawer, UPI collections, and sales summary'}
+                  ? 'Audit in-room dining, hotel restaurant billing, front desk cash, and daily guest revenue'
+                  : 'Audit daily cash in drawer, UPI collections, and sales summary'}
             </p>
           </div>
           <button
-            onClick={onClose}
+            type="button"
+            aria-label="Close day closing modal"
+            disabled={submitting}
+            onClick={() => {
+              if (!submitting) onClose();
+            }}
             style={{
               background: '#FFFFFF',
               border: '1px solid #CBD5E1',
@@ -317,7 +366,8 @@ export default function DayClosingModal({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              cursor: 'pointer',
+              cursor: submitting ? 'not-allowed' : 'pointer',
+              opacity: submitting ? 0.6 : 1,
               color: '#64748B',
               flexShrink: 0
             }}
@@ -337,7 +387,11 @@ export default function DayClosingModal({
           scrollbarWidth: 'none'
         }}>
           <button
-            onClick={() => setActiveTab('summary')}
+            type="button"
+            onClick={() => {
+              setSaveError('');
+              setActiveTab('summary');
+            }}
             style={{
               padding: '12px 4px',
               fontSize: '0.84rem',
@@ -357,7 +411,11 @@ export default function DayClosingModal({
             <span>Daily Audit & Reconciliation</span>
           </button>
           <button
-            onClick={() => setActiveTab('history')}
+            type="button"
+            onClick={() => {
+              setSaveError('');
+              setActiveTab('history');
+            }}
             style={{
               padding: '12px 4px',
               fontSize: '0.84rem',
@@ -861,6 +919,25 @@ export default function DayClosingModal({
                       </select>
                     </div>
                   </div>
+
+                  {/* ERROR NOTIFICATION */}
+                  {saveError && (
+                    <div role="alert" style={{
+                      padding: '10px 14px',
+                      background: '#FEF2F2',
+                      border: '1px solid #FECACA',
+                      borderRadius: '10px',
+                      fontSize: '0.80rem',
+                      color: '#B91C1C',
+                      fontWeight: 700,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px'
+                    }}>
+                      <AlertTriangle size={16} />
+                      <span>{saveError}</span>
+                    </div>
+                  )}
 
                   {/* SUCCESS NOTIFICATION */}
                   {saveSuccess && (

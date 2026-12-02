@@ -71,7 +71,10 @@ export default function BillCompletedModal({
   if (!bill) return null;
 
   const summary = bill.bill_summary || bill;
-  const sym = getCurrencySymbol(summary.currency_symbol || info?.currency_symbol);
+  const rawSym = summary.currency_symbol !== undefined && summary.currency_symbol !== null
+    ? summary.currency_symbol
+    : info?.currency_symbol;
+  const sym = getCurrencySymbol(rawSym);
   const rounds = Array.isArray(summary.rounds) && summary.rounds.length > 0
     ? summary.rounds
     : [{
@@ -106,11 +109,31 @@ export default function BillCompletedModal({
   const gstRateRaw = Number(summary.gst_rate ?? bill.gst_rate ?? info?.gst_rate);
   const halfGstLabel = (Number.isFinite(gstRateRaw) && gstRateRaw > 0) ? +(gstRateRaw / 2).toFixed(2) : 2.5;
 
+  const offerSavings = Math.round(rounds.reduce((acc, r) => (
+    acc + (r.items || []).reduce((itemAcc, it) => {
+      const q = Number(it.qty ?? it.quantity ?? 1) || 1;
+      const d = Number(it.discount_amount || 0);
+      const reg = Number(it.regular_price || 0);
+      const p = Number(it.price || 0);
+      if (d > 0) return itemAcc + d * q;
+      if (reg > p) return itemAcc + (reg - p) * q;
+      return itemAcc;
+    }, 0)
+  ), 0) * 100) / 100;
+
   const paymentMethod = summary.payment_method || bill.payment_method || 'cash';
   const gstEnabled = Boolean(summary.gst_enabled || totalTax > 0);
   const gstinNumber = summary.gstin_number || info?.gstin_number || '';
   const settledTimestamp = summary.settled_at || bill.terminal_at || bill.created_at;
-  const parsedSettledDate = settledTimestamp ? new Date(settledTimestamp) : null;
+  const parseReceiptDateUtcSafe = (rawTs) => {
+    if (!rawTs) return null;
+    const str = String(rawTs).trim();
+    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?$/.test(str)) {
+      return new Date(str.replace(' ', 'T') + 'Z');
+    }
+    return new Date(str);
+  };
+  const parsedSettledDate = parseReceiptDateUtcSafe(settledTimestamp);
   const formattedTime = (parsedSettledDate && !isNaN(parsedSettledDate.getTime()))
     ? parsedSettledDate.toLocaleString('en-IN', {
         day: '2-digit',
@@ -167,6 +190,9 @@ export default function BillCompletedModal({
       if (cgst <= 0 && sgst <= 0) lines.push(`${isHi ? 'GST / टैक्स' : 'GST / Tax'}: ${sym}${formatPriceNumber(totalTax)}`);
     }
     lines.push(`${isHi ? 'कुल भुगतान' : 'Grand Total Paid'}: ${sym}${formatPriceNumber(grandTotal)}`);
+    if (offerSavings > 0) {
+      lines.push(`${isHi ? 'ऑफ़र बचत' : 'Offer Savings'}: -${sym}${formatPriceNumber(offerSavings)}`);
+    }
     if (gstEnabled && gstinNumber) {
       lines.push(`GSTIN: ${gstinNumber}`);
     }
@@ -222,6 +248,7 @@ export default function BillCompletedModal({
       handleShareOrCopy();
       return;
     }
+    try { win.opener = null; } catch (_) {}
 
     const itemsHtml = rounds.map((r) => {
       const rHeader = rounds.length > 1
@@ -284,6 +311,7 @@ export default function BillCompletedModal({
     <div class="row muted"><span>${isHi ? 'उप-योग' : 'Subtotal'}</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(subtotal))}</span></div>
     ${taxHtml}
     <div class="row total"><span>${isHi ? 'कुल भुगतान' : 'Grand Total Paid'}</span><span>${escapeHtml(sym)}${escapeHtml(formatPriceNumber(grandTotal))}</span></div>
+    ${offerSavings > 0 ? `<div class="row muted" style="color:#047857;font-weight:700;"><span>${isHi ? 'ऑफ़र बचत' : 'Offer Savings'}</span><span>-${escapeHtml(sym)}${escapeHtml(formatPriceNumber(offerSavings))}</span></div>` : ''}
     ${gstEnabled && gstinNumber ? `<div class="foot">GSTIN: ${escapeHtml(gstinNumber)}</div>` : ''}
     <div class="foot">${isHi ? `${escapeHtml(restoName)} पधारने के लिए धन्यवाद!` : `Thank you for visiting ${escapeHtml(restoName)}!`}</div>
   </div>
@@ -538,6 +566,13 @@ export default function BillCompletedModal({
                   {sym}{formatPriceNumber(grandTotal)}
                 </span>
               </div>
+
+              {offerSavings > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: '#047857', fontWeight: 700, marginTop: '2px' }}>
+                  <span>{isHi ? 'ऑफ़र बचत' : 'Offer Savings'}</span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>-{sym}{formatPriceNumber(offerSavings)}</span>
+                </div>
+              )}
 
               {gstEnabled && gstinNumber && (
                 <div style={{ fontSize: '0.68rem', color: 'var(--text-muted, #64748B)', marginTop: '4px' }}>

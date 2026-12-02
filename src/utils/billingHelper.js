@@ -7,6 +7,9 @@
  * 3. Multi-round dining session aggregation and tax computation
  */
 
+import { getCurrencySymbol } from './currencyHelper.js';
+import { resolveTakeawayToken } from './orderNumberHelper.js';
+
 /**
  * Safely parse items from order records (handles stringified JSON, null, undefined, or arrays).
  * @param {Array|string|null} rawItems
@@ -77,6 +80,10 @@ export function calculateBillDetails(order, allOrders = [], restaurantInfo = {},
       cgst: 0,
       sgst: 0,
       grandTotal: 0,
+      serviceChargeAmount: 0,
+      savingsAmount: 0,
+      isGst: false,
+      gstRate: 0,
       currency: '₹'
     };
   }
@@ -97,47 +104,48 @@ export function calculateBillDetails(order, allOrders = [], restaurantInfo = {},
     isPlanGstEnabled && (
       effectiveGst === 1 ||
       effectiveGst === '1' ||
-      effectiveGst === true
+      effectiveGst === true ||
+      String(effectiveGst || '').trim().toLowerCase() === 'true'
     )
   );
 
-  const currency = (restaurantInfo?.currency_symbol !== undefined && restaurantInfo?.currency_symbol !== null)
+  const rawCurrency = (restaurantInfo?.currency_symbol !== undefined && restaurantInfo?.currency_symbol !== null)
     ? restaurantInfo.currency_symbol
-    : ((settingsForm?.currency_symbol !== undefined && settingsForm?.currency_symbol !== null) ? settingsForm.currency_symbol : '₹');
+    : settingsForm?.currency_symbol;
+  const currency = getCurrencySymbol(rawCurrency);
 
   const isTargetSettled = Boolean(order.is_settled === 1 || order.is_settled === '1' || order.is_settled === true);
 
-  // Consolidate ONLY eligible orders belonging to this exact dining session
+  // Consolidate ONLY eligible orders belonging to this exact dining session (matching backend settlement lock scope)
   let sessionOrders = [];
   if (order.session_id) {
     sessionOrders = (Array.isArray(allOrders) ? allOrders : []).filter(o => {
       if (o.session_id !== order.session_id) return false;
       if (o.status === 'rejected' || o.status === 'cancelled') return false;
-      // Do not double-count previously settled items when billing an active unsettled session
-      if (!isTargetSettled && (o.is_settled === 1 || o.is_settled === '1' || o.is_settled === true)) {
-        return false;
-      }
+      const oSettled = Boolean(o.is_settled === 1 || o.is_settled === '1' || o.is_settled === true);
+      if (!isTargetSettled && oSettled) return false;
+      if (isTargetSettled && !oSettled) return false;
       return true;
     });
   } else if (order.parent_order_id) {
     sessionOrders = (Array.isArray(allOrders) ? allOrders : []).filter(o => {
-      const matchesParent = (o.id === order.parent_order_id || o.parent_order_id === order.parent_order_id || o.id === order.id);
+      const matchesParent = (String(o.id) === String(order.parent_order_id) || String(o.parent_order_id) === String(order.parent_order_id) || String(o.id) === String(order.id));
       if (!matchesParent) return false;
       if (o.status === 'rejected' || o.status === 'cancelled') return false;
-      if (!isTargetSettled && (o.is_settled === 1 || o.is_settled === '1' || o.is_settled === true)) {
-        return false;
-      }
+      const oSettled = Boolean(o.is_settled === 1 || o.is_settled === '1' || o.is_settled === true);
+      if (!isTargetSettled && oSettled) return false;
+      if (isTargetSettled && !oSettled) return false;
       return true;
     });
   } else {
     // Standalone single order (or parent order without session_id)
     sessionOrders = (Array.isArray(allOrders) ? allOrders : []).filter(o => {
-      const matchesParent = (o.id === order.id || o.parent_order_id === order.id);
+      const matchesParent = (String(o.id) === String(order.id) || String(o.parent_order_id) === String(order.id));
       if (!matchesParent) return false;
       if (o.status === 'rejected' || o.status === 'cancelled') return false;
-      if (!isTargetSettled && (o.is_settled === 1 || o.is_settled === '1' || o.is_settled === true)) {
-        return false;
-      }
+      const oSettled = Boolean(o.is_settled === 1 || o.is_settled === '1' || o.is_settled === true);
+      if (!isTargetSettled && oSettled) return false;
+      if (isTargetSettled && !oSettled) return false;
       return true;
     });
   }
@@ -162,12 +170,22 @@ export function calculateBillDetails(order, allOrders = [], restaurantInfo = {},
   const isMultiRound = totalRoundsCount > 1;
 
   let subtotal = 0;
+  let savingsAmount = 0;
   sessionOrders.forEach(ord => {
     const parsed = safeParseItems(ord.items);
     if (parsed.length > 0) {
       parsed.forEach(i => {
-        const lineTotal = Number(i.price || 0) * Number(i.quantity || 1);
+        const qtyNum = Number(i.qty ?? i.quantity ?? 1) || 1;
+        const unitPrice = Number(i.price || 0);
+        const lineTotal = unitPrice * qtyNum;
         subtotal += lineTotal;
+        const regPrice = Number(i.regular_price || 0);
+        const itemDiscount = Number(i.discount_amount || 0);
+        if (itemDiscount > 0) {
+          savingsAmount += itemDiscount * qtyNum;
+        } else if (regPrice > unitPrice) {
+          savingsAmount += (regPrice - unitPrice) * qtyNum;
+        }
       });
     } else if (Number(ord.subtotal_amount) > 0) {
       subtotal += Number(ord.subtotal_amount);
@@ -183,6 +201,11 @@ export function calculateBillDetails(order, allOrders = [], restaurantInfo = {},
       }
     }
   });
+
+  subtotal = Math.round(subtotal * 100) / 100;
+  savingsAmount = Math.round(savingsAmount * 100) / 100;
+  const serviceChargeAmount = 0;
+  const gstRate = isGst ? 5 : 0;
 
   let cgst = 0;
   let sgst = 0;
@@ -202,6 +225,10 @@ export function calculateBillDetails(order, allOrders = [], restaurantInfo = {},
     cgst,
     sgst,
     grandTotal,
+    serviceChargeAmount,
+    savingsAmount,
+    isGst,
+    gstRate,
     currency,
     spaceLabel: formatOrderLocation(order, restaurantInfo || settingsForm)
   };
@@ -217,20 +244,16 @@ export function calculateBillDetails(order, allOrders = [], restaurantInfo = {},
  */
 export function formatOrderLocation(order = {}, restaurantInfo = {}) {
   if (!order) return 'Takeaway / Counter';
-  if (order.token_display) {
-    return `Takeaway • Token ${order.token_display}`;
-  }
-  if (order.token_number) {
-    return `Takeaway • Token ${order.token_number}`;
-  }
-  if (order.counter_token) {
-    return `Takeaway • Token ${order.counter_token}`;
+  const rawToken = resolveTakeawayToken(order);
+  if (rawToken) {
+    return `Takeaway • Token ${rawToken}`;
   }
   if (order.order_type === 'takeaway') {
     return 'Takeaway / Parcel';
   }
+  const deliveryAddr = String(order.delivery_location || '').trim();
   if (order.order_type === 'delivery' || /^delivery/i.test(order.table_number || '')) {
-    return 'Home Delivery';
+    return deliveryAddr && !/^delivery$/i.test(deliveryAddr) ? `Delivery • ${deliveryAddr}` : 'Home Delivery';
   }
   const raw = String(order.table_number || order.delivery_location || '').trim();
   const spaceType = String(order.space_type || '').toLowerCase();
@@ -242,26 +265,31 @@ export function formatOrderLocation(order = {}, restaurantInfo = {}) {
     return cleanNum && cleanNum.toUpperCase() !== 'COUNTER' ? `Counter ${cleanNum}` : 'Billing Counter';
   }
 
-  const cMatch = raw.match(/^S?(\d+)[- •]+(?:Row[- ]*)?([A-Za-z]+)[- •]+(?:Seat[- ]*)?(\d+)$/i) ||
-                 raw.match(/Screen\s*(\d+)\s*[-•]\s*Row\s*([A-Za-z]+)\s*[-•]\s*Seat\s*(\d+)/i);
+  const cMatch = raw.match(/^S?(\d+)[- •_:]+(?:Row[- _:]*)?([A-Za-z]+)[- •_:]+(?:Seat[- _:]*)?(\d+)$/i) ||
+    raw.match(/Screen\s*(\d+)\s*[-•_:]\s*Row\s*([A-Za-z]+)\s*[-•_:]\s*Seat\s*(\d+)/i);
   if (cMatch) {
     return `Screen ${cMatch[1]} Row ${cMatch[2].toUpperCase()} Seat ${cMatch[3]}`;
   }
 
   if (bizType === 'cinema_theatre' || serviceModel === 'cinema' || spaceType === 'cinema_seat' || spaceType === 'cinema' || /^seat/i.test(raw)) {
-    return raw.toLowerCase().startsWith('screen') ? raw : `Seat ${raw.replace(/^seat\s*#?/i, '')}`;
+    if (raw.toLowerCase().startsWith('screen')) return raw;
+    const seatNum = raw.replace(/^seat\s*#?/i, '').trim();
+    return seatNum ? `Seat ${seatNum}` : 'Cinema Seat';
   }
 
   if (bizType === 'hotel_resort' || serviceModel === 'hotel' || spaceType === 'room' || /^room/i.test(raw)) {
-    return `Room ${raw.replace(/^room\s*#?/i, '')}`;
+    const roomNum = raw.replace(/^room\s*#?/i, '').trim();
+    return roomNum ? `Room ${roomNum}` : 'Hotel Room';
   }
 
   if (spaceType === 'cabin' || /^cabin/i.test(raw)) {
-    return `Cabin ${raw.replace(/^cabin\s*#?/i, '')}`;
+    const cabinNum = raw.replace(/^cabin\s*#?/i, '').trim();
+    return cabinNum ? `Cabin ${cabinNum}` : 'Private Cabin';
   }
 
   if (spaceType === 'vip' || /^vip/i.test(raw)) {
-    return `VIP ${raw.replace(/^vip\s*#?/i, '')}`;
+    const vipNum = raw.replace(/^vip\s*#?/i, '').trim();
+    return vipNum ? `VIP ${vipNum}` : 'VIP Lounge';
   }
 
   if (/^(takeaway|parcel|pickup)/i.test(raw)) {
@@ -313,7 +341,7 @@ export function triggerBillAction(order, onOpenBillModal, alertFn = (typeof aler
  */
 export function buildUpiPaymentUri({ upiId, payeeName = '', amount = 0, invoiceId = '', spaceLabel = '' }) {
   if (!upiId || typeof upiId !== 'string') return null;
-  const cleanId = upiId.trim();
+  const cleanId = upiId.trim().replace(/[<>]/g, '');
   if (!cleanId || !cleanId.includes('@')) return null;
 
   const numAmount = Number(amount);
@@ -359,14 +387,24 @@ export function buildDayClosingSlipHtml({
   notes = '',
   paperWidth = '80mm'
 }) {
+  const escapeHtml = (str) => String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
   const is58mm = paperWidth === '58mm';
   const widthPx = is58mm ? '58mm' : '80mm';
   const bodyWidth = is58mm ? '48mm' : '72mm';
   const fontSizeBase = is58mm ? '11px' : '12px';
   const fontSizeHeader = is58mm ? '14px' : '16px';
-  const sym = closingData.currency_symbol || restaurant.currency_symbol || '₹';
+  const rawDaySym = (closingData.currency_symbol !== undefined && closingData.currency_symbol !== null)
+    ? closingData.currency_symbol
+    : restaurant.currency_symbol;
+  const safeSym = escapeHtml(getCurrencySymbol(rawDaySym));
 
-  const formatMoney = (val) => `${sym}${(Number(val) || 0).toFixed(2)}`;
+  const formatMoney = (val) => `${safeSym}${(Number(val) || 0).toFixed(2)}`;
 
   const serviceModel = String(restaurant.service_model || closingData.service_model || '').toLowerCase();
   const businessType = String(restaurant.business_type || closingData.business_type || '').toLowerCase();
@@ -376,8 +414,8 @@ export function buildDayClosingSlipHtml({
   const reportTitle = isCinema
     ? 'CINEMA CONCESSIONS & AUDI CLOSING'
     : isHotel
-    ? 'HOTEL NIGHT AUDIT & DAY CLOSING'
-    : 'DAY CLOSING REPORT';
+      ? 'HOTEL NIGHT AUDIT & DAY CLOSING'
+      : 'DAY CLOSING REPORT';
 
   const topItemsHtml = (closingData.top_items && closingData.top_items.length > 0)
     ? `
@@ -385,8 +423,8 @@ export function buildDayClosingSlipHtml({
         <div style="font-weight: bold; margin-bottom: 2px;">TOP ITEMS SOLD:</div>
         ${closingData.top_items.map(i => `
           <div style="display: flex; justify-content: space-between; font-size: 0.9em;">
-            <span>• ${i.name}</span>
-            <span>x${i.quantity} (${formatMoney(i.revenue)})</span>
+            <span>• ${escapeHtml(i.name)}</span>
+            <span>x${Number(i.quantity) || 0} (${formatMoney(i.revenue)})</span>
           </div>
         `).join('')}
       </div>
@@ -424,16 +462,16 @@ export function buildDayClosingSlipHtml({
         </style>
       </head>
       <body>
-        <div class="center bold" style="font-size: ${fontSizeHeader};">${(restaurant.name || 'RAMAN SWEET & BAKERY').toUpperCase()}</div>
+        <div class="center bold" style="font-size: ${fontSizeHeader};">${escapeHtml((restaurant.name || 'RAMAN SWEET & BAKERY').toUpperCase())}</div>
         <div class="center bold" style="margin: 2px 0;">${reportTitle}</div>
-        <div class="center" style="font-size: 0.85em;">Date: ${closingData.date || new Date().toISOString().slice(0, 10)} | ${shiftName}</div>
-        ${restaurant.phone ? `<div class="center" style="font-size: 0.8em;">Tel: ${restaurant.phone}</div>` : ''}
+        <div class="center" style="font-size: 0.85em;">Date: ${escapeHtml(closingData.date || new Date().toISOString().slice(0, 10))} | ${escapeHtml(shiftName)}</div>
+        ${restaurant.phone ? `<div class="center" style="font-size: 0.8em;">Tel: ${escapeHtml(restaurant.phone)}</div>` : ''}
 
         <div class="double-divider"></div>
 
         <div class="row">
           <span>Total Orders:</span>
-          <span class="bold">${closingData.total_orders || 0}</span>
+          <span class="bold">${Number(closingData.total_orders) || 0}</span>
         </div>
         <div class="row bold" style="font-size: 1.1em;">
           <span>GROSS SALES:</span>
@@ -473,58 +511,58 @@ export function buildDayClosingSlipHtml({
         <div class="bold" style="margin-bottom: 2px;">SALES BY CHANNEL:</div>
         ${isCinema ? `
           <div class="row">
-            <span>• 🎬 Seat Audi Orders (${closingData.cinema_orders || 0}):</span>
+            <span>• 🎬 Seat Audi Orders (${Number(closingData.cinema_orders) || 0}):</span>
             <span>${formatMoney(closingData.cinema_sales || 0)}</span>
           </div>
           <div class="row">
-            <span>• 🍿 Concession Counter (${closingData.takeaway_orders || 0}):</span>
+            <span>• 🍿 Concession Counter (${Number(closingData.takeaway_orders) || 0}):</span>
             <span>${formatMoney(closingData.takeaway_sales || 0)}</span>
           </div>
           ${((closingData.dine_in_orders || 0) > 0 || (closingData.dine_in_sales || 0) > 0) ? `
           <div class="row">
-            <span>• 🍽️ Lounge / Cafe (${closingData.dine_in_orders || 0}):</span>
+            <span>• 🍽️ Lounge / Cafe (${Number(closingData.dine_in_orders) || 0}):</span>
             <span>${formatMoney(closingData.dine_in_sales || 0)}</span>
           </div>` : ''}
         ` : isHotel ? `
           <div class="row">
-            <span>• 🏨 Room Service (${closingData.room_orders || 0}):</span>
+            <span>• 🏨 Room Service (${Number(closingData.room_orders) || 0}):</span>
             <span>${formatMoney(closingData.room_sales || 0)}</span>
           </div>
           <div class="row">
-            <span>• 🍽️ Hotel Restaurant (${closingData.dine_in_orders || 0}):</span>
+            <span>• 🍽️ Hotel Restaurant (${Number(closingData.dine_in_orders) || 0}):</span>
             <span>${formatMoney(closingData.dine_in_sales || 0)}</span>
           </div>
           <div class="row">
-            <span>• 📦 Front Desk / Cafe (${closingData.takeaway_orders || 0}):</span>
+            <span>• 📦 Front Desk / Cafe (${Number(closingData.takeaway_orders) || 0}):</span>
             <span>${formatMoney(closingData.takeaway_sales || 0)}</span>
           </div>
           ${((closingData.delivery_orders || 0) > 0 || (closingData.delivery_sales || 0) > 0) ? `
           <div class="row">
-            <span>• 🛵 Delivery (${closingData.delivery_orders || 0}):</span>
+            <span>• 🛵 Delivery (${Number(closingData.delivery_orders) || 0}):</span>
             <span>${formatMoney(closingData.delivery_sales || 0)}</span>
           </div>` : ''}
         ` : `
           <div class="row">
-            <span>• 🍽️ Dine-In (${closingData.dine_in_orders || 0}):</span>
+            <span>• 🍽️ Dine-In (${Number(closingData.dine_in_orders) || 0}):</span>
             <span>${formatMoney(closingData.dine_in_sales || 0)}</span>
           </div>
           <div class="row">
-            <span>• 📦 Takeaway (${closingData.takeaway_orders || 0}):</span>
+            <span>• 📦 Takeaway (${Number(closingData.takeaway_orders) || 0}):</span>
             <span>${formatMoney(closingData.takeaway_sales || 0)}</span>
           </div>
           ${((closingData.delivery_orders || 0) > 0 || (closingData.delivery_sales || 0) > 0) ? `
           <div class="row">
-            <span>• 🛵 Delivery (${closingData.delivery_orders || 0}):</span>
+            <span>• 🛵 Delivery (${Number(closingData.delivery_orders) || 0}):</span>
             <span>${formatMoney(closingData.delivery_sales || 0)}</span>
           </div>` : ''}
           ${((closingData.room_orders || 0) > 0 || (closingData.room_sales || 0) > 0) ? `
           <div class="row">
-            <span>• 🏨 Room Service (${closingData.room_orders || 0}):</span>
+            <span>• 🏨 Room Service (${Number(closingData.room_orders) || 0}):</span>
             <span>${formatMoney(closingData.room_sales || 0)}</span>
           </div>` : ''}
           ${((closingData.cinema_orders || 0) > 0 || (closingData.cinema_sales || 0) > 0) ? `
           <div class="row">
-            <span>• 🎬 Seat Audi Orders (${closingData.cinema_orders || 0}):</span>
+            <span>• 🎬 Seat Audi Orders (${Number(closingData.cinema_orders) || 0}):</span>
             <span>${formatMoney(closingData.cinema_sales || 0)}</span>
           </div>` : ''}
         `}
@@ -544,12 +582,12 @@ export function buildDayClosingSlipHtml({
 
         ${notes ? `
           <div style="font-size: 0.85em; margin-top: 4px;">
-            <span class="bold">Notes:</span> ${notes}
+            <span class="bold">Notes:</span> ${escapeHtml(notes)}
           </div>
         ` : ''}
 
         <div style="margin-top: 14px; text-align: left; font-size: 0.85em;">
-          <div>Closed By: ${closedBy}</div>
+          <div>Closed By: ${escapeHtml(closedBy)}</div>
           <div style="margin-top: 10px;">Signature: __________________</div>
         </div>
 
@@ -573,7 +611,10 @@ export function buildDayClosingWhatsAppMessage({
   shiftName = 'Full Day',
   notes = ''
 }) {
-  const sym = closingData.currency_symbol || restaurant.currency_symbol || '₹';
+  const rawWaSym = (closingData.currency_symbol !== undefined && closingData.currency_symbol !== null)
+    ? closingData.currency_symbol
+    : restaurant.currency_symbol;
+  const sym = getCurrencySymbol(rawWaSym);
   const formatMoney = (val) => `${sym}${(Number(val) || 0).toFixed(2)}`;
 
   const serviceModel = String(restaurant.service_model || closingData.service_model || '').toLowerCase();
@@ -584,8 +625,8 @@ export function buildDayClosingWhatsAppMessage({
   const reportHeader = isCinema
     ? '🎬 *CINEMA CONCESSIONS & AUDI CLOSING REPORT*'
     : isHotel
-    ? '🏨 *HOTEL NIGHT AUDIT & DAY CLOSING REPORT*'
-    : '📊 *DAY CLOSING REPORT*';
+      ? '🏨 *HOTEL NIGHT AUDIT & DAY CLOSING REPORT*'
+      : '📊 *DAY CLOSING REPORT*';
 
   let msg = `🏪 *${(restaurant.name || 'RAMAN SWEET & BAKERY').toUpperCase()}*\n`;
   msg += `${reportHeader}\n`;

@@ -1270,12 +1270,18 @@ export default function StandaloneKdsPage({ slug = '' }) {
 
   const parseItems = safeParseItems;
 
+  const resolvedKdsPrefix = restaurantMeta?.business_type === 'hotel_resort' || restaurantMeta?.service_model === 'hotel'
+    ? 'room'
+    : (restaurantMeta?.business_type === 'cinema_theatre' || restaurantMeta?.service_model === 'cinema'
+      ? 'cinema_seat'
+      : restaurantMeta?.table_prefix);
+
   const formatKdsLocation = (raw, spaceType, fallbackPrefix = null) => {
     if (!raw) return 'Takeaway';
     const str = String(raw).trim();
 
-    const cMatch = str.match(/^S?(\d+)[- •]+(?:Row[- ]*)?([A-Za-z]+)[- •]+(?:Seat[- ]*)?(\d+)$/i) ||
-                   str.match(/Screen\s*(\d+)\s*[-•]\s*Row\s*([A-Za-z]+)\s*[-•]\s*Seat\s*(\d+)/i);
+    const cMatch = str.match(/^S?(\d+)[- •_:|]+(?:Row[- _:|]*)?([A-Za-z0-9]+)[- •_:|]+(?:Seat[- _:|]*)?(\d+)$/i) ||
+                   str.match(/Screen\s*(\d+)\s*[-•_:|]\s*Row\s*([A-Za-z0-9]+)\s*[-•_:|]\s*Seat\s*(\d+)/i);
     if (cMatch) {
       return `Screen ${cMatch[1]} • Row ${cMatch[2].toUpperCase()} • Seat ${cMatch[3]}`;
     }
@@ -1288,18 +1294,19 @@ export default function StandaloneKdsPage({ slug = '' }) {
     if (cleanSpaceType === 'cinema_seat' || cleanSpaceType === 'cinema') {
       return `Seat ${str.replace(/^seat(?:[\s#.\-:]+|(?=\d|$))/i, '').trim().toUpperCase()}`;
     }
-    if (cleanSpaceType === 'room' || /^room\s*#?\d+/i.test(str)) {
+    if (cleanSpaceType === 'room' || /^room(?:\s*#?\d*|\s+.*)/i.test(str)) {
       return `Room ${str.replace(/^room\s*#?/i, '').trim()}`;
     }
-    if (cleanSpaceType === 'cabin' || /^cabin\s*#?\d+/i.test(str)) {
+    if (cleanSpaceType === 'cabin' || /^cabin(?:\s*#?\d*|\s+.*)/i.test(str)) {
       return `Cabin ${str.replace(/^cabin\s*#?/i, '').trim()}`;
     }
-    if (cleanSpaceType === 'vip' || /^vip\s*#?\d+/i.test(str)) {
+    if (cleanSpaceType === 'vip' || /^vip(?:\s*#?\d*|\s+.*)/i.test(str)) {
       return `VIP ${str.replace(/^vip\s*#?/i, '').trim()}`;
     }
     if (cleanSpaceType === 'counter' || /^counter/i.test(str)) {
-      const num = str.replace(/^counter\s*#?/i, '').trim();
-      return num ? `Counter ${num}` : `Counter`;
+      if (str.toLowerCase() === 'counter:counter' || str.toLowerCase() === 'counter') return 'Counter';
+      const num = str.replace(/^counter\s*[:#]?\s*/i, '').trim();
+      return num ? `Counter ${num}` : 'Counter';
     }
     if (cleanSpaceType === 'table' || /^table/i.test(str)) {
       const numOnly = str.replace(/^table\s*#?/i, '').trim();
@@ -2112,7 +2119,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
                   }}
                 >
                   <span style={{ fontSize: '0.75rem', color: '#F8FAFC', fontWeight: 500 }}>
-                    {formatKdsLocation(ord.table_number, ord.space_type)}
+                    {formatKdsLocation(ord.table_number, ord.space_type, resolvedKdsPrefix)}
                   </span>
                   <button
                     type="button"
@@ -2225,7 +2232,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
                   <div style={{ minWidth: 0, flex: '1 1 150px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <div style={{ fontSize: '1rem', fontWeight: 600, color: '#FFFFFF', letterSpacing: '-0.01em', lineHeight: 1.2, overflowWrap: 'anywhere' }}>
-                        {formatKdsLocation(order.table_number, order.space_type, restaurantMeta?.business_type === 'hotel_resort' ? 'room' : restaurantMeta?.table_prefix)}
+                        {formatKdsLocation(order.table_number, order.space_type, resolvedKdsPrefix)}
                       </div>
                       {resolveBusinessOrderNumber(order) && (
                         <span style={{

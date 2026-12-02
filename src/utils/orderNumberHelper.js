@@ -26,6 +26,7 @@ export function resolveTakeawayToken(order) {
   if (!order || typeof order !== 'object') return '';
   if (order.token_display) return String(order.token_display).trim();
   if (order.token_number) return `TK-${String(order.token_number).padStart(2, '0')}`;
+  if (order.counter_token) return String(order.counter_token).trim();
   return '';
 }
 

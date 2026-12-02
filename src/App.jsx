@@ -4854,11 +4854,11 @@ export default function App() {
                         <>
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-muted, #475569)', fontWeight: 600 }}>
                             <span>{lang === 'hi' ? 'सबटोटल' : 'Subtotal'}</span>
-                            <span>{trackCurrency}{trackSubtotal.toFixed(2)}</span>
+                            <span>{trackCurrency}{formatPriceNumber(trackSubtotal)}</span>
                           </div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-muted, #475569)', fontWeight: 600 }}>
                             <span>{lang === 'hi' ? 'टैक्स / GST' : 'Taxes & GST'}</span>
-                            <span>{trackCurrency}{trackTax.toFixed(2)}</span>
+                            <span>{trackCurrency}{formatPriceNumber(trackTax)}</span>
                           </div>
                         </>
                       )}
@@ -4918,7 +4918,11 @@ export default function App() {
       {/* Polite Post-Bill Completed Banner */}
       {!activeOrderTrack && !sessionExpired && lastCompletedBill && (() => {
         const summary = lastCompletedBill.bill_summary || lastCompletedBill;
-        const sym = getCurrencySymbol(summary.currency_symbol || info?.currency_symbol);
+        const sym = getCurrencySymbol(
+          summary.currency_symbol !== undefined && summary.currency_symbol !== null
+            ? summary.currency_symbol
+            : info?.currency_symbol
+        );
         const totalPaid = Number(summary.grand_total_amount) > 0
           ? Number(summary.grand_total_amount)
           : (Number(lastCompletedBill.total_amount) || 0);

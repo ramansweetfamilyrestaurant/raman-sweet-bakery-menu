@@ -3620,28 +3620,42 @@ async function resolveEffectiveGstEnabled(resto) {
 }
 
 async function buildConsolidatedOrderSummary(resto, anchorOrder, billRows) {
+  const effectiveGstFlag = await resolveEffectiveGstEnabled(resto);
   const allItems = [];
   let runningSubtotal = 0;
-  let runningCgst = 0;
-  let runningSgst = 0;
-  let runningTax = 0;
-  let runningGrandTotal = 0;
+  let runningSavings = 0;
   let resolvedPaymentMethod = anchorOrder.payment_method || null;
   let resolvedSettledAt = anchorOrder.terminal_at || null;
 
   const rounds = billRows.map((row, idx) => {
     const rowItems = parseOrderItemsSafe(row.items);
-    const rSub = Number(row.subtotal_amount) > 0 ? Number(row.subtotal_amount) : (Number(row.total_amount) || 0);
     const rCgst = Number(row.cgst_amount) || 0;
     const rSgst = Number(row.sgst_amount) || 0;
     const rTax = Number(row.tax_amount) || (rCgst + rSgst);
-    const rGrand = Number(row.grand_total_amount) > 0 ? Number(row.grand_total_amount) : (Number(row.total_amount) || 0);
+    const rTot = Number(row.grand_total_amount) > 0 ? Number(row.grand_total_amount) : (Number(row.total_amount) || 0);
+    let rSub = 0;
+    if (Number(row.subtotal_amount) > 0) {
+      rSub = Number(row.subtotal_amount);
+    } else if (rTot > 0) {
+      if (rTax > 0 && rTot >= rTax) {
+        rSub = rTot - rTax;
+      } else if (effectiveGstFlag) {
+        rSub = Math.round((rTot / 1.05) * 100) / 100;
+      } else {
+        rSub = rTot;
+      }
+    }
+
+    rowItems.forEach((it) => {
+      const q = Number(it.qty ?? it.quantity ?? 1) || 1;
+      const d = Number(it.discount_amount || 0);
+      const reg = Number(it.regular_price || 0);
+      const p = Number(it.price || 0);
+      if (d > 0) runningSavings += d * q;
+      else if (reg > p) runningSavings += (reg - p) * q;
+    });
 
     runningSubtotal += rSub;
-    runningCgst += rCgst;
-    runningSgst += rSgst;
-    runningTax += rTax;
-    runningGrandTotal += rGrand;
 
     if (!resolvedPaymentMethod && row.payment_method) {
       resolvedPaymentMethod = row.payment_method;
@@ -3650,6 +3664,9 @@ async function buildConsolidatedOrderSummary(resto, anchorOrder, billRows) {
       resolvedSettledAt = row.terminal_at;
     }
     allItems.push(...rowItems);
+
+    const rEffTax = effectiveGstFlag ? (Math.round(rSub * 0.025 * 100) / 100) * 2 : 0;
+    const rEffGrand = Math.round((rSub + rEffTax) * 100) / 100;
 
     return {
       id: row.id,
@@ -3661,11 +3678,18 @@ async function buildConsolidatedOrderSummary(resto, anchorOrder, billRows) {
       items: rowItems,
       notes: row.notes || null,
       subtotal_amount: Math.round(rSub * 100) / 100,
-      tax_amount: Math.round(rTax * 100) / 100,
-      grand_total_amount: Math.round(rGrand * 100) / 100,
+      tax_amount: Math.round(rEffTax * 100) / 100,
+      grand_total_amount: rEffGrand,
       created_at: row.created_at
     };
   });
+
+  const roundedSub = Math.round(runningSubtotal * 100) / 100;
+  const roundedCgst = effectiveGstFlag ? Math.round(roundedSub * 0.025 * 100) / 100 : 0;
+  const roundedSgst = effectiveGstFlag ? Math.round(roundedSub * 0.025 * 100) / 100 : 0;
+  const roundedTax = Math.round((roundedCgst + roundedSgst) * 100) / 100;
+  const roundedGrand = Math.round((roundedSub + roundedTax) * 100) / 100;
+  const roundedSavings = Math.round(runningSavings * 100) / 100;
 
   const sharedSummary = {
     order_id: anchorOrder.id,
@@ -3675,14 +3699,13 @@ async function buildConsolidatedOrderSummary(resto, anchorOrder, billRows) {
     round_count: rounds.length,
     rounds,
     items: allItems,
-    subtotal_amount: Math.round(runningSubtotal * 100) / 100,
-    cgst_amount: Math.round(runningCgst * 100) / 100,
-    sgst_amount: Math.round(runningSgst * 100) / 100,
-    tax_amount: Math.round(runningTax * 100) / 100,
-    grand_total_amount: Math.round(runningGrandTotal * 100) / 100
+    subtotal_amount: roundedSub,
+    cgst_amount: roundedCgst,
+    sgst_amount: roundedSgst,
+    tax_amount: roundedTax,
+    grand_total_amount: roundedGrand,
+    savings_amount: roundedSavings
   };
-
-  const effectiveGstFlag = await resolveEffectiveGstEnabled(resto);
 
   return {
     sharedSummary,
@@ -4163,12 +4186,9 @@ router.get('/orders/active-table', async (req, res) => {
     const primaryOrder = orders[0];
     const latestOrder = orders[orders.length - 1];
 
+    const effectiveGstFlag = await resolveEffectiveGstEnabled(resto);
     let allItemsAcrossRounds = [];
     let runningSubtotal = 0;
-    let runningCgst = 0;
-    let runningSgst = 0;
-    let runningTax = 0;
-    let runningGrandTotal = 0;
 
     const rounds = orders.map(o => {
       let rItems = [];
@@ -4178,18 +4198,29 @@ router.get('/orders/active-table', async (req, res) => {
         rItems = o.items;
       }
 
-      const rSub = Number(o.subtotal_amount) > 0 ? Number(o.subtotal_amount) : (Number(o.total_amount) || 0);
       const rCgst = Number(o.cgst_amount) || 0;
       const rSgst = Number(o.sgst_amount) || 0;
-      const rTax = Number(o.tax_amount) || 0;
-      const rGrand = Number(o.grand_total_amount) > 0 ? Number(o.grand_total_amount) : (Number(o.total_amount) || 0);
+      const rTaxStored = Number(o.tax_amount) || (rCgst + rSgst);
+      const rTotStored = Number(o.grand_total_amount) > 0 ? Number(o.grand_total_amount) : (Number(o.total_amount) || 0);
+      let rSub = 0;
+      if (Number(o.subtotal_amount) > 0) {
+        rSub = Number(o.subtotal_amount);
+      } else if (rTotStored > 0) {
+        if (rTaxStored > 0 && rTotStored >= rTaxStored) {
+          rSub = rTotStored - rTaxStored;
+        } else if (effectiveGstFlag) {
+          rSub = Math.round((rTotStored / 1.05) * 100) / 100;
+        } else {
+          rSub = rTotStored;
+        }
+      }
+
+      const rEffCgst = effectiveGstFlag ? Math.round(rSub * 0.025 * 100) / 100 : 0;
+      const rEffSgst = effectiveGstFlag ? Math.round(rSub * 0.025 * 100) / 100 : 0;
+      const rTax = Math.round((rEffCgst + rEffSgst) * 100) / 100;
+      const rGrand = Math.round((rSub + rTax) * 100) / 100;
 
       runningSubtotal += rSub;
-      runningCgst += rCgst;
-      runningSgst += rSgst;
-      runningTax += rTax;
-      runningGrandTotal += rGrand;
-
       allItemsAcrossRounds.push(...rItems);
 
       return {
@@ -4200,12 +4231,12 @@ router.get('/orders/active-table', async (req, res) => {
         kitchen_prepared: o.kitchen_prepared,
         sent_to_kds: o.sent_to_kds,
         total_amount: rGrand,
-        subtotal_amount: rSub,
-        cgst_amount: rCgst,
-        sgst_amount: rSgst,
+        subtotal_amount: Math.round(rSub * 100) / 100,
+        cgst_amount: rEffCgst,
+        sgst_amount: rEffSgst,
         tax_amount: rTax,
         grand_total_amount: rGrand,
-        gst_rate: Number(o.gst_rate) || 0,
+        gst_rate: effectiveGstFlag ? (Number(o.gst_rate) || 5) : 0,
         items: rItems,
         order_type: o.order_type || 'dine_in',
         token_number: o.token_number || null,
@@ -4213,6 +4244,12 @@ router.get('/orders/active-table', async (req, res) => {
         created_at: o.created_at
       };
     });
+
+    const sessionSubtotal = Math.round(runningSubtotal * 100) / 100;
+    const sessionCgst = effectiveGstFlag ? Math.round(sessionSubtotal * 0.025 * 100) / 100 : 0;
+    const sessionSgst = effectiveGstFlag ? Math.round(sessionSubtotal * 0.025 * 100) / 100 : 0;
+    const sessionTax = Math.round((sessionCgst + sessionSgst) * 100) / 100;
+    const sessionGrandTotal = Math.round((sessionSubtotal + sessionTax) * 100) / 100;
 
     const activeSessionId = primaryOrder.session_id || `sess_${targetId}_${primaryOrder.table_number}_${primaryOrder.id}`;
     const sessionObserverToken = signSessionObserverToken(resto, activeSessionId, primaryOrder.table_number);
@@ -4242,13 +4279,13 @@ router.get('/orders/active-table', async (req, res) => {
       order_type: latestOrder.order_type || 'dine_in',
       token_number: latestOrder.token_number || null,
       token_display: latestOrder.token_display || null,
-      total_amount: runningGrandTotal,
-      subtotal_amount: runningSubtotal,
-      cgst_amount: runningCgst,
-      sgst_amount: runningSgst,
-      tax_amount: runningTax,
-      grand_total_amount: runningGrandTotal,
-      gst_enabled: await resolveEffectiveGstEnabled(resto),
+      total_amount: sessionGrandTotal,
+      subtotal_amount: sessionSubtotal,
+      cgst_amount: sessionCgst,
+      sgst_amount: sessionSgst,
+      tax_amount: sessionTax,
+      grand_total_amount: sessionGrandTotal,
+      gst_enabled: effectiveGstFlag,
       gstin_number: resto.gstin_number || '',
       currency_symbol: (resto.currency_symbol !== null && resto.currency_symbol !== undefined) ? resto.currency_symbol : '₹',
       items: allItemsAcrossRounds,

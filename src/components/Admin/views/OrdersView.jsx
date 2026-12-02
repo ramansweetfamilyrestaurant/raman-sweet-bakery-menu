@@ -35,7 +35,7 @@ import { resolveBusinessProfile, getBusinessTerminology } from '../../../utils/b
 import { formatOrderLabel, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
 import { fetchCinemaScreens, fetchCinemaSeats } from '../../../api/client';
 import { triggerBillAction, safeParseModifiers, safeParseItems, calculateBillDetails } from '../../../utils/billingHelper';
-import { formatPriceNumber } from '../../../utils/currencyHelper';
+import { getCurrencySymbol, formatPriceNumber } from '../../../utils/currencyHelper';
 
 const timeTickerSubscribers = new Set();
 let timeTickerIntervalId = null;
@@ -104,7 +104,7 @@ const OrdersView = React.memo(function OrdersView({
   onNavigateToSetup = null,
   onOpenDayClosing = null
 }) {
-  currencySymbol = (currencySymbol && String(currencySymbol).trim().toLowerCase() !== 'none') ? currencySymbol : '₹';
+  currencySymbol = getCurrencySymbol(currencySymbol);
 
   // Authoritative KDS entitlement (strictly respects plan capability logic, prevents stale local override from bypassing plan lock)
   const isKdsEntitled = capabilities && capabilities.kds_enabled !== undefined
@@ -184,26 +184,52 @@ const OrdersView = React.memo(function OrdersView({
 
   const isOrderCompleted = (order) => {
     if (!order) return false;
-    if (order.status === 'completed') return true;
+    const statusLower = String(order.status || '').toLowerCase().trim();
+    if (statusLower === 'completed') return true;
+    const isSettled = Boolean(order.is_settled === 1 || order.is_settled === '1' || order.is_settled === true);
+    const sentToKds = Boolean(order.sent_to_kds === 1 || order.sent_to_kds === '1' || order.sent_to_kds === true);
 
-    // For Takeaway / POS Token / Cinema orders: payment can be upfront, so order is ONLY completed when handed over / delivered (status === 'completed')
+    // Paid dine-in/room/cabin POS tickets active in KDS stay active until served/completed
+    if (isSettled && sentToKds && ['accepted', 'kitchen', 'preparing', 'ready'].includes(statusLower)) {
+      return false;
+    }
+
+    // For Takeaway / POS Token / Counter / Cinema orders: payment can be upfront, so order is ONLY completed when handed over / delivered (status === 'completed')
+    const tableLower = String(order.table_number || '').trim().toLowerCase();
+    const isCounterOrTakeawayOnly = Boolean(
+      order.space_type === 'counter' ||
+      tableLower === 'counter' ||
+      tableLower === 'counter:counter' ||
+      /^counter\s*#?/i.test(tableLower) ||
+      order.order_type === 'takeaway' ||
+      order.order_type === 'counter' ||
+      order.token_display ||
+      order.token_number ||
+      order.counter_token
+    );
     const isUpfrontFulfillment = Boolean(
       isCinema ||
       order.space_type === 'cinema_seat' ||
-      order.order_type === 'takeaway' ||
-      order.token_display ||
-      order.token_number ||
-      String(order.table_number || '').toLowerCase().includes('counter')
+      isCounterOrTakeawayOnly
     );
     if (isUpfrontFulfillment) {
-      return order.status === 'completed';
+      // Settled sibling round on a physical dining table/room (marked served during multi-round session close) is finished
+      const hasPhysicalDiningTable = Boolean(
+        tableLower &&
+        !['takeaway', 'parcel', 'pickup', 'counter', 'counter:counter'].includes(tableLower) &&
+        !isCounterOrTakeawayOnly
+      );
+      if (isSettled && statusLower === 'served' && hasPhysicalDiningTable && !isCinema && order.space_type !== 'cinema_seat') {
+        return true;
+      }
+      return statusLower === 'completed';
     }
 
-    return Boolean(
-      order.is_settled === 1 ||
-      order.is_settled === '1' ||
-      order.is_settled === true
-    );
+    if (isSettled && statusLower === 'accepted' && !sentToKds) {
+      return false;
+    }
+
+    return isSettled;
   };
 
   // Authoritative O(N) Session Details mapping for all active orders (aggregates multi-round sessions)
@@ -290,12 +316,13 @@ const OrdersView = React.memo(function OrdersView({
     restaurantInfo?.auto_print_kot === true
   );
 
-  const handleAcceptAndPrintKot = (order) => {
+  const handleAcceptAndPrintKot = async (order) => {
     if (!order) return;
+    let updated = true;
     if (onUpdateStatus) {
-      onUpdateStatus(order.id, 'kitchen', { skipAutoKot: true });
+      updated = await onUpdateStatus(order.id, 'kitchen', { skipAutoKot: true });
     }
-    if (onDirectPrint) {
+    if (updated !== false && onDirectPrint) {
       onDirectPrint(order, 'kot');
     }
   };
@@ -813,7 +840,8 @@ const OrdersView = React.memo(function OrdersView({
     if (status === 'completed') {
       return { label: 'COMPLETED', bg: '#F1F5F9', color: '#475569', border: '#E2E8F0' };
     }
-    if (isSettled && !isTakeawayOrToken && !isCinema) {
+    const isPaidPosKitchenActive = isObj && isSettled && Number(orderOrStatus.sent_to_kds) === 1 && ['accepted', 'kitchen', 'preparing', 'ready'].includes(String(status || '').toLowerCase());
+    if (isSettled && !isTakeawayOrToken && !isCinema && !isPaidPosKitchenActive) {
       return { label: 'COMPLETED', bg: '#F1F5F9', color: '#475569', border: '#E2E8F0' };
     }
     if (status === 'served' || status === 'ready') {
@@ -2110,7 +2138,7 @@ const OrdersView = React.memo(function OrdersView({
                               )}
 
                               {/* Print Bill Receipt (for completed/settled orders) */}
-                              {(order.status === 'completed' || order.is_settled === 1) && (
+                              {(order.status === 'completed' || isOrderSettledFlag(order)) && (
                                 <button
                                   onClick={() => onPrintBill ? onPrintBill(order, order.payment_method || 'CASH') : null}
                                   style={{
@@ -2844,7 +2872,7 @@ const OrdersView = React.memo(function OrdersView({
                               {space.queuedOrdersCount > 0 ? ` • +${space.queuedOrdersCount} queued` : ''}
                             </span>
                             <span style={{ color: '#DC2626' }}>
-                              {currencySymbol}{formatPriceNumber(space.sessionTotal || space.activeOrder.total_amount || 0)}
+                              {currencySymbol}{formatPriceNumber(space.spaceSessionTotal || space.activeOrder.total_amount || 0)}
                             </span>
                           </div>
                           {space.activeOrders && space.activeOrders.length > 1 && (
@@ -3003,13 +3031,20 @@ const OrdersView = React.memo(function OrdersView({
                             >
                               Print Bill
                             </button>
-                          ) : (!isServedStageOrder(space.activeOrder) && !isCounterOrderSpace(space.activeOrder)) ? (() => {
+                          ) : (!isServedStageOrder(space.activeOrder) && (!isCounterOrderSpace(space.activeOrder) || ['pending', 'ordered'].includes(String(space.activeOrder?.status || '').toLowerCase()))) ? (() => {
                             const ord = space.activeOrder;
                             const ordStatus = String(ord?.status || '').toLowerCase();
                             if (ordStatus === 'pending' || ordStatus === 'ordered') {
                               return (
                                 <button
-                                  onClick={() => onUpdateStatus ? onUpdateStatus(ord.id, 'kitchen') : null}
+                                  type="button"
+                                  onClick={() => {
+                                    if (isCounterOrderSpace(ord) && onOpenAcceptRouting) {
+                                      onOpenAcceptRouting(ord);
+                                    } else if (onUpdateStatus) {
+                                      onUpdateStatus(ord.id, 'kitchen');
+                                    }
+                                  }}
                                   style={{
                                     flex: 1,
                                     padding: '6px 8px',
@@ -3537,7 +3572,7 @@ const OrdersView = React.memo(function OrdersView({
                           </strong>
                         </div>
                         <span style={{ fontSize: '0.82rem', fontWeight: 900, color: '#0369A1' }}>
-                          Total: {currencySymbol}{Math.round(selDetails.grandTotal).toLocaleString('en-IN')}
+                          Total: {currencySymbol}{formatPriceNumber(selDetails.grandTotal)}
                         </span>
                       </div>
 
@@ -3668,36 +3703,55 @@ const OrdersView = React.memo(function OrdersView({
 
               {/* Bill Breakdown */}
               <div style={{ background: '#F8FAFC', padding: '16px', borderRadius: '14px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#64748B' }}>
-                  <span>Subtotal</span>
-                  <span>{currencySymbol}{Math.round(Number(selectedOrder.subtotal_amount || selectedOrder.subtotal || selectedOrder.total_amount || 0))}</span>
-                </div>
+                {(() => {
+                  const selTaxStored = Number(selectedOrder.tax_amount || selectedOrder.gst_amount || (Number(selectedOrder.cgst_amount || 0) + Number(selectedOrder.sgst_amount || 0)));
+                  const useSessionTotals = Boolean(selDetails?.isMultiRound || (selDetails && !isOrderSettledFlag(selectedOrder) && selDetails.totalRoundsCount > 0));
+                  const displaySub = useSessionTotals
+                    ? Number(selDetails.subtotal || 0)
+                    : Number(selectedOrder.subtotal_amount || selectedOrder.subtotal || Math.max(0, Number(selectedOrder.total_amount || 0) - selTaxStored));
+                  const displayTax = useSessionTotals
+                    ? (Number(selDetails.cgst || 0) + Number(selDetails.sgst || 0))
+                    : selTaxStored;
+                  const displaySavings = Number(selDetails?.savingsAmount || selectedOrder.discount_amount || 0);
+                  const displayGrand = useSessionTotals
+                    ? Number(selDetails.grandTotal || 0)
+                    : Number(selectedOrder.grand_total_amount || selectedOrder.total_amount || selectedOrder.total || 0);
+                  const gstPctLabel = useSessionTotals ? (selDetails.gstRate || '') : (selectedOrder.gst_rate || '');
+                  return (
+                    <>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#64748B' }}>
+                        <span>Subtotal{useSessionTotals && selDetails.isMultiRound ? ` (${selDetails.totalRoundsCount} Rounds)` : ''}</span>
+                        <span>{currencySymbol}{formatPriceNumber(displaySub)}</span>
+                      </div>
 
-                {Number(selectedOrder.discount_amount || 0) > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>
-                    <span>Discount / Promo</span>
-                    <span>-{currencySymbol}{Math.round(Number(selectedOrder.discount_amount))}</span>
-                  </div>
-                )}
+                      {displaySavings > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>
+                          <span>Offer / Promo Savings</span>
+                          <span>-{currencySymbol}{formatPriceNumber(displaySavings)}</span>
+                        </div>
+                      )}
 
-                {(Number(selectedOrder.tax_amount || 0) > 0 || Number(selectedOrder.gst_amount || 0) > 0 || Number(selectedOrder.cgst_amount || 0) > 0) && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#64748B' }}>
-                    <span>GST (Tax{selectedOrder.gst_rate ? ` ${selectedOrder.gst_rate}%` : ''})</span>
-                    <span>{currencySymbol}{Math.round(Number(selectedOrder.tax_amount || selectedOrder.gst_amount || (Number(selectedOrder.cgst_amount || 0) + Number(selectedOrder.sgst_amount || 0))))}</span>
-                  </div>
-                )}
+                      {displayTax > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#64748B' }}>
+                          <span>GST (Tax{gstPctLabel ? ` ${gstPctLabel}%` : ''})</span>
+                          <span>{currencySymbol}{formatPriceNumber(displayTax)}</span>
+                        </div>
+                      )}
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '0.76rem', color: '#64748B', borderTop: '1px solid #E2E8F0', paddingTop: '6px', marginTop: '2px' }}>
-                  <span>Payment Mode</span>
-                  <span style={{ fontWeight: 700, color: '#0F172A', textTransform: 'uppercase' }}>
-                    {selectedOrder.payment_method || 'Cash at Counter'} {selectedOrder.is_settled === 1 ? '• Paid' : '• Pending'}
-                  </span>
-                </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '0.76rem', color: '#64748B', borderTop: '1px solid #E2E8F0', paddingTop: '6px', marginTop: '2px' }}>
+                        <span>Payment Mode</span>
+                        <span style={{ fontWeight: 700, color: '#0F172A', textTransform: 'uppercase' }}>
+                          {selectedOrder.payment_method || 'Cash at Counter'} {isOrderSettledFlag(selectedOrder) ? '• Paid' : '• Pending'}
+                        </span>
+                      </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.94rem', fontWeight: 900, color: '#0F172A', borderTop: '1px solid #E2E8F0', paddingTop: '8px', marginTop: '4px' }}>
-                  <span>Grand Total</span>
-                  <span>{currencySymbol}{Math.round(Number(selectedOrder.grand_total_amount || selectedOrder.total_amount || selectedOrder.total || 0))}</span>
-                </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.94rem', fontWeight: 900, color: '#0F172A', borderTop: '1px solid #E2E8F0', paddingTop: '8px', marginTop: '4px' }}>
+                        <span>Grand Total</span>
+                        <span>{currencySymbol}{formatPriceNumber(displayGrand)}</span>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
               {/* Print Actions */}
@@ -3775,7 +3829,7 @@ const OrdersView = React.memo(function OrdersView({
                   </>
                 )}
 
-                {(isOrderCompleted(selectedOrder) || selectedOrder.is_settled === 1 || selectedOrder.is_settled === true) && (
+                {(isOrderCompleted(selectedOrder) || isOrderSettledFlag(selectedOrder)) && (
                   <button
                     onClick={() => onPrintBill ? onPrintBill(selectedOrder, selectedOrder.payment_method || 'CASH') : null}
                     style={{

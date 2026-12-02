@@ -1,7 +1,13 @@
 import React from 'react';
 import { BOTTOM_NAV_ITEMS, isNavItemActive, getLocalizedNavLabel } from '../adminNavigation';
 
-export default function AdminBottomNavigation({ activeTab, setActiveTab, pendingOrdersCount = 0, restaurantInfo = {}, capabilities = {} }) {
+export default function AdminBottomNavigation({ activeTab, setActiveTab, pendingOrdersCount = 0, analyticsEnabled = true, ordersEnabled = true, restaurantInfo = {}, capabilities = {} }) {
+  const visibleItems = BOTTOM_NAV_ITEMS.filter(item => {
+    if (item.id === 'analytics' && !analyticsEnabled) return false;
+    if (item.id === 'orders' && !ordersEnabled) return false;
+    return true;
+  });
+
   return (
     <>
       <style>{`
@@ -39,7 +45,7 @@ export default function AdminBottomNavigation({ activeTab, setActiveTab, pending
           fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
         }}
       >
-        {BOTTOM_NAV_ITEMS.map(item => {
+        {visibleItems.map(item => {
           const Icon = item.icon;
           const isActive = isNavItemActive(item, activeTab, 'bottomNav');
           const activeColor = ['dishes', 'settings'].includes(item.id) ? '#D97706' : '#16A34A';
@@ -49,6 +55,8 @@ export default function AdminBottomNavigation({ activeTab, setActiveTab, pending
 
           return (
             <button
+              type="button"
+              aria-current={isActive ? 'page' : undefined}
               key={item.id}
               onClick={() => setActiveTab(item.id)}
               style={{
@@ -63,7 +71,7 @@ export default function AdminBottomNavigation({ activeTab, setActiveTab, pending
                 cursor: 'pointer',
                 flex: 1,
                 minWidth: 0,
-                height: '100%',
+                minHeight: '50px',
                 position: 'relative',
                 padding: '0 2px'
               }}
