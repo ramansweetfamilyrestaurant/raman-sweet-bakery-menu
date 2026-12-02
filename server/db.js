@@ -2744,8 +2744,12 @@ async function logAudit(restaurantId, actorRole, action, details) {
 const compactionLocks = new Set();
 
 async function runAutoDataSummarization(daysOld = 30, targetRestaurantId = null) {
+  const parsedDaysOld = Number(daysOld);
+  if (!Number.isInteger(parsedDaysOld) || parsedDaysOld < 1 || parsedDaysOld > 3650) {
+    throw new Error('Invalid daysOld parameter: must be an integer between 1 and 3650');
+  }
   const cutoffDate = new Date();
-  cutoffDate.setDate(cutoffDate.getDate() - daysOld);
+  cutoffDate.setDate(cutoffDate.getDate() - parsedDaysOld);
   const cutoffDateStr = formatAnalyticsLocalDate(cutoffDate);
 
   let tenantIds = [];

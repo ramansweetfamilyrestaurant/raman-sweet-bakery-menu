@@ -93,12 +93,13 @@ router.get('/', async (req, res) => {
     let whereClause = '';
     const params = [];
     if (track) {
-      params.push(track);
-      whereClause = `WHERE track = $${params.length}`;
+      const cleanTrack = String(track).trim().toLowerCase();
+      params.push(cleanTrack);
+      whereClause = `WHERE LOWER(track) = $${params.length}`;
     }
 
-    const countRes = await query(`SELECT COUNT(*)::int as total FROM audit_log_archives ${whereClause}`, params);
-    const total = countRes[0]?.total || 0;
+    const countRes = await query(`SELECT COUNT(*) as total FROM audit_log_archives ${whereClause}`, params);
+    const total = parseInt(countRes[0]?.total || 0, 10);
 
     const dataParams = [...params, limit, offset];
     const archives = await query(`
@@ -235,9 +236,9 @@ router.post('/:id/search', archiveRateLimiter, async (req, res) => {
           }
           if (qLower) {
             const matched =
-              (record.action && record.action.toLowerCase().includes(qLower)) ||
-              (record.details && record.details.toLowerCase().includes(qLower)) ||
-              (record.actor_role && record.actor_role.toLowerCase().includes(qLower)) ||
+              (record.action !== undefined && record.action !== null && String(record.action).toLowerCase().includes(qLower)) ||
+              (record.details !== undefined && record.details !== null && String(record.details).toLowerCase().includes(qLower)) ||
+              (record.actor_role !== undefined && record.actor_role !== null && String(record.actor_role).toLowerCase().includes(qLower)) ||
               (String(record.id).includes(qLower));
             if (!matched) continue;
           }
@@ -333,6 +334,7 @@ router.post('/:id/restore', archiveRateLimiter, async (req, res) => {
     });
 
     let restoredCount = 0;
+    let failedCount = 0;
     try {
       for await (const line of rl) {
         if (!line || !line.trim()) continue;
@@ -352,7 +354,10 @@ router.post('/:id/restore', archiveRateLimiter, async (req, res) => {
           `, [r.id, r.restaurant_id, r.actor_role, r.action, r.details, r.created_at, id]);
           restoredCount++;
         } catch (insertErr) {
-          // Skip conflict or log
+          failedCount++;
+          if (failedCount <= 3) {
+            console.warn(`Archive restore row insert error (archive ${id}):`, insertErr.message);
+          }
         }
       }
     } finally {
@@ -362,12 +367,17 @@ router.post('/:id/restore', archiveRateLimiter, async (req, res) => {
       throw streamErr;
     }
 
-    res.json({
-      success: true,
+    const allFailed = failedCount > 0 && restoredCount === 0;
+    res.status(allFailed ? 500 : 200).json({
+      success: !allFailed,
+      ...(allFailed ? { error: 'ARCHIVE_RESTORE_FAILED' } : {}),
       archive_id: id,
       restored_count: restoredCount,
+      failed_count: failedCount,
       staging_table: 'audit_logs_archive_staging',
-      message: `Successfully rehydrated ${restoredCount} records into staging table.`
+      message: failedCount > 0
+        ? `Restored ${restoredCount} records into staging table (${failedCount} failed).`
+        : `Successfully rehydrated ${restoredCount} records into staging table.`
     });
   } catch (err) {
     console.error('Archive restore error:', err.message);

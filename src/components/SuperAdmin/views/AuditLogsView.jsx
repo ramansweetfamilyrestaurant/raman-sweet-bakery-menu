@@ -41,6 +41,17 @@ export default function AuditLogsView({
   const [viewMode, setViewMode] = useState('live'); // 'live' | 'archives'
   const skipNextSearchDebounceRef = useRef(false);
 
+  useEffect(() => {
+    if (!selectedEvent) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setSelectedEvent(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedEvent]);
+
   // Metrics counts: uses platform-wide serverStats if provided, or computes on current stream
   const stats = useMemo(() => {
     if (serverStats && typeof serverStats === 'object' && serverStats.total !== undefined) {
@@ -364,7 +375,9 @@ export default function AuditLogsView({
   };
 
   const handleCopyJson = (log) => {
-    navigator.clipboard.writeText(JSON.stringify(log, null, 2));
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(JSON.stringify(log, null, 2)).catch(() => {});
+    }
     setCopiedId(log.id);
     setTimeout(() => setCopiedId(null), 2000);
   };
@@ -1142,12 +1155,19 @@ export default function AuditLogsView({
 
       {/* 🔍 4. EVENT DETAIL DEEP INSPECTOR MODAL */}
       {selectedEvent && (
-        <div style={{
+        <div
+          onClick={() => setSelectedEvent(null)}
+          style={{
           position: 'fixed', inset: 0, zIndex: 9999,
           background: 'rgba(10,35,21,0.75)', backdropFilter: 'blur(6px)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
         }}>
-          <div style={{
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Audit Event ${selectedEvent.id}`}
+            onClick={(e) => e.stopPropagation()}
+            style={{
             background: '#FFFFFF', width: '100%', maxWidth: '560px', borderRadius: '20px',
             maxHeight: '90dvh', display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
             boxShadow: '0 20px 40px rgba(0,0,0,0.3)', overflow: 'hidden', border: '1px solid var(--sa-border)'

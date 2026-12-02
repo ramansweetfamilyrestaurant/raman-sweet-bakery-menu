@@ -297,13 +297,14 @@ export const buildAuditLogQuery = (params) => {
 
   // 4. Search query
   if (params.search) {
-    const p = addParam(`%${params.search.toLowerCase()}%`);
+    const escapedSearch = params.search.toLowerCase().replace(/[\\%_]/g, '\\$&');
+    const p = addParam(`%${escapedSearch}%`);
     conditions.push(`(
-      LOWER(a.action) LIKE ${p} OR 
-      LOWER(COALESCE(a.details, '')) LIKE ${p} OR 
-      LOWER(COALESCE(a.actor_role, '')) LIKE ${p} OR 
-      LOWER(COALESCE(r.name, '')) LIKE ${p} OR 
-      CAST(COALESCE(a.restaurant_id, 0) AS TEXT) LIKE ${p}
+      LOWER(a.action) LIKE ${p} ESCAPE '\\' OR
+      LOWER(COALESCE(a.details, '')) LIKE ${p} ESCAPE '\\' OR
+      LOWER(COALESCE(a.actor_role, '')) LIKE ${p} ESCAPE '\\' OR
+      LOWER(COALESCE(r.name, '')) LIKE ${p} ESCAPE '\\' OR
+      CAST(COALESCE(a.restaurant_id, 0) AS TEXT) LIKE ${p} ESCAPE '\\'
     )`);
   }
 

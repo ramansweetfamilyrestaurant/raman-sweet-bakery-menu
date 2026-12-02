@@ -22,6 +22,7 @@ export default function AuditArchivesView({
   const [searchResults, setSearchResults] = useState(null);
   const [restoreLoading, setRestoreLoading] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState(null);
+  const [modalError, setModalError] = useState(null);
 
   const getAuthToken = () => {
     return propToken ||
@@ -38,6 +39,9 @@ export default function AuditArchivesView({
     setError(null);
     try {
       const token = getAuthToken();
+      if (!token) {
+        throw new Error('Authentication session missing. Please log in again.');
+      }
       const res = await fetch(`${apiBaseUrl}?page=${targetPage}&limit=15`, {
         headers: {
           'Authorization': `Bearer ${token}`
@@ -63,6 +67,7 @@ export default function AuditArchivesView({
 
   const handleCloseSearchModal = () => {
     if (searchLoading || restoreLoading) return;
+    setModalError(null);
     setSearchModalOpen(false);
   };
 
@@ -70,6 +75,7 @@ export default function AuditArchivesView({
     if (!searchModalOpen) return undefined;
     const onKeyDown = (e) => {
       if (e.key === 'Escape' && !searchLoading && !restoreLoading) {
+        setModalError(null);
         setSearchModalOpen(false);
       }
     };
@@ -78,7 +84,9 @@ export default function AuditArchivesView({
   }, [searchModalOpen, searchLoading, restoreLoading]);
 
   const handleCopy = (text, id) => {
-    navigator.clipboard.writeText(text);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
     setCopiedKey(id);
     setTimeout(() => setCopiedKey(null), 2000);
   };
@@ -88,14 +96,19 @@ export default function AuditArchivesView({
     setSearchQuery('');
     setSearchResults(null);
     setRestoreMessage(null);
+    setModalError(null);
     setSearchModalOpen(true);
   };
 
   const handleExecuteSearch = async () => {
-    if (!selectedArchive) return;
+    if (!selectedArchive || searchLoading) return;
     setSearchLoading(true);
+    setModalError(null);
     try {
       const token = getAuthToken();
+      if (!token) {
+        throw new Error('Authentication session missing. Please log in again.');
+      }
       const res = await fetch(`${apiBaseUrl}/${selectedArchive.id}/search`, {
         method: 'POST',
         headers: {
@@ -106,20 +119,20 @@ export default function AuditArchivesView({
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.message || 'Archive search failed');
+        throw new Error(errJson.message || errJson.error || 'Archive search failed');
       }
       const data = await res.json();
       setSearchResults(data.matches || []);
     } catch (err) {
       setSearchResults(null);
-      alert(`Search error: ${err.message}`);
+      setModalError(`Search error: ${err.message}`);
     } finally {
       setSearchLoading(false);
     }
   };
 
   const handleRestoreToStaging = async () => {
-    if (!selectedArchive) return;
+    if (!selectedArchive || restoreLoading) return;
     const confirmed = window.confirm(
       `Restore Archive #${selectedArchive.id} (${selectedArchive.total_records} records) into staging table 'audit_logs_archive_staging'?\n\nThis will NOT modify or overwrite the primary live audit_logs table.`
     );
@@ -127,8 +140,12 @@ export default function AuditArchivesView({
 
     setRestoreLoading(true);
     setRestoreMessage(null);
+    setModalError(null);
     try {
       const token = getAuthToken();
+      if (!token) {
+        throw new Error('Authentication session missing. Please log in again.');
+      }
       const res = await fetch(`${apiBaseUrl}/${selectedArchive.id}/restore`, {
         method: 'POST',
         headers: {
@@ -143,7 +160,7 @@ export default function AuditArchivesView({
       const data = await res.json();
       setRestoreMessage(data.message || `Restored ${data.restored_count} records into staging table.`);
     } catch (err) {
-      alert(`Restore failed: ${err.message}`);
+      setModalError(`Restore failed: ${err.message}`);
     } finally {
       setRestoreLoading(false);
     }
@@ -446,6 +463,16 @@ export default function AuditArchivesView({
                   border: '1px solid #A7F3D0', color: '#065F46', marginBottom: '16px', fontSize: '0.78rem'
                 }}>
                   ✅ {restoreMessage}
+                </div>
+              )}
+
+              {modalError && (
+                <div style={{
+                  padding: '10px 14px', borderRadius: '8px', background: '#FEF2F2',
+                  border: '1px solid #FCA5A5', color: '#991B1B', marginBottom: '16px', fontSize: '0.78rem',
+                  fontWeight: 700
+                }}>
+                  ⚠️ {modalError}
                 </div>
               )}
 

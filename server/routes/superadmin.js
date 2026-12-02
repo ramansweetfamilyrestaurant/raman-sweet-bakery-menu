@@ -2479,7 +2479,11 @@ router.get('/operations/stats', authenticateToken, requireSuperAdmin, async (req
 // POST Global Database Optimization & Archival (Super Admin)
 router.post('/optimize-db', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
-    const daysOld = req.body.daysOld || 90;
+    const rawDaysOld = req.body?.daysOld ?? 90;
+    const daysOld = Number(rawDaysOld);
+    if (!Number.isInteger(daysOld) || daysOld < 1 || daysOld > 3650) {
+      return res.status(400).json({ error: 'invalid_days_old', message: 'daysOld must be an integer between 1 and 3650' });
+    }
     const result = await runAutoDataSummarization(daysOld, null);
     operationsStatsCache = null;
     operationsStatsCacheTime = 0;
