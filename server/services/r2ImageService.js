@@ -26,10 +26,23 @@ try {
   }
 } catch (e) {}
 
-function getCacheFilePath(objectKey) {
+export function getCacheFilePath(objectKey) {
   if (!objectKey) return null;
-  const safeFilename = path.basename(objectKey);
-  return path.join(r2CacheDir, safeFilename);
+  const cleanKey = String(objectKey).replace(/^\/+/, '').split('?')[0];
+  if (!cleanKey) return null;
+  const ext = path.extname(cleanKey).toLowerCase() || '.webp';
+  const safeHash = crypto.createHash('sha256').update(cleanKey).digest('hex');
+  return path.join(r2CacheDir, `${safeHash}${ext}`);
+}
+
+function getExtensionFromMime(mimeType = '') {
+  const clean = String(mimeType || '').split(';')[0].trim().toLowerCase();
+  if (clean === 'image/png') return '.png';
+  if (clean === 'image/webp') return '.webp';
+  if (clean === 'image/gif') return '.gif';
+  if (clean === 'image/avif') return '.avif';
+  if (clean === 'image/svg+xml') return '.svg';
+  return '.jpg';
 }
 
 function getR2Client() {
@@ -117,7 +130,7 @@ export async function optimizeImage(buffer, originalMime = 'image/jpeg') {
     return {
       buffer,
       mimeType: originalMime,
-      extension: '.jpg',
+      extension: getExtensionFromMime(originalMime),
       originalFormat: 'jpeg',
       originalSize: buffer.length,
       optimizedSize: buffer.length
@@ -154,7 +167,7 @@ export async function optimizeImage(buffer, originalMime = 'image/jpeg') {
     return {
       buffer: buffer,
       mimeType: originalMime || 'image/jpeg',
-      extension: path.extname(originalMime) || '.jpg'
+      extension: getExtensionFromMime(originalMime)
     };
   }
 }
@@ -211,15 +224,13 @@ export async function uploadImageToR2({ buffer, mimeType, restaurantId, entityTy
     throw new Error(`Invalid R2 bucket name configuration: "${targetBucket}"`);
   }
 
-  console.error('[R2 DEBUG]', {
-    bucket: targetBucket,
-    bucketType: typeof targetBucket,
-    bucketLength: typeof targetBucket === 'string' ? targetBucket.length : null,
-    hasLeadingWhitespace:
-      typeof targetBucket === 'string' ? targetBucket !== targetBucket.trimStart() : null,
-    hasTrailingWhitespace:
-      typeof targetBucket === 'string' ? targetBucket !== targetBucket.trimEnd() : null
-  });
+  if (process.env.DEBUG_R2 === 'true') {
+    console.log('[R2 DEBUG]', {
+      bucket: targetBucket,
+      bucketType: typeof targetBucket,
+      bucketLength: targetBucket.length
+    });
+  }
 
   // 3. Upload to configured R2 Bucket
   try {
@@ -289,10 +300,12 @@ export async function deleteImageFromR2(objectKey) {
   if (!client) return false;
 
   const config = getR2Config();
+  const targetBucket = String(config.bucketName || '').trim();
+  if (!targetBucket) return false;
 
   try {
     const command = new DeleteObjectCommand({
-      Bucket: config.bucketName,
+      Bucket: targetBucket,
       Key: objectKey
     });
     await client.send(command);
@@ -338,10 +351,12 @@ export async function getR2ObjectBuffer(objectKey) {
   if (!client) return null;
 
   const config = getR2Config();
+  const targetBucket = String(config.bucketName || '').trim();
+  if (!targetBucket) return null;
 
   try {
     const command = new GetObjectCommand({
-      Bucket: config.bucketName,
+      Bucket: targetBucket,
       Key: objectKey
     });
     const response = await client.send(command);
@@ -377,29 +392,36 @@ export async function purgeOrphanedR2Objects(activeR2Keys = []) {
   }
 
   const config = getR2Config();
+  const targetBucket = String(config.bucketName || '').trim();
   const activeSet = new Set(activeR2Keys.filter(Boolean));
   let totalObjects = 0;
   let deletedCount = 0;
 
   try {
-    const command = new ListObjectsV2Command({
-      Bucket: config.bucketName,
-    });
-    const response = await client.send(command);
-    const contents = response.Contents || [];
-    totalObjects = contents.length;
+    let continuationToken = undefined;
+    do {
+      const command = new ListObjectsV2Command({
+        Bucket: targetBucket,
+        ContinuationToken: continuationToken
+      });
+      const response = await client.send(command);
+      const contents = response.Contents || [];
+      totalObjects += contents.length;
 
-    for (const item of contents) {
-      if (item.Key && !activeSet.has(item.Key)) {
-        console.log(`🧹 Purging orphaned R2 object: ${item.Key}`);
-        await deleteImageFromR2(item.Key);
-        deletedCount++;
+      for (const item of contents) {
+        if (item.Key && !activeSet.has(item.Key)) {
+          console.log(`🧹 Purging orphaned R2 object: ${item.Key}`);
+          await deleteImageFromR2(item.Key);
+          deletedCount++;
+        }
       }
-    }
+
+      continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
+    } while (continuationToken);
 
     return {
       success: true,
-      bucket: config.bucketName,
+      bucket: targetBucket,
       totalObjects,
       activeObjects: activeSet.size,
       deletedOrphans: deletedCount

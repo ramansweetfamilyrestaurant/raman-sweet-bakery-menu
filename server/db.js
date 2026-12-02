@@ -1,6 +1,7 @@
 import pg from 'pg';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -3091,14 +3092,34 @@ export async function saveImageToDb(filename, mimeType, bufferData) {
   }
 }
 
+function resolveHashedR2CachePath(identifier) {
+  if (!identifier) return null;
+  const cleanKey = String(identifier).replace(/^\/+/, '').split('?')[0];
+  if (!cleanKey) return null;
+  const ext = path.extname(cleanKey).toLowerCase() || '.webp';
+  const cacheDir = process.env.VERCEL ? '/tmp/r2-cache' : path.resolve('public/uploads/r2-cache');
+  const safeHash = crypto.createHash('sha256').update(cleanKey).digest('hex');
+  return path.join(cacheDir, `${safeHash}${ext}`);
+}
+
+function escapeSqlLikePattern(val) {
+  return String(val || '').replace(/[\\%_]/g, '\\$&');
+}
+
 export function purgeLocalR2DiskCache(identifier) {
   if (!identifier) return;
   try {
+    const hashedPath = resolveHashedR2CachePath(identifier);
+    if (hashedPath && fs.existsSync(hashedPath)) {
+      fs.unlinkSync(hashedPath);
+      console.log('[CACHE PURGE SUCCESS] Deleted local R2 disk cache file:', hashedPath);
+    }
     const baseName = path.basename(identifier);
-    const localCachePath = path.resolve('public/uploads/r2-cache', baseName);
-    if (fs.existsSync(localCachePath)) {
-      fs.unlinkSync(localCachePath);
-      console.log('[CACHE PURGE SUCCESS] Deleted local R2 disk cache file:', localCachePath);
+    const cacheDir = process.env.VERCEL ? '/tmp/r2-cache' : path.resolve('public/uploads/r2-cache');
+    const legacyCachePath = path.resolve(cacheDir, baseName);
+    if (legacyCachePath && legacyCachePath !== hashedPath && fs.existsSync(legacyCachePath)) {
+      fs.unlinkSync(legacyCachePath);
+      console.log('[CACHE PURGE SUCCESS] Deleted legacy R2 disk cache file:', legacyCachePath);
     }
   } catch (err) {
     console.warn('Notice purging local R2 disk cache:', err.message);
@@ -3155,14 +3176,22 @@ export async function getImageRecordFromDb(identifier) {
   if (!identifier) return null;
   const cleanId = String(identifier).trim();
   if (!cleanId) return null;
-  const suffixClause = cleanId.length >= 5 ? ` OR image_key LIKE '%' || $1 OR image_url LIKE '%' || $1` : '';
+  const useSuffix = cleanId.length >= 5;
+  const suffixPattern = useSuffix ? `%/${escapeSqlLikePattern(cleanId)}` : null;
   try {
-    const rows = await query(
-      `SELECT filename, mime_type, data, storage_provider, image_key, image_url, restaurant_id 
-       FROM stored_images 
-       WHERE filename = $1 OR image_key = $1 OR image_url = $1${suffixClause}`,
-      [cleanId]
-    );
+    const rows = useSuffix
+      ? await query(
+        `SELECT filename, mime_type, data, storage_provider, image_key, image_url, restaurant_id
+         FROM stored_images
+         WHERE filename = $1 OR image_key = $1 OR image_url = $1 OR image_key LIKE $2 ESCAPE '\\' OR image_url LIKE $2 ESCAPE '\\'`,
+        [cleanId, suffixPattern]
+      )
+      : await query(
+        `SELECT filename, mime_type, data, storage_provider, image_key, image_url, restaurant_id
+         FROM stored_images
+         WHERE filename = $1 OR image_key = $1 OR image_url = $1`,
+        [cleanId]
+      );
     if (rows && rows.length > 0) {
       return rows[0];
     }
@@ -3176,23 +3205,41 @@ export async function deleteImageRecordFromDb(identifier, restaurantId = null) {
   if (!identifier) return;
   const cleanId = String(identifier).trim();
   if (!cleanId) return;
-  const suffixClause = cleanId.length >= 5 ? ` OR image_key LIKE '%' || $1 OR image_url LIKE '%' || $1` : '';
+  const useSuffix = cleanId.length >= 5;
+  const suffixPattern = useSuffix ? `%/${escapeSqlLikePattern(cleanId)}` : null;
   const hasTenantScope = restaurantId !== null && restaurantId !== undefined && Number.isInteger(Number(restaurantId)) && Number(restaurantId) > 0;
   try {
     purgeLocalR2DiskCache(cleanId);
     if (hasTenantScope) {
-      await query(
-        `DELETE FROM stored_images
-         WHERE (filename = $1 OR image_key = $1 OR image_url = $1${suffixClause})
-           AND restaurant_id = $2`,
-        [cleanId, Number(restaurantId)]
-      );
+      if (useSuffix) {
+        await query(
+          `DELETE FROM stored_images
+           WHERE (filename = $1 OR image_key = $1 OR image_url = $1 OR image_key LIKE $3 ESCAPE '\\' OR image_url LIKE $3 ESCAPE '\\')
+             AND restaurant_id = $2`,
+          [cleanId, Number(restaurantId), suffixPattern]
+        );
+      } else {
+        await query(
+          `DELETE FROM stored_images
+           WHERE (filename = $1 OR image_key = $1 OR image_url = $1)
+             AND restaurant_id = $2`,
+          [cleanId, Number(restaurantId)]
+        );
+      }
     } else {
-      await query(
-        `DELETE FROM stored_images
-         WHERE filename = $1 OR image_key = $1 OR image_url = $1${suffixClause}`,
-        [cleanId]
-      );
+      if (useSuffix) {
+        await query(
+          `DELETE FROM stored_images
+           WHERE filename = $1 OR image_key = $1 OR image_url = $1 OR image_key LIKE $2 ESCAPE '\\' OR image_url LIKE $2 ESCAPE '\\'`,
+          [cleanId, suffixPattern]
+        );
+      } else {
+        await query(
+          `DELETE FROM stored_images
+           WHERE filename = $1 OR image_key = $1 OR image_url = $1`,
+          [cleanId]
+        );
+      }
     }
   } catch (err) {
     console.error('Failed to delete image record from DB:', err.message);
@@ -3201,12 +3248,15 @@ export async function deleteImageRecordFromDb(identifier, restaurantId = null) {
 
 export async function getImageFromDb(filename) {
   if (!filename) return null;
+  const cleanId = String(filename).trim();
+  if (!cleanId) return null;
+  const suffixPattern = `%/${escapeSqlLikePattern(cleanId)}`;
   try {
     const rows = await query(
-      `SELECT mime_type, data, storage_provider, image_url, image_key, filename 
-       FROM stored_images 
-       WHERE filename = $1 OR image_key = $1 OR image_url = $1 OR image_key LIKE '%' || $1 OR image_url LIKE '%' || $1`,
-      [filename]
+      `SELECT mime_type, data, storage_provider, image_url, image_key, filename
+       FROM stored_images
+       WHERE filename = $1 OR image_key = $1 OR image_url = $1 OR image_key LIKE $2 ESCAPE '\\' OR image_url LIKE $2 ESCAPE '\\'`,
+      [cleanId, suffixPattern]
     );
     if (rows && rows.length > 0) {
       const row = rows[0];
@@ -3226,10 +3276,38 @@ export async function getImageFromDb(filename) {
 
 export async function purgeCancelledOrdersOlderThan3Mins() {
   try {
-    const result = await query(
-      `DELETE FROM orders WHERE status IN ('cancelled', 'rejected')`
+    if (dbType === 'postgres' && pgPool) {
+      const result = await query(
+        `DELETE FROM orders
+         WHERE status IN ('cancelled', 'rejected')
+           AND COALESCE(terminal_at, updated_at, created_at) <= NOW() - INTERVAL '3 minutes'`
+      );
+      return result;
+    }
+
+    const cutoffMs = Date.now() - 3 * 60 * 1000;
+    const candidates = await query(
+      `SELECT id, terminal_at, updated_at, created_at
+       FROM orders
+       WHERE status IN ('cancelled', 'rejected')`
     );
-    return result;
+    const expiredIds = [];
+    for (const row of (candidates || [])) {
+      const rawTs = row.terminal_at || row.updated_at || row.created_at;
+      if (!rawTs) continue;
+      const strTs = String(rawTs).trim();
+      const isoTs = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(strTs)
+        ? `${strTs.replace(' ', 'T')}Z`
+        : strTs;
+      const ms = Date.parse(isoTs);
+      if (!Number.isNaN(ms) && ms <= cutoffMs) {
+        expiredIds.push(row.id);
+      }
+    }
+
+    if (expiredIds.length === 0) return [];
+    const placeholders = expiredIds.map((_, idx) => `$${idx + 1}`).join(', ');
+    return await query(`DELETE FROM orders WHERE id IN (${placeholders})`, expiredIds);
   } catch (err) {
     console.warn('Notice purging cancelled orders:', err.message);
     return null;

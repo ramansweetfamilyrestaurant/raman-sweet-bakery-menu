@@ -5,7 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
 import { initDb, runAutoDataSummarization, getImageFromDb, saveImageToDb, purgeCancelledOrdersOlderThan3Mins, getImageRecordFromDb, query, getDbType, pingDb, closeDbPool } from './db.js';
-import { getR2Diagnostics, isR2Active, getR2ObjectBuffer } from './services/r2ImageService.js';
+import { getR2Diagnostics, isR2Active, getR2ObjectBuffer, getCacheFilePath } from './services/r2ImageService.js';
 import { startSubscriptionCron } from './subscriptionCron.js';
 import { validateEnvironment } from './config/envValidator.js';
 import apiRoutes from './routes/api.js';
@@ -85,16 +85,19 @@ app.use(cors({
         const hostNoWww = parsedOrigin.hostname.toLowerCase().replace(/^www\./, '').replace(/\.+$/, '');
         if (hostNoWww) {
           const domainMatch = await query(
-            'SELECT 1 FROM restaurants WHERE LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2 LIMIT 1',
+            "SELECT 1 FROM restaurants WHERE (LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2) AND LOWER(CAST(active AS TEXT)) IN ('1', 'true', 't') LIMIT 1",
             [hostNoWww, `www.${hostNoWww}`]
           );
-          if (domainMatch && domainMatch.length > 0) {
+          const domainRows = domainMatch?.rows || domainMatch;
+          if (domainRows && domainRows.length > 0) {
             return callback(null, true);
           }
         }
       }
     } catch (_) { }
-    return callback(new Error(`CORS blocked: Origin '${origin}' is not authorized.`));
+    const corsErr = new Error(`CORS blocked: Origin '${origin}' is not authorized.`);
+    corsErr.status = 403;
+    return callback(corsErr);
   },
   credentials: true
 }));
@@ -156,6 +159,23 @@ app.get(['/health', '/api/health'], async (req, res) => {
 let isDbReady = false;
 let dbInitPromise = null;
 
+async function ensureDbInitialized() {
+  if (isDbReady) return;
+  if (!dbInitPromise) {
+    dbInitPromise = initDb().then(() => {
+      isDbReady = true;
+      if (!process.env.VERCEL && process.env.NODE_ENV !== 'test') {
+        startSubscriptionCron();
+      }
+    }).catch(err => {
+      dbInitPromise = null;
+      console.error('Serverless DB init error:', err.message);
+      throw err;
+    });
+  }
+  await dbInitPromise;
+}
+
 app.use(async (req, res, next) => {
   // Bypass DB gate for static files, r2 proxy, and health checks
   const reqPath = req.path || '';
@@ -166,19 +186,7 @@ app.use(async (req, res, next) => {
   if (isDbReady) return next();
 
   try {
-    if (!dbInitPromise) {
-      dbInitPromise = initDb().then(() => {
-        isDbReady = true;
-        if (!process.env.VERCEL) {
-          startSubscriptionCron();
-        }
-      }).catch(err => {
-        dbInitPromise = null;
-        console.error('Serverless DB init error:', err.message);
-        throw err;
-      });
-    }
-    await dbInitPromise;
+    await ensureDbInitialized();
     next();
   } catch (err) {
     console.error('DB Gate caught error:', err.message);
@@ -216,7 +224,7 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
   }
 
   const filename = path.basename(key);
-  const localCachePath = path.resolve('public/uploads/r2-cache', filename);
+  const localCachePath = getCacheFilePath(key) || path.resolve('public/uploads/r2-cache', filename);
   const localUploadPath = path.resolve('public/uploads', filename);
 
   const getContentType = (fName) => {
@@ -242,6 +250,9 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
     const etag = `W/"${buf.length.toString(16)}-${key.replace(/[^a-zA-Z0-9]/g, '')}"`;
     res.setHeader('ETag', etag);
     res.setHeader('Content-Type', mime);
+    if (String(mime).toLowerCase().includes('svg')) {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    }
 
     if (req.query && (req.query.v || req.query.t)) {
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -254,7 +265,7 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
     }
 
     try {
-      if (!process.env.VERCEL) {
+      if (!process.env.VERCEL && localCachePath) {
         fs.mkdirSync(path.dirname(localCachePath), { recursive: true });
         fs.writeFileSync(localCachePath, buf);
       }
@@ -279,14 +290,10 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
 
   // 2. Secondary Source of Truth: Fetch from stored_images table in Neon Database
   try {
-    if (!isDbReady && dbInitPromise) {
-      await dbInitPromise.catch(() => {});
-    } else if (!isDbReady) {
-      dbInitPromise = initDb().then(() => { isDbReady = true; }).catch((e) => { dbInitPromise = null; });
-      await dbInitPromise;
-    }
-    const dbRecord = await getImageRecordFromDb(key) || await getImageRecordFromDb(filename);
-    const dbImg = dbRecord || await getImageFromDb(filename) || await getImageFromDb(key);
+    await ensureDbInitialized().catch(() => {});
+    const isLegacyUploadKey = key.startsWith('uploads/');
+    const dbRecord = await getImageRecordFromDb(key) || (isLegacyUploadKey ? await getImageRecordFromDb(filename) : null);
+    const dbImg = dbRecord || await getImageFromDb(key) || (isLegacyUploadKey ? await getImageFromDb(filename) : null);
     if (dbImg) {
       const buf = dbImg.buffer || (dbImg.data ? (Buffer.isBuffer(dbImg.data) ? dbImg.data : Buffer.from(dbImg.data, 'base64')) : null);
       if (buf && buf.length > 0) {
@@ -301,8 +308,13 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
 
   const sendFileSafe = (filePath, contentType) => {
     try {
-      if (!fs.existsSync(filePath)) return false;
-      if (contentType) res.setHeader('Content-Type', contentType);
+      if (!filePath || !fs.existsSync(filePath)) return false;
+      if (contentType) {
+        res.setHeader('Content-Type', contentType);
+        if (String(contentType).toLowerCase().includes('svg')) {
+          res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        }
+      }
       res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
       res.sendFile(filePath, (err) => {
         if (err && !res.headersSent) {
@@ -315,11 +327,11 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
     }
   };
 
-  // 3. Fallback: Check local r2-cache disk
+  // 3. Fallback: Check key-isolated local r2-cache disk
   if (sendFileSafe(localCachePath, getContentType(filename))) return;
 
-  // 4. Fallback: Check local uploads directory
-  if (sendFileSafe(localUploadPath, getContentType(filename))) return;
+  // 4. Fallback: Check local uploads directory ONLY for legacy flat /uploads/ keys
+  if (key.startsWith('uploads/') && sendFileSafe(localUploadPath, getContentType(filename))) return;
 
   // 5. Fallback to default logo SVG on disk if present
   const defaultLogoSvg = path.resolve('public/images/default-logo.svg');
@@ -352,7 +364,11 @@ app.get('/uploads/:filename', async (req, res) => {
     if (record && record.storage_provider === 'r2' && record.image_key) {
       const r2Obj = await getR2ObjectBuffer(record.image_key);
       if (r2Obj && r2Obj.buffer) {
-        res.setHeader('Content-Type', r2Obj.contentType || 'image/webp');
+        const r2Mime = r2Obj.contentType || 'image/webp';
+        res.setHeader('Content-Type', r2Mime);
+        if (String(r2Mime).toLowerCase().includes('svg')) {
+          res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        }
         return res.send(r2Obj.buffer);
       }
     }
@@ -362,6 +378,9 @@ app.get('/uploads/:filename', async (req, res) => {
 
   // 2. If physical file exists on local disk, serve directly
   if (fs.existsSync(filePath)) {
+    if (filePath.toLowerCase().endsWith('.svg')) {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    }
     return res.sendFile(filePath);
   }
 
@@ -377,7 +396,11 @@ app.get('/uploads/:filename', async (req, res) => {
           console.warn('Failed to re-cache image to local disk:', cacheErr.message);
         }
       }
-      res.setHeader('Content-Type', dbImg.mimeType || 'image/jpeg');
+      const dbMime = dbImg.mimeType || 'image/jpeg';
+      res.setHeader('Content-Type', dbMime);
+      if (String(dbMime).toLowerCase().includes('svg')) {
+        res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+      }
       return res.send(dbImg.buffer);
     }
   } catch (err) {
@@ -388,6 +411,7 @@ app.get('/uploads/:filename', async (req, res) => {
   const defaultLogoSvg = path.resolve('public/images/default-logo.svg');
   if (fs.existsSync(defaultLogoSvg)) {
     res.setHeader('Content-Type', 'image/svg+xml');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     return res.sendFile(defaultLogoSvg);
   }
   const defaultLogo = path.resolve('public/uploads/logo.jpg');
@@ -400,19 +424,15 @@ app.get('/uploads/:filename', async (req, res) => {
 });
 
 // Secondary static folder middleware
-app.use('/uploads', express.static(uploadsDir));
-app.use('/images', express.static(path.resolve('public/images')));
-
-// Production Health Check Endpoint (Safe: No secret exposure)
-app.get('/health', (req, res) => {
-  res.json({
-    status: 'OK',
-    build_id: 'BUILD_2026_08_14_VERSION_77',
-    timestamp: new Date().toISOString(),
-    service: 'QR Menu & SaaS Billing API',
-    environment: (process.env.NODE_ENV || 'development').toLowerCase()
-  });
-});
+const svgSandboxHeaders = {
+  setHeaders: (res, staticPath) => {
+    if (staticPath && staticPath.toLowerCase().endsWith('.svg')) {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    }
+  }
+};
+app.use('/uploads', express.static(uploadsDir, svgSandboxHeaders));
+app.use('/images', express.static(path.resolve('public/images'), svgSandboxHeaders));
 
 // API Routes (Dual-mounted for standard Express & Vercel Serverless Function rewrites)
 app.use(['/api/superadmin', '/superadmin'], superadminRoutes);
@@ -460,11 +480,15 @@ if (fs.existsSync(distDir)) {
 
 // Global Express Serverless Error Handler (Guarantees clean JSON and prevents sensitive error leaks)
 app.use((err, req, res, next) => {
-  console.error('[UNHANDLED EXPRESS ERROR]', err);
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) {
+    console.error('[UNHANDLED EXPRESS ERROR]', err);
+  } else {
+    console.warn(`[EXPRESS ${status}]`, err.message);
+  }
   if (res.headersSent) {
     return next(err);
   }
-  const status = err.status || err.statusCode || 500;
   if (status >= 400 && status < 500) {
     return res.status(status).json({
       error: err.type === 'entity.parse.failed' ? 'Invalid JSON payload' : (err.message || 'Bad Request'),

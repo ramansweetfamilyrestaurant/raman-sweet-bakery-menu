@@ -4,10 +4,19 @@ import { query } from '../db.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { resolveCanonicalSubscriptionState } from '../services/subscriptionState.js';
 
-// Fast In-Memory Cache for Subscription Status (15s TTL)
+// Fast In-Memory Cache for Subscription Status (15s TTL, bounded to prevent unbounded memory growth)
 const subStatusCache = new Map();
 const SUB_CACHE_TTL_MS = 15000;
+const MAX_SUB_CACHE_ENTRIES = 2000;
 let publicCacheInvalidator = null;
+
+function setSubStatusCacheEntry(restaurantId, payload) {
+  if (subStatusCache.size >= MAX_SUB_CACHE_ENTRIES) {
+    const oldestKey = subStatusCache.keys().next().value;
+    if (oldestKey !== undefined) subStatusCache.delete(oldestKey);
+  }
+  subStatusCache.set(Number(restaurantId), { payload, timestamp: Date.now() });
+}
 
 export function registerPublicCacheInvalidator(fn) {
   if (typeof fn === 'function') publicCacheInvalidator = fn;
@@ -37,16 +46,17 @@ export async function checkSubscriptionStatus(restaurantId) {
     const rows = await query('SELECT * FROM restaurants WHERE id = $1', [restaurantId]);
     if (!rows || rows.length === 0) {
       const res = { status: 'not_found', active: false };
-      subStatusCache.set(rId, { payload: res, timestamp: Date.now() });
+      setSubStatusCacheEntry(rId, res);
       return res;
     }
     const resto = rows[0];
 
     // Explicit Super Admin Suspension check - MUST override all trial & granted access!
-    const isExplicitlyActive = resto.active === 1 || resto.active === true || resto.active === '1' || resto.active === undefined || resto.active === null;
-    if (!isExplicitlyActive || resto.active === false || resto.active === 0 || resto.active === 'false') {
+    const rawActive = resto.active;
+    const isExplicitlySuspended = rawActive === false || rawActive === 0 || rawActive === '0' || String(rawActive).toLowerCase() === 'false';
+    if (isExplicitlySuspended) {
       const res = { status: 'suspended', active: false, resto, sub: null, isComplimentary: false };
-      subStatusCache.set(rId, { payload: res, timestamp: Date.now() });
+      setSubStatusCacheEntry(rId, res);
       return res;
     }
 
@@ -75,7 +85,7 @@ export async function checkSubscriptionStatus(restaurantId) {
       badge: canonical.badge
     };
 
-    subStatusCache.set(rId, { payload, timestamp: Date.now() });
+    setSubStatusCacheEntry(rId, payload);
     return payload;
   } catch (err) {
     console.error('Subscription status check error:', err.message);
