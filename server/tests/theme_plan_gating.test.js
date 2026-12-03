@@ -8,10 +8,13 @@ import path from 'node:path';
 import { validateTestDatabaseUrl } from './testDbGuard.js';
 
 const TEMP_DB_FILE = `test_theme_gating_disposable.db`;
+try {
+  if (fs.existsSync(TEMP_DB_FILE)) fs.unlinkSync(TEMP_DB_FILE);
+} catch {}
 process.env.TEST_DATABASE_URL = `sqlite:${TEMP_DB_FILE}`;
 validateTestDatabaseUrl(process.env.TEST_DATABASE_URL);
 
-import { query, initDb } from '../db.js';
+import { query, initDb, closeDbPool, resetDbForTesting } from '../db.js';
 import adminRouter from '../routes/admin.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import {
@@ -114,9 +117,9 @@ async function run() {
 
   const futureIso = new Date(Date.now() + 30 * 86400 * 1000).toISOString();
   const pastIso = new Date(Date.now() - 5 * 86400 * 1000).toISOString();
+  await query("DELETE FROM admins WHERE restaurant_id IN (901, 902, 903, 904, 905) OR id IN (901, 902, 903, 904, 905)");
   await query("DELETE FROM subscriptions WHERE restaurant_id IN (901, 902, 903, 904, 905)");
   await query("DELETE FROM restaurants WHERE id IN (901, 902, 903, 904, 905)");
-  await query("DELETE FROM admins WHERE id IN (901, 902, 903, 904, 905)");
   await query("INSERT INTO restaurants (id, name, slug, plan_tier, theme_color, active, mandate_status, plan_expires_at, subscription_type) VALUES (901, 'Basic Cafe', 'basic-cafe', 'basic', 'gold', 1, 'active', $1, 'RAZORPAY')", [futureIso]);
   await query("INSERT INTO restaurants (id, name, slug, plan_tier, theme_color, active, mandate_status, plan_expires_at, subscription_type) VALUES (902, 'Pro Bistro', 'pro-bistro', 'pro', 'gold', 1, 'active', $1, 'RAZORPAY')", [futureIso]);
   await query("INSERT INTO restaurants (id, name, slug, plan_tier, theme_color, active, subscription_type, mandate_status) VALUES (903, 'VIP Lounge', 'vip-lounge', 'basic', 'gold', 1, 'ADMIN_GRANTED', 'admin_granted')");
@@ -198,10 +201,14 @@ async function run() {
     console.log(`\nTheme gating suite: ${passed} passed, 0 failed`);
   } finally {
     await new Promise((resolve) => server.close(resolve));
-    try {
-      const fullPath = path.resolve(process.cwd(), TEMP_DB_FILE);
-      if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
-    } catch (_) {}
+    await resetDbForTesting().catch(() => {});
+    await closeDbPool();
+    for (const suffix of ['', '-wal', '-shm']) {
+      try {
+        const fullPath = path.resolve(process.cwd(), TEMP_DB_FILE + suffix);
+        if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
+      } catch (_) {}
+    }
   }
   process.exit(0);
 }

@@ -52,7 +52,7 @@ const slipMatchedHtml = buildDayClosingSlipHtml({
   paperWidth: '80mm'
 });
 
-assert.ok(slipMatchedHtml.toLowerCase().includes('raman sweet & bakery'), 'Should include restaurant title');
+assert.ok(slipMatchedHtml.toLowerCase().includes('raman sweet &amp; bakery') || slipMatchedHtml.toLowerCase().includes('raman sweet & bakery'), 'Should include restaurant title');
 assert.ok(slipMatchedHtml.includes('DAY CLOSING REPORT'), 'Should include report header');
 assert.ok(slipMatchedHtml.includes('₹18450.00') || slipMatchedHtml.includes('18450'), 'Should include gross sales');
 assert.ok(slipMatchedHtml.includes('₹9200.00') || slipMatchedHtml.includes('9200'), 'Should include cash sales');

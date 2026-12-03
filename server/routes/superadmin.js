@@ -643,14 +643,14 @@ router.get('/restaurants/:id/360', authenticateToken, requireSuperAdmin, async (
               MAX(created_at) as last_ticket_at
             FROM support_tickets 
             WHERE restaurant_id = $1
-          `, [id]);
+          `, [restoId]);
           const stats = statsRows[0] || {};
           const recentTickets = await query(`
             SELECT id, ticket_ref, subject, category, status, priority, created_at, updated_at
             FROM support_tickets
             WHERE restaurant_id = $1
             ORDER BY created_at DESC LIMIT 5
-          `, [id]);
+          `, [restoId]);
           return {
             total_tickets: parseInt(stats.total_tickets || 0, 10),
             active_tickets: parseInt(stats.active_tickets || 0, 10),

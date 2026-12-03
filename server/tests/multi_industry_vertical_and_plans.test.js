@@ -262,7 +262,8 @@ async function runSuite() {
       await query(`
         UPDATE restaurants 
         SET plan_tier = 'cinema_pro', 
-            subscription_type = 'COMPLIMENTARY', 
+            subscription_type = 'PAID',
+            mandate_status = 'active',
             plan_expires_at = '2030-01-01T00:00:00.000Z' 
         WHERE id = $1
       `, [restoId]);

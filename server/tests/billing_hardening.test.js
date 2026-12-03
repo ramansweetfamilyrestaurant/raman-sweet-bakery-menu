@@ -11,6 +11,9 @@
 
 import assert from 'assert';
 import crypto from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -23,6 +26,13 @@ import {
   executeHistoricalPendingPasswordCleanup,
   isBcryptHash
 } from '../scripts/cleanup_historical_pending_passwords.js';
+
+let disposableTempFile = '';
+if (process.env.TEST_DATABASE_URL === 'sqlite::memory:') {
+  disposableTempFile = path.join(os.tmpdir(), `touchqr_billing_hardening_${process.pid}.db`);
+  try { if (fs.existsSync(disposableTempFile)) fs.unlinkSync(disposableTempFile); } catch {}
+  process.env.TEST_DATABASE_URL = `sqlite:${disposableTempFile}`;
+}
 
 try {
   checkTestDatabaseRequirement('Billing Hardening Regression Suite');
@@ -482,6 +492,12 @@ async function runHardeningTests() {
     // 5. Now execute safe migration via initDb()
     await resetDbForTesting();
     await initDb();
+    await query("INSERT INTO restaurants (id, name, slug, active) VALUES (1, 'Hardening Test Restaurant', 'hardening-test-resto', true)").catch(async () => {
+      const existing = await query('SELECT id FROM restaurants WHERE id = 1');
+      if (!existing || existing.length === 0) {
+        await query("INSERT INTO restaurants (name, slug, active) VALUES ('Hardening Test Restaurant', 'hardening-test-resto', true)").catch(() => {});
+      }
+    });
 
     // 6. Verify catalog definition after migration
     const newInfo = await getIndexInfo('idx_payments_gateway_payid');
@@ -970,10 +986,22 @@ async function runHardeningTests() {
 runHardeningTests()
   .then(async () => {
     await closeDbPool();
+    if (disposableTempFile) {
+      await resetDbForTesting().catch(() => {});
+      for (const suffix of ['', '-wal', '-shm']) {
+        try { if (fs.existsSync(disposableTempFile + suffix)) fs.unlinkSync(disposableTempFile + suffix); } catch {}
+      }
+    }
     process.exit(0);
   })
   .catch(async (err) => {
     console.error('Fatal test error:', err);
     await closeDbPool();
+    if (disposableTempFile) {
+      await resetDbForTesting().catch(() => {});
+      for (const suffix of ['', '-wal', '-shm']) {
+        try { if (fs.existsSync(disposableTempFile + suffix)) fs.unlinkSync(disposableTempFile + suffix); } catch {}
+      }
+    }
     process.exit(1);
   });

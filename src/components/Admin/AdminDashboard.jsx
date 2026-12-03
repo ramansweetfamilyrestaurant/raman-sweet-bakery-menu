@@ -1,5 +1,5 @@
 import QRCode from 'qrcode';
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import { fetchCategories, fetchDishes, toggleDishAvailability, toggleCategoryActive, reorderCategories, deleteDish, deleteCategory, fetchRestaurantInfo, updateDishPrice, fetchAnnouncements, fetchAdminOrders, updateOrderStatus, uploadImage, fetchServiceRequests, resolveServiceRequest, approvePresenceRequest, rejectPresenceRequest, fetchAdminAnalytics, exportAdminAnalyticsCSV, exportAdminAnalyticsXLSX, fetchAdminCombos, createCombo, updateCombo, deleteCombo, toggleComboAvailability, optimizeDatabase, updateTenantSettings, generateQrTokensApi } from '../../api/client';
 import { getPlanDetails, getPlansForIndustry } from '../../config/plans';
 import { normalizeSpaceType, normalizeSpaceNumber } from '../../utils/qrSecurity';
@@ -20,24 +20,25 @@ import DayClosingModal from './DayClosingModal';
 import { calculateBillDetails, formatOrderLocation, buildUpiPaymentUri } from '../../utils/billingHelper';
 import { startAnalyticsPolling } from '../../utils/analyticsPolling';
 import { safeStorageGet, safeStorageSet, safeStorageRemove } from '../../utils/chunkRecovery';
+import ErrorBoundary from '../ErrorBoundary';
 
 import './styles/Admin.css';
 import AdminSidebar from './components/AdminSidebar';
 import AdminHeader from './components/AdminHeader';
 import PlanLockedCard from './components/PlanLockedCard';
 import AdminBottomNavigation from './components/AdminBottomNavigation';
-import OrdersView from './views/OrdersView';
 import HomeView from './views/HomeView';
-import AnalyticsView from './views/AnalyticsView';
-import MenuView from './views/MenuView';
-import SetupView from './views/SetupView';
-import QrGeneratorView from './views/QrGeneratorView';
-import NotificationView from './views/NotificationView';
-import SupportView from './views/SupportView';
-import OffersView from './views/OffersView';
-import CustomersView from './views/CustomersView';
-import BillingView from './views/BillingView';
-import PosBillingView from './views/PosBillingView';
+const OrdersView = lazy(() => import('./views/OrdersView'));
+const AnalyticsView = lazy(() => import('./views/AnalyticsView'));
+const MenuView = lazy(() => import('./views/MenuView'));
+const SetupView = lazy(() => import('./views/SetupView'));
+const QrGeneratorView = lazy(() => import('./views/QrGeneratorView'));
+const NotificationView = lazy(() => import('./views/NotificationView'));
+const SupportView = lazy(() => import('./views/SupportView'));
+const OffersView = lazy(() => import('./views/OffersView'));
+const CustomersView = lazy(() => import('./views/CustomersView'));
+const BillingView = lazy(() => import('./views/BillingView'));
+const PosBillingView = lazy(() => import('./views/PosBillingView'));
 
 const escapeHtml = (val) => String(val ?? '')
   .replace(/&/g, '&amp;')
@@ -5216,6 +5217,8 @@ export default function AdminDashboard({
                 </div>
               )}
 
+              <ErrorBoundary compact onReset={() => setActiveTab('home')}>
+                <Suspense fallback={<div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--adm-muted, #64748B)', fontWeight: 700 }}>Loading workspace view...</div>}>
               {/* HOME VIEW (Business Command Center) */}
               {activeTab === 'home' && (
                 <HomeView
@@ -5595,6 +5598,8 @@ export default function AdminDashboard({
                   currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
                 />
               )}
+              </Suspense>
+              </ErrorBoundary>
             </div>
           </main>
 

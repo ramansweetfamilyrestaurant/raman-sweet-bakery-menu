@@ -2256,8 +2256,8 @@ async function seedData(options = {}) {
       if (!demoCheck || demoCheck.length === 0) {
         const demoRes = await query(`
           INSERT INTO restaurants (
-            name, slug, tagline, logo, phone, address, opening_hours, active, plan_tier, plan_price, order_retention_days
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id
+            name, slug, tagline, logo, phone, address, opening_hours, active, plan_tier, plan_price, order_retention_days, subscription_type, mandate_status, plan_expires_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id
         `, [
           'TouchQR Demo Restaurant',
           'touchqr-demo',
@@ -2269,7 +2269,10 @@ async function seedData(options = {}) {
           1,
           'enterprise',
           1990,
-          90
+          90,
+          'COMPLIMENTARY',
+          'admin_granted',
+          '2099-12-31T00:00:00.000Z'
         ]);
         primaryRestoId = demoRes[0]?.id || demoRes.lastInsertRowid;
 

@@ -59,12 +59,14 @@ const suites = [
   {
     name: 'P1 KDS Authorization, Entitlement & Recall',
     file: 'server/tests/p1_kds_authorization_and_recall.test.js',
-    requiresDb: true
+    requiresDb: true,
+    requiresPostgres: true
   },
   {
     name: 'P2 KDS Data Integrity, Queue Consistency & Ticket Presentation',
     file: 'server/tests/p2_kds_data_integrity.test.js',
-    requiresDb: true
+    requiresDb: true,
+    requiresPostgres: true
   },
   {
     name: 'P3 KDS Reliability & Shared-Device Safety',
@@ -134,7 +136,8 @@ const suites = [
   {
     name: 'PostgreSQL Migration Workflow & Guard',
     file: 'server/tests/migration_workflow_guard.test.js',
-    requiresDb: false
+    requiresDb: false,
+    requiresPostgres: true
   },
   {
     name: 'Serverless Distributed Rate Limiting',
@@ -189,22 +192,32 @@ const suites = [
   {
     name: 'Audit Log Storage & Archival Comprehensive Architecture',
     file: 'server/tests/audit_log_archival_comprehensive.test.js',
-    requiresDb: true
+    requiresDb: true,
+    requiresPostgres: true
   },
   {
     name: 'Archival Operator CLI Isolation & Zero-Pruning Guard',
     file: 'server/tests/archive_audit_logs_cli.test.js',
-    requiresDb: true
+    requiresDb: true,
+    requiresPostgres: true
   },
   {
     name: 'Super Admin Audit Archives HTTP Request/Response Security',
     file: 'server/tests/superadmin_audit_archives_http.test.js',
-    requiresDb: true
+    requiresDb: true,
+    requiresPostgres: true
   },
   {
     name: 'Audit Log Archival Migration Infrastructure & Invariants',
     file: 'server/tests/audit_log_archival_migration.test.js',
-    requiresDb: true
+    requiresDb: true,
+    requiresPostgres: true
+  },
+  {
+    name: 'PostgreSQL Phase 1 Concurrency & Integration',
+    file: 'server/tests/postgres_phase1_concurrency_and_integration.test.js',
+    requiresDb: true,
+    requiresPostgres: true
   },
   {
     name: 'Vertical Quotas & Hard Limits Controls',
@@ -539,9 +552,17 @@ const results = [];
 let totalPassed = 0;
 let totalFailed = 0;
 let totalNotRun = 0;
+let totalPgSkipped = 0;
 
 for (const suite of suites) {
   process.stdout.write(`▶ Running: ${suite.name}... `);
+
+  if (suite.requiresPostgres && (!hasTestDb || dbEngine !== 'POSTGRESQL')) {
+    console.log('⏭️  PG SKIP (PostgreSQL Required)');
+    results.push({ name: suite.name, target: 'POSTGRESQL', status: 'PG SKIP', duration: 0 });
+    totalPgSkipped++;
+    continue;
+  }
 
   const env = {
     ...process.env,
@@ -610,7 +631,11 @@ console.log(
 console.log('-'.repeat(78));
 
 for (const r of results) {
-  const icon = r.status === 'PASSED' ? '✅ ' : r.status === 'NOT RUN' ? '⚠️  ' : '❌ ';
+  const icon =
+    r.status === 'PASSED' ? '✅ ' :
+    r.status === 'PG SKIP' ? '⏭️  ' :
+    r.status === 'NOT RUN' ? '⚠️  ' :
+    '❌ ';
   console.log(
     r.name.padEnd(42) +
     r.target.padEnd(16) +
@@ -620,7 +645,7 @@ for (const r of results) {
 }
 
 console.log('-'.repeat(78));
-console.log(`SUMMARY COUNTS: ${totalPassed} PASSED | ${totalNotRun} NOT RUN | ${totalFailed} FAILED`);
+console.log(`SUMMARY COUNTS: ${totalPassed} PASSED | ${totalPgSkipped} PG SKIP | ${totalNotRun} NOT RUN | ${totalFailed} FAILED`);
 console.log(`ACTIVE ENGINE : ${hasTestDb ? dbEngine : 'None (Unit Tests Only)'}`);
 console.log('======================================================================\n');
 
@@ -643,6 +668,11 @@ if (totalFailed > 0) {
     process.exit(0);
   }
 } else {
-  console.log(`✅ FINAL VERDICT: FULL PASS (${totalPassed}/${suites.length} suites passed on ${dbEngine} with 0 skipped).\n`);
+  const executedCount = suites.length - totalPgSkipped;
+  if (totalPgSkipped > 0) {
+    console.log(`✅ FINAL VERDICT: PASS ON ${dbEngine} (${totalPassed}/${executedCount} executed suites passed, ${totalPgSkipped} PostgreSQL-only suite(s) skipped).\n`);
+  } else {
+    console.log(`✅ FINAL VERDICT: FULL PASS (${totalPassed}/${suites.length} suites passed on ${dbEngine} with 0 skipped).\n`);
+  }
   process.exit(0);
 }

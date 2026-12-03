@@ -303,7 +303,7 @@ async function run() {
         body: JSON.stringify({
           name: 'Executive Lunch Combo',
           price: 249,
-          items: ['Dal Makhani', 'Naan', 'Salad']
+          items: [{ dish_name: 'Dal Makhani' }, { dish_name: 'Naan' }, { dish_name: 'Salad' }]
         })
       });
       const data = await res.json();
@@ -326,7 +326,7 @@ async function run() {
         body: JSON.stringify({
           name: 'Royal Executive Lunch Combo',
           price: 279,
-          items: ['Dal Makhani', 'Butter Naan', 'Salad', 'Gulab Jamun']
+          items: [{ dish_name: 'Dal Makhani' }, { dish_name: 'Butter Naan' }, { dish_name: 'Salad' }, { dish_name: 'Gulab Jamun' }]
         })
       });
       assert.strictEqual(res.status, 200);

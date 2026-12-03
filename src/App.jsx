@@ -18,7 +18,6 @@ import { LayoutList, Grid, BookOpen, X, Sparkles, ShieldAlert, Phone, Plus, Edit
 import ServiceRequestModal from './components/ServiceRequestModal';
 import CustomerReviewModal from './components/CustomerReviewModal';
 import BillCompletedModal from './components/BillCompletedModal';
-import PresenceVerificationModal from './components/PresenceVerificationModal';
 import CategoryImage from './components/CategoryImage';
 import { resolveImageUrl, getDishImageUrl, getComboImageUrl } from './utils/imageHelper';
 import { isValidQrTokenFormat, normalizeSpaceType, normalizeSpaceNumber } from './utils/qrSecurity';
@@ -94,6 +93,7 @@ const SecurityPolicy = lazyWithRetry(() => import('./components/Legal/SecurityPo
 const ContactSupport = lazyWithRetry(() => import('./components/Legal/ContactSupport'));
 const OwnerLoginModal = lazyWithRetry(() => import('./components/Landing/components/OwnerLoginModal'));
 const StandaloneKdsPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneKdsPage'));
+const PresenceVerificationModal = lazyWithRetry(() => import('./components/PresenceVerificationModal'));
 
 // Pure URL helper functions declared at module level
 export const getSlugFromUrl = () => {
@@ -6417,21 +6417,23 @@ export default function App() {
 
       {/* 📍 Table Presence Verification Modal */}
       {presenceModalOpen && isDirectOrderingActive && (
-        <PresenceVerificationModal
-          isOpen={presenceModalOpen}
-          onClose={() => {
-            setPresenceModalOpen(false);
-            pendingOrderPayloadRef.current = null;
-          }}
-          restaurantInfo={info}
-          tableNumber={effectiveTableNum || currentTableNum || '1'}
-          spaceType={currentSpaceType || 'table'}
-          tableToken={currentTableToken || initialSpaceInfo.token || (new URLSearchParams(window.location.search).get('tkn') || '').trim()}
-          tableLabel={getDynamicSpaceLabel()}
-          presencePolicy={presencePolicy}
-          lang={lang}
-          onVerified={handlePresenceVerified}
-        />
+        <Suspense fallback={null}>
+          <PresenceVerificationModal
+            isOpen={presenceModalOpen}
+            onClose={() => {
+              setPresenceModalOpen(false);
+              pendingOrderPayloadRef.current = null;
+            }}
+            restaurantInfo={info}
+            tableNumber={effectiveTableNum || currentTableNum || '1'}
+            spaceType={currentSpaceType || 'table'}
+            tableToken={currentTableToken || initialSpaceInfo.token || (new URLSearchParams(window.location.search).get('tkn') || '').trim()}
+            tableLabel={getDynamicSpaceLabel()}
+            presencePolicy={presencePolicy}
+            lang={lang}
+            onVerified={handlePresenceVerified}
+          />
+        </Suspense>
       )}
 
       {serviceToastMsg && (

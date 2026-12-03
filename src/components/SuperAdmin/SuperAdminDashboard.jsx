@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { ChevronRight, Crown, Plus, LogOut, ExternalLink, Trash2, CheckCircle, Store, Utensils, DollarSign, Phone, MapPin, Copy, Check, Search, Edit3, Shield, ShieldCheck, RefreshCw, QrCode, Megaphone, FileText, Calendar, Palette, MessageSquare, Upload, X, XCircle, CreditCard, Lock, Sparkles, Eye, EyeOff, Key, Database, Sliders, Image, LayoutGrid, List, MoreHorizontal, ArrowUpDown, Clock, Radio, HardDrive, Settings, Users, UserCheck, Activity, Download } from 'lucide-react';
 import { fetchSuperAdminRestaurants, createTenantRestaurant, toggleTenantRestaurantActive, deleteTenantRestaurant, impersonateTenantRestaurant, updateTenantRestaurant, createAnnouncement, fetchSuperAnnouncements, deleteAnnouncement, clearAllAnnouncements, fetchAuditLogs, uploadImage, fetchSaaSPlans, createSaaSPlan, updateSaaSPlan, deleteSaaSPlan, superAdminOptimizeDatabase, updateSuperAdminCredentials, grantFreeAccess, revokeFreeAccess } from '../../api/client';
 import { SAAS_PLANS, getPlanDetails } from '../../config/plans';
@@ -7,19 +7,20 @@ import { BUSINESS_TYPES, BUSINESS_TYPE_METADATA, BUSINESS_TYPE_ALIASES, resolveB
 import { calculateTenantMrr, formatTenantPlanDisplay, isLifetimeVipTenant, isVipTenant } from '../../utils/subscriptionState';
 import { formatAuditErrorMessage, computeAuditStats } from '../../utils/auditLogHelpers';
 import { safeStorageGet, safeStorageSet, safeStorageRemove } from '../../utils/chunkRecovery';
+import ErrorBoundary from '../ErrorBoundary';
 import GrantFreeAccessModal from './modals/GrantFreeAccessModal';
 import RevokeFreeAccessModal from './modals/RevokeFreeAccessModal';
-import AddBusinessModal from './modals/AddBusinessModal';
+const AddBusinessModal = lazy(() => import('./modals/AddBusinessModal'));
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import BottomNavigation from './components/BottomNavigation';
 import Drawer from './components/Drawer';
-import SaaSPlansView from './views/SaaSPlansView';
-import TenantDetailsView from './views/TenantDetailsView';
-import CommunicationView from './views/CommunicationView';
-import OperationsView from './views/OperationsView';
-import AuditLogsView from './views/AuditLogsView';
-import SupportTicketsView from './views/SupportTicketsView';
+const SaaSPlansView = lazy(() => import('./views/SaaSPlansView'));
+const TenantDetailsView = lazy(() => import('./views/TenantDetailsView'));
+const CommunicationView = lazy(() => import('./views/CommunicationView'));
+const OperationsView = lazy(() => import('./views/OperationsView'));
+const AuditLogsView = lazy(() => import('./views/AuditLogsView'));
+const SupportTicketsView = lazy(() => import('./views/SupportTicketsView'));
 import { KpiCard, SectionHeader, StatusBadge, EmptyState, DataTable, FilterPills, SearchBar, TenantCard } from './components';
 import './styles/SuperAdmin.css';
 
@@ -2984,6 +2985,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
           )}
         
 
+          <ErrorBoundary compact onReset={() => setActiveView('overview')}>
+            <Suspense fallback={<div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--sa-text-muted, #64748B)', fontWeight: 700 }}>Loading portal section...</div>}>
           {/* ========================================================================= */}
           {/* VIEW 4: SAAS PLANS & FEATURE MATRIX                                       */}
           {/* ========================================================================= */}
@@ -3680,6 +3683,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
               />
             </div>
           )}
+          </Suspense>
+          </ErrorBoundary>
         </main>
 
         {/* 📱 MOBILE FIXED BOTTOM NAVIGATION BAR */}
@@ -4168,15 +4173,19 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       )}
 
       {/* ➕ Multi-Step Wizard Modal: Add New Business V2 */}
-      <AddBusinessModal
-        show={showAddModal}
-        onClose={() => setShowAddModal(false)}
-        onSuccess={loadData}
-        plansList={plansList}
-        token={token}
-        defaultTrialDays={paymentKeys.default_trial_days || 16}
-        createTenantRestaurant={createTenantRestaurant}
-      />
+      {showAddModal && (
+        <Suspense fallback={null}>
+          <AddBusinessModal
+            show={showAddModal}
+            onClose={() => setShowAddModal(false)}
+            onSuccess={loadData}
+            plansList={plansList}
+            token={token}
+            defaultTrialDays={paymentKeys.default_trial_days || 16}
+            createTenantRestaurant={createTenantRestaurant}
+          />
+        </Suspense>
+      )}
 
       {/* ✅ Modal: TouchQR Verified Onboarding Success */}
       {onboardingSuccessData && (
@@ -4678,19 +4687,23 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       />
 
       {/* 🔍 Shop 360 Drawer */}
-      <TenantDetailsView
-        resto={selectedTenant360}
-        isOpen={Boolean(selectedTenant360)}
-        refreshKey={tenant360RefreshTick}
-        onClose={() => setSelectedTenant360(null)}
-        onImpersonate={handleImpersonate}
-        onEdit={(r) => setEditModalData(r)}
-        onGrantFree={(r) => setGrantModalResto(r)}
-        onRevokeFree={(r) => setRevokeModalResto(r)}
-        onToggleActive={handleToggleActive}
-        onDelete={handleDeleteRestaurant}
-        token={token}
-      />
+      {Boolean(selectedTenant360) && (
+        <Suspense fallback={null}>
+          <TenantDetailsView
+            resto={selectedTenant360}
+            isOpen={Boolean(selectedTenant360)}
+            refreshKey={tenant360RefreshTick}
+            onClose={() => setSelectedTenant360(null)}
+            onImpersonate={handleImpersonate}
+            onEdit={(r) => setEditModalData(r)}
+            onGrantFree={(r) => setGrantModalResto(r)}
+            onRevokeFree={(r) => setRevokeModalResto(r)}
+            onToggleActive={handleToggleActive}
+            onDelete={handleDeleteRestaurant}
+            token={token}
+          />
+        </Suspense>
+      )}
 
       
       {/* 📢 Super Admin 2.2 Luxury Global Broadcast Modal */}
