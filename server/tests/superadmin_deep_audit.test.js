@@ -307,6 +307,12 @@ async function runTests() {
 
       const archSrc = fs.readFileSync(path.join(rootDir, 'server/routes/auditArchives.js'), 'utf8');
       assert.ok(archSrc.includes("gunzip.on('error', onStreamErr)"), 'auditArchives.js must guard gunzip error events');
+
+      // Prevent Temporal Dead Zone (TDZ) runtime ReferenceError on hook dependency arrays in SuperAdminDashboard.jsx
+      const selectedMoreDeclIdx = dashSrc.indexOf('const [selectedMoreResto, setSelectedMoreResto]');
+      const escHookUsageIdx = dashSrc.indexOf('selectedMoreResto, onboardingSuccessData]');
+      assert.ok(selectedMoreDeclIdx !== -1 && escHookUsageIdx !== -1, 'selectedMoreResto state and Escape hook must exist');
+      assert.ok(selectedMoreDeclIdx < escHookUsageIdx, 'selectedMoreResto must be declared before the useEffect dependency array using it');
     });
   } finally {
     await new Promise((resolve) => server.close(resolve));

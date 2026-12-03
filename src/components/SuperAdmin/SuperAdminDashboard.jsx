@@ -81,6 +81,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     return 'overview';
   };
   const [selectedTenant360, setSelectedTenant360] = useState(null);
+  const [openMoreId, setOpenMoreId] = useState(null);
+  const [selectedMoreResto, setSelectedMoreResto] = useState(null);
   const [activeView, setActiveView] = useState(getSuperViewFromUrl); // 'overview', 'tenants', 'billing', 'plans', 'operations', 'activity', 'settings', 'communication'
   const latestSuperViewRef = useRef(activeView);
   latestSuperViewRef.current = activeView;
@@ -789,8 +791,6 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   const [industryFilter, setIndustryFilter] = useState('all'); // 'all', 'restaurants', 'hotels', 'cinemas', 'bakeries', 'qsr'
   const [sortBy, setSortBy] = useState('recent'); // 'recent', 'name_asc', 'plan', 'expiry', 'scans'
   const [viewMode, setViewMode] = useState('grid'); // 'grid', 'table'
-  const [openMoreId, setOpenMoreId] = useState(null);
-  const [selectedMoreResto, setSelectedMoreResto] = useState(null);
 
   // Helper to determine canonical tenant lifecycle status
   const getTenantStatus = (r) => {
