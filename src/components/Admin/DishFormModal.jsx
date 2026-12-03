@@ -714,7 +714,7 @@ export default function DishFormModal({ dish, defaultCategoryId = '', categories
                         background: '#FFFFFF',
                         flexShrink: 0
                       }}
-                      onError={(e) => { e.currentTarget.src = '/images/default-dish.webp'; }}
+                      onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-dish.webp'; }}
                     />
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', position: 'relative' }}>
                       <input

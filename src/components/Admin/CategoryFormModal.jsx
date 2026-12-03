@@ -79,8 +79,15 @@ const CATEGORY_SUGGESTIONS_BY_PROFILE = {
 export default function CategoryFormModal({ category, token, onSave, onClose, restaurantInfo = {} }) {
   const profile = useMemo(() => resolveBusinessProfile(restaurantInfo || {}), [restaurantInfo]);
   const suggestions = useMemo(() => {
-    return CATEGORY_SUGGESTIONS_BY_PROFILE[profile.business_type] ||
-      CATEGORY_SUGGESTIONS_BY_PROFILE.default;
+    const bType = profile.business_type;
+    if (CATEGORY_SUGGESTIONS_BY_PROFILE[bType]) {
+      return CATEGORY_SUGGESTIONS_BY_PROFILE[bType];
+    }
+    if (bType === 'lounge' || bType === 'club') return CATEGORY_SUGGESTIONS_BY_PROFILE.pub_bar;
+    if (bType === 'food_truck' || bType === 'street_food') return CATEGORY_SUGGESTIONS_BY_PROFILE.fast_food_qsr;
+    if (bType === 'sweet_bakery') return CATEGORY_SUGGESTIONS_BY_PROFILE.sweet_shop;
+    if (bType === 'ice_cream' || bType === 'juice_bar') return CATEGORY_SUGGESTIONS_BY_PROFILE.cafe;
+    return CATEGORY_SUGGESTIONS_BY_PROFILE.default;
   }, [profile]);
 
   const [name, setName] = useState(category?.name || '');
@@ -437,9 +444,8 @@ export default function CategoryFormModal({ category, token, onSave, onClose, re
                     alt="Preview"
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     onError={(e) => {
-                      if (e.currentTarget.src !== '/images/default-category.webp') {
-                        e.currentTarget.src = '/images/default-category.webp';
-                      }
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = '/images/default-category.webp';
                     }}
                   />
                 </div>

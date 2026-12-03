@@ -504,6 +504,46 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
     );
   }
 
+  const getThemeSummaryBadge = (allowedThemes) => {
+    const raw = (allowedThemes || 'ALL').trim();
+    if (raw === 'ALL' || raw.split(',').length >= 8) {
+      return { text: '🎨 All 8 Luxury Themes', color: '#16A34A', bg: '#DCFCE7', border: '#86EFAC' };
+    }
+    if (raw.includes('crimson') || raw.split(',').length >= 4) {
+      return { text: '🎨 4 Themes Unlocked', color: '#2563EB', bg: '#DBEAFE', border: '#93C5FD' };
+    }
+    return { text: '🎨 Standard Gold Theme', color: '#B45309', bg: '#FEF3C7', border: '#FDE68A' };
+  };
+
+  const renderCapacityText = (p) => {
+    const ind = resolveIndustry(p);
+    if (ind === 'hotel') {
+      const rooms = Number(p.max_rooms);
+      const enabled = p.rooms_enabled !== 0 && p.rooms_enabled !== false;
+      if (!enabled) return '🏨 Rooms Disabled';
+      return rooms >= 9999 ? 'Unlimited Guest Rooms' : `Up to ${rooms || 60} Guest Rooms`;
+    }
+    if (ind === 'cinema') {
+      const screens = Number(p.max_screens);
+      const seats = Number(p.max_seats);
+      if (screens >= 9999) return 'Unlimited Screens & Seats';
+      return `${screens || 1} Screen${screens > 1 ? 's' : ''} · Up to ${seats || 200} Seats`;
+    }
+    // Restaurant: Tables, Cabins, Lounges
+    const tables = Number(p.max_tables) || 0;
+    const cabins = Number(p.max_cabins) || 0;
+    const vip = Number(p.max_vip) || 0;
+    const tablesOn = p.tables_enabled !== 0 && p.tables_enabled !== false;
+    const cabinsOn = p.cabins_enabled === 1 || p.cabins_enabled === true;
+    const vipOn = p.vip_enabled === 1 || p.vip_enabled === true;
+
+    const parts = [];
+    if (tablesOn) parts.push(tables >= 9999 ? '∞ Tables' : `${tables} Tables`);
+    if (cabinsOn) parts.push(cabins >= 9999 ? '∞ Cabins' : `${cabins} Cabins`);
+    if (vipOn) parts.push(vip >= 9999 ? '∞ Lounges' : `${vip} Lounges`);
+    return parts.length > 0 ? parts.join(' • ') : 'No spaces enabled';
+  };
+
   const renderPlanCard = (p) => {
     const subscriberCount = (restaurants || []).filter(r => matchesPlanSubscriber(r, p)).length;
     const isProtected = protectedPlans.includes(p.key.toLowerCase());
@@ -809,46 +849,6 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
       { key: 'watermark_removal_enabled', label: '🏷️ White-Label Watermark Removal' },
       { key: 'custom_domain_enabled', label: '🌐 Custom Web Subdomain' }
     ];
-  };
-
-  const getThemeSummaryBadge = (allowedThemes) => {
-    const raw = (allowedThemes || 'ALL').trim();
-    if (raw === 'ALL' || raw.split(',').length >= 8) {
-      return { text: '🎨 All 8 Luxury Themes', color: '#16A34A', bg: '#DCFCE7', border: '#86EFAC' };
-    }
-    if (raw.includes('crimson') || raw.split(',').length >= 4) {
-      return { text: '🎨 4 Themes Unlocked', color: '#2563EB', bg: '#DBEAFE', border: '#93C5FD' };
-    }
-    return { text: '🎨 Standard Gold Theme', color: '#B45309', bg: '#FEF3C7', border: '#FDE68A' };
-  };
-
-  const renderCapacityText = (p) => {
-    const ind = resolveIndustry(p);
-    if (ind === 'hotel') {
-      const rooms = Number(p.max_rooms);
-      const enabled = p.rooms_enabled !== 0 && p.rooms_enabled !== false;
-      if (!enabled) return '🏨 Rooms Disabled';
-      return rooms >= 9999 ? 'Unlimited Guest Rooms' : `Up to ${rooms || 60} Guest Rooms`;
-    }
-    if (ind === 'cinema') {
-      const screens = Number(p.max_screens);
-      const seats = Number(p.max_seats);
-      if (screens >= 9999) return 'Unlimited Screens & Seats';
-      return `${screens || 1} Screen${screens > 1 ? 's' : ''} · Up to ${seats || 200} Seats`;
-    }
-    // Restaurant: Tables, Cabins, Lounges
-    const tables = Number(p.max_tables) || 0;
-    const cabins = Number(p.max_cabins) || 0;
-    const vip = Number(p.max_vip) || 0;
-    const tablesOn = p.tables_enabled !== 0 && p.tables_enabled !== false;
-    const cabinsOn = p.cabins_enabled === 1 || p.cabins_enabled === true;
-    const vipOn = p.vip_enabled === 1 || p.vip_enabled === true;
-
-    const parts = [];
-    if (tablesOn) parts.push(tables >= 9999 ? '∞ Tables' : `${tables} Tables`);
-    if (cabinsOn) parts.push(cabins >= 9999 ? '∞ Cabins' : `${cabins} Cabins`);
-    if (vipOn) parts.push(vip >= 9999 ? '∞ Lounges' : `${vip} Lounges`);
-    return parts.length > 0 ? parts.join(' • ') : 'No spaces enabled';
   };
 
   return (

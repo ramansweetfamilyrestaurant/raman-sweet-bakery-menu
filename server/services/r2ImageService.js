@@ -328,6 +328,7 @@ export async function getR2ObjectBuffer(objectKey) {
   if (ext === '.png') contentType = 'image/png';
   else if (ext === '.jpg' || ext === '.jpeg') contentType = 'image/jpeg';
   else if (ext === '.gif') contentType = 'image/gif';
+  else if (ext === '.avif') contentType = 'image/avif';
   else if (ext === '.svg') contentType = 'image/svg+xml';
 
   // 1. Check local disk cache first (Instant response ~0.5ms)
