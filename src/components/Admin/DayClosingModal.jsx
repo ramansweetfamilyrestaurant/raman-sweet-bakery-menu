@@ -522,7 +522,7 @@ export default function DayClosingModal({
                     }}>
                       <AlertTriangle size={15} style={{ flexShrink: 0 }} />
                       <span>
-                        {summary.unsettled_orders} open/unpaid table order{summary.unsettled_orders === 1 ? '' : 's'} ({currency}{(Number(summary.unsettled_sales) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}) excluded from cash drawer until settled.
+                        {summary.unsettled_orders} open/unpaid {isHotel ? 'room / dining ' : isCinema ? 'seat / concession ' : 'table '}order{summary.unsettled_orders === 1 ? '' : 's'} ({currency}{(Number(summary.unsettled_sales) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}) excluded from cash drawer until settled.
                       </span>
                     </div>
                   )}

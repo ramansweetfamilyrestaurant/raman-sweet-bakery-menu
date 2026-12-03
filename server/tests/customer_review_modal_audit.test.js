@@ -67,4 +67,18 @@ test('🛡️ Customer Review Modal & Smart Reputation Audit Suite', async (t) =
     });
     assert.ok(!cinemaRev.includes('!'), 'Cinema review must not contain exclamation marks (!)');
   });
+
+  await t.test('7. getCustomerReviewProfile provides vertical-specific Hindi & English note prompts', () => {
+    const hotelProfile = getCustomerReviewProfile('hotel_resort');
+    assert.ok(hotelProfile.noteBtnEn && !hotelProfile.noteBtnEn.includes('dish note'));
+    assert.ok(hotelProfile.noteBtnHi && hotelProfile.noteBtnHi.includes('स्टे'));
+    assert.ok(hotelProfile.placeholderHi && hotelProfile.placeholderHi.includes('स्टे'));
+
+    const cinemaProfile = getCustomerReviewProfile('cinema_theatre');
+    assert.ok(cinemaProfile.noteBtnEn && cinemaProfile.noteBtnEn.toLowerCase().includes('movie'));
+    assert.ok(cinemaProfile.noteBtnHi && cinemaProfile.noteBtnHi.includes('मूवी'));
+
+    const cafeProfile = getCustomerReviewProfile('cafe');
+    assert.ok(cafeProfile.noteBtnHi && cafeProfile.noteBtnHi.includes('कॉफ़ी'));
+  });
 });

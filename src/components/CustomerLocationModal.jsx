@@ -22,14 +22,28 @@ export default function CustomerLocationModal({
   onClose,
   restaurantInfo,
   tableNumber,
-  spaceType = 'table',
+  spaceType = '',
   tableToken,
   tableLabel,
   onLocationVerified,
   allowDismiss = true
 }) {
   const terminology = getBusinessTerminology(restaurantInfo || {});
-  const spaceTerm = String(terminology?.spaceSingular || 'Table');
+  const resolvedSpaceType = String(spaceType || '').trim().toLowerCase()
+    || (terminology.isHotel ? 'room' : terminology.isCinema ? 'cinema_seat' : terminology.isQsr ? 'counter' : 'table');
+  const spaceTerm = resolvedSpaceType === 'room'
+    ? 'Room'
+    : (resolvedSpaceType === 'cinema_seat' || resolvedSpaceType === 'cinema')
+      ? 'Seat'
+      : resolvedSpaceType === 'counter'
+        ? 'Counter'
+        : resolvedSpaceType === 'cabin'
+          ? 'Cabin'
+          : resolvedSpaceType === 'vip'
+            ? 'VIP Table'
+            : resolvedSpaceType === 'table'
+              ? 'Table'
+              : String(terminology?.spaceSingular || 'Table');
   const spaceTermLower = spaceTerm.toLowerCase();
   // State Machine:
   // 'idle' | 'requesting_location' | 'verifying_with_server' | 'verified' |
@@ -201,14 +215,14 @@ export default function CustomerLocationModal({
         console.log('[LOCATION_FLOW] verify_request_started', {
           slug,
           table_number: tableNumber || '1',
-          space_type: spaceType || 'table',
+          space_type: resolvedSpaceType,
           accuracy: custAcc
         });
 
         const verifyRes = await verifyCustomerLocationApi({
           slug,
           table_number: tableNumber || '1',
-          space_type: spaceType || 'table',
+          space_type: resolvedSpaceType,
           table_token: cleanToken,
           latitude: custLat,
           longitude: custLng,
@@ -242,7 +256,7 @@ export default function CustomerLocationModal({
             customer_accuracy: custAcc,
             distanceMeters: verifyRes.distance_meters,
             distance_meters: verifyRes.distance_meters,
-            spaceType: spaceType || 'table',
+            spaceType: resolvedSpaceType,
             tableNumber: tableNumber || '1',
             qrToken: cleanToken,
             timestamp: Date.now()

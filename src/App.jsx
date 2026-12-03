@@ -6364,7 +6364,7 @@ export default function App() {
         return (
           <ServiceRequestModal
             tableNum={effectiveTableNum || currentTableNum || '1'}
-            spaceType={currentSpaceType || initialSpaceInfo.type || info?.table_prefix || 'table'}
+            spaceType={currentSpaceType || initialSpaceInfo.type || ''}
             tableToken={resolvedCallToken}
             slug={getSlugFromUrl() || (info && info.slug)}
             info={info}
@@ -6441,7 +6441,7 @@ export default function App() {
             }}
             restaurantInfo={info}
             tableNumber={effectiveTableNum || currentTableNum || '1'}
-            spaceType={currentSpaceType || 'table'}
+            spaceType={currentSpaceType || initialSpaceInfo.type || ''}
             tableToken={currentTableToken || initialSpaceInfo.token || (new URLSearchParams(window.location.search).get('tkn') || '').trim()}
             tableLabel={getDynamicSpaceLabel()}
             presencePolicy={presencePolicy}

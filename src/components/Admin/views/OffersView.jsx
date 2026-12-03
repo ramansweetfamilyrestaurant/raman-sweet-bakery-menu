@@ -998,7 +998,7 @@ export default function OffersView({
               {totalDiscountedItemsCount}
             </div>
             <span style={{ fontSize: '0.66rem', color: '#64748B', fontWeight: 700 }}>
-              Dishes & combos
+              {terminology.dishPlural || 'Menu items'} & combos
             </span>
           </div>
           <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#FAF8F5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -1372,7 +1372,7 @@ export default function OffersView({
               <div style={{ minWidth: 0 }}>
                 <strong style={{ fontSize: '0.76rem', color: '#0F172A', display: 'block' }}>Create Offer</strong>
                 <span style={{ fontSize: '0.68rem', color: '#64748B', lineHeight: 1.3, display: 'block' }}>
-                  Choose percentage, flat amount, or special price for selected dishes/combos.
+                  Choose percentage, flat amount, or special price for selected {(terminology.dishPlural || 'menu items').toLowerCase()}/combos.
                 </span>
               </div>
             </div>
@@ -1760,7 +1760,7 @@ export default function OffersView({
                     {modalItemTypeTab === 'dishes' ? (
                       filteredDishesForSelection.length === 0 ? (
                         <div style={{ padding: '16px', textAlign: 'center', fontSize: '0.76rem', color: '#64748B' }}>
-                          No dishes found.
+                          No {(terminology.dishPlural || 'items').toLowerCase()} found.
                         </div>
                       ) : (
                         filteredDishesForSelection.map(d => {
@@ -1981,7 +1981,7 @@ export default function OffersView({
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontSize: '0.74rem', color: '#64748B' }}>Selected Items:</span>
                       <strong style={{ fontSize: '0.76rem', color: '#064E3B' }}>
-                        {selectedDishIds.length} dishes{selectedComboIds.length > 0 ? ` + ${selectedComboIds.length} combos` : ''}
+                        {selectedDishIds.length} {(selectedDishIds.length === 1 ? (terminology.dishSingular || 'item') : (terminology.dishPlural || 'items')).toLowerCase()}{selectedComboIds.length > 0 ? ` + ${selectedComboIds.length} combo${selectedComboIds.length === 1 ? '' : 's'}` : ''}
                       </strong>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>

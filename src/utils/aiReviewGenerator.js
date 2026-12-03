@@ -323,6 +323,9 @@ export function getCustomerReviewProfile(businessType, restoType) {
       question: 'How was your stay with us?',
       highlights: HIGHLIGHT_CHIPS.hotel_resort,
       placeholder: 'Tell us what you enjoyed about your stay...',
+      placeholderHi: 'बताएं कि आपको अपने स्टे और सेवा में क्या खास पसंद आया...',
+      noteBtnEn: '+ Add stay / food note',
+      noteBtnHi: '+ स्टे / डिश का अनुभव लिखें',
       ctaText: 'Rate Your Stay',
       aiContext: 'hotel',
       defaultChips: ['🛏️ Comfortable Room', '🧼 Clean & Well Maintained']
@@ -336,6 +339,9 @@ export function getCustomerReviewProfile(businessType, restoType) {
       question: 'How was your movie experience?',
       highlights: HIGHLIGHT_CHIPS.cinema_theatre,
       placeholder: 'Tell us what you enjoyed about the movie experience...',
+      placeholderHi: 'बताएं कि मूवी, साउंड या स्नैक्स में क्या खास पसंद आया...',
+      noteBtnEn: '+ Add movie / snack note',
+      noteBtnHi: '+ मूवी / स्नैक नोट लिखें',
       ctaText: 'Rate Your Movie Experience',
       aiContext: 'cinema',
       defaultChips: ['🎬 Great Movie Experience', '🔊 Sound & Screen Quality']
@@ -349,6 +355,9 @@ export function getCustomerReviewProfile(businessType, restoType) {
       question: 'How was your bakery & sweets experience today?',
       highlights: HIGHLIGHT_CHIPS.sweet_bakery,
       placeholder: 'Mention a sweet, pastry or snack (e.g. Kaju Katli, Truffle Cake was awesome...)',
+      placeholderHi: 'मिठाई, केक या स्नैक का नाम लिखें (जैसे काजू कतली, पेस्ट्री...)',
+      noteBtnEn: '+ Add sweet / bakery note',
+      noteBtnHi: '+ मिठाई / बेकरी का नाम लिखें',
       ctaText: 'Rate Your Experience',
       aiContext: 'bakery',
       defaultChips: ['🍬 Fresh Sweets', '🧹 Clean & Hygienic']
@@ -362,6 +371,9 @@ export function getCustomerReviewProfile(businessType, restoType) {
       question: 'How was your sweets & mithai experience today?',
       highlights: HIGHLIGHT_CHIPS.sweet_shop,
       placeholder: 'Mention a sweet or snack (e.g. Kaju Katli, Rasgulla, Samosa was awesome...)',
+      placeholderHi: 'मिठाई या स्नैक का नाम लिखें (जैसे काजू कतली, रसगुल्ला, समोसा...)',
+      noteBtnEn: '+ Add sweet / mithai note',
+      noteBtnHi: '+ मिठाई / स्नैक का नाम लिखें',
       ctaText: 'Rate Your Experience',
       aiContext: 'sweet_shop',
       defaultChips: ['🍬 Fresh Mithai', '🧹 Clean & Hygienic']
@@ -375,6 +387,9 @@ export function getCustomerReviewProfile(businessType, restoType) {
       question: 'How was your cafe experience today?',
       highlights: HIGHLIGHT_CHIPS.cafe,
       placeholder: 'Mention a coffee, shake, or bite (e.g. Cold Coffee, Grilled Sandwich...)',
+      placeholderHi: 'कॉफ़ी, शेक या स्नैक का नाम लिखें (जैसे कोल्ड कॉफ़ी, सैंडविच...)',
+      noteBtnEn: '+ Add coffee / item note',
+      noteBtnHi: '+ कॉफ़ी / आइटम का नाम लिखें',
       ctaText: 'Rate Your Experience',
       aiContext: 'cafe',
       defaultChips: ['☕ Great Coffee', '🎵 Cozy Ambiance']
@@ -388,6 +403,9 @@ export function getCustomerReviewProfile(businessType, restoType) {
       question: 'How was your quick bite & snacks today?',
       highlights: HIGHLIGHT_CHIPS.fast_food,
       placeholder: 'Mention a favorite snack or burger (e.g. Crispy Burger, Cold Coffee...)',
+      placeholderHi: 'स्नैक या आइटम का नाम लिखें (जैसे बर्गर, रोल, फ्राइज़...)',
+      noteBtnEn: '+ Add snack / item note',
+      noteBtnHi: '+ आइटम का नाम लिखें',
       ctaText: 'Rate Your Experience',
       aiContext: 'fast_food',
       defaultChips: ['🍟 Crispy & Fresh', '⚡ Lightning Fast']
@@ -401,6 +419,9 @@ export function getCustomerReviewProfile(businessType, restoType) {
       question: 'How was your desi dhaba meal today?',
       highlights: HIGHLIGHT_CHIPS.dhaba,
       placeholder: 'Mention a dish (e.g. Dal Makhani, Paneer Tikka, Tandoori Roti...)',
+      placeholderHi: 'डिश का नाम लिखें (जैसे दाल मखनी, पनीर टिक्का, तंदूरी रोटी...)',
+      noteBtnEn: '+ Add dish note',
+      noteBtnHi: '+ डिश का नाम लिखें',
       ctaText: 'Rate Your Meal',
       aiContext: 'dhaba',
       defaultChips: ['🌶️ Authentic Desi Tadka', '🫓 Hot Tandoori Roti']
@@ -414,6 +435,9 @@ export function getCustomerReviewProfile(businessType, restoType) {
       question: 'How was your pure vegetarian meal today?',
       highlights: HIGHLIGHT_CHIPS.pure_veg,
       placeholder: 'Mention a dish (e.g. Special Thali, Masala Dosa was awesome...)',
+      placeholderHi: 'डिश का नाम लिखें (जैसे स्पेशल थाली, मसाला डोसा...)',
+      noteBtnEn: '+ Add dish note',
+      noteBtnHi: '+ डिश का नाम लिखें',
       ctaText: 'Rate Your Dining Experience',
       aiContext: 'pure_veg',
       defaultChips: ['🟢 100% Pure Veg', '🥞 Delicious Dosa/Thali']
@@ -427,6 +451,9 @@ export function getCustomerReviewProfile(businessType, restoType) {
       question: 'How was your biryani & meal today?',
       highlights: HIGHLIGHT_CHIPS.biryani,
       placeholder: 'Mention a dish (e.g. Dum Biryani, Chicken Tikka was awesome...)',
+      placeholderHi: 'डिश का नाम लिखें (जैसे दम बिरयानी, चिकन टिक्का...)',
+      noteBtnEn: '+ Add dish note',
+      noteBtnHi: '+ डिश का नाम लिखें',
       ctaText: 'Rate Your Dining Experience',
       aiContext: 'biryani',
       defaultChips: ['🍗 Flavorful Biryani', '⚡ Quick Service']
@@ -440,6 +467,9 @@ export function getCustomerReviewProfile(businessType, restoType) {
       question: 'How was your meal and delivery today?',
       highlights: HIGHLIGHT_CHIPS.cloud_kitchen,
       placeholder: 'Mention an item (e.g. packaging was neat, food was hot...)',
+      placeholderHi: 'पैकिंग या डिश के बारे में लिखें (जैसे गरमागरम खाना, बढ़िया पैकिंग...)',
+      noteBtnEn: '+ Add order note',
+      noteBtnHi: '+ ऑर्डर / डिश नोट लिखें',
       ctaText: 'Rate Your Order',
       aiContext: 'cloud_kitchen',
       defaultChips: ['🔥 Hot & Fresh', '📦 Spill-proof Packing']
@@ -454,6 +484,9 @@ export function getCustomerReviewProfile(businessType, restoType) {
     question: 'How was your dining experience today?',
     highlights: chips,
     placeholder: 'Mention a dish (e.g. Paneer Butter Masala was awesome...)',
+    placeholderHi: 'डिश या अनुभव लिखें (जैसे पनीर बटर मसाला लाजवाब था...)',
+    noteBtnEn: '+ Add dish note',
+    noteBtnHi: '+ डिश का नाम लिखें',
     ctaText: 'Rate Your Dining Experience',
     aiContext: 'restaurant',
     defaultChips: chips.slice(0, 2).map(c => c.label)

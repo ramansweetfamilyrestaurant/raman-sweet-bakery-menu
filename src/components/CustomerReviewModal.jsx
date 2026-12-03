@@ -487,7 +487,7 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
                     }}
                   >
                     <MessageSquarePlus size={12} />
-                    <span>{isHi ? '+ डिश का नाम लिखें' : '+ Add dish note'}</span>
+                    <span>{isHi ? (profile.noteBtnHi || '+ डिश का नाम लिखें') : (profile.noteBtnEn || '+ Add dish note')}</span>
                   </button>
                 )}
               </div>
@@ -530,10 +530,10 @@ export default function CustomerReviewModal({ info, lang = 'en', onClose }) {
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
               <input
                 type="text"
-                aria-label={isHi ? 'डिश या नोट लिखें' : 'Mention a dish or item'}
+                aria-label={isHi ? 'नोट या अनुभव लिखें' : 'Mention an item or experience'}
                 value={customNote}
                 onChange={(e) => setCustomNote(e.target.value)}
-                placeholder={isHi ? 'डिश या मिठाई का नाम लिखें (जैसे काजू कतली, पनीर बटर...)' : (profile.placeholder || 'Mention a dish or item...')}
+                placeholder={isHi ? (profile.placeholderHi || 'डिश या अनुभव के बारे में लिखें...') : (profile.placeholder || 'Mention a dish or item...')}
                 autoFocus
                 style={{
                   flex: 1,

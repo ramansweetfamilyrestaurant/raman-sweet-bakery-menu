@@ -6,7 +6,7 @@ import { safeStorageGet, safeStorageSet } from '../utils/chunkRecovery';
 
 const SERVICE_CALL_COOLDOWN_MS = 15000;
 
-export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess, spaceType = 'table', tableToken = '', lang = 'en', info = null }) {
+export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess, spaceType = '', tableToken = '', lang = 'en', info = null }) {
   const [selectedType, setSelectedType] = useState('water');
   const [customNote, setCustomNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -30,15 +30,17 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
   );
   const isVip = normalizedSpaceType === 'vip';
   const isCabin = normalizedSpaceType === 'cabin';
+  const isExplicitDining = ['table', 'cabin', 'vip'].includes(normalizedSpaceType);
   const isHotel = !isCounter && !isCinema && !isVip && !isCabin && (
     normalizedSpaceType === 'room' ||
-    (normalizedSpaceType !== 'table' && (
+    (!isExplicitDining && (
       bizType === 'hotel_resort' ||
       bizService === 'hotel' ||
       bizService === 'in_room_dining'
     )) ||
     Boolean(tableNum && (tableNum.includes('Room') || tableNum.includes('🏨')))
   );
+  const resolvedSpaceType = normalizedSpaceType || (isCounter ? 'counter' : isCinema ? 'cinema_seat' : isHotel ? 'room' : 'table');
 
   const cleanNum = String(tableNum || '1').trim();
   const cleanSpaceLabel = isHotel
@@ -123,7 +125,7 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
     }
   ];
 
-  const cooldownKey = `touchqr_sr_cd_${String(slug || 'default').toLowerCase()}_${normalizedSpaceType || 'table'}_${cleanNum}`;
+  const cooldownKey = `touchqr_sr_cd_${String(slug || 'default').toLowerCase()}_${resolvedSpaceType}_${cleanNum}`;
 
   const handleSubmit = async (e) => {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
@@ -151,7 +153,7 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
       const res = await createServiceRequest({
         slug: slug || '',
         table_number: tableNum || '1',
-        space_type: spaceType,
+        space_type: resolvedSpaceType,
         table_token: cleanTok,
         request_type: reqLabel,
         note: String(customNote || '').slice(0, 255)

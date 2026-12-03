@@ -1691,7 +1691,7 @@ export default function CustomersView({
                 color: '#64748B',
                 lineHeight: 1.4
               }}>
-                🔒 Customer details are only captured when directly provided by the guest during table ordering or WhatsApp checkout. Activity is automatically pruned after {retentionDays} days.
+                🔒 Customer details are only captured when directly provided by the guest during {terms.isHotel ? 'room / dining' : terms.isCinema ? 'seat / concession' : terms.isQsr ? 'counter' : 'QR'} ordering or WhatsApp checkout. Activity is automatically pruned after {retentionDays} days.
               </div>
             </div>
 
