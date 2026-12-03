@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import Drawer from '../components/Drawer';
 import StatusBadge from '../components/StatusBadge';
-import { BUSINESS_TYPE_METADATA, BUSINESS_TYPE_ALIASES } from '../../../utils/businessTaxonomy';
+import { BUSINESS_TYPE_METADATA, BUSINESS_TYPE_ALIASES, resolveBusinessProfile } from '../../../utils/businessTaxonomy';
+import { SAAS_PLANS } from '../../../config/plans';
 import { formatTenantPlanDisplay, isLifetimeVipTenant } from '../../../utils/subscriptionState';
 import { safeStorageGet } from '../../../utils/chunkRecovery';
 import '../styles/SuperAdmin.css';
@@ -160,13 +161,14 @@ export default function TenantDetailsView({
     total_failed_payments: 0,
     transactions: []
   };
+  const planFallback = SAAS_PLANS[String(tenant.plan_tier || sub.plan_tier || 'pro').toLowerCase()] || {};
   const usage = t360Data?.usage || {
-    dishes: { current: resto.dish_count || 0, limit: 500, percentage: Math.min(100, Math.round(((resto.dish_count || 0) / 500) * 100)) },
-    categories: { current: resto.category_count || 0, limit: 50, percentage: Math.min(100, Math.round(((resto.category_count || 0) / 50) * 100)) },
-    tables: { current: Number(resto.total_tables || 0), limit: 100, percentage: Math.min(100, Math.round((Number(resto.total_tables || 0) / 100) * 100)) },
-    rooms: { current: Number(resto.total_rooms || 0), limit: 1000, percentage: 0 },
-    seats: { current: Number(resto.total_seats || 0), limit: 10000, percentage: 0 },
-    screens: { current: Number(resto.total_screens || 0), limit: 100, percentage: 0 },
+    dishes: { current: resto.dish_count || 0, limit: Number(planFallback.max_dishes ?? 500), percentage: Math.min(100, Math.round(((resto.dish_count || 0) / Math.max(1, Number(planFallback.max_dishes ?? 500))) * 100)) },
+    categories: { current: resto.category_count || 0, limit: Number(planFallback.max_categories ?? 50), percentage: Math.min(100, Math.round(((resto.category_count || 0) / Math.max(1, Number(planFallback.max_categories ?? 50))) * 100)) },
+    tables: { current: Number(resto.total_tables || 0), limit: Number(planFallback.max_tables ?? 100), percentage: Math.min(100, Math.round((Number(resto.total_tables || 0) / Math.max(1, Number(planFallback.max_tables ?? 100))) * 100)) },
+    rooms: { current: Number(resto.total_rooms || 0), limit: Number(planFallback.max_rooms ?? 1000), percentage: 0 },
+    seats: { current: Number(resto.total_seats || 0), limit: Number(planFallback.max_seats ?? 10000), percentage: 0 },
+    screens: { current: Number(resto.total_screens || 0), limit: Number(planFallback.max_screens ?? 100), percentage: 0 },
     cabins: Number(resto.total_cabins || 0),
     vip_tables: Number(resto.total_vip || 0),
     orders: resto.order_count || 0,
@@ -578,13 +580,19 @@ export default function TenantDetailsView({
             <div style={{ background: 'var(--sa-surface-subtle)', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--sa-border)', minWidth: 0 }}>
               <span style={{ fontSize: '0.70rem', color: 'var(--sa-text-muted)', fontWeight: 800, display: 'block' }}>FACILITY SPACES</span>
               <strong style={{ color: 'var(--sa-text-main)', fontSize: '0.88rem', marginTop: '2px', display: 'block' }}>
-                {(tenant.service_model === 'hotel' || canonicalBizType === 'hotel_resort')
-                  ? `🏨 ${usage.rooms?.current ?? (typeof usage.rooms === 'number' ? usage.rooms : Number(tenant.total_rooms || 0))} Rooms • 🪑 ${usage.tables?.current ?? (typeof usage.tables === 'number' ? usage.tables : Number(tenant.total_tables || 0))} Dining Tables`
-                  : (tenant.service_model === 'cinema' || canonicalBizType === 'cinema_theatre')
-                    ? `🎬 ${usage.screens?.current ?? (typeof usage.screens === 'number' ? usage.screens : Number(tenant.total_screens || 0))} Screens • 🎟️ ${usage.seats?.current ?? (typeof usage.seats === 'number' ? usage.seats : Number(tenant.total_seats || 0))} Seats`
-                    : tenant.service_model === 'counter'
-                      ? `🖥️ ${usage.counters?.current ?? (typeof usage.counters === 'number' ? usage.counters : Number(tenant.total_tables || 0))} Counters`
-                      : `🪑 ${usage.tables?.current ?? (typeof usage.tables === 'number' ? usage.tables : Number(tenant.total_tables || 0))} Tables • 🚪 ${usage.cabins?.current ?? (typeof usage.cabins === 'number' ? usage.cabins : Number(tenant.total_cabins || 0))} Cabins`}
+                {(() => {
+                  const facProfile = resolveBusinessProfile({ business_type: canonicalBizType, service_model: tenant.service_model });
+                  if (facProfile.service_model === 'hotel') {
+                    return `🏨 ${usage.rooms?.current ?? (typeof usage.rooms === 'number' ? usage.rooms : Number(tenant.total_rooms || 0))} Guest Rooms`;
+                  }
+                  if (facProfile.service_model === 'cinema') {
+                    return `🎬 ${usage.screens?.current ?? (typeof usage.screens === 'number' ? usage.screens : Number(tenant.total_screens || 0))} Screens • 🎟️ ${usage.seats?.current ?? (typeof usage.seats === 'number' ? usage.seats : Number(tenant.total_seats || 0))} Seats`;
+                  }
+                  if (tenant.service_model === 'counter') {
+                    return `🖥️ ${usage.counters?.current ?? (typeof usage.counters === 'number' ? usage.counters : Number(tenant.total_tables || 0))} Counters`;
+                  }
+                  return `🪑 ${usage.tables?.current ?? (typeof usage.tables === 'number' ? usage.tables : Number(tenant.total_tables || 0))} Tables • 🚪 ${usage.cabins?.current ?? (typeof usage.cabins === 'number' ? usage.cabins : Number(tenant.total_cabins || 0))} Cabins`;
+                })()}
               </strong>
             </div>
           </div>
@@ -915,10 +923,11 @@ export default function TenantDetailsView({
               </div>
             </div>
 
-            {/* Space Quota Bar (Hotel Rooms / Cinema Seats / Dining Tables) */}
+            {/* Space Quota Bar (Hotel Rooms / Cinema Screens & Seats / Dining Tables) */}
             {(() => {
-              const isHotel = tenant.service_model === 'hotel' || tenant.business_type === 'hotel_resort' || usage.primarySpace === 'rooms';
-              const isCinema = tenant.service_model === 'cinema' || tenant.business_type === 'cinema_theatre' || usage.primarySpace === 'seats';
+              const quotaProfile = resolveBusinessProfile({ business_type: tenant.business_type, service_model: tenant.service_model });
+              const isHotel = quotaProfile.service_model === 'hotel' || usage.primarySpace === 'rooms';
+              const isCinema = quotaProfile.service_model === 'cinema' || usage.primarySpace === 'seats';
               const spaceObj = isHotel ? (usage.rooms || usage.tables) : isCinema ? (usage.seats || usage.tables) : usage.tables;
               const spaceLabel = isHotel ? 'Hotel Rooms' : isCinema ? 'Auditorium Seats' : 'Dine-In Tables';
               const spaceColor = isHotel ? '#0284C7' : isCinema ? '#7C3AED' : '#D97706';
@@ -926,20 +935,42 @@ export default function TenantDetailsView({
               const limitVal = spaceObj?.limit ?? 9999;
               const percentage = limitVal >= 9999 ? 100 : (spaceObj?.percentage ?? (limitVal > 0 ? Math.min(100, Math.round((currentCount / limitVal) * 100)) : 0));
 
+              const screensObj = usage.screens || { current: Number(tenant.total_screens || 0), limit: Number(planFallback.max_screens ?? 9999) };
+              const screensCurrent = screensObj.current ?? Number(tenant.total_screens || 0);
+              const screensLimit = screensObj.limit ?? 9999;
+              const screensPct = screensLimit >= 9999 ? 100 : (screensObj.percentage ?? (screensLimit > 0 ? Math.min(100, Math.round((screensCurrent / screensLimit) * 100)) : 0));
+
               return (
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', fontSize: '0.82rem', fontWeight: 800, marginBottom: '6px' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Store size={14} color={spaceColor} /> {spaceLabel}
-                    </span>
-                    <span style={{ color: spaceColor }}>
-                      {currentCount} / {limitVal >= 9999 ? 'Unlimited' : limitVal} {limitVal >= 9999 ? '(VIP)' : `(${percentage}%)`}
-                    </span>
+                <>
+                  {isCinema && (
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', fontSize: '0.82rem', fontWeight: 800, marginBottom: '6px' }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <Store size={14} color="#6366F1" /> Auditorium Screens
+                        </span>
+                        <span style={{ color: '#6366F1' }}>
+                          {screensCurrent} / {screensLimit >= 9999 ? 'Unlimited' : screensLimit} {screensLimit >= 9999 ? '(VIP)' : `(${screensPct}%)`}
+                        </span>
+                      </div>
+                      <div style={{ width: '100%', height: '8px', background: '#F1F5F9', borderRadius: '4px', overflow: 'hidden' }}>
+                        <div style={{ width: `${screensPct}%`, height: '100%', background: 'linear-gradient(90deg, #6366F1, #4F46E5)', borderRadius: '4px' }} />
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', fontSize: '0.82rem', fontWeight: 800, marginBottom: '6px' }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <Store size={14} color={spaceColor} /> {spaceLabel}
+                      </span>
+                      <span style={{ color: spaceColor }}>
+                        {currentCount} / {limitVal >= 9999 ? 'Unlimited' : limitVal} {limitVal >= 9999 ? '(VIP)' : `(${percentage}%)`}
+                      </span>
+                    </div>
+                    <div style={{ width: '100%', height: '8px', background: '#F1F5F9', borderRadius: '4px', overflow: 'hidden' }}>
+                      <div style={{ width: `${percentage}%`, height: '100%', background: `linear-gradient(90deg, ${spaceColor}, ${spaceColor})`, borderRadius: '4px' }} />
+                    </div>
                   </div>
-                  <div style={{ width: '100%', height: '8px', background: '#F1F5F9', borderRadius: '4px', overflow: 'hidden' }}>
-                    <div style={{ width: `${percentage}%`, height: '100%', background: `linear-gradient(90deg, ${spaceColor}, ${spaceColor})`, borderRadius: '4px' }} />
-                  </div>
-                </div>
+                </>
               );
             })()}
           </div>

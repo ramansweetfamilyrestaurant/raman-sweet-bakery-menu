@@ -2326,7 +2326,9 @@ export default function QrGeneratorView({
                     boxSizing: 'border-box'
                   }}>
                     <QrCode size={28} color="#94A3B8" />
-                    <span style={{ textAlign: 'center', fontSize: '0.66rem' }}>Configure tables to generate QR</span>
+                    <span style={{ textAlign: 'center', fontSize: '0.66rem' }}>
+                      {isCinema ? 'Configure screens & seats to generate QR' : isHotel ? 'Configure guest rooms to generate QR' : 'Configure tables to generate QR'}
+                    </span>
                   </div>
                 )}
               </div>
@@ -2755,7 +2757,7 @@ export default function QrGeneratorView({
                 <div style={{ fontSize: '0.78rem', color: '#991B1B', lineHeight: 1.45 }}>
                   <strong>Do you have a printed standee for this space?</strong>
                   <div style={{ marginTop: '4px' }}>
-                    Deleting <strong>{spaceToDelete.label}</strong> will immediately and permanently revoke its cryptographic QR signature. If a customer scans the physical standee on this table, they will get a <strong>"Space Not Found"</strong> error.
+                    Deleting <strong>{spaceToDelete.label}</strong> will immediately and permanently revoke its cryptographic QR signature. If a customer scans the physical standee {spaceToDelete.spaceType === 'cinema_seat' || isCinema ? 'at this seat' : spaceToDelete.spaceType === 'room' || isHotel ? 'in this room' : 'on this table'}, they will get a <strong>"Space Not Found"</strong> error.
                   </div>
                 </div>
               </div>

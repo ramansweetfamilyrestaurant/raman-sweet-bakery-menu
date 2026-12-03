@@ -25,8 +25,8 @@ export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceL
     if (isCounterSpace) {
       return isHi ? '⚡ टेकअवे काउंटर' : '⚡ Counter';
     }
-    const cMatch = str.match(/^S?(\d+)[- •]+(?:Row[- ]*)?([A-Za-z]+)[- •]+(?:Seat[- ]*)?(\d+)$/i) ||
-                   str.match(/Screen\s*(\d+)\s*[-•]\s*Row\s*([A-Za-z]+)\s*[-•]\s*Seat\s*(\d+)/i);
+    const cMatch = str.match(/^S?(\d+)[- •,_:]+(?:Row[- ]*)?([A-Za-z0-9]+)[- •,_:]+(?:Seat[- ]*)?(\d+)$/i) ||
+                   str.match(/Screen\s*(\d+)\s*[-•,|]\s*Row\s*([A-Za-z0-9]+)\s*[-•,|]\s*Seat\s*(\d+)/i);
     if (cMatch) {
       return `🎬 Screen ${cMatch[1]} • Row ${cMatch[2].toUpperCase()} • Seat ${cMatch[3]}`;
     }
@@ -35,12 +35,12 @@ export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceL
     const serviceModel = String(info?.service_model || '').toLowerCase();
 
     // 2. Cinema Seats
-    if (bizType === 'cinema_theatre' || serviceModel === 'cinema' || prefix === 'cinema_seat' || prefix === 'cinema' || prefix === 'seat') {
+    if (bizType === 'cinema_theatre' || serviceModel === 'cinema' || serviceModel === 'seat_service' || prefix === 'cinema_seat' || prefix === 'cinema' || prefix === 'seat' || normalizedSpace === 'cinema_seat' || normalizedSpace === 'cinema') {
       return str.toLowerCase().startsWith('screen') ? `🎬 ${str}` : `🎬 Seat ${str.replace(/^seat\s*#?/i, '')}`;
     }
 
     // 3. Hotel Rooms
-    if (bizType === 'hotel_resort' || serviceModel === 'hotel' || prefix === 'room' || /^room\s*#?\d+/i.test(str)) {
+    if (normalizedSpace !== 'table' && normalizedSpace !== 'cabin' && normalizedSpace !== 'vip' && (bizType === 'hotel_resort' || serviceModel === 'hotel' || serviceModel === 'in_room_dining' || prefix === 'room' || normalizedSpace === 'room' || /^room\s*#?\d+/i.test(str))) {
       return `🏨 Room ${str.replace(/^room\s*#?/i, '')}`;
     }
 

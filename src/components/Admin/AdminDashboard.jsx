@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspens
 import { fetchCategories, fetchDishes, toggleDishAvailability, toggleCategoryActive, reorderCategories, deleteDish, deleteCategory, fetchRestaurantInfo, updateDishPrice, fetchAnnouncements, fetchAdminOrders, updateOrderStatus, uploadImage, fetchServiceRequests, resolveServiceRequest, approvePresenceRequest, rejectPresenceRequest, fetchAdminAnalytics, exportAdminAnalyticsCSV, exportAdminAnalyticsXLSX, fetchAdminCombos, createCombo, updateCombo, deleteCombo, toggleComboAvailability, optimizeDatabase, updateTenantSettings, generateQrTokensApi } from '../../api/client';
 import { getPlanDetails, getPlansForIndustry } from '../../config/plans';
 import { normalizeSpaceType, normalizeSpaceNumber } from '../../utils/qrSecurity';
-import { getSpaceConfig } from '../../utils/businessTaxonomy';
+import { getSpaceConfig, resolveBusinessProfile } from '../../utils/businessTaxonomy';
 import { resolveTenantCapabilities } from '../../utils/planCapabilities';
 import { soundManager, unlockNotificationSound, playKitchenSiren, stopKitchenSiren, playPresenceAlert, stopPresenceAlert, playWaiterAlert, stopWaiterAlert, subscribeAudioState, isNotificationSoundReady } from '../../utils/soundManager';
 import { ensureAdminPushSubscription, registerTouchQrServiceWorker, removeAdminPushSubscription, requestScreenWakeLock } from '../../utils/pushNotifications';
@@ -1106,7 +1106,7 @@ export default function AdminDashboard({
 
       if (presenceCalls.length > 0) {
         const latestCall = presenceCalls[0];
-        const formattedTbl = formatOrderLocation(latestCall, restaurantInfo || settingsForm) || `Table ${latestCall.table_number || '1'}`;
+        const formattedTbl = formatOrderLocation(latestCall, restaurantInfo || settingsForm);
         console.log('[SOUND_DEBUG] presence_request_detected', { id: latestCall.id, table: formattedTbl });
         if (orderAlarmEnabledRef.current) {
           playPresenceAlert();
@@ -1116,7 +1116,7 @@ export default function AdminDashboard({
       }
       if (waiterCalls.length > 0) {
         const latestCall = waiterCalls[0];
-        const notifLocation = formatOrderLocation(latestCall, restaurantInfo || settingsForm) || `Table ${latestCall.table_number || '1'}`;
+        const notifLocation = formatOrderLocation(latestCall, restaurantInfo || settingsForm);
         console.log('[SOUND_DEBUG] waiter_request_detected', { id: latestCall.id, type: latestCall.request_type, table: notifLocation });
         if (orderAlarmEnabledRef.current && presenceCalls.length === 0) {
           playWaiterAlert();
@@ -1470,8 +1470,8 @@ export default function AdminDashboard({
     const dashLine = '-'.repeat(colWidth) + '\n';
     const bizType = String(effectiveInfo?.business_type || '').toLowerCase();
     const svcModel = String(effectiveInfo?.service_model || '').toLowerCase();
-    const isHotel = bizType === 'hotel_resort' || svcModel === 'hotel';
-    const isCinema = bizType === 'cinema_theatre' || svcModel === 'cinema';
+    const isHotel = bizType === 'hotel_resort' || svcModel === 'hotel' || svcModel === 'in_room_dining';
+    const isCinema = bizType === 'cinema_theatre' || svcModel === 'cinema' || svcModel === 'seat_service';
     const spaceLoc = formatOrderLocation(order, effectiveInfo);
     const cleanToken = resolveTakeawayToken(order) || null;
 
@@ -1532,7 +1532,7 @@ export default function AdminDashboard({
       const isTakeaway = Boolean(order.token_display || order.token_number || order.counter_token || order.order_type === 'takeaway' || order.order_type === 'counter');
       const rawCust = (order.customer_name || '').trim();
       const isAutoName = !rawCust || /^(Takeaway Guest|Counter Customer|Valued Guest|Walk-in Guest)/i.test(rawCust) || (cleanToken && rawCust.includes(cleanToken));
-      const customerDisplayName = isAutoName ? (isTakeaway ? 'Walk-in Guest' : 'Dine-in Guest') : rawCust;
+      const customerDisplayName = isAutoName ? (isTakeaway ? 'Walk-in Guest' : isHotel ? 'In-Room Guest' : isCinema ? 'Cinema Guest' : 'Dine-in Guest') : rawCust;
       const cleanModeUpper = String(paymentMode || '').toUpperCase().trim();
       const isPaidMode = cleanModeUpper === 'CASH' || cleanModeUpper === 'CARD' || cleanModeUpper === 'UPI' || cleanModeUpper === 'UPI / QR' || cleanModeUpper === 'QR';
       const isUnsettledSlip = paymentMode === 'CHECK_SLIP' || (!order.is_settled && !isPaidMode);
@@ -1763,8 +1763,8 @@ export default function AdminDashboard({
     const spaceLoc = formatOrderLocation(order, mergedRestaurantInfo);
     const bizType = String(mergedRestaurantInfo?.business_type || '').toLowerCase();
     const svcModel = String(mergedRestaurantInfo?.service_model || '').toLowerCase();
-    const isHotel = bizType === 'hotel_resort' || svcModel === 'hotel';
-    const isCinema = bizType === 'cinema_theatre' || svcModel === 'cinema';
+    const isHotel = bizType === 'hotel_resort' || svcModel === 'hotel' || svcModel === 'in_room_dining';
+    const isCinema = bizType === 'cinema_theatre' || svcModel === 'cinema' || svcModel === 'seat_service';
     const ticketTitle = isHotel ? 'IN-ROOM DINING TICKET' : isCinema ? 'CONCESSION DISPATCH TICKET' : 'KITCHEN ORDER TICKET';
 
     parsedItems.forEach(i => {
@@ -1934,15 +1934,15 @@ export default function AdminDashboard({
     const halfGstRateLabel = `${Number(gstRate || 5) / 2}%`;
     const bizType = String(mergedRestaurantInfo?.business_type || '').toLowerCase();
     const svcModel = String(mergedRestaurantInfo?.service_model || '').toLowerCase();
-    const isHotel = bizType === 'hotel_resort' || svcModel === 'hotel';
-    const isCinema = bizType === 'cinema_theatre' || svcModel === 'cinema';
+    const isHotel = bizType === 'hotel_resort' || svcModel === 'hotel' || svcModel === 'in_room_dining';
+    const isCinema = bizType === 'cinema_theatre' || svcModel === 'cinema' || svcModel === 'seat_service';
     const cleanAddress = formatCleanAddress(mergedRestaurantInfo?.address);
 
     const isTakeaway = Boolean(order.token_display || order.token_number || order.counter_token || order.order_type === 'takeaway' || order.order_type === 'counter');
     const cleanToken = resolveTakeawayToken(order) || null;
     const rawCust = (order.customer_name || '').trim();
     const isAutoName = !rawCust || /^(Takeaway Guest|Counter Customer|Valued Guest|Walk-in Guest)/i.test(rawCust) || (cleanToken && rawCust.includes(cleanToken));
-    const customerDisplayName = isAutoName ? (isTakeaway ? 'Walk-in Guest' : 'Dine-in Guest') : rawCust;
+    const customerDisplayName = isAutoName ? (isTakeaway ? 'Walk-in Guest' : isHotel ? 'In-Room Guest' : isCinema ? 'Cinema Guest' : 'Dine-in Guest') : rawCust;
 
     const cleanModeUpper = String(paymentMode || '').toUpperCase().trim();
     const isPaidMode = cleanModeUpper === 'CASH' || cleanModeUpper === 'CARD' || cleanModeUpper === 'UPI' || cleanModeUpper === 'UPI / QR' || cleanModeUpper === 'QR';
@@ -2866,7 +2866,14 @@ export default function AdminDashboard({
         return tblStr === `lounge ${tgtStr}` || tblStr === `vip lounge ${tgtStr}` || (tblStr.includes('lounge') && tblStr.includes(tgtStr)) || (tblStr.includes('vip') && tblStr.includes(tgtStr));
       }
       if (prefix === 'room') {
-        return tblStr === `room ${tgtStr}` || tblStr === `room no. ${tgtStr}` || (tblStr.includes('room') && tblStr.includes(tgtStr));
+        const isRoomOrd = String(o.order_type || '').toLowerCase() === 'room_service' || String(o.space_type || '').toLowerCase() === 'room' || (resolveBusinessProfile(latestForm).service_model === 'hotel' && String(o.space_type || '').toLowerCase() !== 'table');
+        const matchesRoomNum = (numStr) => (
+          tblStr === `room ${numStr}` ||
+          tblStr === `room no. ${numStr}` ||
+          tblStr === `room #${numStr}` ||
+          (isRoomOrd && tblStr === numStr)
+        );
+        return matchesRoomNum(tgtStr) || (String(targetNum) !== String(currentCount) && matchesRoomNum(String(currentCount).toLowerCase()));
       }
       return tblStr === tgtStr;
     });
@@ -3819,6 +3826,7 @@ export default function AdminDashboard({
     const activeTableNum = overrideNum || tableNumber || '1';
     const prefix = targetPrefix || settingsForm.table_prefix || restaurantInfo?.table_prefix || 'table';
     const isCinema = prefix === 'cinema_seat' || prefix === 'cinema';
+    const isHotel = prefix === 'room';
 
     if (!isCinema && prefix === 'table') {
       ensureTableCreated(activeTableNum);
@@ -4049,7 +4057,7 @@ export default function AdminDashboard({
             <div class="instruction-en">📱 POINT CAMERA AT QR TO ORDER</div>
             <div class="instruction-hi">कैमरे से स्कैन करें और खाना ऑर्डर करें</div>
             <div class="steps-bar">① Open Camera &nbsp;➔&nbsp; ② Scan QR &nbsp;➔&nbsp; ③ Order Food</div>
-            <div class="reassurance">✓ No App Required • Fast & Direct Contactless Dining</div>
+            <div class="reassurance">✓ No App Required • ${isCinema ? 'Fast & Direct In-Seat Ordering' : isHotel ? 'Fast & Direct In-Room Service' : 'Fast & Direct Contactless Dining'}</div>
             <div class="footer-info">
               ${safeAddress ? `<div>📍 ${safeAddress}</div>` : ''}
               ${safePhone ? `<div style="font-weight: 700; color: #0A2315;">📞 Phone: ${safePhone}</div>` : ''}
@@ -4065,7 +4073,14 @@ export default function AdminDashboard({
 
   const handlePrintAllQRs = async (targetPrefix = null, cinemaSeatsList = null) => {
     const prefix = targetPrefix || settingsForm.table_prefix || restaurantInfo?.table_prefix || 'table';
-    const isCinema = prefix === 'cinema_seat' || prefix === 'cinema';
+    const isCinema = prefix === 'cinema_seat' || prefix === 'cinema' || (!targetPrefix && resolveBusinessProfile({ ...(restaurantInfo || {}), ...(settingsForm || {}) }).service_model === 'cinema');
+
+    const pausedSpacesSet = new Set(
+      String(settingsForm?.inactive_spaces || '')
+        .split(',')
+        .map(s => s.trim().toLowerCase())
+        .filter(Boolean)
+    );
 
     const liveOrigin = resolveQrBaseOrigin();
     const currentName = escapeHtml(settingsForm.name || 'Digital Menu');
@@ -4075,7 +4090,14 @@ export default function AdminDashboard({
     const activeSlug = settingsForm.slug || restaurantInfo?.slug || '';
 
     if (isCinema) {
-      let activeSeats = Array.isArray(cinemaSeatsList) ? cinemaSeatsList.filter(s => s.active !== false) : [];
+      let activeSeats = Array.isArray(cinemaSeatsList)
+        ? cinemaSeatsList.filter(s => {
+            if (s.active === false || s.active === 0 || s.active === '0') return false;
+            if (s.screen_active === false || s.screen_active === 0 || s.screen_active === '0') return false;
+            const seatCode = `S${s.screen_number || '1'}-${s.row_label || 'A'}-${s.seat_number || '1'}`.toLowerCase();
+            return !pausedSpacesSet.has(`cinema_seat:${seatCode}`) && !pausedSpacesSet.has(seatCode);
+          })
+        : [];
       if (activeSeats.length === 0) {
         alert('No cinema seats found to print. Please configure seats first in Setup.');
         return;
@@ -4200,7 +4222,15 @@ export default function AdminDashboard({
     }
 
     const tableNumbers = [];
-    for (let t = 1; t <= totalCount; t++) tableNumbers.push(t);
+    for (let t = 1; t <= totalCount; t++) {
+      const spaceKey = `${paramName}:${t}`.toLowerCase();
+      if (pausedSpacesSet.has(spaceKey) || (paramName === 'table' && pausedSpacesSet.has(String(t)))) continue;
+      tableNumbers.push(t);
+    }
+    if (tableNumbers.length === 0) {
+      alert(`All ${spaceConfig.plural.toLowerCase()} are currently paused. Reactivate at least one space in QR Standees before printing.`);
+      return;
+    }
 
     let tokenLookup = {};
     try {
@@ -5159,14 +5189,14 @@ export default function AdminDashboard({
                       </div>
                       <div style={{ color: '#C7D2FE', fontSize: '0.80rem', marginTop: '2px' }}>
                         {serviceRequests.filter(r => r.request_type === 'presence_verification' && r.status === 'pending').map(r => (
-                          formatOrderLocation(r, mergedRestaurantInfo) || `Table ${r.table_number || '1'}`
+                          formatOrderLocation(r, mergedRestaurantInfo)
                         )).join(', ')} • Guest waiting to place order. Approve to confirm physical presence.
                       </div>
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     {serviceRequests.filter(r => r.request_type === 'presence_verification' && r.status === 'pending').map(req => {
-                      const tblLabel = formatOrderLocation(req, mergedRestaurantInfo) || `Table ${req.table_number || '1'}`;
+                      const tblLabel = formatOrderLocation(req, mergedRestaurantInfo);
                       const isProcessing = Boolean(processingBannerReqIds[req.id]);
                       return (
                         <div key={req.id} style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
@@ -5757,7 +5787,7 @@ export default function AdminDashboard({
               <div style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--adm-primary)' }}>
                 {acceptRoutingModal.token_display
                   ? `⚡ Takeaway • Token ${acceptRoutingModal.token_display}`
-                  : (((String(acceptRoutingModal.table_number || '').trim().toLowerCase() === 'counter') || (String(acceptRoutingModal.space_type || '').trim().toLowerCase() === 'counter')) ? '⚡ Billing Counter' : `Table ${acceptRoutingModal.table_number || 'Takeaway'}`)
+                  : (((String(acceptRoutingModal.table_number || '').trim().toLowerCase() === 'counter') || (String(acceptRoutingModal.space_type || '').trim().toLowerCase() === 'counter')) ? '⚡ Billing Counter' : (formatOrderLocation(acceptRoutingModal, mergedRestaurantInfo) || 'Takeaway'))
                 } • {formatOrderLabel(acceptRoutingModal)}
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--adm-muted)', marginTop: '2px' }}>

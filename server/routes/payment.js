@@ -8,7 +8,7 @@ import { createCashfreeSubscriptionSession, fetchCashfreeSubscriptionStatus, get
 import { createOneTimeAuthCode } from '../services/authCodeService.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { registrationRateLimiter } from '../middleware/rateLimiters.js';
-import { resolveBusinessCategoryFromType } from '../config/businessTaxonomy.js';
+import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
 import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
 
@@ -166,13 +166,16 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
     }
 
     // 🛡️ Validate Plan Industry against Business Vertical
-    const cleanBizType = (business_type || '').trim().toLowerCase() || 'restaurant';
+    const preRegProfile = resolveBusinessProfile({
+      business_type: business_type || undefined,
+      service_model: req.body.service_model || undefined
+    });
+    const cleanBizType = preRegProfile.business_type;
     const planIndustry = (dbPlan.industry || 'restaurant').toLowerCase();
-    const bizCategory = resolveBusinessCategoryFromType ? resolveBusinessCategoryFromType(cleanBizType) : 'restaurant';
-    const expectedIndustry = (bizCategory === 'hotel' || cleanBizType === 'hotel_resort') 
-      ? 'hotel' 
-      : (bizCategory === 'cinema' || cleanBizType === 'cinema_theatre') 
-        ? 'cinema' 
+    const expectedIndustry = preRegProfile.service_model === 'hotel'
+      ? 'hotel'
+      : preRegProfile.service_model === 'cinema'
+        ? 'cinema'
         : 'restaurant';
 
     if (planIndustry !== expectedIndustry) {
@@ -183,17 +186,41 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
     }
 
     // 🛡️ Validate Venue Capacities (Non-negative integers within Plan Quotas)
-    const reqTables = Number(total_tables) || 0;
-    const reqCabins = Number(req.body.total_cabins) || 0;
-    const reqRooms = Number(total_rooms) || 0;
-    const reqVip = Number(req.body.total_vip) || 0;
-    const reqScreens = Number(total_screens) || 0;
-    const reqSeats = Number(total_seats) || 0;
+    const parseCapField = (val) => {
+      if (val === undefined || val === null || val === '') return 0;
+      if (typeof val === 'boolean') return NaN;
+      return Number(val);
+    };
+    const reqTables = parseCapField(total_tables);
+    const reqCabins = parseCapField(req.body.total_cabins);
+    const reqRooms = parseCapField(total_rooms);
+    const reqVip = parseCapField(req.body.total_vip);
+    const reqScreens = parseCapField(total_screens);
+    const reqSeats = parseCapField(total_seats);
 
-    if ([reqTables, reqCabins, reqRooms, reqVip, reqScreens, reqSeats].some(n => !Number.isInteger(n) || n < 0)) {
+    if ([reqTables, reqCabins, reqRooms, reqVip, reqScreens, reqSeats].some(n => !Number.isInteger(n) || n < 0 || n > 9999)) {
       return res.status(400).json({
         error: 'invalid_capacity',
-        message: 'Space capacities must be valid non-negative whole numbers.'
+        message: 'Space capacities must be valid non-negative whole numbers between 0 and 9999.'
+      });
+    }
+
+    if (expectedIndustry === 'hotel' && (reqTables > 0 || reqCabins > 0 || reqVip > 0 || reqScreens > 0 || reqSeats > 0)) {
+      return res.status(400).json({
+        error: 'invalid_capacity',
+        message: 'Tables, cabins, VIP spaces, and cinema fields cannot be configured for a Hotel & Resort account.'
+      });
+    }
+    if (expectedIndustry === 'cinema' && (reqTables > 0 || reqCabins > 0 || reqVip > 0 || reqRooms > 0)) {
+      return res.status(400).json({
+        error: 'invalid_capacity',
+        message: 'Tables, cabins, VIP spaces, and hotel rooms cannot be configured for a Cinema & Theatre account.'
+      });
+    }
+    if (expectedIndustry === 'restaurant' && (reqRooms > 0 || reqScreens > 0 || reqSeats > 0)) {
+      return res.status(400).json({
+        error: 'invalid_capacity',
+        message: 'Hotel rooms and cinema auditorium spaces cannot be configured for a Restaurant account.'
       });
     }
 
@@ -472,8 +499,12 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
     const expiryDateISO = isTrialMode ? trialEndsAt : new Date(now.getTime() + 30 * 86400 * 1000).toISOString();
     const nowISO = now.toISOString();
 
-    const effectiveBiz = regData.business_type || 'restaurant';
-    const regCategory = resolveBusinessCategoryFromType(effectiveBiz);
+    const finProfile = resolveBusinessProfile({
+      business_type: regData.business_type || undefined,
+      service_model: regData.service_model || undefined
+    });
+    const effectiveBiz = finProfile.business_type;
+    const regCategory = finProfile.service_model;
 
     const isMandateActive = (statusStr === 'ACTIVE' || statusStr === 'COMPLETED');
     const mandateStatus = isMandateActive ? 'active' : 'bank_approval_pending';
@@ -646,11 +677,8 @@ const handleCreateSubscription = async (req, res) => {
     }
 
     // 🛡️ Industry Vertical Validation
-    const restoService = String(resto.service_model || '').toLowerCase();
-    const restoBiz = String(resto.business_type || '').toLowerCase();
-    const isHotel = restoService === 'hotel' || restoBiz === 'hotel_resort';
-    const isCinema = restoService === 'cinema' || restoService === 'seat_service' || restoBiz === 'cinema_theatre';
-    const tenantIndustry = isHotel ? 'hotel' : (isCinema ? 'cinema' : 'restaurant');
+    const subProfile = resolveBusinessProfile(resto || {});
+    const tenantIndustry = subProfile.service_model === 'hotel' ? 'hotel' : (subProfile.service_model === 'cinema' ? 'cinema' : 'restaurant');
     const planIndustry = String(dbPlan.industry || 'restaurant').toLowerCase();
     if (planIndustry !== tenantIndustry) {
       return res.status(403).json({
@@ -1825,11 +1853,8 @@ router.post('/change-plan', authenticateToken, requireAdminRole, async (req, res
       });
     }
 
-    const restoService = (currentRestoForPlan.service_model || '').toLowerCase();
-    const restoBiz = (currentRestoForPlan.business_type || '').toLowerCase();
-    const isHotel = restoService === 'hotel' || restoBiz === 'hotel_resort';
-    const isCinema = restoService === 'cinema' || restoService === 'seat_service' || restoBiz === 'cinema_theatre';
-    const tenantIndustry = isHotel ? 'hotel' : (isCinema ? 'cinema' : 'restaurant');
+    const changePlanProfile = resolveBusinessProfile(currentRestoForPlan || {});
+    const tenantIndustry = changePlanProfile.service_model === 'hotel' ? 'hotel' : (changePlanProfile.service_model === 'cinema' ? 'cinema' : 'restaurant');
 
     const planIndustry = (targetPlan.industry || 'restaurant').toLowerCase();
     if (planIndustry !== tenantIndustry) {

@@ -390,12 +390,17 @@ const OrdersView = React.memo(function OrdersView({
     }
 
     // Cinema seat format (e.g. Screen 1 - Row A - Seat 5, or S1-A-5)
-    const cMatch = raw.match(/^(?:screen\s*(\d+)[\s\-_•|]+row\s*([a-zA-Z]+)[\s\-_•|]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z]+)[\-_:](\d+))/i);
+    const cMatch = raw.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:,]([a-zA-Z0-9]+)[\-_:,](\d+))/i);
     if (cMatch) {
-      const screen = cMatch[1] || cMatch[4];
+      const screen = String(parseInt(cMatch[1] || cMatch[4], 10));
       const row = (cMatch[2] || cMatch[5]).toUpperCase();
-      const seat = cMatch[3] || cMatch[6];
+      const seat = String(parseInt(cMatch[3] || cMatch[6], 10));
       return { space_type: 'cinema_seat', space_number: `S${screen}-${row}-${seat}` };
+    }
+
+    if (expType === 'cinema_seat' || expType === 'cinema') {
+      const seatOnly = raw.replace(/^seat\s*#?/i, '').trim() || raw;
+      return { space_type: 'cinema_seat', space_number: /^\d+$/.test(seatOnly) ? String(parseInt(seatOnly, 10)) : seatOnly };
     }
 
     if (expType === 'cabin' || expType === 'vip' || expType === 'room' || expType === 'table') {
@@ -405,14 +410,14 @@ const OrdersView = React.memo(function OrdersView({
 
     const numOnly = raw.replace(/\D/g, '') || raw;
     if (numOnly) {
-      return { space_type: isHotel ? 'room' : 'table', space_number: String(numOnly) };
+      return { space_type: isHotel ? 'room' : isCinema ? 'cinema_seat' : 'table', space_number: String(numOnly) };
     }
 
     if (orderType === 'takeaway' || order.token_display || order.token_number) {
       return { space_type: 'counter', space_number: 'COUNTER' };
     }
 
-    return { space_type: isHotel ? 'room' : 'table', space_number: String(numOnly) };
+    return { space_type: isHotel ? 'room' : isCinema ? 'cinema_seat' : 'table', space_number: String(numOnly) };
   };
 
   const parseServiceReqSpaceLocation = (req) => {
@@ -423,8 +428,16 @@ const OrdersView = React.memo(function OrdersView({
     if (expType === 'counter' || /^counter(?:\s*[:#\-]\s*counter)?$/i.test(raw)) {
       return { space_type: 'counter', space_number: 'COUNTER' };
     }
-    if (expType === 'cinema_seat' || expType === 'cinema' || /^(?:screen\s*\d+|seat\b|s?\d+[\-_:][a-z0-9]+[\-_:]\d+)/i.test(raw)) {
-      return { space_type: 'cinema_seat', space_number: raw };
+    if (expType === 'cinema_seat' || expType === 'cinema' || /^(?:screen\s*\d+|seat\b|s?\d+[\-_:,][a-z0-9]+[\-_:,]\d+)/i.test(raw)) {
+      const cMatch = raw.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:,]([a-zA-Z0-9]+)[\-_:,](\d+))/i);
+      if (cMatch) {
+        const sc = String(parseInt(cMatch[1] || cMatch[4], 10));
+        const rw = (cMatch[2] || cMatch[5]).toUpperCase();
+        const st = String(parseInt(cMatch[3] || cMatch[6], 10));
+        return { space_type: 'cinema_seat', space_number: `S${sc}-${rw}-${st}` };
+      }
+      const seatOnly = raw.replace(/^seat\s*#?/i, '').trim() || raw;
+      return { space_type: 'cinema_seat', space_number: /^\d+$/.test(seatOnly) ? String(parseInt(seatOnly, 10)) : seatOnly };
     }
     if (/^cabin\s*#?\s*(\d+)/i.test(raw)) {
       const m = raw.match(/^cabin\s*#?\s*(\d+)/i);
@@ -456,7 +469,58 @@ const OrdersView = React.memo(function OrdersView({
   // PHYSICAL SPACE INVENTORY & LIVE OCCUPANCY MAP
   // ----------------------------------------------------
   const spaceInventory = useMemo(() => {
-    if (isCinema) return [];
+    if (isCinema) {
+      const spaces = [];
+      const activeScreenSet = new Set(
+        (cinemaScreens || [])
+          .filter(sc => sc.active !== false && sc.active !== 0 && sc.active !== '0')
+          .map(sc => Number(sc.screen_number))
+      );
+      const activeSeats = (cinemaSeats || []).filter(st =>
+        st.active !== false && st.active !== 0 && st.active !== '0' &&
+        st.screen_active !== false && st.screen_active !== 0 && st.screen_active !== '0' &&
+        ((cinemaScreens || []).length === 0 || activeScreenSet.has(Number(st.screen_number)))
+      );
+
+      if (activeSeats.length > 0) {
+        activeSeats.forEach((seat) => {
+          const sNum = Number(seat.screen_number || 1);
+          const rLabel = String(seat.row_label || 'A').trim().toUpperCase();
+          const stNum = Number(seat.seat_number || 1);
+          const seatCode = `S${sNum}-${rLabel}-${stNum}`;
+          spaces.push({
+            id: `cinema_seat_${seatCode}`,
+            space_type: 'cinema_seat',
+            space_number: seatCode,
+            category: 'cinema_seat',
+            screen_number: sNum,
+            label: `S${sNum} • ${rLabel}-${stNum}`,
+            displayLabel: `🎬 Screen ${sNum} • Row ${rLabel} • Seat ${stNum}`,
+            icon: '🎬',
+            prefix: 'Seat'
+          });
+        });
+      } else {
+        const rawSeats = restaurantInfo?.total_seats ?? settingsForm?.total_seats;
+        const seatCount = (rawSeats !== undefined && rawSeats !== null && !isNaN(Number(rawSeats)))
+          ? Math.max(0, Math.floor(Number(rawSeats)))
+          : 0;
+        for (let i = 1; i <= seatCount; i++) {
+          const num = String(i);
+          spaces.push({
+            id: `cinema_seat_${num}`,
+            space_type: 'cinema_seat',
+            space_number: num,
+            category: 'cinema_seat',
+            label: `SEAT ${num}`,
+            displayLabel: `🎬 SEAT ${num}`,
+            icon: '🎬',
+            prefix: 'Seat'
+          });
+        }
+      }
+      return spaces;
+    }
     if (isHotel) {
       const rawRooms = restaurantInfo?.total_rooms ?? settingsForm?.total_rooms;
       const roomCount = (rawRooms !== undefined && rawRooms !== null && !isNaN(Number(rawRooms)))
@@ -558,7 +622,7 @@ const OrdersView = React.memo(function OrdersView({
     }
 
     return spaces;
-  }, [isCinema, isHotel, effectiveBiz, capabilities?.counter_ordering_enabled, restaurantInfo?.total_tables, settingsForm?.total_tables, restaurantInfo?.total_cabins, settingsForm?.total_cabins, restaurantInfo?.total_vip, settingsForm?.total_vip, restaurantInfo?.total_rooms, settingsForm?.total_rooms, restaurantInfo?.counter_ordering_enabled, settingsForm?.counter_ordering_enabled]);
+  }, [isCinema, isHotel, effectiveBiz, capabilities?.counter_ordering_enabled, cinemaScreens, cinemaSeats, restaurantInfo?.total_seats, settingsForm?.total_seats, restaurantInfo?.total_tables, settingsForm?.total_tables, restaurantInfo?.total_cabins, settingsForm?.total_cabins, restaurantInfo?.total_vip, settingsForm?.total_vip, restaurantInfo?.total_rooms, settingsForm?.total_rooms, restaurantInfo?.counter_ordering_enabled, settingsForm?.counter_ordering_enabled]);
 
   // Operational State mapping per physical space (only computed when Floor Map is active)
   const spaceGrid = useMemo(() => {
@@ -724,7 +788,7 @@ const OrdersView = React.memo(function OrdersView({
 
     let spaceLabel = '';
     if (isCinema || spaceType === 'cinema_seat' || spaceType === 'cinema') {
-      const cMatch = str.match(/^(?:screen\s*(\d+)[\s\-•]+row\s*([a-z0-9]+)[\s\-•]+seat\s*(\d+)|s?(\d+)[\-_]([a-z0-9]+)[\-_](\d+))/i);
+      const cMatch = str.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:,]([a-z0-9]+)[\-_:,](\d+))/i);
       if (cMatch) {
         const sc = String(parseInt(cMatch[1] || cMatch[4], 10));
         const rw = (cMatch[2] || cMatch[5]).toUpperCase();
@@ -2118,7 +2182,7 @@ const OrdersView = React.memo(function OrdersView({
                                           alignItems: 'center',
                                           gap: '4px'
                                         }}
-                                        title="Print Table Check Slip (Guest bill review before settlement)"
+                                        title={isHotel ? 'Print Room Check Slip (Guest bill review before settlement)' : isCinema ? 'Print Order Check Slip' : 'Print Table Check Slip (Guest bill review before settlement)'}
                                       >
                                         <Receipt size={13} /> Slip
                                       </button>
@@ -2587,7 +2651,7 @@ const OrdersView = React.memo(function OrdersView({
                                       alignItems: 'center',
                                       gap: '4px'
                                     }}
-                                    title="Print Table Check Slip"
+                                    title={isHotel ? 'Print Room Check Slip' : isCinema ? 'Print Order Check Slip' : 'Print Table Check Slip'}
                                   >
                                     <Receipt size={14} /> Slip
                                   </button>
@@ -2733,6 +2797,7 @@ const OrdersView = React.memo(function OrdersView({
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', paddingBottom: '2px' }}>
             {[
               { id: 'all', label: `All Spaces (${spaceGrid.length})` },
+              { id: 'cinema_seat', label: `🎬 Seats (${spaceGrid.filter(s => s.category === 'cinema_seat').length})` },
               { id: 'room', label: `🏨 Rooms (${spaceGrid.filter(s => s.category === 'room').length})` },
               { id: 'table', label: `🍽️ Tables (${spaceGrid.filter(s => s.category === 'table').length})` },
               { id: 'cabin', label: `🛋️ Cabins (${spaceGrid.filter(s => s.category === 'cabin').length})` },
@@ -2788,7 +2853,7 @@ const OrdersView = React.memo(function OrdersView({
               </p>
               {onNavigateToSetup && (
                 <button
-                  onClick={() => onNavigateToSetup(isHotel ? 'profile' : 'general')}
+                  onClick={() => onNavigateToSetup(isHotel ? 'profile' : isCinema ? 'cinema' : 'general')}
                   style={{
                     marginTop: '8px',
                     padding: '8px 18px',
@@ -2804,7 +2869,7 @@ const OrdersView = React.memo(function OrdersView({
                     gap: '6px'
                   }}
                 >
-                  <span>{isHotel ? 'Configure Hotel Rooms' : 'Go to Setup'}</span>
+                  <span>{isHotel ? 'Configure Hotel Rooms' : isCinema ? 'Configure Cinema Screens' : 'Go to Setup'}</span>
                   <ChevronRight size={14} />
                 </button>
               )}
@@ -2973,7 +3038,7 @@ const OrdersView = React.memo(function OrdersView({
                                 alignItems: 'center',
                                 gap: '2px'
                               }}
-                              title="Print Table Check Slip (Guest bill review before settlement)"
+                              title={isHotel ? 'Print Room Check Slip (Guest bill review before settlement)' : isCinema ? 'Print Order Check Slip' : 'Print Table Check Slip (Guest bill review before settlement)'}
                             >
                               <Receipt size={12} /> Slip
                             </button>
@@ -3108,9 +3173,9 @@ const OrdersView = React.memo(function OrdersView({
                                     fontWeight: 800,
                                     cursor: 'pointer'
                                   }}
-                                  title="Food is ready in kitchen — mark served to table before billing"
+                                  title={isHotel ? 'Food is ready in kitchen — deliver to room before billing' : isCinema ? 'Concessions are ready — deliver to seat' : 'Food is ready in kitchen — mark served to table before billing'}
                                 >
-                                  🍽️ Serve
+                                  {isHotel ? '🛎️ Deliver' : isCinema ? '🎬 Deliver' : '🍽️ Serve'}
                                 </button>
                               );
                             }
@@ -3672,7 +3737,7 @@ const OrdersView = React.memo(function OrdersView({
 
                       <div style={{ fontSize: '0.67rem', color: '#0284C7', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
                         <span>💡</span>
-                        <span>Single-Click Settlement: Billing any round automatically completes all {selDetails.totalRoundsCount} rounds for this table together.</span>
+                        <span>Single-Click Settlement: Billing any round automatically completes all {selDetails.totalRoundsCount} rounds for this {isHotel ? 'room' : isCinema ? 'seat' : 'table'} together.</span>
                       </div>
                     </div>
                   );
@@ -3857,7 +3922,7 @@ const OrdersView = React.memo(function OrdersView({
                           justifyContent: 'center',
                           gap: '6px'
                         }}
-                        title="Print Table Check Slip for customer review"
+                        title={isHotel ? 'Print Room Check Slip for guest review' : isCinema ? 'Print Order Check Slip for customer review' : 'Print Table Check Slip for customer review'}
                       >
                         <Receipt size={15} />
                         <span>Print Bill Slip</span>
@@ -4165,7 +4230,13 @@ const OrdersView = React.memo(function OrdersView({
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
-              {[defaultRejectReason, 'Customer not present at table', 'Wrong table QR scanned', 'Suspicious / Remote order attempt', 'Other'].filter((v, i, a) => a.indexOf(v) === i).map(reason => (
+              {[
+                defaultRejectReason,
+                isHotel ? 'Guest not reachable in room' : isCinema ? 'Customer not present at seat' : 'Customer not present at table',
+                isHotel ? 'Wrong room QR scanned' : isCinema ? 'Wrong seat QR scanned' : 'Wrong table QR scanned',
+                'Suspicious / Remote order attempt',
+                'Other'
+              ].filter((v, i, a) => a.indexOf(v) === i).map(reason => (
                 <label key={reason} style={{
                   display: 'flex',
                   alignItems: 'center',

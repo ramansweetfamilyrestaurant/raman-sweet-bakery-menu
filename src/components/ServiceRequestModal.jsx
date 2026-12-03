@@ -6,7 +6,7 @@ import { safeStorageGet, safeStorageSet } from '../utils/chunkRecovery';
 
 const SERVICE_CALL_COOLDOWN_MS = 15000;
 
-export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess, spaceType = 'table', tableToken = '', lang = 'en' }) {
+export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess, spaceType = 'table', tableToken = '', lang = 'en', info = null }) {
   const [selectedType, setSelectedType] = useState('water');
   const [customNote, setCustomNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -17,11 +17,28 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
 
   const isHi = lang === 'hi';
   const normalizedSpaceType = String(spaceType || '').toLowerCase();
+  const bizType = String(info?.business_type || '').toLowerCase();
+  const bizService = String(info?.service_model || '').toLowerCase();
   const isCounter = normalizedSpaceType === 'counter' || String(tableNum || '').trim().toLowerCase() === 'counter';
-  const isCinema = !isCounter && (normalizedSpaceType === 'cinema' || normalizedSpaceType === 'cinema_seat' || Boolean(tableNum && (tableNum.includes('Screen') || tableNum.includes('Seat') || tableNum.includes('🎬'))));
-  const isHotel = !isCounter && !isCinema && (normalizedSpaceType === 'room' || Boolean(tableNum && (tableNum.includes('Room') || tableNum.includes('🏨'))));
+  const isCinema = !isCounter && (
+    normalizedSpaceType === 'cinema' ||
+    normalizedSpaceType === 'cinema_seat' ||
+    bizType === 'cinema_theatre' ||
+    bizService === 'cinema' ||
+    bizService === 'seat_service' ||
+    Boolean(tableNum && (tableNum.includes('Screen') || tableNum.includes('Seat') || tableNum.includes('🎬')))
+  );
   const isVip = normalizedSpaceType === 'vip';
   const isCabin = normalizedSpaceType === 'cabin';
+  const isHotel = !isCounter && !isCinema && !isVip && !isCabin && (
+    normalizedSpaceType === 'room' ||
+    (normalizedSpaceType !== 'table' && (
+      bizType === 'hotel_resort' ||
+      bizService === 'hotel' ||
+      bizService === 'in_room_dining'
+    )) ||
+    Boolean(tableNum && (tableNum.includes('Room') || tableNum.includes('🏨')))
+  );
 
   const cleanNum = String(tableNum || '1').trim();
   const cleanSpaceLabel = isHotel

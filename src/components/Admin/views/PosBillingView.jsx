@@ -23,7 +23,7 @@ import {
   ChevronDown
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { createAdminPosOrder } from '../../../api/client';
+import { createAdminPosOrder, fetchCinemaScreens, fetchCinemaSeats } from '../../../api/client';
 import { buildUpiPaymentUri, calculateBillDetails, getValidDishModifiers } from '../../../utils/billingHelper';
 import { resolveImageUrl, getDishImageUrl, getComboImageUrl } from '../../../utils/imageHelper';
 import { formatPriceNumber, getCurrencySymbol } from '../../../utils/currencyHelper.js';
@@ -31,7 +31,7 @@ import { isPosItemNonVeg } from '../../../utils/dietHelper.js';
 import { formatOrderLabel, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
 import { resolveComboMeta } from '../../../utils/comboHelper.js';
 import { isFlagEnabled } from '../../../utils/customerHelpers.js';
-import { isAuthoritativePureVeg } from '../../../utils/businessTaxonomy.js';
+import { isAuthoritativePureVeg, resolveBusinessProfile } from '../../../utils/businessTaxonomy.js';
 
 export default function PosBillingView({
   dishes = [],
@@ -218,7 +218,31 @@ export default function PosBillingView({
     });
   }, [orders]);
 
-  // Multi-vertical Dine-In Space Options (Tables, Rooms, Cabins, VIP, Cinema Seats)
+  const posProfile = useMemo(
+    () => resolveBusinessProfile({ ...(restaurantInfo || {}), ...(settingsForm || {}) }),
+    [restaurantInfo, settingsForm]
+  );
+  const isHotelPos = posProfile.service_model === 'hotel';
+  const isCinemaPos = posProfile.service_model === 'cinema';
+
+  const [posCinemaScreens, setPosCinemaScreens] = useState([]);
+  const [posCinemaSeats, setPosCinemaSeats] = useState([]);
+
+  useEffect(() => {
+    if (!isCinemaPos || !token) return;
+    let active = true;
+    Promise.all([
+      fetchCinemaScreens(token).catch(() => null),
+      fetchCinemaSeats(token).catch(() => null)
+    ]).then(([scRes, stRes]) => {
+      if (!active) return;
+      if (scRes?.screens) setPosCinemaScreens(scRes.screens);
+      if (stRes?.seats) setPosCinemaSeats(stRes.seats);
+    });
+    return () => { active = false; };
+  }, [isCinemaPos, token]);
+
+  // Multi-vertical Dine-In / Room / Seat Space Options (Tables, Rooms, Cabins, VIP, Cinema Seats)
   const dineInSpaceOptions = useMemo(() => {
     const merged = { ...(restaurantInfo || {}), ...(settingsForm || {}) };
     const options = [];
@@ -229,34 +253,75 @@ export default function PosBillingView({
     const seatCount = Number(merged.total_seats ?? 0) || 0;
     const rawPrefix = String(merged.table_prefix || 'Table').trim() || 'Table';
     const tablePrefixLabel = rawPrefix.charAt(0).toUpperCase() + rawPrefix.slice(1);
-    const hasOnlyTables = tableCount > 0 && roomCount === 0 && cabinCount === 0 && vipCount === 0 && seatCount === 0;
+    const hasOnlyTables = !isHotelPos && !isCinemaPos && tableCount > 0 && roomCount === 0 && cabinCount === 0 && vipCount === 0 && seatCount === 0;
+
+    if (isCinemaPos) {
+      const activeScreenSet = new Set(
+        (posCinemaScreens || [])
+          .filter(sc => sc.active !== false && sc.active !== 0 && sc.active !== '0')
+          .map(sc => Number(sc.screen_number))
+      );
+      const activeSeats = (posCinemaSeats || []).filter(st =>
+        st.active !== false && st.active !== 0 && st.active !== '0' &&
+        st.screen_active !== false && st.screen_active !== 0 && st.screen_active !== '0' &&
+        ((posCinemaScreens || []).length === 0 || activeScreenSet.has(Number(st.screen_number)))
+      );
+      if (activeSeats.length > 0) {
+        activeSeats.forEach((seat) => {
+          const sNum = Number(seat.screen_number || 1);
+          const rLabel = String(seat.row_label || 'A').trim().toUpperCase();
+          const stNum = Number(seat.seat_number || 1);
+          const code = `S${sNum}-${rLabel}-${stNum}`;
+          options.push({
+            value: code,
+            label: `Screen ${sNum} • Row ${rLabel} • Seat ${stNum}`,
+            space_type: 'cinema_seat'
+          });
+        });
+      } else {
+        const count = seatCount > 0 ? seatCount : 20;
+        for (let i = 1; i <= count; i++) {
+          options.push({ value: `Seat ${i}`, label: `Seat ${i}`, space_type: 'cinema_seat' });
+        }
+      }
+      return options;
+    }
+
+    if (isHotelPos) {
+      const count = roomCount > 0 ? roomCount : 20;
+      for (let i = 1; i <= count; i++) {
+        options.push({ value: `Room ${i}`, label: `Room ${i}`, space_type: 'room' });
+      }
+      return options;
+    }
 
     for (let i = 1; i <= tableCount; i++) {
       options.push({
         value: hasOnlyTables ? String(i) : `${tablePrefixLabel} ${i}`,
-        label: `${tablePrefixLabel} ${i}`
+        label: `${tablePrefixLabel} ${i}`,
+        space_type: 'table'
       });
     }
     for (let i = 1; i <= roomCount; i++) {
-      options.push({ value: `Room ${i}`, label: `Room ${i}` });
+      options.push({ value: `Room ${i}`, label: `Room ${i}`, space_type: 'room' });
     }
     for (let i = 1; i <= cabinCount; i++) {
-      options.push({ value: `Cabin ${i}`, label: `Cabin ${i}` });
+      options.push({ value: `Cabin ${i}`, label: `Cabin ${i}`, space_type: 'cabin' });
     }
     for (let i = 1; i <= vipCount; i++) {
-      options.push({ value: `VIP ${i}`, label: `VIP Lounge ${i}` });
+      options.push({ value: `VIP ${i}`, label: `VIP Lounge ${i}`, space_type: 'vip' });
     }
     for (let i = 1; i <= seatCount; i++) {
-      options.push({ value: `Seat ${i}`, label: `Seat ${i}` });
+      options.push({ value: `Seat ${i}`, label: `Seat ${i}`, space_type: 'cinema_seat' });
     }
 
     if (options.length === 0) {
       for (let i = 1; i <= 20; i++) {
-        options.push({ value: String(i), label: `${tablePrefixLabel} ${i}` });
+        options.push({ value: String(i), label: `${tablePrefixLabel} ${i}`, space_type: 'table' });
       }
     }
     return options;
-  }, [restaurantInfo, settingsForm]);
+  }, [restaurantInfo, settingsForm, isHotelPos, isCinemaPos, posCinemaScreens, posCinemaSeats]);
 
   useEffect(() => {
     if (dineInSpaceOptions.length > 0 && !dineInSpaceOptions.some(opt => opt.value === tableNumber)) {
@@ -266,10 +331,15 @@ export default function PosBillingView({
 
   const formatSpaceDisplayLabel = (rawSpace) => {
     const str = String(rawSpace || '').trim();
-    if (!str) return 'Table 1';
+    if (!str) return isHotelPos ? 'Room 1' : isCinemaPos ? 'Seat 1' : 'Table 1';
     const matched = dineInSpaceOptions.find(opt => opt.value === str);
     if (matched?.label) return matched.label;
-    return (/^\d+$/.test(str) || str.length <= 2) ? `Table ${str}` : str;
+    if (/^\d+$/.test(str)) {
+      if (isHotelPos) return `Room ${str}`;
+      if (isCinemaPos) return `Seat ${str}`;
+      return `Table ${str}`;
+    }
+    return str;
   };
 
   // Master dietary profile resolution (matches DishFormModal & MenuView canonical policy)
@@ -619,9 +689,11 @@ export default function PosBillingView({
         ...(it.dish.isCombo ? { type: 'combo', includes: it.dish.comboIncludes || '' } : {})
       }));
 
+      const selectedSpaceOpt = dineInSpaceOptions.find(opt => opt.value === tableNumber);
       const payload = {
         items: itemsPayload,
         order_type: orderType,
+        space_type: orderType === 'takeaway' ? 'counter' : (selectedSpaceOpt?.space_type || (isHotelPos ? 'room' : isCinemaPos ? 'cinema_seat' : 'table')),
         table_number: orderType === 'takeaway' ? 'Counter' : tableNumber,
         customer_name: customerName,
         customer_phone: customerPhone,
@@ -1819,14 +1891,14 @@ export default function PosBillingView({
                 gap: '5px'
               }}
             >
-              <span>🍽️ Dine-In</span>
+              <span>{isHotelPos ? '🏨 Room Service' : isCinemaPos ? '🎬 In-Seat Order' : '🍽️ Dine-In'}</span>
             </button>
           </div>
 
-          {/* If Dine-In selected, Multi-Vertical Space Selector */}
+          {/* If Dine-In / Room / Seat selected, Multi-Vertical Space Selector */}
           {orderType === 'dine_in' && (
             <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', background: '#F0FDF4', padding: '8px 12px', borderRadius: '8px', border: '1px solid #BBF7D0' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#166534', flexShrink: 0, whiteSpace: 'nowrap' }}>Select Space:</span>
+              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#166534', flexShrink: 0, whiteSpace: 'nowrap' }}>{isHotelPos ? 'Select Room:' : isCinemaPos ? 'Select Seat:' : 'Select Space:'}</span>
               <select
                 className="pos-compact-select"
                 value={tableNumber}

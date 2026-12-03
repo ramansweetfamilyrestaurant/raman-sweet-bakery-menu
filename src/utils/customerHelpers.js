@@ -75,7 +75,7 @@ export function parseCustomerSpaceFromLocation(searchStr = '', pathnameStr = '')
     if (parts.length >= 2) {
       const lastPart = parts[parts.length - 1];
       const prevPart = parts[parts.length - 2].toLowerCase();
-      if (prevPart === 'cinema' || prevPart === 'seat') {
+      if (prevPart === 'cinema' || prevPart === 'seat' || prevPart === 'cinema_seat') {
         type = 'cinema_seat';
         num = normalizeSpaceNumber(lastPart);
       } else if (prevPart === 'counter' || prevPart === 'takeaway' || lastPart.toLowerCase() === 'counter' || lastPart.toLowerCase() === 'takeaway') {
@@ -120,8 +120,15 @@ export function isCustomerSpaceValid({ currentTableNum, currentSpaceType, hasVal
   }
 
   if (activeType === 'cinema_seat') {
-    const cMatch = String(currentTableNum).match(/^(?:screen\s*(\d+)[\s\-_•|]+row\s*([a-zA-Z0-9]+)[\s\-_•|]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z0-9]+)[\-_:](\d+))/i);
-    return Boolean(cMatch);
+    const cMatch = String(currentTableNum).match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:,]([a-zA-Z0-9]+)[\-_:,](\d+))/i);
+    if (!cMatch) return false;
+    const screenNum = parseInt(cMatch[1] || cMatch[4], 10);
+    if (!Number.isInteger(screenNum) || screenNum <= 0) return false;
+    const maxScreens = Number(info?.total_screens);
+    if (Number.isFinite(maxScreens) && maxScreens > 0 && screenNum > maxScreens) {
+      return false;
+    }
+    return true;
   }
 
   const trimmed = String(currentTableNum).trim();

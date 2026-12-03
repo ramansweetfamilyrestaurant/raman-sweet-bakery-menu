@@ -610,7 +610,7 @@ export default function BillingView({
         { name: 'Movie Interval Express Rush Mode', enabled: Boolean(resolvedCaps?.interval_rush_mode_enabled), benefit: 'Prioritize fast-prep snacks and drinks during 10-minute intervals' },
         { name: 'In-Seat Runner Dispatch Terminal', enabled: Boolean(resolvedCaps?.seat_runner_dispatch_enabled), benefit: 'Dispatch usher and runner staff directly to auditorium seat rows' }
       ] : []),
-      ...(!isHotel && !isCinema ? [{ name: 'Dual Printer Routing', enabled: Boolean(resolvedCaps?.dual_printer_enabled), benefit: 'Route kitchen tickets to kitchen and bills to counter' }] : []),
+      { name: 'Dual Printer Routing', enabled: Boolean(resolvedCaps?.dual_printer_enabled), benefit: 'Route kitchen tickets to kitchen and bills to counter' },
       { name: 'Sales Analytics & Heatmaps', enabled: true, benefit: 'Daily trends, revenue summaries, and peak hour matrix' },
       { name: 'CSV & Excel Report Export', enabled: Boolean(resolvedCaps?.analytics_export_enabled), benefit: 'Download RFC 4180 CSV & XLSX spreadsheets' },
       { name: '5% GST Tax Invoicing', enabled: Boolean(resolvedCaps?.gst_invoice_enabled), benefit: 'Automatic CGST/SGST tax calculation on orders' },
@@ -629,10 +629,13 @@ export default function BillingView({
       const feats = p.features || {};
       const isEnterprise = k.includes('enterprise');
       const isBasic = k === 'basic' || k.endsWith('_basic') || k.endsWith('basic');
-      const whatsappEnabled = p.whatsapp_ordering_enabled ?? p.whatsapp_enabled ?? feats.whatsapp_ordering ?? !isBasic;
-      const counterEnabled = p.counter_ordering_enabled ?? feats.counter_ordering ?? !isBasic;
-      const directEnabled = p.direct_ordering_enabled ?? feats.direct_ordering ?? isEnterprise;
-      const kdsEnabled = p.kds_enabled ?? feats.kds ?? !isBasic;
+      const whatsappEnabled = p.whatsapp_ordering_enabled ?? p.whatsapp_enabled ?? feats.whatsapp_ordering_enabled ?? feats.whatsapp_enabled ?? feats.whatsapp_ordering ?? !isBasic;
+      const counterEnabled = p.counter_ordering_enabled ?? feats.counter_ordering_enabled ?? feats.counter_ordering ?? !isBasic;
+      const directEnabled = p.direct_ordering_enabled ?? feats.direct_ordering_enabled ?? feats.direct_ordering ?? isEnterprise;
+      const kdsEnabled = p.kds_enabled ?? feats.kds_enabled ?? feats.kds ?? !isBasic;
+      const amenitiesEnabled = p.amenities_booking_enabled ?? feats.amenities_booking_enabled ?? feats.amenities_booking ?? (isHotel ? true : directEnabled);
+      const intervalRushEnabled = p.interval_rush_mode_enabled ?? feats.interval_rush_mode_enabled ?? feats.interval_rush_mode ?? (isCinema ? true : !isBasic);
+      const runnerDispatchEnabled = p.seat_runner_dispatch_enabled ?? feats.seat_runner_dispatch_enabled ?? feats.seat_runner_dispatch ?? (isCinema ? true : directEnabled);
       return {
         ...p,
         max_tables: p.max_tables ?? p.maxTables ?? 9999,
@@ -644,7 +647,10 @@ export default function BillingView({
         whatsapp_enabled: Boolean(whatsappEnabled),
         counter_ordering_enabled: Boolean(counterEnabled),
         direct_ordering_enabled: Boolean(directEnabled),
-        kds_enabled: Boolean(kdsEnabled)
+        kds_enabled: Boolean(kdsEnabled),
+        amenities_booking_enabled: Boolean(amenitiesEnabled),
+        interval_rush_mode_enabled: Boolean(intervalRushEnabled),
+        seat_runner_dispatch_enabled: Boolean(runnerDispatchEnabled)
       };
     };
     const raw = (plansCatalog.length > 0 ? plansCatalog : Object.values(SAAS_PLANS)).map(normalizePlanEntry);
@@ -1291,7 +1297,25 @@ export default function BillingView({
                 </div>
               </div>
 
-              {/* Spaces / Tables */}
+              {/* Spaces / Tables / Rooms / Screens & Seats */}
+              {isCinema && (
+                <div style={{ background: '#FAF8F5', borderRadius: '12px', padding: '14px 16px', border: '1px solid #EAE5DF' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '6px' }}>
+                    <span style={{ fontWeight: 700, color: '#0F172A' }}>🎬 Audi Screens</span>
+                    <strong style={{ color: '#064E3B' }}>{screensCount} / {maxScreens >= 9999 ? 'Unlimited' : maxScreens}</strong>
+                  </div>
+                  <div style={{ width: '100%', height: '6px', background: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
+                    <div style={{
+                      width: maxScreens >= 9999
+                        ? (screensCount > 0 ? `${Math.min(30, Math.max(12, Math.round(screensCount * 5)))}%` : '0%')
+                        : `${Math.min(100, Math.round((screensCount / Math.max(1, maxScreens)) * 100))}%`,
+                      height: '100%',
+                      background: maxScreens >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#064E3B',
+                      borderRadius: '3px'
+                    }} />
+                  </div>
+                </div>
+              )}
               <div style={{ background: '#FAF8F5', borderRadius: '12px', padding: '14px 16px', border: '1px solid #EAE5DF' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '6px' }}>
                   <span style={{ fontWeight: 700, color: '#0F172A' }}>{primarySpaceIcon} {primarySpaceLabel}</span>
@@ -1657,8 +1681,8 @@ export default function BillingView({
                             <span style={{ color: plan.direct_ordering_enabled ? '#334155' : '#94A3B8' }}>In-Room Guest Food Ordering</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
-                            {plan.direct_ordering_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
-                            <span style={{ color: plan.direct_ordering_enabled ? '#334155' : '#94A3B8' }}>Room Service & Butler Calls</span>
+                            {plan.amenities_booking_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
+                            <span style={{ color: plan.amenities_booking_enabled ? '#334155' : '#94A3B8' }}>Room Service & Butler Calls</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
                             {plan.kds_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
@@ -1680,12 +1704,12 @@ export default function BillingView({
                             <span style={{ color: plan.counter_ordering_enabled ? '#334155' : '#94A3B8' }}>Concessions Quick POS & Token Billing</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
-                            {plan.direct_ordering_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
-                            <span style={{ color: plan.direct_ordering_enabled ? '#334155' : '#94A3B8' }}>In-Seat Direct Delivery (Row + Seat QR)</span>
+                            {plan.seat_runner_dispatch_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
+                            <span style={{ color: plan.seat_runner_dispatch_enabled ? '#334155' : '#94A3B8' }}>In-Seat Direct Delivery (Row + Seat QR)</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
-                            {plan.direct_ordering_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
-                            <span style={{ color: plan.direct_ordering_enabled ? '#334155' : '#94A3B8' }}>Interval Rush Fast Checkout</span>
+                            {plan.interval_rush_mode_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
+                            <span style={{ color: plan.interval_rush_mode_enabled ? '#334155' : '#94A3B8' }}>Interval Rush Fast Checkout</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
                             {plan.kds_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}

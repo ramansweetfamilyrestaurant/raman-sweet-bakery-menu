@@ -1268,6 +1268,7 @@ export default function SetupView({
   }, [initialDrawer]);
 
   const lastHistoryRestoreSeqRef = useRef(historyRestoreSeq);
+  const initialTotalRoomsRef = useRef(Number(restaurantInfo?.total_rooms ?? settingsForm?.total_rooms ?? 0) || 0);
   useEffect(() => {
     if (historyRestoreSeq === lastHistoryRestoreSeqRef.current) return;
     lastHistoryRestoreSeqRef.current = historyRestoreSeq;
@@ -1357,6 +1358,14 @@ export default function SetupView({
   }, [isCinema, token, openDrawer]);
 
   const handleOpenAddScreen = () => {
+    const activeScreensCount = cinemaScreens.filter(s => isSetupFlagOn(s.active, true)).length;
+    if (resolvedCaps && !resolvedCaps.is_vip && resolvedCaps.max_screens < 9999 && activeScreensCount >= Number(resolvedCaps.max_screens)) {
+      setCinemaMsg({
+        type: 'error',
+        text: `Your current plan allows up to ${resolvedCaps.max_screens} Audi Screen(s). Upgrade your plan to add more screens.`
+      });
+      return;
+    }
     const nextNum = cinemaScreens.length > 0
       ? Math.max(...cinemaScreens.map(s => Number(s.screen_number) || 0)) + 1
       : 1;
@@ -1384,6 +1393,16 @@ export default function SetupView({
     if (!screenForm.name || !screenForm.name.trim()) {
       setCinemaMsg({ type: 'error', text: 'Please enter a screen name.' });
       return;
+    }
+    if (!editingScreen && resolvedCaps && !resolvedCaps.is_vip && resolvedCaps.max_screens < 9999) {
+      const activeScreensCount = cinemaScreens.filter(s => isSetupFlagOn(s.active, true)).length;
+      if (activeScreensCount >= Number(resolvedCaps.max_screens)) {
+        setCinemaMsg({
+          type: 'error',
+          text: `Your current plan allows up to ${resolvedCaps.max_screens} Audi Screen(s). Upgrade your plan to add more screens.`
+        });
+        return;
+      }
     }
 
     setSavingScreen(true);
@@ -1435,13 +1454,30 @@ export default function SetupView({
     const start = parseInt(bulkSeatForm.seat_start, 10);
     const end = parseInt(bulkSeatForm.seat_end, 10);
 
-    if (!row || !/^[A-Z]{1,2}$/.test(row)) {
-      setCinemaMsg({ type: 'error', text: 'Row label must be a letter (e.g. A, B, AA).' });
+    if (!row || !/^[A-Z0-9]{1,8}$/.test(row)) {
+      setCinemaMsg({ type: 'error', text: 'Row label must be alphanumeric (e.g. A, B, 1, AA, max 8 chars).' });
       return;
     }
     if (isNaN(start) || isNaN(end) || start < 1 || end < start || end > 100) {
       setCinemaMsg({ type: 'error', text: 'Valid seat range is 1 to 100.' });
       return;
+    }
+    if (resolvedCaps && !resolvedCaps.is_vip && resolvedCaps.max_seats < 9999) {
+      const activeSeatsList = cinemaSeats.filter(st => isSetupFlagOn(st.active, true));
+      const existingBatchCount = activeSeatsList.filter(st =>
+        Number(st.screen_id) === Number(selectedScreenForSeats.id) &&
+        String(st.row_label || '').trim().toUpperCase() === row &&
+        Number(st.seat_number) >= start &&
+        Number(st.seat_number) <= end
+      ).length;
+      const netNew = Math.max(0, (end - start + 1) - existingBatchCount);
+      if (activeSeatsList.length + netNew > Number(resolvedCaps.max_seats)) {
+        setCinemaMsg({
+          type: 'error',
+          text: `Adding ${netNew} seats exceeds your plan limit of ${resolvedCaps.max_seats} auditorium seats.`
+        });
+        return;
+      }
     }
 
     setSavingSeats(true);
@@ -1503,6 +1539,13 @@ export default function SetupView({
           const num = Number(rawRooms);
           if (isNaN(num) || num < 0 || !Number.isInteger(num)) {
             setSaveSuccessMsg('⚠️ Total Guest Rooms must be a non-negative whole integer (0 or more).');
+            setSavingForm(false);
+            return;
+          }
+          const maxRoomsLimit = resolvedCaps && !resolvedCaps.is_vip ? Number(resolvedCaps.max_rooms ?? 9999) : 9999;
+          const existingRooms = initialTotalRoomsRef.current;
+          if (num > maxRoomsLimit && num > existingRooms) {
+            setSaveSuccessMsg(`⚠️ Current plan allows up to ${maxRoomsLimit} guest rooms. Upgrade to configure ${num} rooms.`);
             setSavingForm(false);
             return;
           }
@@ -1584,6 +1627,9 @@ export default function SetupView({
       }
       if (setSettingsForm) {
         setSettingsForm(prev => ({ ...(prev || {}), ...scopedPatch }));
+      }
+      if (isHotel && scopedPatch?.total_rooms !== undefined) {
+        initialTotalRoomsRef.current = Number(scopedPatch.total_rooms) || 0;
       }
       setSaveSuccessMsg('✅ Settings saved successfully!');
       setTimeout(() => setSaveSuccessMsg(''), 3000);
@@ -2720,6 +2766,13 @@ export default function SetupView({
               setSavingForm(false);
               return;
             }
+            const maxRoomsLimit = resolvedCaps && !resolvedCaps.is_vip ? Number(resolvedCaps.max_rooms ?? 9999) : 9999;
+            const existingRooms = initialTotalRoomsRef.current;
+            if (num > maxRoomsLimit && num > existingRooms) {
+              setSaveSuccessMsg(`⚠️ Current plan allows up to ${maxRoomsLimit} guest rooms. Upgrade to configure ${num} rooms.`);
+              setSavingForm(false);
+              return;
+            }
           }
         }
 
@@ -2756,6 +2809,9 @@ export default function SetupView({
           await handleSaveSettings(profilePatch);
         }
         if (setSettingsForm) setSettingsForm(prev => ({ ...(prev || {}), ...profilePatch }));
+        if (isHotel && profilePatch?.total_rooms !== undefined) {
+          initialTotalRoomsRef.current = Number(profilePatch.total_rooms) || 0;
+        }
         setBpSaveSuccess(true);
         setTimeout(() => setBpSaveSuccess(false), 3500);
       } catch (err) {
@@ -13665,7 +13721,7 @@ export default function SetupView({
                         </label>
                         <input
                           type="text"
-                          maxLength={2}
+                          maxLength={8}
                           placeholder="e.g. A"
                           value={bulkSeatForm.row_label}
                           onChange={(e) => setBulkSeatForm({ ...bulkSeatForm, row_label: e.target.value.toUpperCase() })}

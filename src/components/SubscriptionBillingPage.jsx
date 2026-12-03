@@ -404,7 +404,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
 
   const restoService = (activeResto?.service_model || '').toLowerCase();
   const restoBiz = (activeResto?.business_type || '').toLowerCase();
-  const isHotel = restoService === 'hotel' || restoBiz === 'hotel_resort' || planKey.startsWith('hotel');
+  const isHotel = restoService === 'hotel' || restoService === 'in_room_dining' || restoBiz === 'hotel_resort' || planKey.startsWith('hotel');
   const isCinema = restoService === 'cinema' || restoService === 'seat_service' || restoBiz === 'cinema_theatre' || planKey.startsWith('cinema');
   const targetIndustry = isHotel ? 'hotel' : (isCinema ? 'cinema' : 'restaurant');
 

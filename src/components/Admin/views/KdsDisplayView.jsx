@@ -225,9 +225,11 @@ export default function KdsDisplayView({
     }
   };
 
-  const resolvedKdsPrefix = restaurantInfo?.business_type === 'hotel_resort' || restaurantInfo?.service_model === 'hotel'
+  const svcLower = String(restaurantInfo?.service_model || '').toLowerCase();
+  const bizLower = String(restaurantInfo?.business_type || '').toLowerCase();
+  const resolvedKdsPrefix = bizLower === 'hotel_resort' || svcLower === 'hotel' || svcLower === 'in_room_dining'
     ? 'room'
-    : (restaurantInfo?.business_type === 'cinema_theatre' || restaurantInfo?.service_model === 'cinema'
+    : (bizLower === 'cinema_theatre' || svcLower === 'cinema' || svcLower === 'seat_service'
       ? 'cinema_seat'
       : restaurantInfo?.table_prefix);
 
@@ -887,7 +889,7 @@ export default function KdsDisplayView({
                       )}
                     </div>
                     <span style={{ fontSize: '0.75rem', color: '#94A3B8', fontWeight: 400, display: 'block', overflowWrap: 'anywhere' }}>
-                      {order.customer_name || 'Dine-in'}
+                      {order.customer_name || (resolvedKdsPrefix === 'room' ? 'In-Room Guest' : resolvedKdsPrefix === 'cinema_seat' ? 'Cinema Guest' : 'Dine-in')}
                     </span>
                   </div>
 

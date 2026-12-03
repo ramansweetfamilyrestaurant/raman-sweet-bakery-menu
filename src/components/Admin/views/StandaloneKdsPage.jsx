@@ -1280,9 +1280,11 @@ export default function StandaloneKdsPage({ slug = '' }) {
 
   const parseItems = safeParseItems;
 
-  const resolvedKdsPrefix = restaurantMeta?.business_type === 'hotel_resort' || restaurantMeta?.service_model === 'hotel'
+  const kdsSvcLower = String(restaurantMeta?.service_model || '').toLowerCase();
+  const kdsBizLower = String(restaurantMeta?.business_type || '').toLowerCase();
+  const resolvedKdsPrefix = kdsBizLower === 'hotel_resort' || kdsSvcLower === 'hotel' || kdsSvcLower === 'in_room_dining'
     ? 'room'
-    : (restaurantMeta?.business_type === 'cinema_theatre' || restaurantMeta?.service_model === 'cinema'
+    : (kdsBizLower === 'cinema_theatre' || kdsSvcLower === 'cinema' || kdsSvcLower === 'seat_service'
       ? 'cinema_seat'
       : restaurantMeta?.table_prefix);
 
@@ -1571,7 +1573,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
           🔒 KDS Screen PIN Not Configured
         </h1>
         <p style={{ fontSize: '0.94rem', color: '#94A3B8', maxWidth: '480px', margin: '0 auto 24px auto', lineHeight: 1.6 }}>
-          The restaurant administrator has not set up a 4-digit Kitchen Display PIN yet. Please log into the Admin Dashboard and configure your KDS PIN under <strong>Setup → Security</strong> to activate this kitchen display screen.
+          Your venue administrator has not set up a 4-digit Kitchen Display PIN yet. Please log into the Admin Dashboard and configure your KDS PIN under <strong>Setup → Security</strong> to activate this kitchen display screen.
         </p>
         <button
           onClick={() => { window.location.href = `/${resolveCurrentSlug()}/admin`; }}
@@ -1582,7 +1584,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
             boxShadow: '0 4px 16px rgba(56,189,248,0.3)'
           }}
         >
-          🔐 Go to Restaurant Admin Login
+          🔐 Go to Admin Dashboard Login
         </button>
       </div>
     );
@@ -1876,7 +1878,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
               {restaurantName}
             </h1>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px', fontSize: '0.75rem', color: '#64748B' }}>
-              <span>Kitchen</span>
+              <span>{resolvedKdsPrefix === 'cinema_seat' ? 'Concessions KDS' : resolvedKdsPrefix === 'room' ? 'In-Room Kitchen' : 'Kitchen'}</span>
               <span>•</span>
               <span style={{ color: orders.length > 0 ? '#38BDF8' : '#94A3B8' }}>{orders.length} active {orders.length === 1 ? 'order' : 'orders'}</span>
             </div>
@@ -2288,7 +2290,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
                       )}
                     </div>
                     <span style={{ fontSize: '0.75rem', color: '#94A3B8', fontWeight: 400, display: 'block', overflowWrap: 'anywhere' }}>
-                      {order.customer_name || 'Dine-in'}
+                      {order.customer_name || (resolvedKdsPrefix === 'room' ? 'In-Room Guest' : resolvedKdsPrefix === 'cinema_seat' ? 'Cinema Guest' : 'Dine-in')}
                     </span>
                   </div>
 

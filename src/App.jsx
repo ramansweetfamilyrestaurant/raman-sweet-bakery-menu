@@ -120,13 +120,13 @@ export const getSlugFromUrl = () => {
     'menu', 'admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets',
     'register', 'billing', 'kitchen', 'privacy', 'terms', 'privacy-policy',
     'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support',
-    'table', 'cabin', 'room', 'vip', 'cinema', 'seat', 'counter', 'takeaway'
+    'table', 'cabin', 'room', 'vip', 'cinema', 'cinema_seat', 'seat', 'counter', 'takeaway'
   ];
   if (reservedSegments.includes(lowerCandidate)) {
     const slugFallbackAllowed =
       candidate.toLowerCase() === 'menu' ||
       candidate.toLowerCase() === 'admin' ||
-      ['table', 'cabin', 'room', 'vip', 'cinema', 'seat', 'counter', 'takeaway'].includes(lowerCandidate);
+      ['table', 'cabin', 'room', 'vip', 'cinema', 'cinema_seat', 'seat', 'counter', 'takeaway'].includes(lowerCandidate);
     return slugFallbackAllowed ? querySlug : '';
   }
 
@@ -259,8 +259,8 @@ export default function App() {
       return '🧾 Counter Order';
     }
 
-    const cMatch = target.match(/^S?(\d+)[- •]+(?:Row[- ]*)?([A-Za-z]+)[- •]+(?:Seat[- ]*)?(\d+)$/i) ||
-      target.match(/Screen\s*(\d+)\s*[-•]\s*Row\s*([A-Za-z]+)\s*[-•]\s*Seat\s*(\d+)/i);
+    const cMatch = target.match(/^S?(\d+)[- •,_:]+(?:Row[- ]*)?([A-Za-z0-9]+)[- •,_:]+(?:Seat[- ]*)?(\d+)$/i) ||
+      target.match(/Screen\s*(\d+)\s*[-•,|]\s*Row\s*([A-Za-z0-9]+)\s*[-•,|]\s*Seat\s*(\d+)/i);
     if (cMatch) {
       return `🎬 Screen ${cMatch[1]} • Row ${cMatch[2].toUpperCase()} • Seat ${cMatch[3]}`;
     }
@@ -271,7 +271,7 @@ export default function App() {
     if (/^cabin\s*#?\d+/i.test(target) || activeType === 'cabin') {
       return `🛋️ ${target.toLowerCase().startsWith('cabin') ? target : `Cabin ${target}`}`;
     }
-    if (/^room\s*#?\d+/i.test(target) || activeType === 'room') {
+    if (/^room\s*#?\d+/i.test(target) || activeType === 'room' || (!['table', 'cabin', 'vip', 'cinema_seat', 'cinema'].includes(activeType) && isHotelVenue)) {
       return `🏨 ${target.toLowerCase().startsWith('room') ? target : `Room ${target}`}`;
     }
     if (/^vip\s*#?\d+/i.test(target) || activeType === 'vip') {
@@ -2663,7 +2663,7 @@ export default function App() {
         setPresenceToken(null);
         presenceTokenRef.current = null;
         pendingOrderPayloadRef.current = null;
-        alert(errMsg || 'Table presence verification expired or was invalid. Please tap Send Order to verify again.');
+        alert(errMsg || `${isCinemaVenue ? 'Seat' : isHotelVenue ? 'Room' : 'Table'} presence verification expired or was invalid. Please tap Send Order to verify again.`);
       } else {
         alert(errMsg || 'Failed to place order after verification. Please try again.');
       }
@@ -5174,9 +5174,21 @@ export default function App() {
           fontSize: '0.76rem',
           fontWeight: 700
         }}>
-          👀 {lang === 'hi'
-            ? 'मेनू केवल देखने के लिए है • नया ऑर्डर करने के लिए टेबल का QR कोड दोबारा स्कैन करें।'
-            : 'View-Only Menu • Scan your table QR code again to place a new order.'}
+          👀 {isCinemaVenue
+            ? (lang === 'hi'
+              ? 'मेनू केवल देखने के लिए है • नया ऑर्डर करने के लिए सीट का QR कोड दोबारा स्कैन करें।'
+              : 'View-Only Menu • Scan your seat QR code again to place a new order.')
+            : isHotelVenue
+              ? (lang === 'hi'
+                ? 'मेनू केवल देखने के लिए है • नया ऑर्डर करने के लिए रूम का QR कोड दोबारा स्कैन करें।'
+                : 'View-Only Menu • Scan your room QR code again to place a new order.')
+              : isCounterSpace
+                ? (lang === 'hi'
+                  ? 'मेनू केवल देखने के लिए है • नया ऑर्डर करने के लिए काउंटर का QR कोड दोबारा स्कैन करें।'
+                  : 'View-Only Menu • Scan the counter QR code again to place a new order.')
+                : (lang === 'hi'
+                  ? 'मेनू केवल देखने के लिए है • नया ऑर्डर करने के लिए टेबल का QR कोड दोबारा स्कैन करें।'
+                  : 'View-Only Menu • Scan your table QR code again to place a new order.')}
         </div>
       )}
 
@@ -6353,6 +6365,7 @@ export default function App() {
             spaceType={currentSpaceType || initialSpaceInfo.type || info?.table_prefix || 'table'}
             tableToken={resolvedCallToken}
             slug={getSlugFromUrl() || (info && info.slug)}
+            info={info}
             lang={lang}
             onClose={() => setShowServiceModal(false)}
             onSuccess={(msg) => {
@@ -6369,7 +6382,7 @@ export default function App() {
           bill={billCompletedModal}
           info={info}
           lang={lang}
-          spaceLabel={billCompletedModal.spaceLabelSnapshot || getDynamicSpaceLabel(billCompletedModal.table_number)}
+          spaceLabel={billCompletedModal.spaceLabelSnapshot || getDynamicSpaceLabel(billCompletedModal.table_number, billCompletedModal.space_type)}
           canOrderAgain={Boolean(completedSpaceSnapshot)}
           orderAgainLabel={(() => {
             if (!completedSpaceSnapshot) return '';
@@ -6536,7 +6549,7 @@ export default function App() {
                       </strong>
                       {isAddon && (
                         <span style={{ fontSize: '0.74rem', color: '#059669', fontWeight: 800 }}>
-                          {lang === 'hi' ? 'सक्रिय सत्र:' : 'Active Session:'} {getDynamicSpaceLabel() || `${lang === 'hi' ? 'टेबल' : 'Table'} ${effectiveTableNum || '1'}`}
+                          {lang === 'hi' ? 'सक्रिय सत्र:' : 'Active Session:'} {getDynamicSpaceLabel() || (isHotelVenue ? `${lang === 'hi' ? 'रूम' : 'Room'} ${effectiveTableNum || '101'}` : isCinemaVenue ? `${lang === 'hi' ? 'सीट' : 'Seat'} ${effectiveTableNum || '1'}` : isCounterSpace ? (lang === 'hi' ? 'काउंटर' : 'Counter') : `${lang === 'hi' ? 'टेबल' : 'Table'} ${effectiveTableNum || '1'}`)}
                         </span>
                       )}
                     </div>
@@ -7394,7 +7407,11 @@ export default function App() {
             liveModalStatus === 'ready'
           );
         const modalStatusLabel = liveModalStatus === 'served'
-          ? (lang === 'hi' ? 'सर्व हो चुका है 🍽️' : 'Served to Table 🍽️')
+          ? (isHotelVenue
+            ? (lang === 'hi' ? 'रूम में डिलीवर हो चुका है 🏨' : 'Delivered to Room 🏨')
+            : isCinemaVenue
+              ? (lang === 'hi' ? 'सीट पर डिलीवर हो चुका है 🎬' : 'Delivered to Seat 🎬')
+              : (lang === 'hi' ? 'सर्व हो चुका है 🍽️' : 'Served to Table 🍽️'))
           : isLiveModalPrepared
             ? (lang === 'hi' ? 'ऑर्डर तैयार है! अभी आ रहा है 🛎️' : 'Order Ready! Coming Shortly 🛎️')
             : ['accepted', 'kitchen', 'preparing'].includes(liveModalStatus)

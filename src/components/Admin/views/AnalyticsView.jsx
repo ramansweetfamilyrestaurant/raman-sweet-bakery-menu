@@ -568,13 +568,13 @@ export default function AnalyticsView({
         else if (/^room\b/i.test(raw)) inferredType = 'room';
         else if (/^cabin\b/i.test(raw)) inferredType = 'cabin';
         else if (/^vip\b/i.test(raw)) inferredType = 'vip';
-        else if (/^(?:screen\s*\d+|s?\d+[\-_:][a-zA-Z]+[\-_:]\d+|seat\b)/i.test(raw)) inferredType = 'cinema_seat';
+        else if (/^(?:screen\s*\d+|s?\d+[\-_:,][a-zA-Z0-9]+[\-_:,]\d+|seat\b)/i.test(raw)) inferredType = 'cinema_seat';
       }
       const sType = String(order.space_type || inferredType || (isHotel ? 'room' : isCinema ? 'cinema_seat' : 'table')).toLowerCase();
       if (sType === 'counter' || raw.toUpperCase() === 'COUNTER') return 'Counter';
       if (sType === 'room') return `Room ${raw.replace(/^room\s*#?/i, '').trim() || raw}`;
       if (sType === 'cinema_seat' || sType === 'cinema') {
-        const cMatch = raw.match(/^(?:screen\s*(\d+)[\s\-_•|]+row\s*([a-zA-Z]+)[\s\-_•|]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z]+)[\-_:](\d+))/i);
+        const cMatch = raw.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:,]([a-zA-Z0-9]+)[\-_:,](\d+))/i);
         if (cMatch) {
           const sc = String(parseInt(cMatch[1] || cMatch[4], 10));
           const rw = (cMatch[2] || cMatch[5]).toUpperCase();

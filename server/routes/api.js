@@ -191,7 +191,7 @@ function resolveEffectiveCounterEnabled(resto = {}, planPermissions = {}) {
   return !isBasicTier;
 }
 
-function isSpacePaused(inactiveSpacesStr, spaceType, spaceNum) {
+export function isSpacePaused(inactiveSpacesStr, spaceType, spaceNum) {
   if (!inactiveSpacesStr || !spaceNum) return false;
   const targetType = normalizeSpaceType(spaceType);
   const targetNum = normalizeSpaceNumber(spaceNum);
@@ -1937,7 +1937,8 @@ router.get('/orders/presence-status/:verificationToken', publicTrackingRateLimit
 
     const rows = await query(
       `SELECT v.*, r.slug, r.qr_secret, r.active AS resto_active, r.direct_ordering_enabled,
-              r.counter_ordering_enabled, r.plan_tier, r.inactive_spaces, r.service_model, r.table_prefix,
+              r.counter_ordering_enabled, r.plan_tier, r.inactive_spaces, r.service_model, r.business_type,
+              r.table_prefix, r.total_tables, r.total_cabins, r.total_rooms, r.total_vip, r.total_screens, r.total_seats,
               r.subscription_type, r.mandate_status, r.trial_ends_at, r.plan_expires_at, r.grace_period_expires_at
        FROM table_location_verifications v
        JOIN restaurants r ON v.restaurant_id = r.id
@@ -1981,6 +1982,18 @@ router.get('/orders/presence-status/:verificationToken', publicTrackingRateLimit
     }
     if (isSpacePaused(record.inactive_spaces, spaceType, spaceNum)) {
       return res.status(403).json({ error: 'space_inactive', message: 'This dining space is temporarily out of service' });
+    }
+    const statusCapCheck = await validateSpaceCapacity(
+      { ...record, id: record.restaurant_id },
+      spaceType,
+      spaceNum,
+      statusPlanPerms
+    );
+    if (!statusCapCheck?.valid) {
+      return res.status(403).json({
+        error: statusCapCheck?.error || 'invalid_table_number',
+        message: statusCapCheck?.message || 'Specified space is unconfigured or inactive.'
+      });
     }
 
     let currentStatus = record.status || 'pending';
@@ -2539,6 +2552,7 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
 
     if (existingPending && existingPending.length > 0) {
       const pendingRec = existingPending[0];
+      const presenceEntity = resolvedSpaceType === 'room' ? 'room' : resolvedSpaceType === 'cinema_seat' ? 'seat' : resolvedSpaceType === 'cabin' ? 'cabin' : resolvedSpaceType === 'vip' ? 'VIP' : 'table';
       // Ensure active service request exists in pending status for admin panel alerts
       try {
         const activeSr = await query(
@@ -2549,7 +2563,7 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
           await query(
             `INSERT INTO service_requests (restaurant_id, table_number, request_type, status, note)
              VALUES ($1, $2, 'presence_verification', 'pending', $3)`,
-            [resto.id, String(cleanTable), `Customer requesting table presence verification [${pendingRec.verification_token}]`]
+            [resto.id, String(cleanTable), `Customer requesting ${presenceEntity} presence verification [${pendingRec.verification_token}]`]
           );
         }
       } catch (srErr) {
@@ -2578,12 +2592,13 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
       [verificationToken, resto.id, String(cleanTable), resolvedSpaceType, resolvedSpaceNum, qrContextHash, expiresAtIso]
     );
 
+    const presenceEntity = resolvedSpaceType === 'room' ? 'room' : resolvedSpaceType === 'cinema_seat' ? 'seat' : resolvedSpaceType === 'cabin' ? 'cabin' : resolvedSpaceType === 'vip' ? 'VIP' : 'table';
     // 12. Create Service Request Record for Real-Time Staff Notification
     try {
       await query(
         `INSERT INTO service_requests (restaurant_id, table_number, request_type, status, note)
          VALUES ($1, $2, 'presence_verification', 'pending', $3)`,
-        [resto.id, String(cleanTable), `Customer requesting table presence verification [${verificationToken}]`]
+        [resto.id, String(cleanTable), `Customer requesting ${presenceEntity} presence verification [${verificationToken}]`]
       );
     } catch (srErr) {
       console.warn('Notice creating service_request for presence verification:', srErr.message);
@@ -2838,12 +2853,13 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
 
     if (!qrResult || !qrResult.valid) {
       const isLegacy = qrResult?.reason === 'legacy_token_deprecated';
+      const qrNoun = resolvedSpaceType === 'room' ? 'room' : resolvedSpaceType === 'cinema_seat' ? 'seat' : resolvedSpaceType === 'cabin' ? 'cabin' : resolvedSpaceType === 'vip' ? 'VIP lounge' : 'dining table';
       return res.status(403).json({
         error: isLegacy ? 'legacy_qr_deprecated' : 'invalid_qr',
         reason: qrResult?.reason || 'invalid_token',
         message: isLegacy
-          ? 'This table QR standee uses a legacy format and must be reprinted with a secure QR code.'
-          : 'This QR code is invalid, unverified, or belongs to another dining table. Please rescan.'
+          ? `This ${qrNoun} QR standee uses a legacy format and must be reprinted with a secure QR code.`
+          : `This QR code is invalid, unverified, or belongs to another ${qrNoun}. Please rescan.`
       });
     }
 
@@ -2857,6 +2873,8 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
     if (effectivePolicy.enabled) {
       const suppliedPresenceToken = String(presence_token || location_token || '').trim();
       const allowedMethods = effectivePolicy.allowedMethods;
+      const spaceTitleNoun = resolvedSpaceType === 'room' ? 'Room' : resolvedSpaceType === 'cinema_seat' ? 'Seat' : resolvedSpaceType === 'cabin' ? 'Cabin' : resolvedSpaceType === 'vip' ? 'VIP Lounge' : 'Table';
+      const spaceLowerNoun = resolvedSpaceType === 'room' ? 'room' : resolvedSpaceType === 'cinema_seat' ? 'seat' : resolvedSpaceType === 'cabin' ? 'cabin' : resolvedSpaceType === 'vip' ? 'VIP' : 'table';
 
       if (!suppliedPresenceToken) {
         return res.status(403).json({
@@ -2866,7 +2884,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           allowed_methods: allowedMethods,
           staff_fallback_allowed: effectivePolicy.staffFallbackAllowed,
           staff_timeout_seconds: effectivePolicy.staffTimeoutSeconds,
-          message: 'Table presence verification is required to place table orders.'
+          message: `${spaceTitleNoun} presence verification is required to place ${spaceLowerNoun} orders.`
         });
       }
 
@@ -2887,7 +2905,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
             error: 'presence_expired',
             mode: effectivePolicy.mode,
             allowed_methods: allowedMethods,
-            message: 'Your table presence authorization has expired. Please re-verify to place an order.'
+            message: `Your ${spaceLowerNoun} presence authorization has expired. Please re-verify to place an order.`
           });
         }
         return res.status(403).json({
@@ -2896,7 +2914,7 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           reason: verifCheck.reason || 'unverified_location',
           mode: effectivePolicy.mode,
           allowed_methods: allowedMethods,
-          message: 'Table presence verification failed or was issued for a different table/restaurant. Please verify your presence again.'
+          message: `${spaceTitleNoun} presence verification failed or was issued for a different ${spaceLowerNoun}/venue. Please verify your presence again.`
         });
       }
     }
@@ -3169,8 +3187,17 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           ? 'Room'
           : resolvedSpaceType === 'vip'
             ? 'VIP'
-            : 'Table');
-    const tableLookupAlt = canonicalSpaceKey && canonicalSpaceKey !== cleanTable ? `${spacePrefixTitle} ${canonicalSpaceKey}` : cleanTable;
+            : resolvedSpaceType === 'cinema_seat'
+              ? 'Seat'
+              : 'Table');
+    const orderSpaceDisplay = resolvedSpaceType === 'cinema_seat'
+      ? cleanTable
+      : (new RegExp(`^${spacePrefixTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(cleanTable)
+        ? cleanTable
+        : `${spacePrefixTitle} ${cleanTable}`);
+    const tableLookupAlt = resolvedSpaceType === 'cinema_seat'
+      ? (rawTable !== cleanTable && rawTable !== canonicalSpaceKey ? rawTable : canonicalSpaceKey)
+      : (canonicalSpaceKey && resolvedSpaceType !== 'counter' ? `${spacePrefixTitle} ${canonicalSpaceKey}` : cleanTable);
     const tableLookupVariants = Array.from(new Set([cleanTable, canonicalSpaceKey, tableLookupAlt].filter(Boolean)));
     const tableVariantA = tableLookupVariants[0];
     const tableVariantB = tableLookupVariants[1] || tableVariantA;
@@ -3328,10 +3355,10 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
               gst_rate: Number(ex.gst_rate || 0),
               distance_meters: ex.distance_meters,
               message: isAddon
-                ? `🎉 Round ${ex.round_number} (Add-on Order No: ${exOrderNum}) placed for Table ${cleanTable}!`
+                ? `🎉 Round ${ex.round_number} (Add-on Order No: ${exOrderNum}) placed for ${orderSpaceDisplay}!`
                 : (resolvedSpaceType === 'counter'
                   ? `🎉 Counter Order No: ${exOrderNum} placed successfully!`
-                  : `🎉 Order No: ${exOrderNum} placed successfully for Table ${cleanTable}!`)
+                  : `🎉 Order No: ${exOrderNum} placed successfully for ${orderSpaceDisplay}!`)
             };
           }
         }
@@ -3379,8 +3406,8 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
                 gst_rate: Number(prev.gst_rate || 0),
                 distance_meters: prev.distance_meters,
                 message: isAddon
-                  ? `🎉 Round ${prev.round_number} (Add-on Order No: ${prevOrderNum}) placed for Table ${cleanTable}!`
-                  : `🎉 Order No: ${prevOrderNum} placed successfully for Table ${cleanTable}!`
+                  ? `🎉 Round ${prev.round_number} (Add-on Order No: ${prevOrderNum}) placed for ${orderSpaceDisplay}!`
+                  : `🎉 Order No: ${prevOrderNum} placed successfully for ${orderSpaceDisplay}!`
               };
             }
           }
@@ -3567,10 +3594,10 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           message: isTakeawayOrder
             ? `🎉 Takeaway Order No: ${orderNumber} placed! Your Pickup Token is ${tokenDisplay}!`
             : (isAddonOrder
-              ? `🎉 Round ${roundNumber} (Add-on Order No: ${orderNumber}) placed for Table ${cleanTable}!`
+              ? `🎉 Round ${roundNumber} (Add-on Order No: ${orderNumber}) placed for ${orderSpaceDisplay}!`
               : (resolvedSpaceType === 'counter'
                 ? `🎉 Counter Order No: ${orderNumber} placed! Your Pickup Token is ${tokenDisplay}!`
-                : `🎉 Order No: ${orderNumber} placed successfully for Table ${cleanTable}!`))
+                : `🎉 Order No: ${orderNumber} placed successfully for ${orderSpaceDisplay}!`))
         };
       });
 
@@ -4020,6 +4047,12 @@ router.get('/orders/active-table', async (req, res) => {
         const pRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
         if (pRows && pRows.length > 0) activeTablePlanPerms = pRows[0];
       } catch (_) { }
+      if (isSpacePaused(resto.inactive_spaces, resolvedSpaceType, resolvedSpaceNum)) {
+        return res.status(403).json({
+          error: 'space_inactive',
+          message: 'This dining space is temporarily out of service.'
+        });
+      }
       const capCheck = await validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum, activeTablePlanPerms);
       if (!capCheck || !capCheck.valid) {
         return res.status(403).json({
@@ -4411,6 +4444,9 @@ router.get('/orders/live-stream', publicTrackingRateLimiter, async (req, res) =>
           const pRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = LOWER($1)', [resto.plan_tier || 'pro']);
           if (pRows && pRows.length > 0) streamPlanPerms = pRows[0];
         } catch (_) { }
+        if (isSpacePaused(resto.inactive_spaces, resolvedSpaceType, resolvedSpaceNum)) {
+          return res.status(403).json({ error: 'space_inactive' });
+        }
         const capCheck = await validateSpaceCapacity(resto, resolvedSpaceType, resolvedSpaceNum, streamPlanPerms);
         const qrResult = receivedQrToken
           ? verifyQrToken(resto.slug, resolvedSpaceType, resolvedSpaceNum, resto.qr_secret, receivedQrToken, {
@@ -5091,9 +5127,10 @@ router.patch('/kitchen/orders/:id/complete', async (req, res) => {
       });
 
       const displayNum = updated.order_number || orderId;
+      const spaceLabel = updated.table_number || 'Counter';
       await dispatchRestaurantPushSafe(targetId, {
-        title: '🍳 Food Prepared in Kitchen!',
-        body: `Order No: ${displayNum} (${updated.table_number || 'Table'}) is ready to serve.`,
+        title: '🍳 Food Prepared!',
+        body: `Order No: ${displayNum} (${spaceLabel}) is ready to serve.`,
         tag: `food-prepared-${orderId}`,
         type: 'food_prepared',
         orderId,

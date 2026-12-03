@@ -515,6 +515,11 @@ const suites = [
     name: 'Verify End-to-End Plans & Routes',
     file: 'server/tests/verify_end_to_end.test.js',
     requiresDb: true
+  },
+  {
+    name: 'Cinema & Hotels Vertical Deep Audit',
+    file: 'server/tests/cinema_hotels_deep_audit.test.js',
+    requiresDb: true
   }
 ];
 

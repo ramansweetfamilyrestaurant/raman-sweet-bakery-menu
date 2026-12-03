@@ -45,12 +45,12 @@ function matchesPlanSubscriber(resto, plan) {
   const pKey = String(plan.key || '').toLowerCase().trim();
   const planInd = String(plan.industry || (pKey.startsWith('hotel') ? 'hotel' : pKey.startsWith('cinema') ? 'cinema' : 'restaurant')).toLowerCase();
 
-  const sModel = String(resto.service_model || '').toLowerCase();
-  const bType = String(resto.business_type || '').toLowerCase();
+  const profile = resolveBusinessProfile(resto || {});
+  const sModel = String(profile.service_model || '').toLowerCase();
   const bCat = String(resto.business_category || '').toLowerCase();
 
-  const isHotel = sModel === 'hotel' || bType.includes('hotel') || bCat === 'hotel';
-  const isCinema = sModel === 'cinema' || sModel === 'seat_service' || bType.includes('cinema') || bType.includes('theatre') || bCat === 'cinema';
+  const isHotel = sModel === 'hotel' || bCat === 'hotel';
+  const isCinema = sModel === 'cinema' || bCat === 'cinema';
   const bizInd = isHotel ? 'hotel' : (isCinema ? 'cinema' : 'restaurant');
 
   if (bizInd !== planInd) return false;
@@ -82,10 +82,9 @@ function projectTenantSummary(r, sub, countMap, adminMap, planMap, paidSub = nul
   const canonicalState = resolveCanonicalSubscriptionState({ resto: r, sub: effectiveSub, now: new Date() });
   const tierKey = (r.plan_tier || 'pro').toLowerCase().trim();
   const profile = resolveBusinessProfile(r || {});
-  const sModel = (profile.service_model || r.service_model || '').toLowerCase();
-  const bType = (profile.business_type || r.business_type || '').toLowerCase();
-  const isHotel = sModel === 'hotel' || bType.includes('hotel');
-  const isCinema = sModel === 'cinema' || sModel === 'seat_service' || bType.includes('cinema') || bType.includes('theatre');
+  const sModel = (profile.service_model || '').toLowerCase();
+  const isHotel = sModel === 'hotel';
+  const isCinema = sModel === 'cinema';
 
   let resolvedTierKey = tierKey;
   if (isHotel && !resolvedTierKey.startsWith('hotel_')) {
@@ -606,8 +605,8 @@ router.get('/restaurants/:id/360', authenticateToken, requireSuperAdmin, async (
         },
         screens: {
           current: Number(resto.total_screens || 0),
-          limit: 9999,
-          percentage: 0
+          limit: entitlements.quotas.screens,
+          percentage: (entitlements.quotas.screens && entitlements.quotas.screens < 9999) ? Math.min(100, Math.round((Number(resto.total_screens || 0) / entitlements.quotas.screens) * 100)) : 0
         },
         primarySpace: profile.service_model === 'hotel' ? 'rooms' : profile.service_model === 'cinema' ? 'seats' : 'tables',
         space_type: profile.service_model === 'hotel' ? 'rooms' : profile.service_model === 'cinema' ? 'seats' : 'tables',
@@ -702,8 +701,12 @@ router.post('/restaurants', authenticateToken, requireSuperAdmin, async (req, re
     const cleanOwnerUsername = owner_username.trim();
 
     // Validate canonical business category / service_model
-    const effectiveBiz = business_type || 'restaurant';
-    const cleanCategory = resolveBusinessCategoryFromType(effectiveBiz);
+    const createProfile = resolveBusinessProfile({
+      business_type: business_type || undefined,
+      service_model: service_model || business_category || undefined
+    });
+    const effectiveBiz = createProfile.business_type;
+    const cleanCategory = createProfile.service_model;
 
     // Check if slug or username already exists
     const slugCheck = await query('SELECT id FROM restaurants WHERE LOWER(slug) = LOWER($1)', [cleanSlug]);
@@ -786,10 +789,10 @@ router.post('/restaurants', authenticateToken, requireSuperAdmin, async (req, re
         isVip ? 'ADMIN_GRANTED' : (isTrial ? 'TRIAL' : 'PAID'),
         effectiveMandateStatus,
         isVip ? 0 : 1,
-        total_tables !== undefined ? Number(total_tables) : 0,
-        total_rooms !== undefined ? Number(total_rooms) : 0,
-        total_seats !== undefined ? Number(total_seats) : 0,
-        total_screens !== undefined ? Number(total_screens) : 0,
+        Math.max(0, Math.min(9999, parseInt(total_tables, 10) || 0)),
+        Math.max(0, Math.min(9999, parseInt(total_rooms, 10) || 0)),
+        Math.max(0, Math.min(9999, parseInt(total_seats, 10) || 0)),
+        Math.max(0, Math.min(9999, parseInt(total_screens, 10) || 0)),
         trialStartedAt,
         trialEndsAt,
         generatedQrSecret,
@@ -934,6 +937,12 @@ router.post('/checkout-business', authenticateToken, requireSuperAdmin, async (r
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(owner_password, salt);
 
+    const checkoutProfile = resolveBusinessProfile({
+      business_type: business_type || undefined,
+      service_model: service_model || undefined
+    });
+    const clampCap = (val) => Math.max(0, Math.min(9999, parseInt(val, 10) || 0));
+
     const regPayload = {
       name: name.trim(),
       slug: cleanSlug,
@@ -944,8 +953,8 @@ router.post('/checkout-business', authenticateToken, requireSuperAdmin, async (r
       address: address || '',
       tagline: tagline || '100% Quality Food & Customer Service',
       theme_color: theme_color || 'gold',
-      business_type: business_type || 'restaurant',
-      service_model: service_model || 'dine_in',
+      business_type: checkoutProfile.business_type,
+      service_model: checkoutProfile.service_model,
       gstin_number: gstin_number || null,
       owner_username: owner_username.trim(),
       plan_tier: dbPlan.key,
@@ -955,10 +964,10 @@ router.post('/checkout-business', authenticateToken, requireSuperAdmin, async (r
       onboarding_mode: isTrial ? 'trial' : 'active',
       subscription_type: isTrial ? 'TRIAL' : 'PAID',
       trial_days: trialDays,
-      total_tables: Number(total_tables || req.body.total_tables) || 0,
-      total_rooms: Number(total_rooms || req.body.total_rooms) || 0,
-      total_seats: Number(total_seats || req.body.total_seats) || 0,
-      total_screens: Number(total_screens || req.body.total_screens) || 0
+      total_tables: clampCap(total_tables ?? req.body.total_tables),
+      total_rooms: clampCap(total_rooms ?? req.body.total_rooms),
+      total_seats: clampCap(total_seats ?? req.body.total_seats),
+      total_screens: clampCap(total_screens ?? req.body.total_screens)
     };
 
     const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
@@ -1197,9 +1206,10 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
     let cleanBusinessType = undefined;
     let cleanCategory = undefined;
     if (business_type !== undefined || business_category !== undefined || service_model !== undefined) {
+      const requestedServiceModel = service_model !== undefined ? service_model : business_category;
       const resolved = resolveBusinessProfile({
-        business_type: business_type !== undefined ? business_type : currentResto.business_type,
-        service_model: service_model !== undefined ? service_model : (currentResto.service_model || currentResto.business_category),
+        business_type: business_type !== undefined ? business_type : (requestedServiceModel !== undefined ? undefined : currentResto.business_type),
+        service_model: requestedServiceModel !== undefined ? requestedServiceModel : (currentResto.service_model || currentResto.business_category),
         food_type: currentResto.food_type,
         resto_type: currentResto.resto_type
       });

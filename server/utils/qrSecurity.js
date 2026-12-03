@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { query } from '../db.js';
+import { resolveBusinessProfile } from '../config/businessTaxonomy.js';
 
 /**
  * Generates an authoritative HMAC-SHA256 QR token bound to tenant identity,
@@ -101,12 +102,19 @@ export function resolveRequestSpaceType(spaceType, rawTable, resto = {}) {
     return normalizeSpaceType(explicit);
   }
   const tableStr = String(rawTable || '').trim();
-  if (/^(?:screen\s*\d+|s?\d+[\-_:][a-z0-9]+[\-_:]\d+)/i.test(tableStr)) {
+  if (/^(?:screen\s*\d+|s?\d+[\-_:,][a-z0-9]+[\-_:,]\d+)/i.test(tableStr)) {
     return 'cinema_seat';
   }
   if (/(?:table|tbl|cinema|seat|cabin|room|vip|counter)/i.test(tableStr)) {
     return normalizeSpaceType(tableStr);
   }
+  const profile = resolveBusinessProfile({
+    business_type: resto?.business_type,
+    service_model: resto?.service_model
+  });
+  if (profile.service_model === 'hotel') return 'room';
+  if (profile.service_model === 'cinema') return 'cinema_seat';
+
   const prefix = String(resto?.table_prefix || '').trim();
   if (prefix) {
     return normalizeSpaceType(prefix);
@@ -361,6 +369,20 @@ export async function validateSpaceCapacity(resto, resolvedSpaceType, resolvedSp
     return { valid: true };
   }
 
+  const isComplimentary = Boolean(planPermissions?.isComplimentary) ||
+    String(resto.subscription_type || '').toUpperCase() === 'ADMIN_GRANTED' ||
+    String(resto.mandate_status || '').toLowerCase() === 'admin_granted';
+  const isEnabled = (val, def = true) => {
+    if (val === undefined || val === null) return def;
+    return val === 1 || val === true || val === '1' || String(val).trim().toLowerCase() === 'true';
+  };
+  const clampByPlanLimit = (baseMax, planLimitVal) => {
+    if (planLimitVal === undefined || planLimitVal === null || planLimitVal === '') return baseMax;
+    const n = Number(planLimitVal);
+    if (!Number.isFinite(n) || n < 0) return baseMax;
+    return Math.min(baseMax, n);
+  };
+
   // 1. Cinema Seat Validation: Authoritative database check against configured screens & seats
   if (resolvedSpaceType === 'cinema_seat') {
     const cMatch = String(resolvedSpaceNum).match(/^S?(\d+)-([A-Za-z0-9]+)-(\d+)$/i);
@@ -372,11 +394,29 @@ export async function validateSpaceCapacity(resto, resolvedSpaceType, resolvedSp
       };
     }
 
-    try {
-      const dbScreenNum = parseInt(cMatch[1], 10);
-      const dbRowLabel = cMatch[2].toUpperCase();
-      const dbSeatNum = parseInt(cMatch[3], 10);
+    const dbScreenNum = parseInt(cMatch[1], 10);
+    const dbRowLabel = cMatch[2].toUpperCase();
+    const dbSeatNum = parseInt(cMatch[3], 10);
 
+    if (planPermissions && !isComplimentary) {
+      if (!isEnabled(planPermissions.screens_enabled, true) || !isEnabled(planPermissions.seats_enabled, true)) {
+        return {
+          valid: false,
+          error: 'invalid_table_number',
+          message: 'Cinema screens or seat ordering is not enabled on the current plan.'
+        };
+      }
+      const maxPlanScreens = Number(planPermissions.max_screens);
+      if (planPermissions.max_screens !== undefined && planPermissions.max_screens !== null && planPermissions.max_screens !== '' && Number.isFinite(maxPlanScreens) && maxPlanScreens >= 0 && dbScreenNum > maxPlanScreens) {
+        return {
+          valid: false,
+          error: 'invalid_table_number',
+          message: `Screen ${dbScreenNum} exceeds the active plan limit of ${maxPlanScreens} screen(s).`
+        };
+      }
+    }
+
+    try {
       const seatCheck = await query(`
         SELECT s.id, s.active, sc.active as screen_active
         FROM restaurant_cinema_seats s
@@ -412,36 +452,30 @@ export async function validateSpaceCapacity(resto, resolvedSpaceType, resolvedSp
   }
 
   // 2. Physical Dining Space Capacity Validation: No fallback to total_tables!
-  const isComplimentary = String(resto.subscription_type || '').toUpperCase() === 'ADMIN_GRANTED' ||
-    String(resto.mandate_status || '').toLowerCase() === 'admin_granted';
-  const isEnabled = (val, def = true) => {
-    if (val === undefined || val === null) return def;
-    return val === 1 || val === true || val === '1' || String(val).trim().toLowerCase() === 'true';
-  };
   let maxAllowed = 0;
   if (resolvedSpaceType === 'cabin') {
     maxAllowed = Number(resto.total_cabins) || 0;
     if (planPermissions && !isComplimentary) {
       if (!isEnabled(planPermissions.cabins_enabled, true)) maxAllowed = 0;
-      else if (Number(planPermissions.max_cabins) > 0) maxAllowed = Math.min(maxAllowed, Number(planPermissions.max_cabins));
+      else maxAllowed = clampByPlanLimit(maxAllowed, planPermissions.max_cabins);
     }
   } else if (resolvedSpaceType === 'room') {
     maxAllowed = Number(resto.total_rooms) || 0;
     if (planPermissions && !isComplimentary) {
       if (!isEnabled(planPermissions.rooms_enabled, true)) maxAllowed = 0;
-      else if (Number(planPermissions.max_rooms) > 0) maxAllowed = Math.min(maxAllowed, Number(planPermissions.max_rooms));
+      else maxAllowed = clampByPlanLimit(maxAllowed, planPermissions.max_rooms);
     }
   } else if (resolvedSpaceType === 'vip') {
     maxAllowed = Number(resto.total_vip) || 0;
     if (planPermissions && !isComplimentary) {
       if (!isEnabled(planPermissions.vip_enabled, true)) maxAllowed = 0;
-      else if (Number(planPermissions.max_vip) > 0) maxAllowed = Math.min(maxAllowed, Number(planPermissions.max_vip));
+      else maxAllowed = clampByPlanLimit(maxAllowed, planPermissions.max_vip);
     }
   } else {
     maxAllowed = Number(resto.total_tables) || 0;
     if (planPermissions && !isComplimentary) {
       if (!isEnabled(planPermissions.tables_enabled, true)) maxAllowed = 0;
-      else if (Number(planPermissions.max_tables) > 0) maxAllowed = Math.min(maxAllowed, Number(planPermissions.max_tables));
+      else maxAllowed = clampByPlanLimit(maxAllowed, planPermissions.max_tables);
     }
   }
 

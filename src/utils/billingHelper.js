@@ -9,6 +9,7 @@
 
 import { getCurrencySymbol } from './currencyHelper.js';
 import { resolveTakeawayToken } from './orderNumberHelper.js';
+import { resolveBusinessProfile } from './businessTaxonomy.js';
 
 /**
  * Safely parse items from order records (handles stringified JSON, null, undefined, or arrays).
@@ -257,27 +258,29 @@ export function formatOrderLocation(order = {}, restaurantInfo = {}) {
   }
   const raw = String(order.table_number || order.delivery_location || '').trim();
   const spaceType = String(order.space_type || '').toLowerCase();
-  const bizType = String(restaurantInfo?.business_type || '').toLowerCase();
-  const serviceModel = String(restaurantInfo?.service_model || '').toLowerCase();
+  const bizProfile = resolveBusinessProfile({
+    business_type: restaurantInfo?.business_type,
+    service_model: restaurantInfo?.service_model
+  });
 
   if (spaceType === 'counter' || raw.toLowerCase() === 'counter' || raw.toLowerCase() === 'counter:counter' || /^counter/i.test(raw)) {
     const cleanNum = raw.replace(/^counter\s*#?/i, '').trim();
     return cleanNum && cleanNum.toUpperCase() !== 'COUNTER' ? `Counter ${cleanNum}` : 'Billing Counter';
   }
 
-  const cMatch = raw.match(/^S?(\d+)[- •_:]+(?:Row[- _:]*)?([A-Za-z]+)[- •_:]+(?:Seat[- _:]*)?(\d+)$/i) ||
-    raw.match(/Screen\s*(\d+)\s*[-•_:]\s*Row\s*([A-Za-z]+)\s*[-•_:]\s*Seat\s*(\d+)/i);
+  const cMatch = raw.match(/^S?(\d+)[- •_:,]+(?:Row[- _:]*)?([A-Za-z0-9]+)[- •_:,]+(?:Seat[- _:]*)?(\d+)$/i) ||
+    raw.match(/Screen\s*(\d+)[\s,\-•_:]+\s*Row\s*([A-Za-z0-9]+)[\s,\-•_:]+\s*Seat\s*(\d+)/i);
   if (cMatch) {
     return `Screen ${cMatch[1]} Row ${cMatch[2].toUpperCase()} Seat ${cMatch[3]}`;
   }
 
-  if (bizType === 'cinema_theatre' || serviceModel === 'cinema' || spaceType === 'cinema_seat' || spaceType === 'cinema' || /^seat/i.test(raw)) {
+  if (spaceType === 'cinema_seat' || spaceType === 'cinema' || /^seat/i.test(raw)) {
     if (raw.toLowerCase().startsWith('screen')) return raw;
     const seatNum = raw.replace(/^seat\s*#?/i, '').trim();
     return seatNum ? `Seat ${seatNum}` : 'Cinema Seat';
   }
 
-  if (bizType === 'hotel_resort' || serviceModel === 'hotel' || spaceType === 'room' || /^room/i.test(raw)) {
+  if (spaceType === 'room' || /^room/i.test(raw)) {
     const roomNum = raw.replace(/^room\s*#?/i, '').trim();
     return roomNum ? `Room ${roomNum}` : 'Hotel Room';
   }
@@ -292,6 +295,11 @@ export function formatOrderLocation(order = {}, restaurantInfo = {}) {
     return vipNum ? `VIP ${vipNum}` : 'VIP Lounge';
   }
 
+  if (spaceType === 'table' || /^table/i.test(raw)) {
+    const tableNum = raw.replace(/^table\s*#?/i, '').trim();
+    return tableNum ? `Table ${tableNum}` : 'Table';
+  }
+
   if (/^(takeaway|parcel|pickup)/i.test(raw)) {
     return 'Takeaway / Parcel';
   }
@@ -300,8 +308,19 @@ export function formatOrderLocation(order = {}, restaurantInfo = {}) {
     return 'Home Delivery';
   }
 
+  // Fallback to tenant vertical only when explicit space_type & prefix are absent
+  if (bizProfile.service_model === 'cinema') {
+    if (raw.toLowerCase().startsWith('screen')) return raw;
+    const seatNum = raw.replace(/^seat\s*#?/i, '').trim();
+    return seatNum ? `Seat ${seatNum}` : 'Cinema Seat';
+  }
+
+  if (bizProfile.service_model === 'hotel') {
+    const roomNum = raw.replace(/^room\s*#?/i, '').trim();
+    return roomNum ? `Room ${roomNum}` : 'Hotel Room';
+  }
+
   if (!raw) return 'Table 1';
-  if (/^table/i.test(raw)) return raw;
   return `Table ${raw}`;
 }
 
@@ -346,12 +365,12 @@ export function buildUpiPaymentUri({ upiId, payeeName = '', amount = 0, invoiceI
 
   const numAmount = Number(amount);
   const formattedAmount = (!isNaN(numAmount) && numAmount > 0) ? numAmount.toFixed(2) : null;
-  const cleanPayee = (payeeName || 'Restaurant Merchant').trim().substring(0, 99);
+  const cleanPayee = (payeeName || 'Merchant').trim().substring(0, 99);
 
   let noteParts = [];
   if (invoiceId) noteParts.push(`Bill ${String(invoiceId).replace(/[^\w]/g, '')}`);
   if (spaceLabel) noteParts.push(String(spaceLabel).replace(/[^\w\s]/g, '').trim());
-  const rawNote = noteParts.filter(Boolean).join(' ') || 'Restaurant Bill';
+  const rawNote = noteParts.filter(Boolean).join(' ') || 'Order Bill';
   const cleanNote = rawNote.substring(0, 50).trim();
 
   // NPCI UPI Specification requires literal '@' in pa parameter and standard percent-encoding (%20) for spaces.

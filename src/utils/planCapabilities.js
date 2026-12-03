@@ -1,3 +1,5 @@
+import { resolveBusinessProfile } from './businessTaxonomy.js';
+
 /**
  * TouchQR Canonical Plan Capability & Feature State Resolver
  * 
@@ -174,8 +176,12 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
   const rawSubStatus = actualSub?.status || actualResto?.subscription_status || 'active';
   const subStatus = isComplimentary ? 'active' : rawSubStatus;
 
-  const isHotel = actualResto?.service_model === 'hotel' || actualResto?.business_type === 'hotel_resort' || planTier.startsWith('hotel_');
-  const isCinema = actualResto?.service_model === 'cinema' || actualResto?.business_type === 'cinema_theatre' || planTier.startsWith('cinema_');
+  const bizProfile = resolveBusinessProfile({
+    business_type: actualResto?.business_type,
+    service_model: actualResto?.service_model
+  });
+  const isHotel = bizProfile.service_model === 'hotel' || planTier.startsWith('hotel_');
+  const isCinema = bizProfile.service_model === 'cinema' || planTier.startsWith('cinema_');
 
   return {
     plan_tier: planTier,
@@ -184,8 +190,8 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
     subscription_status: subStatus,
     is_complimentary: isComplimentary,
     is_vip: isComplimentary || hasLegacyVipAlias,
-    business_type: actualResto?.business_type || 'restaurant',
-    service_model: actualResto?.service_model || 'dine_in',
+    business_type: bizProfile.business_type,
+    service_model: bizProfile.service_model,
 
     // Features (Option B: constrained to the granted plan tier)
     direct_ordering_enabled: (() => {
@@ -233,11 +239,14 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
       return true;
     })(),
     whatsapp_ordering_enabled: isBoolTrue(actualResto?.whatsapp_ordering_enabled ?? perms?.whatsapp_ordering_enabled, !isBasic),
-    kds_enabled: isBasic ? false : isBoolTrue(actualResto?.kds_enabled ?? perms?.kds_enabled, isUnlimitedPlan),
-    bluetooth_kot_enabled: isBasic ? false : isBoolTrue(actualResto?.bluetooth_kot_enabled ?? perms?.bluetooth_kot_enabled, isUnlimitedPlan),
+    kds_enabled: isBasic ? false : isBoolTrue(actualResto?.kds_enabled ?? perms?.kds_enabled, isUnlimitedPlan || isHotel || isCinema),
+    bluetooth_kot_enabled: isBasic ? false : isBoolTrue(actualResto?.bluetooth_kot_enabled ?? perms?.bluetooth_kot_enabled, isUnlimitedPlan || isHotel || isCinema),
     dual_printer_enabled: isBasic ? false : isBoolTrue(actualResto?.dual_printer_enabled ?? perms?.dual_printer_enabled, isUnlimitedPlan),
-    cinema_ordering_enabled: isCinema && !isBasic ? isBoolTrue(perms?.cinema_ordering_enabled ?? actualResto?.cinema_ordering_enabled, isUnlimitedPlan) : false,
-    room_ordering_enabled: isHotel && !isBasic ? isBoolTrue(perms?.room_ordering_enabled ?? actualResto?.room_ordering_enabled, isUnlimitedPlan) : false,
+    cinema_ordering_enabled: isCinema && !isBasic ? isBoolTrue(perms?.cinema_ordering_enabled ?? actualResto?.cinema_ordering_enabled, isUnlimitedPlan || isCinema) : false,
+    room_ordering_enabled: isHotel && !isBasic ? isBoolTrue(perms?.room_ordering_enabled ?? actualResto?.room_ordering_enabled, isUnlimitedPlan || isHotel) : false,
+    amenities_booking_enabled: isHotel ? isBoolTrue(perms?.amenities_booking_enabled ?? actualResto?.amenities_booking_enabled, true) : false,
+    interval_rush_mode_enabled: isCinema ? isBoolTrue(perms?.interval_rush_mode_enabled ?? actualResto?.interval_rush_mode_enabled, true) : false,
+    seat_runner_dispatch_enabled: isCinema ? isBoolTrue(perms?.seat_runner_dispatch_enabled ?? actualResto?.seat_runner_dispatch_enabled, true) : false,
     gst_invoice_enabled: isBoolTrue(actualResto?.gst_invoice_enabled ?? perms?.gst_invoice_enabled, true),
     analytics_export_enabled: isComplimentary
       ? true
@@ -282,8 +291,12 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
  * Determines feature state (AVAILABLE, LOCKED, UNSUPPORTED, etc.)
  */
 export function getFeatureState(featureKey, capabilities = {}, businessType = 'restaurant', serviceModel = null) {
-  const isHotel = serviceModel === 'hotel' || businessType === 'hotel_resort';
-  const isCinema = serviceModel === 'cinema' || businessType === 'cinema_theatre';
+  const bizProfile = resolveBusinessProfile({
+    business_type: businessType,
+    service_model: serviceModel
+  });
+  const isHotel = bizProfile.service_model === 'hotel';
+  const isCinema = bizProfile.service_model === 'cinema';
 
   if (featureKey === 'cinema_management' || featureKey === 'cinema_ordering_enabled') {
     if (!isCinema) {
@@ -293,18 +306,6 @@ export function getFeatureState(featureKey, capabilities = {}, businessType = 'r
 
   if (featureKey === 'room_ordering_enabled') {
     if (!isHotel) {
-      return FEATURE_STATES.UNSUPPORTED;
-    }
-  }
-
-  if (featureKey === 'kds_enabled') {
-    if (isCinema) {
-      return FEATURE_STATES.UNSUPPORTED;
-    }
-  }
-
-  if (featureKey === 'bluetooth_kot_enabled' || featureKey === 'dual_printer_enabled') {
-    if (isCinema) {
       return FEATURE_STATES.UNSUPPORTED;
     }
   }

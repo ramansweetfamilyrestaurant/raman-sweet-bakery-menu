@@ -22,7 +22,8 @@ import {
   enrichItemsWithActiveOffers,
   fetchActiveOffersSnapshot,
   resolveActiveOfferMaps,
-  resolveBestOfferForPrice
+  resolveBestOfferForPrice,
+  isSpacePaused
 } from './api.js';
 import { publishOrderLiveEvent, subscribeRestaurantOrders } from '../utils/orderLiveBus.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
@@ -64,7 +65,8 @@ import {
   generateHmacQrToken,
   generateRestaurantQrSecret,
   normalizeSpaceType,
-  normalizeSpaceNumber
+  normalizeSpaceNumber,
+  resolveRequestSpaceType
 } from '../utils/qrSecurity.js';
 import {
   BUSINESS_TYPES,
@@ -90,6 +92,47 @@ import {
   resolvePlanAllowedThemes,
   isThemeAllowedForPlan
 } from '../config/themes.js';
+
+const isPlanFlagDisabled = (val) => val === 0 || val === false || val === '0' || String(val || '').toLowerCase() === 'false';
+
+function formatAdminSpaceDisplay(rawTable, { businessType, serviceModel, spaceType, orderType, tablePrefix } = {}) {
+  const raw = String(rawTable || '').trim();
+  const oType = String(orderType || '').trim().toLowerCase();
+  if (!raw || raw.toLowerCase() === 'counter' || oType === 'takeaway' || oType === 'parcel') {
+    return 'Counter';
+  }
+  const profile = resolveBusinessProfile({ business_type: businessType, service_model: serviceModel });
+  const explicitType = spaceType ? normalizeSpaceType(spaceType) : null;
+  const effectiveType = explicitType ||
+    (oType === 'room_service' || oType === 'room' ? 'room' :
+      oType === 'seat_service' ? 'cinema_seat' :
+        resolveRequestSpaceType('', raw, { business_type: profile.business_type, service_model: profile.service_model, table_prefix: tablePrefix }));
+  const canonicalNum = normalizeSpaceNumber(raw) || raw;
+
+  if (effectiveType === 'cinema_seat') {
+    if (/^(?:screen|seat|audi)\b/i.test(raw) || /^s?\d+[-_:,][a-z0-9]+[-_:,]\d+$/i.test(raw)) {
+      return raw;
+    }
+    return `Seat ${canonicalNum}`;
+  }
+  if (effectiveType === 'room') {
+    return /^room\b/i.test(raw) ? raw : `Room ${canonicalNum}`;
+  }
+  if (effectiveType === 'cabin') {
+    return /^cabin\b/i.test(raw) ? raw : `Cabin ${canonicalNum}`;
+  }
+  if (effectiveType === 'vip') {
+    return /^vip\b/i.test(raw) ? raw : `VIP ${canonicalNum}`;
+  }
+  if (effectiveType === 'counter') {
+    return 'Counter';
+  }
+  if (/[a-zA-Z]{2,}/.test(raw)) {
+    return raw;
+  }
+  const cleanPrefix = String(tablePrefix || 'Table').trim() || 'Table';
+  return `${cleanPrefix.charAt(0).toUpperCase() + cleanPrefix.slice(1)} ${canonicalNum}`;
+}
 
 let sharpModule = null;
 async function getSharp() {
@@ -2530,10 +2573,13 @@ const handleUpdateSettings = async (req, res) => {
 
     // 🛡️ AUTHORITATIVE BUSINESS TYPE & SERVICE MODEL ENFORCEMENT
     const currentRestoForBiz = await query('SELECT business_type, service_model FROM restaurants WHERE id = $1', [targetId]);
-    const rawExistingBizType = currentRestoForBiz && currentRestoForBiz.length > 0 ? (currentRestoForBiz[0].business_type || 'restaurant') : 'restaurant';
-    const normExisting = String(rawExistingBizType).trim().toLowerCase();
-    const normalizedExistingBizType = BUSINESS_TYPE_ALIASES[normExisting] || (isValidBusinessType(normExisting) ? normExisting : 'restaurant');
-    const existingServiceModel = currentRestoForBiz && currentRestoForBiz.length > 0 ? (currentRestoForBiz[0].service_model || 'dine_in') : 'dine_in';
+    const rawExistingRow = currentRestoForBiz && currentRestoForBiz.length > 0 ? currentRestoForBiz[0] : {};
+    const existingServiceModel = rawExistingRow.service_model || 'dine_in';
+    const existingBizProfile = resolveBusinessProfile({
+      business_type: rawExistingRow.business_type || undefined,
+      service_model: rawExistingRow.service_model || undefined
+    });
+    const normalizedExistingBizType = existingBizProfile.business_type;
 
     // Business vertical / industry model (dine_in vs hotel vs cinema) can ONLY be modified centrally by SuperAdmin
     if (req.user?.role !== 'superadmin') {
@@ -2562,15 +2608,19 @@ const handleUpdateSettings = async (req, res) => {
     // 🛡️ AUTHORITATIVE SAAS PLAN MAX_TABLES / ROOMS / SPACES ENFORCEMENT
     const isSpaceUpdate = total_tables !== undefined || total_cabins !== undefined || total_rooms !== undefined || total_vip !== undefined || total_screens !== undefined || total_seats !== undefined;
     if (isSpaceUpdate) {
-      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status, business_type, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats FROM restaurants WHERE id = $1', [targetId]);
+      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status, business_type, service_model, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats FROM restaurants WHERE id = $1', [targetId]);
       if (!restoRows || restoRows.length === 0) {
         return res.status(404).json({ error: 'Restaurant not found' });
       }
       const currentResto = restoRows[0];
       const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
       const planTier = (currentResto.plan_tier || 'basic').toLowerCase();
-      const isHotelTenant = (effectiveBizType === 'hotel_resort' || currentResto.business_type === 'hotel_resort' || planTier.startsWith('hotel_'));
-      const isCinemaTenant = (effectiveBizType === 'cinema_theatre' || currentResto.business_type === 'cinema_theatre' || planTier.startsWith('cinema_'));
+      const effectiveBizProfile = resolveBusinessProfile({
+        business_type: effectiveBizType || currentResto.business_type,
+        service_model: cleanServiceModel || currentResto.service_model
+      });
+      const isHotelTenant = (effectiveBizProfile.service_model === 'hotel' || planTier.startsWith('hotel_'));
+      const isCinemaTenant = (effectiveBizProfile.service_model === 'cinema' || planTier.startsWith('cinema_'));
 
       const planRows = await query('SELECT max_tables, tables_enabled, max_cabins, cabins_enabled, max_vip, vip_enabled, max_rooms, rooms_enabled, max_screens, screens_enabled, max_seats, seats_enabled, industry FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
       const planRow = planRows && planRows.length > 0 ? planRows[0] : {};
@@ -2599,8 +2649,23 @@ const handleUpdateSettings = async (req, res) => {
         return res.status(400).json({ error: 'invalid_space_count', message: valErr.message });
       }
 
+      const existingTables = Number(currentResto.total_tables) || 0;
+      const existingCabins = Number(currentResto.total_cabins) || 0;
+      const existingRooms = Number(currentResto.total_rooms) || 0;
+      const existingVip = Number(currentResto.total_vip) || 0;
+      const existingScreens = Number(currentResto.total_screens) || 0;
+      const existingSeats = Number(currentResto.total_seats) || 0;
+
       if (isHotelTenant) {
-        if (reqRooms > 0 && planRow.rooms_enabled === 0 && !isComplimentary) {
+        if ((reqTables > 0 && reqTables > existingTables) || (reqCabins > 0 && reqCabins > existingCabins) || (reqVip > 0 && reqVip > existingVip) || (reqScreens > 0 && reqScreens > existingScreens) || (reqSeats > 0 && reqSeats > existingSeats)) {
+          return res.status(403).json({
+            success: false,
+            error: 'feature_locked',
+            message: 'Dining tables, cabins, VIP lounges, and cinema spaces are not supported on Hotel & Resort accounts.'
+          });
+        }
+
+        if (reqRooms > 0 && isPlanFlagDisabled(planRow.rooms_enabled) && !isComplimentary) {
           return res.status(403).json({
             success: false,
             error: 'feature_locked',
@@ -2611,7 +2676,6 @@ const handleUpdateSettings = async (req, res) => {
 
         const rawMaxRooms = planRow.max_rooms;
         const maxRoomsAllowed = isComplimentary ? 9999 : (rawMaxRooms !== null && rawMaxRooms !== undefined ? Number(rawMaxRooms) : 9999);
-        const existingRooms = Number(currentResto.total_rooms) || 0;
 
         if (reqRooms > maxRoomsAllowed && reqRooms > existingRooms) {
           return res.status(403).json({
@@ -2624,7 +2688,15 @@ const handleUpdateSettings = async (req, res) => {
           });
         }
       } else if (isCinemaTenant) {
-        if (reqScreens > 0 && planRow.screens_enabled === 0 && !isComplimentary) {
+        if ((reqTables > 0 && reqTables > existingTables) || (reqCabins > 0 && reqCabins > existingCabins) || (reqVip > 0 && reqVip > existingVip) || (reqRooms > 0 && reqRooms > existingRooms)) {
+          return res.status(403).json({
+            success: false,
+            error: 'feature_locked',
+            message: 'Dining tables, cabins, VIP lounges, and hotel rooms are not supported on Cinema & Theatre accounts.'
+          });
+        }
+
+        if (reqScreens > 0 && isPlanFlagDisabled(planRow.screens_enabled) && !isComplimentary) {
           return res.status(403).json({
             success: false,
             error: 'feature_locked',
@@ -2635,7 +2707,6 @@ const handleUpdateSettings = async (req, res) => {
 
         const rawMaxScreens = planRow.max_screens;
         const maxScreensAllowed = isComplimentary ? 9999 : (rawMaxScreens !== null && rawMaxScreens !== undefined ? Number(rawMaxScreens) : 9999);
-        const existingScreens = Number(currentResto.total_screens) || 0;
 
         if (reqScreens > maxScreensAllowed && reqScreens > existingScreens) {
           return res.status(403).json({
@@ -2648,7 +2719,7 @@ const handleUpdateSettings = async (req, res) => {
           });
         }
 
-        if (reqSeats > 0 && planRow.seats_enabled === 0 && !isComplimentary) {
+        if (reqSeats > 0 && isPlanFlagDisabled(planRow.seats_enabled) && !isComplimentary) {
           return res.status(403).json({
             success: false,
             error: 'feature_locked',
@@ -2659,7 +2730,6 @@ const handleUpdateSettings = async (req, res) => {
 
         const rawMaxSeats = planRow.max_seats;
         const maxSeatsAllowed = isComplimentary ? 9999 : (rawMaxSeats !== null && rawMaxSeats !== undefined ? Number(rawMaxSeats) : 9999);
-        const existingSeats = Number(currentResto.total_seats) || 0;
 
         if (reqSeats > maxSeatsAllowed && reqSeats > existingSeats) {
           return res.status(403).json({
@@ -2672,9 +2742,17 @@ const handleUpdateSettings = async (req, res) => {
           });
         }
       } else {
+        if ((reqRooms > 0 && reqRooms > existingRooms) || (reqScreens > 0 && reqScreens > existingScreens) || (reqSeats > 0 && reqSeats > existingSeats)) {
+          return res.status(403).json({
+            success: false,
+            error: 'feature_locked',
+            message: 'Hotel rooms and cinema auditorium spaces are not supported on Restaurant plans.'
+          });
+        }
+
         // Authoritative Restaurant Spaces: Tables, Cabins, Lounges
         // 1. Dining Tables
-        if (reqTables > 0 && planRow.tables_enabled === 0 && !isComplimentary) {
+        if (reqTables > 0 && isPlanFlagDisabled(planRow.tables_enabled) && !isComplimentary) {
           return res.status(403).json({
             success: false,
             error: 'feature_locked',
@@ -2684,7 +2762,6 @@ const handleUpdateSettings = async (req, res) => {
         }
         const rawMaxTables = planRow.max_tables;
         const maxTablesAllowed = isComplimentary ? 9999 : (rawMaxTables !== null && rawMaxTables !== undefined ? Number(rawMaxTables) : 9999);
-        const existingTables = Number(currentResto.total_tables) || 0;
 
         if (reqTables > maxTablesAllowed && reqTables > existingTables) {
           return res.status(403).json({
@@ -2698,7 +2775,7 @@ const handleUpdateSettings = async (req, res) => {
         }
 
         // 2. Private Cabins
-        const cabinsPermitted = isComplimentary || (planRow.cabins_enabled !== 0 && planRow.cabins_enabled !== false && planRow.cabins_enabled !== null);
+        const cabinsPermitted = isComplimentary || (!isPlanFlagDisabled(planRow.cabins_enabled) && planRow.cabins_enabled !== null);
         if (reqCabins > 0 && !cabinsPermitted) {
           return res.status(403).json({
             success: false,
@@ -2709,7 +2786,6 @@ const handleUpdateSettings = async (req, res) => {
         }
         const rawMaxCabins = planRow.max_cabins;
         const maxCabinsAllowed = isComplimentary ? 9999 : (rawMaxCabins !== null && rawMaxCabins !== undefined ? Number(rawMaxCabins) : 9999);
-        const existingCabins = Number(currentResto.total_cabins) || 0;
 
         if (reqCabins > maxCabinsAllowed && reqCabins > existingCabins) {
           return res.status(403).json({
@@ -2723,7 +2799,7 @@ const handleUpdateSettings = async (req, res) => {
         }
 
         // 3. VIP Lounges
-        const vipPermitted = isComplimentary || (planRow.vip_enabled !== 0 && planRow.vip_enabled !== false && planRow.vip_enabled !== null);
+        const vipPermitted = isComplimentary || (!isPlanFlagDisabled(planRow.vip_enabled) && planRow.vip_enabled !== null);
         if (reqVip > 0 && !vipPermitted) {
           return res.status(403).json({
             success: false,
@@ -2734,7 +2810,6 @@ const handleUpdateSettings = async (req, res) => {
         }
         const rawMaxVip = planRow.max_vip;
         const maxVipAllowed = isComplimentary ? 9999 : (rawMaxVip !== null && rawMaxVip !== undefined ? Number(rawMaxVip) : 9999);
-        const existingVip = Number(currentResto.total_vip) || 0;
 
         if (reqVip > maxVipAllowed && reqVip > existingVip) {
           return res.status(403).json({
@@ -3194,7 +3269,7 @@ router.post('/qr/generate', authenticateToken, requireActiveSubscription, async 
 
     const generateSingle = (rawType, rawNum) => {
       const canonicalType = normalizeSpaceType(rawType || 'table');
-      const canonicalNum = normalizeSpaceNumber(rawNum || (canonicalType === 'counter' ? 'COUNTER' : '1'));
+      const canonicalNum = normalizeSpaceNumber(canonicalType === 'counter' ? (rawNum || 'COUNTER') : rawNum);
       if (!canonicalNum) {
         return { error: 'Invalid space identifier' };
       }
@@ -3359,15 +3434,25 @@ router.post('/cinema/screens', authenticateToken, requireActiveSubscription, asy
     const cleanName = ((name !== undefined && name !== null && String(name).trim()) || `Screen ${num}`).trim().substring(0, 100);
 
     // 🛡️ AUTHORITATIVE SAAS PLAN MAX_SCREENS QUOTA CHECK
-    const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status, business_type, service_model FROM restaurants WHERE id = $1', [targetId]);
     const currentResto = restoRows[0] || {};
     const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
     const planTier = (currentResto.plan_tier || 'cinema_pro').toLowerCase();
+    const cinemaProfile = resolveBusinessProfile({ business_type: currentResto.business_type, service_model: currentResto.service_model });
+    const isCinemaVenue = cinemaProfile.service_model === 'cinema' || planTier.startsWith('cinema_');
+    if (!isCinemaVenue) {
+      return res.status(403).json({
+        success: false,
+        error: 'feature_locked',
+        feature: 'screens_enabled',
+        message: 'Cinema management is only available for Cinema & Theatre tenants.'
+      });
+    }
 
     if (!isComplimentary) {
       const planRows = await query('SELECT max_screens, screens_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
       const planRow = planRows?.[0] || {};
-      if (planRow.screens_enabled === 0 || planRow.screens_enabled === false) {
+      if (isPlanFlagDisabled(planRow.screens_enabled)) {
         return res.status(403).json({
           success: false,
           error: 'feature_locked',
@@ -3477,15 +3562,21 @@ router.put('/cinema/screens/:id', authenticateToken, requireActiveSubscription, 
     }
 
     if (activeBool === false && wasActive) {
-      const screenPattern = `S${existingScreen.screen_number}-%`;
+      const screenNum = existingScreen.screen_number;
       const activeOrders = await query(
         `SELECT id, table_number FROM orders
          WHERE restaurant_id = $1
-           AND UPPER(COALESCE(table_number, '')) LIKE $2
-           AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled')
+           AND (
+             UPPER(COALESCE(table_number, '')) LIKE $2 OR
+             UPPER(COALESCE(table_number, '')) LIKE $3 OR
+             UPPER(COALESCE(table_number, '')) LIKE $4 OR
+             UPPER(COALESCE(table_number, '')) LIKE $5 OR
+             UPPER(COALESCE(table_number, '')) LIKE $6
+           )
+           AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled', 'rejected')
            AND COALESCE(is_settled, 0) = 0
          LIMIT 1`,
-        [targetId, screenPattern]
+        [targetId, `S${screenNum}-%`, `S${screenNum}_%`, `S${screenNum},%`, `SCREEN ${screenNum} - %`, `SCREEN ${screenNum},%`]
       );
       if (activeOrders && activeOrders.length > 0) {
         return res.status(409).json({
@@ -3534,14 +3625,21 @@ router.delete('/cinema/screens/:id', authenticateToken, requireActiveSubscriptio
     }
     const existingScreen = existingRows[0];
 
+    const screenNum = existingScreen.screen_number;
     const activeOrders = await query(
       `SELECT id, table_number FROM orders
        WHERE restaurant_id = $1
-         AND UPPER(COALESCE(table_number, '')) LIKE $2
-         AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled')
+         AND (
+           UPPER(COALESCE(table_number, '')) LIKE $2 OR
+           UPPER(COALESCE(table_number, '')) LIKE $3 OR
+           UPPER(COALESCE(table_number, '')) LIKE $4 OR
+           UPPER(COALESCE(table_number, '')) LIKE $5 OR
+           UPPER(COALESCE(table_number, '')) LIKE $6
+         )
+         AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled', 'rejected')
          AND COALESCE(is_settled, 0) = 0
        LIMIT 1`,
-      [targetId, `S${existingScreen.screen_number}-%`]
+      [targetId, `S${screenNum}-%`, `S${screenNum}_%`, `S${screenNum},%`, `SCREEN ${screenNum} - %`, `SCREEN ${screenNum},%`]
     );
     if (activeOrders && activeOrders.length > 0) {
       return res.status(409).json({
@@ -3592,7 +3690,7 @@ router.get('/cinema/seats', authenticateToken, requireActiveSubscription, async 
       sql += ' AND st.screen_id = $2';
       params.push(screenId);
     }
-    sql += ' ORDER BY sc.screen_number ASC, st.row_label ASC, st.seat_number ASC';
+    sql += ' ORDER BY sc.screen_number ASC, LENGTH(st.row_label) ASC, st.row_label ASC, st.seat_number ASC';
 
     const seats = await query(sql, params);
     res.json({ success: true, seats: seats || [] });
@@ -3626,15 +3724,25 @@ router.post('/cinema/seats/batch', authenticateToken, requireActiveSubscription,
     const screenNum = screenCheck[0].screen_number;
 
     // 🛡️ AUTHORITATIVE SAAS PLAN MAX_SEATS QUOTA CHECK
-    const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status, business_type, service_model FROM restaurants WHERE id = $1', [targetId]);
     const currentResto = restoRows[0] || {};
     const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
     const planTier = (currentResto.plan_tier || 'cinema_pro').toLowerCase();
+    const seatProfile = resolveBusinessProfile({ business_type: currentResto.business_type, service_model: currentResto.service_model });
+    const isCinemaVenue = seatProfile.service_model === 'cinema' || planTier.startsWith('cinema_');
+    if (!isCinemaVenue) {
+      return res.status(403).json({
+        success: false,
+        error: 'feature_locked',
+        feature: 'seats_enabled',
+        message: 'Cinema seat management is only available for Cinema & Theatre tenants.'
+      });
+    }
 
     if (!isComplimentary) {
       const planRows = await query('SELECT max_seats, seats_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
       const planRow = planRows?.[0] || {};
-      if (planRow.seats_enabled === 0 || planRow.seats_enabled === false) {
+      if (isPlanFlagDisabled(planRow.seats_enabled)) {
         return res.status(403).json({
           success: false,
           error: 'feature_locked',
@@ -3707,16 +3815,18 @@ router.delete('/cinema/seats/:id', authenticateToken, requireActiveSubscription,
       return res.status(404).json({ error: 'Seat not found' });
     }
     const seatRow = existingRows[0];
-    const canonicalCode = `S${seatRow.screen_number}-${String(seatRow.row_label || '').toUpperCase()}-${seatRow.seat_number}`;
+    const rowLabelUpper = String(seatRow.row_label || '').toUpperCase();
+    const canonicalCode = `S${seatRow.screen_number}-${rowLabelUpper}-${seatRow.seat_number}`;
+    const formattedSeatCode = `SCREEN ${seatRow.screen_number} - ROW ${rowLabelUpper} - SEAT ${seatRow.seat_number}`;
 
     const activeOrders = await query(
       `SELECT id, table_number FROM orders
        WHERE restaurant_id = $1
-         AND UPPER(COALESCE(table_number, '')) IN ($2, $3)
-         AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled')
+         AND UPPER(COALESCE(table_number, '')) IN ($2, $3, $4)
+         AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled', 'rejected')
          AND COALESCE(is_settled, 0) = 0
        LIMIT 1`,
-      [targetId, canonicalCode.toUpperCase(), String(seatRow.seat_code || canonicalCode).toUpperCase()]
+      [targetId, canonicalCode.toUpperCase(), String(seatRow.seat_code || canonicalCode).toUpperCase(), formattedSeatCode]
     );
     if (activeOrders && activeOrders.length > 0) {
       return res.status(409).json({
@@ -4241,6 +4351,7 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
     const {
       items = [],
       order_type = 'takeaway',
+      space_type,
       table_number,
       customer_name,
       customer_phone,
@@ -4264,7 +4375,7 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
       );
       if (existingIdemp && existingIdemp.length > 0) {
         const dupOrder = { ...existingIdemp[0], items: parseJsonItems(existingIdemp[0].items) };
-        const cleanTableDisplay = /[a-zA-Z]{2,}/.test(String(dupOrder.table_number || '')) ? dupOrder.table_number : `Table ${dupOrder.table_number}`;
+        const cleanTableDisplay = formatAdminSpaceDisplay(dupOrder.table_number, { orderType: dupOrder.order_type });
         return res.json({
           success: true,
           deduplicated: true,
@@ -4321,9 +4432,69 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
       });
     }
 
-    const isTakeaway = String(order_type).toLowerCase() === 'takeaway' || !table_number || String(table_number).toLowerCase().includes('counter');
-    const cleanTable = isTakeaway ? 'Counter' : String(table_number).trim();
-    const effectiveOrderType = isTakeaway ? 'takeaway' : 'dine_in';
+    const posProfile = resolveBusinessProfile({ business_type: resto.business_type, service_model: resto.service_model });
+    const isTakeaway =
+      String(order_type).toLowerCase() === 'takeaway' ||
+      String(space_type || '').trim().toLowerCase() === 'counter' ||
+      !table_number ||
+      String(table_number).toLowerCase().includes('counter');
+
+    let resolvedPosSpaceType = 'counter';
+    let cleanTable = 'Counter';
+    let effectiveOrderType = 'takeaway';
+
+    if (!isTakeaway) {
+      const explicitPosType = space_type ? normalizeSpaceType(space_type) : null;
+      resolvedPosSpaceType = explicitPosType || resolveRequestSpaceType('', table_number, resto);
+
+      if (explicitPosType) {
+        const isHotelPos = posProfile.service_model === 'hotel';
+        const isCinemaPos = posProfile.service_model === 'cinema';
+        if (explicitPosType === 'room' && (!isHotelPos || (!isComplimentary && planRow && isPlanFlagDisabled(planRow.rooms_enabled)))) {
+          return res.status(403).json({ success: false, error: 'feature_locked', feature: 'rooms_enabled', message: 'Guest rooms are not enabled on your current plan.' });
+        }
+        if (explicitPosType === 'cinema_seat' && (!isCinemaPos || (!isComplimentary && planRow && isPlanFlagDisabled(planRow.seats_enabled)))) {
+          return res.status(403).json({ success: false, error: 'feature_locked', feature: 'seats_enabled', message: 'Cinema seats are not enabled on your current plan.' });
+        }
+        if (['table', 'cabin', 'vip'].includes(explicitPosType) && (isHotelPos || isCinemaPos)) {
+          return res.status(403).json({ success: false, error: 'feature_locked', feature: `${explicitPosType}s_enabled`, message: 'Dining spaces are not enabled for this venue vertical.' });
+        }
+      }
+
+      const rawTableStr = String(table_number).trim();
+      const canonicalPosNum = normalizeSpaceNumber(rawTableStr) || rawTableStr;
+      if (canonicalPosNum && isSpacePaused(resto.inactive_spaces, resolvedPosSpaceType, canonicalPosNum)) {
+        return res.status(403).json({
+          success: false,
+          error: 'space_inactive',
+          message: `${formatAdminSpaceDisplay(rawTableStr, { businessType: resto.business_type, serviceModel: resto.service_model, spaceType: resolvedPosSpaceType, tablePrefix: resto.table_prefix })} is currently paused/disabled by management.`
+        });
+      }
+
+      if (resolvedPosSpaceType === 'room' && !/^room\b/i.test(rawTableStr)) {
+        cleanTable = `Room ${canonicalPosNum}`;
+      } else if (resolvedPosSpaceType === 'cabin' && !/^cabin\b/i.test(rawTableStr)) {
+        cleanTable = `Cabin ${canonicalPosNum}`;
+      } else if (resolvedPosSpaceType === 'vip' && !/^vip\b/i.test(rawTableStr)) {
+        cleanTable = `VIP ${canonicalPosNum}`;
+      } else {
+        cleanTable = rawTableStr;
+      }
+
+      effectiveOrderType = resolvedPosSpaceType === 'room'
+        ? 'room_service'
+        : resolvedPosSpaceType === 'cinema_seat'
+          ? 'seat_service'
+          : 'dine_in';
+    }
+
+    const posSpaceDisplay = formatAdminSpaceDisplay(cleanTable, {
+      businessType: resto.business_type,
+      serviceModel: resto.service_model,
+      spaceType: resolvedPosSpaceType,
+      orderType: effectiveOrderType,
+      tablePrefix: resto.table_prefix
+    });
 
     // 2. Format & sanitize items, verify DB catalog availability + active offers + kitchen includes, and compute subtotal
     const [dbDishes, dbCombos, offerSnapshot] = await Promise.all([
@@ -4567,10 +4738,9 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
         dbType: getDbType()
       });
 
-      const isNamedSpace = /[a-zA-Z]{2,}/.test(cleanTable);
       const defaultCustomerName = isTakeaway
         ? (nextTokenDisp ? `Takeaway Guest (${nextTokenDisp})` : 'Counter Customer')
-        : (isNamedSpace ? `${cleanTable} Guest` : `Table ${cleanTable} Guest`);
+        : `${posSpaceDisplay} Guest`;
       const cleanCustomerName = String(customer_name || defaultCustomerName).trim().substring(0, 100);
 
       const insertRes = await txQuery(`
@@ -4663,7 +4833,7 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
       ).catch(() => { });
     }
 
-    const cleanTableDisplay = /[a-zA-Z]{2,}/.test(cleanTable) ? cleanTable : `Table ${cleanTable}`;
+    const cleanTableDisplay = posSpaceDisplay;
     res.json({
       success: true,
       order: createdOrder,
@@ -4886,10 +5056,12 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
 
     // 1. Fetch target order strictly bound to authenticated restaurant
     const existing = await query(`
-      SELECT id, order_number, session_id, parent_order_id, table_number, status, sent_to_kds,
-             kitchen_prepared, is_settled, payment_method, terminal_at
-      FROM orders
-      WHERE id = $1 AND restaurant_id = $2
+      SELECT o.id, o.order_number, o.order_type, o.session_id, o.parent_order_id, o.table_number, o.status, o.sent_to_kds,
+             o.kitchen_prepared, o.is_settled, o.payment_method, o.terminal_at,
+             r.business_type, r.service_model, r.table_prefix
+      FROM orders o
+      JOIN restaurants r ON o.restaurant_id = r.id
+      WHERE o.id = $1 AND o.restaurant_id = $2
     `, [orderId, targetId]);
 
     const targetOrder = existing[0] || null;
@@ -5085,9 +5257,19 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
       const FULL_TX_COLS = 'id, status, sent_to_kds, kitchen_prepared, is_settled, payment_method, terminal_at, table_number, session_id, parent_order_id, total_amount, subtotal_amount, tax_amount, cgst_amount, sgst_amount, items';
 
       if (isSettlementRequested && !isCounterOrder) {
-        // Coordinate with concurrent add-round creation using shared table advisory lock in PostgreSQL
+        // Coordinate with concurrent add-round creation using shared table/space advisory lock in PostgreSQL
         if (getDbType() === 'postgres' && targetOrder.table_number) {
-          await txQuery('SELECT pg_advisory_xact_lock(hashtext($1))', [`order_lock_${targetId}_${targetOrder.table_number}`]);
+          const lockResto = {
+            business_type: targetOrder.business_type,
+            service_model: targetOrder.service_model,
+            table_prefix: targetOrder.table_prefix
+          };
+          const lockExplicitSpace = targetOrder.order_type === 'room_service'
+            ? 'room'
+            : (targetOrder.order_type === 'seat_service' ? 'cinema_seat' : '');
+          const lockSpaceType = resolveRequestSpaceType(lockExplicitSpace, targetOrder.table_number, lockResto);
+          const canonicalLockKey = normalizeSpaceNumber(targetOrder.table_number) || String(targetOrder.table_number).trim();
+          await txQuery('SELECT pg_advisory_xact_lock(hashtext($1))', [`order_lock_${targetId}_${lockSpaceType}_${canonicalLockKey}`]);
         }
         // Single locked query: acquires FOR UPDATE locks in ascending ID order AND returns full row snapshots
         if (targetOrder.session_id) {
@@ -5499,9 +5681,15 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
 
     if (finalPrep === 1 && txPrevPrepared !== 1) {
       const displayNum = targetOrder.order_number || orderId;
+      const readySpaceLabel = formatAdminSpaceDisplay(targetOrder.table_number, {
+        businessType: targetOrder.business_type,
+        serviceModel: targetOrder.service_model,
+        tablePrefix: targetOrder.table_prefix,
+        orderType: targetOrder.order_type
+      });
       await dispatchRestaurantPushSafe(targetId, {
         title: '🍳 Food Prepared in Kitchen!',
-        body: `Order No: ${displayNum} (${targetOrder.table_number || 'Table'}) is ready to serve.`,
+        body: `Order No: ${displayNum} (${readySpaceLabel}) is ready to serve.`,
         tag: `food-prepared-${orderId}`,
         type: 'food_prepared',
         orderId,
@@ -5636,13 +5824,29 @@ router.get('/service-requests', authenticateToken, requireActiveSubscription, as
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
 
-    const requests = await query(
-      "SELECT * FROM service_requests WHERE restaurant_id = $1 AND status = 'pending' ORDER BY id DESC LIMIT 50",
-      [targetId]
-    );
+    const [requests, srRestoRows] = await Promise.all([
+      query(
+        "SELECT * FROM service_requests WHERE restaurant_id = $1 AND status = 'pending' ORDER BY id DESC LIMIT 50",
+        [targetId]
+      ),
+      query('SELECT business_type, service_model, table_prefix, total_tables FROM restaurants WHERE id = $1', [targetId])
+    ]);
+    const srResto = srRestoRows?.[0] || {};
+    const srProfile = resolveBusinessProfile({ business_type: srResto.business_type, service_model: srResto.service_model });
+    const defaultSrNote = srProfile.service_model === 'hotel'
+      ? 'Customer is requesting room presence verification to place order.'
+      : srProfile.service_model === 'cinema'
+        ? 'Customer is requesting seat presence verification to place order.'
+        : 'Customer is requesting table presence verification to place order.';
 
     // Enrich presence verification requests with expiration, space type, and sanitized note
     const enriched = await Promise.all((requests || []).map(async (r) => {
+      const hasImplicitTableDefault =
+        (srProfile.service_model === 'hotel' || srProfile.service_model === 'cinema') &&
+        Number(srResto.total_tables || 0) === 0 &&
+        String(r.space_type || '').toLowerCase() === 'table' &&
+        !/^table\b/i.test(String(r.table_number || ''));
+      const inferredType = resolveRequestSpaceType(hasImplicitTableDefault ? '' : (r.space_type || ''), r.table_number, srResto);
       if (r.request_type === 'presence_verification') {
         let tokenMatch = r.note ? r.note.match(/(?:pv_staff_|tq_staff_)[a-z0-9_]+/i) : null;
         let vToken = tokenMatch ? tokenMatch[0] : null;
@@ -5671,16 +5875,16 @@ router.get('/service-requests', authenticateToken, requireActiveSubscription, as
         return {
           ...r,
           verification_token: vToken,
-          note: r.note || 'Customer is requesting table presence verification to place order.',
+          note: r.note || defaultSrNote,
           expires_at: vRecord ? vRecord.expires_at : null,
-          space_type: vRecord ? (vRecord.space_type || 'table') : 'table',
+          space_type: vRecord ? (vRecord.space_type || inferredType) : inferredType,
           space_number: vRecord ? (vRecord.space_number || r.table_number) : r.table_number,
           is_expired: isExpired
         };
       }
       return {
         ...r,
-        space_type: r.space_type || 'table'
+        space_type: inferredType
       };
     }));
 
@@ -6137,7 +6341,7 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
         return null;
       }),
       query(
-        'SELECT s.seat_number, s.row_label, sc.screen_number FROM restaurant_cinema_seats s JOIN restaurant_cinema_screens sc ON s.screen_id = sc.id WHERE s.restaurant_id = $1 AND s.active IS NOT FALSE AND sc.active IS NOT FALSE ORDER BY sc.screen_number ASC, s.row_label ASC, s.seat_number ASC',
+        'SELECT s.seat_number, s.row_label, sc.screen_number FROM restaurant_cinema_seats s JOIN restaurant_cinema_screens sc ON s.screen_id = sc.id WHERE s.restaurant_id = $1 AND s.active IS NOT FALSE AND sc.active IS NOT FALSE ORDER BY sc.screen_number ASC, LENGTH(s.row_label) ASC, s.row_label ASC, s.seat_number ASC',
         [targetId]
       ).catch((err) => {
         seatQueryFailed = true;
@@ -6146,8 +6350,8 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
       }),
       query(
         `SELECT
-           (SELECT COUNT(*) FROM restaurant_cinema_screens WHERE restaurant_id = $1) AS screen_count,
-           (SELECT COUNT(*) FROM restaurant_cinema_seats WHERE restaurant_id = $1) AS seat_count`,
+           (SELECT COUNT(*) FROM restaurant_cinema_screens WHERE restaurant_id = $1 AND active IS NOT FALSE) AS screen_count,
+           (SELECT COUNT(*) FROM restaurant_cinema_seats WHERE restaurant_id = $1 AND active IS NOT FALSE) AS seat_count`,
         [targetId]
       ).catch((err) => {
         seatQueryFailed = true;
@@ -6157,13 +6361,14 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
     ]);
 
     const restoData = restoRow?.[0] || {};
-    const sModel = (restoData.service_model || '').toLowerCase();
-    const bType = (restoData.business_type || '').toLowerCase();
-    const isHotelModel = sModel === 'hotel' || bType === 'hotel_resort';
-    const isCinemaModel = sModel === 'cinema' || bType === 'cinema_theatre';
+    const analyticsBizProfile = resolveBusinessProfile({
+      business_type: restoData.business_type,
+      service_model: restoData.service_model
+    });
+    const isHotelModel = analyticsBizProfile.service_model === 'hotel';
+    const isCinemaModel = analyticsBizProfile.service_model === 'cinema';
     const hasConfiguredDineInVenue = Boolean(
-      !isHotelModel && !isCinemaModel && Number(restoData.total_rooms || 0) === 0 &&
-      (sModel === 'dine_in' || bType === 'restaurant' || bType === 'cafe' || bType === 'bar_lounge')
+      !isHotelModel && !isCinemaModel && Number(restoData.total_rooms || 0) === 0
     );
 
     const inferOrderSpaceType = (orderOrTable) => {
@@ -6175,7 +6380,7 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
 
       if (!raw && !rawOrderType) return 'table';
       if (raw.toLowerCase() === 'counter' || rawOrderType === 'takeaway' || rawOrderType === 'parcel' || /^sess_\d+_counter_/i.test(rawSession)) return 'counter';
-      if (/^(?:screen\s*\d+|seat\b|s?\d+[\-_:][a-zA-Z]+[\-_:]\d+)/i.test(raw)) return 'cinema_seat';
+      if (/^(?:screen\s*\d+|seat\b|s?\d+[\-_:,][a-zA-Z0-9]+[\-_:,]\d+)/i.test(raw)) return 'cinema_seat';
       if (/^room\b/i.test(raw)) return 'room';
       if (/^cabin\b/i.test(raw)) return 'cabin';
       if (/^vip\b/i.test(raw)) return 'vip';
@@ -6288,7 +6493,7 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
       }
       if (spaceType === 'room') return `🏨 Room ${num}`;
       if (spaceType === 'cinema_seat') {
-        const cMatch = String(num).match(/^(?:screen\s*(\d+)[\s\-_•|]+row\s*([a-zA-Z]+)[\s\-_•|]+seat\s*(\d+)|s?(\d+)[\-_:]([a-zA-Z]+)[\-_:](\d+))/i);
+        const cMatch = String(num).match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:,]([a-zA-Z0-9]+)[\-_:,](\d+))/i);
         if (cMatch) {
           const sc = String(parseInt(cMatch[1] || cMatch[4], 10));
           const rw = (cMatch[2] || cMatch[5]).toUpperCase();
@@ -7088,8 +7293,8 @@ router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription
         dStr || 'N/A',
         timeStr,
         1,
-        String(o.table_number || '1'),
-        o.customer_name || 'Dine-In Guest',
+        String(o.table_number || 'Direct/Counter'),
+        o.customer_name || (String(o.order_type || '').toLowerCase() === 'takeaway' ? 'Takeaway Guest' : String(o.order_type || '').toLowerCase() === 'room_service' ? 'Room Guest' : 'Guest'),
         o.customer_phone || 'N/A',
         totalItemCount,
         itemsDetailStr,
@@ -7474,8 +7679,8 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
         date: dStr || 'N/A',
         time: timeStr,
         order_count: 1,
-        table: sanitizeSpreadsheetCell(String(o.table_number || '1')),
-        customer_name: sanitizeSpreadsheetCell(o.customer_name || 'Dine-In Guest'),
+        table: sanitizeSpreadsheetCell(String(o.table_number || 'Direct/Counter')),
+        customer_name: sanitizeSpreadsheetCell(o.customer_name || (String(o.order_type || '').toLowerCase() === 'takeaway' ? 'Takeaway Guest' : String(o.order_type || '').toLowerCase() === 'room_service' ? 'Room Guest' : 'Guest')),
         customer_phone: sanitizeSpreadsheetCell(String(o.customer_phone || 'N/A')),
         items_count: totalItemCount,
         items_detail: sanitizeSpreadsheetCell(itemsDetailStr),
@@ -8011,7 +8216,7 @@ async function computeDayClosingReport(targetId, qDate = '') {
     const isTakeaway = oType === 'takeaway' || /^(takeaway|parcel|pickup|counter)/i.test(rawTable) || Boolean(o.token_number || o.token_display);
     const isCinemaSeat = isCinema
       ? (!isTakeaway && !isDelivery)
-      : (/^seat/i.test(rawTable) || /^screen/i.test(rawTable) || /^audi/i.test(rawTable) || /^s\d+[- ]/i.test(rawTable));
+      : (/^(?:seat|screen|audi)\b/i.test(rawTable) || /^s?\d+[-_:, ][a-z0-9]+[-_:, ]\d+/i.test(rawTable));
     const isHotelRoom = isHotel
       ? (!isTakeaway && !isDelivery && (!rawTable.includes('table') && !rawTable.includes('buffet')))
       : (oType === 'room' || /^room/i.test(rawTable));
