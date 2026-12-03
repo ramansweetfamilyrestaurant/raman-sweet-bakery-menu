@@ -5,6 +5,7 @@ import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { getValidDishModifiers } from '../utils/billingHelper';
 import { triggerHaptic } from '../utils/haptics';
 import { isFlagEnabled } from '../utils/customerHelpers';
+import { normalizeDishDietType } from '../utils/dietHelper';
 
 const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUpdateCartQuantity, cartItems = [], dishCartItems = null, currencySymbol = '₹', lang = 'en', filtersVisibility, modifiersEnabled = true }) {
   const symbol = getCurrencySymbol(currencySymbol);
@@ -13,9 +14,9 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
   const imageSrc = getDishImageUrl(dish.image);
   const displayName = (lang === 'hi' && dish.name_hi) ? dish.name_hi : dish.name;
   const displayDesc = (lang === 'hi' && dish.description_hi) ? dish.description_hi : dish.description;
-  const dishType = String(dish.type || '').trim().toLowerCase();
-  const isNonVeg = dishType === 'nonveg' || dishType === 'non_veg' || dishType === 'non-veg';
-  const isEgg = dishType === 'egg';
+  const normalizedDiet = normalizeDishDietType(dish.type);
+  const isNonVeg = normalizedDiet === 'nonveg';
+  const isEgg = normalizedDiet === 'egg';
   const hasValidFullOffer = dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price);
   const hasModifiers = modifiersEnabled !== false && getValidDishModifiers(dish?.modifiers).length > 0;
   const effectiveCartItems = dishCartItems ?? cartItems;

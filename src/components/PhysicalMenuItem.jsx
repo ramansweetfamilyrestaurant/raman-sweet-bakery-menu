@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { isFlagEnabled } from '../utils/customerHelpers';
 import { getDishImageUrl } from '../utils/imageHelper';
+import { normalizeDishDietType } from '../utils/dietHelper';
 
 export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹', lang = 'en' }) {
   const symbol = getCurrencySymbol(currencySymbol);
@@ -13,9 +14,9 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
     setSelectedPortion(hasHalfPrice ? 'half' : 'full');
   }, [dish?.id, hasHalfPrice]);
 
-  const dishType = String(dish.type || '').trim().toLowerCase();
-  const isNonVeg = dishType === 'nonveg' || dishType === 'non_veg' || dishType === 'non-veg';
-  const isEgg = dishType === 'egg';
+  const normalizedDiet = normalizeDishDietType(dish.type);
+  const isNonVeg = normalizedDiet === 'nonveg';
+  const isEgg = normalizedDiet === 'egg';
   const isVeg = !isNonVeg && !isEgg;
   const dotColor = isVeg ? 'var(--veg-green, #16A34A)' : (isEgg ? '#D97706' : '#DC2626');
   const dietTitle = isVeg
@@ -176,7 +177,7 @@ export default function PhysicalMenuItem({ dish, onClick, currencySymbol = '₹'
             </button>
           </div>
         ) : (
-          dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price) ? (
+          hasValidFullOffer ? (
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', flexShrink: 0 }} onClick={() => onClick(dish, selectedPortion)}>
               <span style={{
                 fontFamily: 'var(--font-heading)',

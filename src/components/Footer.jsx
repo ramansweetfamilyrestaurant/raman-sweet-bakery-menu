@@ -3,6 +3,7 @@ import { Phone, Clock, MapPin, ShieldCheck } from 'lucide-react';
 
 export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewModal }) {
   const isHi = lang === 'hi';
+  const openingHoursText = String(info?.openingHours || info?.opening_hours || '').trim();
   return (
     <footer style={{
       background: 'var(--footer-gradient, linear-gradient(180deg, #05140B 0%, #0A2315 100%))',
@@ -48,10 +49,10 @@ export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewMod
           fontSize: '0.85rem',
           color: 'rgba(255,255,255,0.9)'
         }}>
-          {info?.openingHours && (
+          {openingHoursText && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <Clock size={16} color="var(--gold-bright, #A7F3D0)" />
-              <span>{info.openingHours}</span>
+              <span>{openingHoursText}</span>
             </div>
           )}
 

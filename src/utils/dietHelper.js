@@ -1,6 +1,24 @@
 /**
  * TouchQR — Dietary Classification & Filter Helper
  *
+ * Normalizes a dish or ingredient dietary type string to 'veg' | 'egg' | 'nonveg'.
+ * Recognizes nonveg / non_veg / non-veg and egg / contains_egg / eggitarian.
+ *
+ * @param {string} rawType
+ * @returns {'veg' | 'egg' | 'nonveg'}
+ */
+export function normalizeDishDietType(rawType) {
+  const clean = String(rawType || '').trim().toLowerCase();
+  if (clean === 'nonveg' || clean === 'non_veg' || clean === 'non-veg') {
+    return 'nonveg';
+  }
+  if (clean === 'egg' || clean === 'contains_egg' || clean === 'eggitarian') {
+    return 'egg';
+  }
+  return 'veg';
+}
+
+/**
  * Authoritative logic to determine whether a dish or combo is non-veg.
  * Checks dish.type, dish.food_type, dish.is_veg, dish.is_non_veg, and combo contents.
  *
@@ -11,7 +29,7 @@ export function isPosItemNonVeg(item) {
   if (!item) return false;
   // 0. Pre-resolved dietary type (e.g. combos enriched from backend/dishes)
   const resolvedDiet = String(item.diet_type || '').trim().toLowerCase();
-  if (resolvedDiet === 'nonveg' || resolvedDiet === 'non_veg' || resolvedDiet === 'non-veg' || resolvedDiet === 'egg') {
+  if (resolvedDiet && normalizeDishDietType(resolvedDiet) !== 'veg') {
     return true;
   }
   if (resolvedDiet === 'veg') {
@@ -21,16 +39,10 @@ export function isPosItemNonVeg(item) {
   const typeStr = String(item.type || '').trim().toLowerCase();
   const foodTypeStr = String(item.food_type || '').trim().toLowerCase();
 
-  // 1. Explicit non-veg values
+  // 1. Explicit non-veg or egg values
   if (
-    typeStr === 'nonveg' ||
-    typeStr === 'non_veg' ||
-    typeStr === 'non-veg' ||
-    foodTypeStr === 'non_veg' ||
-    foodTypeStr === 'nonveg' ||
-    foodTypeStr === 'non-veg' ||
-    typeStr === 'egg' ||
-    foodTypeStr === 'egg'
+    normalizeDishDietType(typeStr) !== 'veg' ||
+    normalizeDishDietType(foodTypeStr) !== 'veg'
   ) {
     return true;
   }

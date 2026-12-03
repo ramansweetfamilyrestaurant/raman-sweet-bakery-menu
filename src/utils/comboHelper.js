@@ -1,4 +1,5 @@
 import { isFlagEnabled } from './customerHelpers.js';
+import { normalizeDishDietType } from './dietHelper.js';
 
 export function parseComboItems(rawItems) {
   if (Array.isArray(rawItems)) return rawItems;
@@ -71,8 +72,9 @@ const NONVEG_KEYWORDS = [
 ];
 
 export function resolveComboDietType(combo, dishMap = null) {
-  if (combo?.diet_type === 'nonveg' || combo?.diet_type === 'egg' || combo?.diet_type === 'veg') {
-    return combo.diet_type;
+  const rawComboDiet = String(combo?.diet_type || '').trim().toLowerCase();
+  if (rawComboDiet && (rawComboDiet === 'veg' || normalizeDishDietType(rawComboDiet) !== 'veg')) {
+    return normalizeDishDietType(rawComboDiet);
   }
 
   const items = parseComboItems(combo?.items);
@@ -88,15 +90,16 @@ export function resolveComboDietType(combo, dishMap = null) {
 
     const typeStr = String(dish?.type || item.type || '').trim().toLowerCase();
     const foodTypeStr = String(dish?.food_type || item.food_type || '').trim().toLowerCase();
+    const normType = normalizeDishDietType(typeStr);
+    const normFoodType = normalizeDishDietType(foodTypeStr);
 
     if (
-      typeStr === 'nonveg' || typeStr === 'non_veg' || typeStr === 'non-veg' ||
-      foodTypeStr === 'nonveg' || foodTypeStr === 'non_veg' || foodTypeStr === 'non-veg' ||
+      normType === 'nonveg' || normFoodType === 'nonveg' ||
       dish?.is_veg === false || dish?.is_veg === 0 || dish?.is_veg === '0' || dish?.is_non_veg === true
     ) {
       return 'nonveg';
     }
-    if (typeStr === 'egg' || foodTypeStr === 'egg') {
+    if (normType === 'egg' || normFoodType === 'egg') {
       hasEgg = true;
     } else if (
       typeStr === 'veg' || foodTypeStr === 'veg' ||

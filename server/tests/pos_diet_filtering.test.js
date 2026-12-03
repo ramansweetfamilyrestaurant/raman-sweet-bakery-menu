@@ -14,7 +14,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert';
-import { isPosItemNonVeg } from '../../src/utils/dietHelper.js';
+import { isPosItemNonVeg, normalizeDishDietType } from '../../src/utils/dietHelper.js';
 
 test('🌱 Counter POS Dietary Classification & Filter Suite', async (t) => {
   await t.test('1. Standard database dish with type="veg" is identified as pure veg', () => {
@@ -192,5 +192,22 @@ test('🌱 Counter POS Dietary Classification & Filter Suite', async (t) => {
     const nonVegFilters = buildSearchBarFilters(false, { nonveg: true, egg: true });
     assert.strictEqual(nonVegFilters.some(f => f.id === 'nonveg'), true, 'Non-Veg must show in mixed/nonveg filters');
     assert.strictEqual(nonVegFilters.some(f => f.id === 'egg'), true, 'Egg must show in mixed/nonveg filters');
+  });
+
+  await t.test('13. normalizeDishDietType and isPosItemNonVeg handle contains_egg, eggitarian, non_veg, and non-veg variants', () => {
+    assert.strictEqual(normalizeDishDietType('egg'), 'egg');
+    assert.strictEqual(normalizeDishDietType('contains_egg'), 'egg');
+    assert.strictEqual(normalizeDishDietType('eggitarian'), 'egg');
+    assert.strictEqual(normalizeDishDietType(' EGGITARIAN '), 'egg');
+    assert.strictEqual(normalizeDishDietType('nonveg'), 'nonveg');
+    assert.strictEqual(normalizeDishDietType('non_veg'), 'nonveg');
+    assert.strictEqual(normalizeDishDietType('non-veg'), 'nonveg');
+    assert.strictEqual(normalizeDishDietType('veg'), 'veg');
+    assert.strictEqual(normalizeDishDietType(''), 'veg');
+
+    assert.strictEqual(isPosItemNonVeg({ type: 'contains_egg' }), true);
+    assert.strictEqual(isPosItemNonVeg({ type: 'eggitarian' }), true);
+    assert.strictEqual(isPosItemNonVeg({ food_type: 'contains_egg' }), true);
+    assert.strictEqual(isPosItemNonVeg({ diet_type: 'eggitarian' }), true);
   });
 });

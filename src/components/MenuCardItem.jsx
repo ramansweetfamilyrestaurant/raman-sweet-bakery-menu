@@ -4,6 +4,7 @@ import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { getValidDishModifiers } from '../utils/billingHelper';
 import { triggerHaptic } from '../utils/haptics';
 import { isFlagEnabled } from '../utils/customerHelpers';
+import { normalizeDishDietType } from '../utils/dietHelper';
 
 const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onAddToCart, onUpdateCartQuantity, cartItems = [], dishCartItems = null, currencySymbol, filtersVisibility, modifiersEnabled = true }) {
   const symbol = getCurrencySymbol(currencySymbol);
@@ -18,9 +19,9 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
     setPortionMode(hasHalfPrice ? 'half' : 'full');
   }, [dish?.id, hasHalfPrice]);
 
-  const dishType = String(dish.type || '').trim().toLowerCase();
-  const isNonVeg = dishType === 'nonveg' || dishType === 'non_veg' || dishType === 'non-veg';
-  const isEgg = dishType === 'egg';
+  const normalizedDiet = normalizeDishDietType(dish.type);
+  const isNonVeg = normalizedDiet === 'nonveg';
+  const isEgg = normalizedDiet === 'egg';
   const displayName = (lang === 'hi' && dish.name_hi) ? dish.name_hi : dish.name;
   
   const formatHalfLabel = (lbl) => {

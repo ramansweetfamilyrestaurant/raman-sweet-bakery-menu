@@ -3,8 +3,9 @@ import { ShieldCheck, Clock, Phone, Info } from 'lucide-react';
 import { getRestaurantLogoUrl } from '../utils/imageHelper';
 import { getBusinessTerminology } from '../utils/businessTaxonomy';
 
-export default function PhysicalMenuHeader({ info, categories = [], selectedCategory, onSelectCategory, onOpenInfoModal, onOpenAdmin }) {
+export default function PhysicalMenuHeader({ info, categories = [], selectedCategory, onSelectCategory, onOpenInfoModal, onOpenAdmin, lang = 'en' }) {
   const terminology = getBusinessTerminology(info || {});
+  const openingHoursText = String(info?.openingHours || info?.opening_hours || '').trim();
   const safeCategories = (Array.isArray(categories) ? categories : []).filter(c => c && c.id !== undefined && c.id !== null);
   return (
     <header style={{
@@ -48,6 +49,9 @@ export default function PhysicalMenuHeader({ info, categories = [], selectedCate
               if (terminology.businessType === 'hotel_resort') return '🟢 ROOM SERVICE MENU CARD';
               if (terminology.businessType === 'bakery_confectionery') return '🟢 BAKERY & PASTRY MENU CARD';
               if (terminology.businessType === 'sweet_shop') return '🟢 SWEETS & MITHAI MENU CARD';
+              if (terminology.businessType === 'cafe') return '🟢 CAFE & BEVERAGE MENU CARD';
+              if (['pub_bar', 'lounge', 'club'].includes(terminology.businessType)) return '🟢 BAR & LOUNGE MENU CARD';
+              if (['fast_food_qsr', 'food_truck'].includes(terminology.businessType)) return '🟢 QUICK-SERVICE MENU CARD';
               return '🟢 DIGITAL QR MENU CARD';
             })()}
           </span>
@@ -130,32 +134,34 @@ export default function PhysicalMenuHeader({ info, categories = [], selectedCate
         </div>
 
         {/* Timings & Info Trigger */}
-        <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
-          <button
-            type="button"
-            onClick={onOpenInfoModal}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              background: 'rgba(255, 255, 255, 0.1)',
-              border: '1px solid var(--gold-border)',
-              color: 'var(--gold-soft)',
-              padding: '6px 14px',
-              maxWidth: '100%',
-              flexWrap: 'wrap',
-              justifyContent: 'center',
-              borderRadius: '16px',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              cursor: 'pointer'
-            }}
-          >
-            {info?.openingHours && <><Clock size={14} color="var(--gold-bright)" /> {info.openingHours}</>}
-            {info?.openingHours && info?.phone && <span style={{ opacity: 0.4 }}>|</span>}
-            {info?.phone && <><Phone size={14} color="var(--gold-bright)" /> {info.phone}</>}
-          </button>
-        </div>
+        {(openingHoursText || info?.phone) && (
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
+            <button
+              type="button"
+              onClick={onOpenInfoModal}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: 'rgba(255, 255, 255, 0.1)',
+                border: '1px solid var(--gold-border)',
+                color: 'var(--gold-soft)',
+                padding: '6px 14px',
+                maxWidth: '100%',
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                borderRadius: '16px',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              {openingHoursText && <><Clock size={14} color="var(--gold-bright)" /> {openingHoursText}</>}
+              {openingHoursText && info?.phone && <span style={{ opacity: 0.4 }}>|</span>}
+              {info?.phone && <><Phone size={14} color="var(--gold-bright)" /> {info.phone}</>}
+            </button>
+          </div>
+        )}
 
         {/* Physical Menu Card Table of Contents (Index Box) */}
         <div style={{
@@ -221,7 +227,7 @@ export default function PhysicalMenuHeader({ info, categories = [], selectedCate
                   cursor: 'pointer'
                 }}
               >
-                • {c.name || 'Section'}
+                • {(lang === 'hi' && c.name_hi) ? c.name_hi : (c.name || 'Section')}
               </button>
             ))}
           </div>

@@ -24,9 +24,9 @@ export default function PresenceVerificationModal({
   onClose,
   restaurantInfo,
   tableNumber = '1',
-  spaceType = 'table',
+  spaceType = '',
   tableToken = '',
-  tableLabel = 'Table',
+  tableLabel = '',
   presencePolicy = {},
   onVerified,
   initialAction = 'auto', // 'auto' | 'gps' | 'staff'
@@ -49,9 +49,26 @@ export default function PresenceVerificationModal({
   const initialTimeoutSec = Number(presencePolicy?.staff_timeout_seconds || restaurantInfo?.staff_verification_timeout_seconds) || 120;
 
   const activeSpace = (spaceType || String(restaurantInfo?.table_prefix || 'table')).toLowerCase();
+  const rBiz = String(restaurantInfo?.business_type || '').toLowerCase();
+  const rSvc = String(restaurantInfo?.service_model || '').toLowerCase();
+  const explicitSpaceParam = String(spaceType || '').trim().toLowerCase();
+  const isExplicitDining = ['table', 'cabin', 'vip'].includes(explicitSpaceParam);
   const isCounter = activeSpace === 'counter' || String(tableNumber || '').trim().toLowerCase() === 'counter';
-  const isHot = !isCounter && (activeSpace === 'room' || String(tableNumber || '').toLowerCase().includes('room'));
-  const isCin = !isCounter && !isHot && (activeSpace === 'cinema_seat' || activeSpace === 'cinema' || String(tableNumber || '').toLowerCase().includes('screen') || String(tableNumber || '').toLowerCase().includes('seat'));
+  const isHot = !isCounter && !isExplicitDining && (
+    activeSpace === 'room' ||
+    String(tableNumber || '').toLowerCase().includes('room') ||
+    rBiz === 'hotel_resort' || rSvc === 'hotel' || rSvc === 'in_room_dining'
+  );
+  const isCin = !isCounter && !isHot && !isExplicitDining && (
+    activeSpace === 'cinema_seat' ||
+    activeSpace === 'cinema' ||
+    String(tableNumber || '').toLowerCase().includes('screen') ||
+    String(tableNumber || '').toLowerCase().includes('seat') ||
+    rBiz === 'cinema_theatre' || rSvc === 'cinema' || rSvc === 'seat_service'
+  );
+  const payloadSpaceType = explicitSpaceParam || (
+    isCounter ? 'counter' : isCin ? 'cinema_seat' : isHot ? 'room' : 'table'
+  );
   const isHi = lang === 'hi';
 
   const modalTitle = isCounter
@@ -240,7 +257,7 @@ export default function PresenceVerificationModal({
       verifyCustomerLocationApi({
         slug,
         table_number: tableNumber || '1',
-        space_type: spaceType || 'table',
+        space_type: payloadSpaceType,
         table_token: cleanToken
       }).then((verifyRes) => {
         if (!isMountedRef.current || mySeq !== attemptSeqRef.current) return;
@@ -305,7 +322,7 @@ export default function PresenceVerificationModal({
         const verifyRes = await verifyCustomerLocationApi({
           slug,
           table_number: tableNumber || '1',
-          space_type: spaceType || 'table',
+          space_type: payloadSpaceType,
           table_token: cleanToken,
           latitude: custLat,
           longitude: custLng,
@@ -469,7 +486,7 @@ export default function PresenceVerificationModal({
       const res = await requestStaffPresenceVerification({
         slug,
         table_number: tableNumber || '1',
-        space_type: spaceType || 'table',
+        space_type: payloadSpaceType,
         table_token: cleanToken
       });
 
@@ -589,7 +606,7 @@ export default function PresenceVerificationModal({
   const currentLabel = tableLabel || (
     isCounter
       ? 'Counter'
-      : `${spaceType === 'cabin' ? 'Cabin' : (spaceType === 'room' ? 'Room' : (spaceType === 'vip' ? 'VIP' : (spaceType === 'cinema_seat' || spaceType === 'cinema' ? 'Seat' : 'Table')))} ${tableNumber || '1'}`
+      : `${activeSpace === 'cabin' ? 'Cabin' : (activeSpace === 'room' || isHot ? 'Room' : (activeSpace === 'vip' ? 'VIP' : (activeSpace === 'cinema_seat' || activeSpace === 'cinema' || isCin ? 'Seat' : 'Table')))} ${tableNumber || '1'}`
   );
 
   return (
@@ -859,7 +876,7 @@ export default function PresenceVerificationModal({
             </h3>
             <p style={{ fontSize: '0.84rem', color: 'var(--text-muted, #64748B)', lineHeight: 1.5, marginBottom: '16px' }}>
               {errorMessage || ((!isGpsAllowed || mode === 'QR_ONLY')
-                ? (isHi ? 'QR उपस्थिति सत्यापित नहीं हो सकी। कृपया दोबारा प्रयास करें।' : 'Unable to verify table QR presence. Please try again.')
+                ? (isHi ? 'QR उपस्थिति सत्यापित नहीं हो सकी। कृपया दोबारा प्रयास करें।' : 'Unable to verify QR presence. Please try again.')
                 : (isHi ? 'GPS के माध्यम से उपस्थिति सत्यापित नहीं हो सकी।' : 'Unable to verify presence via device GPS.'))}
             </p>
 

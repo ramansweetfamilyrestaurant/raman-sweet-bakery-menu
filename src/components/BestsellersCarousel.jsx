@@ -5,6 +5,7 @@ import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { getValidDishModifiers } from '../utils/billingHelper';
 import { isFlagEnabled } from '../utils/customerHelpers';
 import { triggerHaptic } from '../utils/haptics';
+import { normalizeDishDietType } from '../utils/dietHelper';
 
 export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddToCart, onUpdateCartQuantity, cartItems = [], modifiersEnabled = true, currencySymbol = '₹', lang = 'en' }) {
   const symbol = getCurrencySymbol(currencySymbol);
@@ -66,9 +67,9 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
         {bestsellers.map((dish) => {
           const imageSrc = getDishImageUrl(dish.image);
           const displayName = (isHi && dish.name_hi) ? dish.name_hi : dish.name;
-          const dishType = String(dish.type || '').trim().toLowerCase();
-          const isNonVeg = dishType === 'nonveg' || dishType === 'non_veg' || dishType === 'non-veg';
-          const isEgg = dishType === 'egg';
+          const normalizedDiet = normalizeDishDietType(dish.type);
+          const isNonVeg = normalizedDiet === 'nonveg';
+          const isEgg = normalizedDiet === 'egg';
           const dietColor = isNonVeg ? '#DC2626' : isEgg ? '#D97706' : 'var(--veg-green, #16A34A)';
           const hasValidOffer = dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price);
           return (

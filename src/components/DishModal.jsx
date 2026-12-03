@@ -5,6 +5,7 @@ import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { getValidDishModifiers } from '../utils/billingHelper';
 import { isFlagEnabled } from '../utils/customerHelpers';
 import { triggerHaptic } from '../utils/haptics';
+import { normalizeDishDietType } from '../utils/dietHelper';
 
 export default function DishModal({ dish, onClose, onAddToCart, currencySymbol = '₹', lang = 'en', initialPortion = null, modifiersEnabled = true, addonOnly = false }) {
   const hasHalfPrice = dish?.price_half !== null && dish?.price_half !== undefined && dish?.price_half !== '' && Number(dish.price_half) > 0;
@@ -39,9 +40,9 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
 
   const symbol = getCurrencySymbol(currencySymbol);
   const isAvailable = isFlagEnabled(dish?.available, true);
-  const dishType = String(dish.type || '').trim().toLowerCase();
-  const isNonVeg = dishType === 'nonveg' || dishType === 'non_veg' || dishType === 'non-veg';
-  const isEgg = dishType === 'egg';
+  const normalizedDiet = normalizeDishDietType(dish.type);
+  const isNonVeg = normalizedDiet === 'nonveg';
+  const isEgg = normalizedDiet === 'egg';
   const displayName = (lang === 'hi' && dish.name_hi) ? dish.name_hi : dish.name;
   const displayDesc = (lang === 'hi' && dish.description_hi) ? dish.description_hi : dish.description;
   const availableModifiers = modifiersEnabled === false ? [] : getValidDishModifiers(dish?.modifiers);

@@ -49,6 +49,7 @@ import {
 } from './utils/customerHelpers';
 import { formatOrderLabel, resolveBusinessOrderNumber } from './utils/orderNumberHelper';
 import { resolveComboMeta } from './utils/comboHelper';
+import { normalizeDishDietType } from './utils/dietHelper';
 import { getComboTerminology, isAuthoritativePureVeg } from './utils/businessTaxonomy';
 
 // Robust Lazy Loading with automatic retry on new production deploys
@@ -3457,16 +3458,17 @@ export default function App() {
       } else {
         list = list.filter(d => {
           if (!d) return false;
+          const normalizedDiet = normalizeDishDietType(d.type);
           if (activeQuickFilter === 'veg') {
-            return d.type === 'veg' || !d.type || d.type === '';
+            return normalizedDiet === 'veg';
           }
           if (activeQuickFilter === 'nonveg') {
             if (isPureVegResto) return false;
-            return d.type === 'nonveg';
+            return normalizedDiet === 'nonveg';
           }
           if (activeQuickFilter === 'egg') {
             if (isPureVegResto) return false;
-            return d.type === 'egg';
+            return normalizedDiet === 'egg';
           }
           if (activeQuickFilter === 'must_try') {
             const badge = String(d.badge || '').toLowerCase();

@@ -124,7 +124,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
             <img
               src={getRestaurantLogoUrl(info?.logo)}
               alt={info?.name || 'Logo'}
-              onError={(e) => { e.currentTarget.src = '/images/default-logo.webp'; }}
+              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
               style={{ width: '44px', height: '44px', borderRadius: '50%', border: '2px solid rgba(255, 255, 255, 0.4)', objectFit: 'cover', flexShrink: 0 }}
             />
             <div style={{ minWidth: 0, flex: 1 }}>

@@ -220,7 +220,7 @@ export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceL
             src={getRestaurantLogoUrl(info?.logo)} 
             alt={info?.name || 'Brand Logo'}
             style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
-            onError={(e) => { e.currentTarget.src = '/images/default-logo.webp'; }}
+            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
           />
         </div>
 

@@ -5,6 +5,7 @@ import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { resolveComboMeta, findMatchingDishForComboItem } from '../utils/comboHelper';
 import { isFlagEnabled } from '../utils/customerHelpers';
 import { getComboTerminology } from '../utils/businessTaxonomy';
+import { normalizeDishDietType } from '../utils/dietHelper';
 
 export default function ComboModal({ 
   combo, 
@@ -347,13 +348,14 @@ export default function ComboModal({
                 const matchedDish = findMatchingDishForComboItem(item, dishMap);
                 const itemImg = matchedDish?.image ? getDishImageUrl(matchedDish.image) : null;
                 const itemText = `${itemName} ${matchedDish?.name || ''} ${matchedDish?.category || ''}`.toLowerCase();
-                const matchedType = String(matchedDish?.type || matchedDish?.food_type || item.type || '').toLowerCase();
+                const matchedType = String(matchedDish?.type || matchedDish?.food_type || item.type || '').trim().toLowerCase();
+                const matchedDiet = normalizeDishDietType(matchedType);
                 const hasNonVegWord = /\b(chicken|mutton|fish|prawn|meat|pork|beef|bacon|seafood|keema|lamb)\b/i.test(itemText);
                 const hasEggWord = !/\beggless\b/i.test(itemText) && (/(?:^|[^a-z])eggs?(?:$|[^a-z])/i.test(itemText) || itemText.includes('अंडा'));
-                const itemIsNonVeg = matchedType === 'nonveg' || matchedType === 'non_veg' || matchedType === 'non-veg' ||
+                const itemIsNonVeg = matchedDiet === 'nonveg' ||
                   matchedDish?.is_non_veg || matchedDish?.is_veg === 0 || matchedDish?.is_veg === false ||
                   (matchedType !== 'veg' && hasNonVegWord);
-                const itemIsEgg = !isPureVegResto && !itemIsNonVeg && (matchedType === 'egg' || (matchedType !== 'veg' && hasEggWord));
+                const itemIsEgg = !isPureVegResto && !itemIsNonVeg && (matchedDiet === 'egg' || (matchedType !== 'veg' && hasEggWord));
                 const isItemVeg = isPureVegResto || (!itemIsNonVeg && !itemIsEgg);
                 const itemDotColor = isItemVeg ? '#16A34A' : (itemIsEgg ? '#D97706' : '#DC2626');
                 const itemDotTitle = isItemVeg ? (lang === 'hi' ? 'शाकाहारी' : 'Veg') : (itemIsEgg ? (lang === 'hi' ? 'अंडा युक्त' : 'Contains Egg') : (lang === 'hi' ? 'मांसाहारी' : 'Non-Veg'));
