@@ -462,7 +462,7 @@ const OrdersView = React.memo(function OrdersView({
     }
 
     const numOnly = raw.replace(/\D/g, '') || raw;
-    return { space_type: isHotel ? 'room' : 'table', space_number: String(numOnly) };
+    return { space_type: isHotel ? 'room' : isCinema ? 'cinema_seat' : 'table', space_number: String(numOnly) };
   };
 
   // ----------------------------------------------------

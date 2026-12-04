@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'crypto';
 import cors from 'cors';
 import helmet from 'helmet';
 import path from 'path';
@@ -253,11 +254,14 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
     if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'image/png';
     if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) return 'image/gif';
     if (buf.length >= 12 && buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 && buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50) return 'image/webp';
+    const head = buf.slice(0, 256).toString('utf8').trimStart();
+    if (/^<(?:svg|\?xml[\s\S]{0,200}<svg)/i.test(head)) return 'image/svg+xml';
     return null;
   };
 
   const sendBufferWithETag = (buf, mime) => {
-    const etag = `W/"${buf.length.toString(16)}-${key.replace(/[^a-zA-Z0-9]/g, '')}"`;
+    const contentDigest = crypto.createHash('md5').update(buf).digest('hex').slice(0, 12);
+    const etag = `W/"${buf.length.toString(16)}-${contentDigest}-${key.replace(/[^a-zA-Z0-9]/g, '')}"`;
     res.setHeader('ETag', etag);
     res.setHeader('Content-Type', mime);
     if (String(mime).toLowerCase().includes('svg')) {
@@ -266,6 +270,8 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
 
     if (req.query && (req.query.v || req.query.t)) {
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } else if (key.startsWith('superadmin/branding/')) {
+      res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
     } else {
       res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
     }

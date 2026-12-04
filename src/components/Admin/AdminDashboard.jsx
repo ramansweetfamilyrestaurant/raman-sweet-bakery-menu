@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspens
 import { fetchCategories, fetchDishes, toggleDishAvailability, toggleCategoryActive, reorderCategories, deleteDish, deleteCategory, fetchRestaurantInfo, updateDishPrice, fetchAnnouncements, fetchAdminOrders, updateOrderStatus, uploadImage, fetchServiceRequests, resolveServiceRequest, approvePresenceRequest, rejectPresenceRequest, fetchAdminAnalytics, exportAdminAnalyticsCSV, exportAdminAnalyticsXLSX, fetchAdminCombos, createCombo, updateCombo, deleteCombo, toggleComboAvailability, optimizeDatabase, updateTenantSettings, generateQrTokensApi } from '../../api/client';
 import { getPlanDetails, getPlansForIndustry } from '../../config/plans';
 import { normalizeSpaceType, normalizeSpaceNumber } from '../../utils/qrSecurity';
-import { getSpaceConfig, resolveBusinessProfile } from '../../utils/businessTaxonomy';
+import { getSpaceConfig, resolveBusinessProfile, getBusinessTerminology } from '../../utils/businessTaxonomy';
 import { resolveTenantCapabilities } from '../../utils/planCapabilities';
 import { soundManager, unlockNotificationSound, playKitchenSiren, stopKitchenSiren, playPresenceAlert, stopPresenceAlert, playWaiterAlert, stopWaiterAlert, subscribeAudioState, isNotificationSoundReady } from '../../utils/soundManager';
 import { ensureAdminPushSubscription, registerTouchQrServiceWorker, removeAdminPushSubscription, requestScreenWakeLock } from '../../utils/pushNotifications';
@@ -20,6 +20,7 @@ import DayClosingModal from './DayClosingModal';
 import { calculateBillDetails, formatOrderLocation, buildUpiPaymentUri } from '../../utils/billingHelper';
 import { startAnalyticsPolling } from '../../utils/analyticsPolling';
 import { safeStorageGet, safeStorageSet, safeStorageRemove } from '../../utils/chunkRecovery';
+import { buildTqMarkSvgHtml } from '../../utils/standeeTemplates';
 import ErrorBoundary from '../ErrorBoundary';
 
 import './styles/Admin.css';
@@ -148,15 +149,164 @@ export default function AdminDashboard({
     }
   };
 
+  const resolveAdminSlug = () => {
+    const raw = propSlug || safeStorageGet('touchqr_admin_slug', '', 'local') || '';
+    return (raw && raw !== 'undefined' && raw !== 'null') ? String(raw).trim() : '';
+  };
+
   const getInitialAdminState = (key, fallback) => {
     try {
-      const currentSlug = propSlug || localStorage.getItem('touchqr_admin_slug') || '';
+      const currentSlug = resolveAdminSlug();
       if (!currentSlug) return fallback;
       const saved = localStorage.getItem(`admin_cache_${currentSlug}_${key}`);
-      return saved ? JSON.parse(saved) : fallback;
+      if (!saved) return fallback;
+      const parsed = JSON.parse(saved);
+      if (key === 'info') {
+        if (!parsed || typeof parsed !== 'object' || !parsed.id) return fallback;
+        if (parsed.slug && String(parsed.slug).trim().toLowerCase() !== currentSlug.toLowerCase()) {
+          return fallback;
+        }
+      }
+      return parsed;
     } catch {
       return fallback;
     }
+  };
+
+  const DEFAULT_FILTER_VISIBILITY = {
+    must_try: true, combo: true, special: true, under100: true,
+    veg: true, nonveg: true, egg: true, customizable: true
+  };
+
+  const buildAdminSettingsForm = (infoData, currentSlug = '') => {
+    if (infoData && typeof infoData === 'object') {
+      const bizProfile = resolveBusinessProfile(infoData);
+      const fallbackSpacePrefix = bizProfile.service_model === 'hotel'
+        ? 'room'
+        : bizProfile.service_model === 'cinema'
+          ? 'cinema_seat'
+          : 'table';
+      const storedPrefix = currentSlug ? safeStorageGet(`touchqr_table_prefix_${currentSlug}`, '', 'local') : '';
+      return {
+        id: infoData.id,
+        name: infoData.name || '',
+        slug: infoData.slug || '',
+        tagline: infoData.tagline || '',
+        logo: infoData.logo || '',
+        phone: infoData.phone || '',
+        address: infoData.address || '',
+        openingHours: infoData.openingHours || '',
+        google_review_url: infoData.google_review_url || '',
+        google_maps_url: infoData.google_maps_url || '',
+        currency_symbol: (infoData.currency_symbol !== null && infoData.currency_symbol !== undefined) ? infoData.currency_symbol : '₹',
+        fssai_lic_no: infoData.fssai_lic_no || '',
+        resto_type: infoData.resto_type || 'pure_veg',
+        business_type: infoData.business_type !== undefined ? infoData.business_type : null,
+        food_type: infoData.food_type !== undefined ? infoData.food_type : null,
+        service_model: infoData.service_model || bizProfile.service_model || 'dine_in',
+        latitude: infoData.latitude !== undefined && infoData.latitude !== null ? infoData.latitude : 26.6500,
+        longitude: infoData.longitude !== undefined && infoData.longitude !== null ? infoData.longitude : 84.9167,
+        max_distance_meters: infoData.max_distance_meters || 100,
+        gst_enabled: infoData.gst_enabled !== undefined ? infoData.gst_enabled : false,
+        gstin_number: infoData.gstin_number || '',
+        total_tables: infoData.total_tables !== undefined && infoData.total_tables !== null ? Number(infoData.total_tables) : 0,
+        total_cabins: infoData.total_cabins !== undefined && infoData.total_cabins !== null ? Number(infoData.total_cabins) : 0,
+        total_rooms: infoData.total_rooms !== undefined && infoData.total_rooms !== null ? Number(infoData.total_rooms) : 0,
+        total_vip: infoData.total_vip !== undefined && infoData.total_vip !== null ? Number(infoData.total_vip) : 0,
+        total_screens: infoData.total_screens !== undefined && infoData.total_screens !== null ? Number(infoData.total_screens) : 0,
+        total_seats: infoData.total_seats !== undefined && infoData.total_seats !== null ? Number(infoData.total_seats) : 0,
+        inactive_spaces: infoData.inactive_spaces || '',
+        table_prefix: storedPrefix || infoData.table_prefix || fallbackSpacePrefix,
+        counter_ordering_enabled: Boolean(infoData.counter_ordering_enabled === 1 || infoData.counter_ordering_enabled === true || infoData.counter_ordering_enabled === '1'),
+        order_retention_days: infoData.order_retention_days || (String(infoData.plan_tier || '').toLowerCase() === 'basic' ? 30 : 90),
+        custom_domain: infoData.custom_domain || '',
+        watermark_removal_enabled: infoData.watermark_removal_enabled === 1 || infoData.watermark_removal_enabled === true || infoData.watermark_removal_enabled === '1',
+        custom_domain_enabled: infoData.custom_domain_enabled === 1 || infoData.custom_domain_enabled === true || infoData.custom_domain_enabled === '1',
+        analytics_export_enabled: Boolean(
+          infoData.is_vip ||
+          infoData.is_complimentary ||
+          infoData.analytics_export_enabled === 1 ||
+          infoData.analytics_export_enabled === true ||
+          infoData.analytics_export_enabled === '1'
+        ),
+        gst_invoice_enabled: (infoData.gst_invoice_enabled !== undefined && infoData.gst_invoice_enabled !== null)
+          ? Boolean(infoData.gst_invoice_enabled === 1 || infoData.gst_invoice_enabled === true || infoData.gst_invoice_enabled === '1')
+          : true,
+        ai_review_enabled: infoData.ai_review_enabled === 1 || infoData.ai_review_enabled === true || infoData.ai_review_enabled === '1',
+        ai_review_tone: infoData.ai_review_tone || 'warm',
+        ai_review_language: infoData.ai_review_language || 'English',
+        ai_brand_instructions: infoData.ai_brand_instructions || '',
+        ai_auto_replies: (infoData.ai_auto_replies !== undefined && infoData.ai_auto_replies !== null) ? Boolean(infoData.ai_auto_replies === 1 || infoData.ai_auto_replies === true) : true,
+        ai_require_approval: (infoData.ai_require_approval !== undefined && infoData.ai_require_approval !== null) ? Boolean(infoData.ai_require_approval === 1 || infoData.ai_require_approval === true) : true,
+        bluetooth_kot_enabled: infoData.bluetooth_kot_enabled === 1 || infoData.bluetooth_kot_enabled === true || infoData.bluetooth_kot_enabled === '1',
+        kds_enabled: (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === 1 || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === true || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === '1',
+        kds_screen_enabled: infoData.kds_screen_enabled !== undefined
+          ? infoData.kds_screen_enabled
+          : (((infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === 1 || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === true || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === '1') ? 1 : 0),
+        dual_printer_enabled: (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === 1 || (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === true || (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === '1',
+        theme_color: infoData.theme_color || 'gold',
+        table_verification_mode: infoData.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
+        staff_verification_timeout_seconds: infoData.staff_verification_timeout_seconds !== undefined ? Number(infoData.staff_verification_timeout_seconds) : 120,
+        order_alarm_enabled: infoData.order_alarm_enabled !== undefined ? (infoData.order_alarm_enabled !== false && infoData.order_alarm_enabled !== 0 && infoData.order_alarm_enabled !== '0') : true,
+        printer_mode: infoData.printer_mode || 'single',
+        printer_paper_width: infoData.printer_paper_width || '80mm',
+        auto_print_kot: Boolean(infoData.auto_print_kot === 1 || infoData.auto_print_kot === true),
+        auto_print_bill: Boolean(infoData.auto_print_bill === 1 || infoData.auto_print_bill === true),
+        upi_id: infoData.upi_id || '',
+        upi_payee_name: infoData.upi_payee_name || '',
+        print_upi_qr: (infoData.print_upi_qr !== undefined && infoData.print_upi_qr !== null) ? Number(infoData.print_upi_qr) : 1,
+        ...(infoData.menu_preferences && typeof infoData.menu_preferences === 'object' ? infoData.menu_preferences : {}),
+        menu_preferences: infoData.menu_preferences || {},
+        filters_visibility: { ...DEFAULT_FILTER_VISIBILITY, ...infoData.filters_visibility }
+      };
+    }
+    return {
+      name: '',
+      tagline: '',
+      phone: '',
+      address: '',
+      openingHours: '',
+      google_review_url: '',
+      google_maps_url: '',
+      currency_symbol: '₹',
+      fssai_lic_no: '',
+      resto_type: '',
+      business_type: null,
+      food_type: null,
+      service_model: null,
+      theme_color: 'gold',
+      custom_domain: '',
+      total_tables: 0,
+      total_cabins: 0,
+      total_rooms: 0,
+      total_vip: 0,
+      total_screens: 0,
+      total_seats: 0,
+      table_prefix: '',
+      counter_ordering_enabled: false,
+      watermark_removal_enabled: false,
+      custom_domain_enabled: false,
+      analytics_export_enabled: false,
+      gst_invoice_enabled: false,
+      ai_review_enabled: false,
+      bluetooth_kot_enabled: false,
+      kds_enabled: false,
+      kds_screen_enabled: 0,
+      dual_printer_enabled: false,
+      latitude: 26.6500,
+      longitude: 84.9167,
+      max_distance_meters: 100,
+      gst_enabled: false,
+      gstin_number: '',
+      order_retention_days: 90,
+      table_verification_mode: 'GPS_WITH_STAFF_FALLBACK',
+      staff_verification_timeout_seconds: 120,
+      order_alarm_enabled: true,
+      upi_id: '',
+      upi_payee_name: '',
+      print_upi_qr: 1,
+      filters_visibility: DEFAULT_FILTER_VISIBILITY
+    };
   };
 
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -255,6 +405,10 @@ export default function AdminDashboard({
   const [dismissedNoticeIds, setDismissedNoticeIds] = useState(() => { try { const raw = localStorage.getItem('touchqr_dismissed_notice_ids'); if (raw) return JSON.parse(raw); const legacy = localStorage.getItem('touchqr_dismissed_notice_id'); return legacy ? [String(legacy)] : []; } catch { return []; } });
   const [dismissingNoticeId, setDismissingNoticeId] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [initialBootstrapPending, setInitialBootstrapPending] = useState(() => !(
+    Boolean(getInitialAdminState('info', null)?.id) &&
+    Boolean(getInitialAdminState('subscription_status', null))
+  ));
   const [search, setSearch] = useState('');
   const [selectedCatFilter, setSelectedCatFilter] = useState('all');
   const [editingPriceId, setEditingPriceId] = useState(null);
@@ -288,119 +442,7 @@ export default function AdminDashboard({
   const [showDayClosingModal, setShowDayClosingModal] = useState(false);
 
   // Settings State
-  const [settingsForm, setSettingsForm] = useState(() => {
-    const infoData = getInitialAdminState('info', null);
-    const defaultVis = { must_try: true, combo: true, special: true, under100: true, veg: true, nonveg: true, egg: true, customizable: true };
-    if (infoData) {
-      return {
-        id: infoData.id,
-        name: infoData.name || '',
-        slug: infoData.slug || '',
-        tagline: infoData.tagline || '',
-        logo: infoData.logo || '',
-        phone: infoData.phone || '',
-        address: infoData.address || '',
-        openingHours: infoData.openingHours || '',
-        google_review_url: infoData.google_review_url || '',
-        google_maps_url: infoData.google_maps_url || '',
-        currency_symbol: (infoData.currency_symbol !== null && infoData.currency_symbol !== undefined) ? infoData.currency_symbol : '₹',
-        fssai_lic_no: infoData.fssai_lic_no || '',
-        resto_type: infoData.resto_type || 'pure_veg',
-        business_type: infoData.business_type !== undefined ? infoData.business_type : null,
-        food_type: infoData.food_type !== undefined ? infoData.food_type : null,
-        service_model: infoData.service_model || 'dine_in',
-        latitude: infoData.latitude !== undefined && infoData.latitude !== null ? infoData.latitude : 26.6500,
-        longitude: infoData.longitude !== undefined && infoData.longitude !== null ? infoData.longitude : 84.9167,
-        max_distance_meters: infoData.max_distance_meters || 100,
-        gst_enabled: infoData.gst_enabled !== undefined ? infoData.gst_enabled : false,
-        gstin_number: infoData.gstin_number || '',
-        total_tables: infoData.total_tables !== undefined && infoData.total_tables !== null ? Number(infoData.total_tables) : 0,
-        total_cabins: infoData.total_cabins !== undefined && infoData.total_cabins !== null ? Number(infoData.total_cabins) : 0,
-        total_rooms: infoData.total_rooms !== undefined && infoData.total_rooms !== null ? Number(infoData.total_rooms) : 0,
-        total_vip: infoData.total_vip !== undefined && infoData.total_vip !== null ? Number(infoData.total_vip) : 0,
-        total_screens: infoData.total_screens !== undefined && infoData.total_screens !== null ? Number(infoData.total_screens) : 0,
-        total_seats: infoData.total_seats !== undefined && infoData.total_seats !== null ? Number(infoData.total_seats) : 0,
-        inactive_spaces: infoData.inactive_spaces || '',
-        table_prefix: infoData.table_prefix || 'table',
-        counter_ordering_enabled: Boolean(infoData.counter_ordering_enabled === 1 || infoData.counter_ordering_enabled === true || infoData.counter_ordering_enabled === '1'),
-        order_retention_days: infoData.order_retention_days || (String(infoData.plan_tier || '').toLowerCase() === 'basic' ? 30 : 90),
-        custom_domain: infoData.custom_domain || '',
-        watermark_removal_enabled: infoData.watermark_removal_enabled === 1 || infoData.watermark_removal_enabled === true || infoData.watermark_removal_enabled === '1',
-        custom_domain_enabled: infoData.custom_domain_enabled === 1 || infoData.custom_domain_enabled === true || infoData.custom_domain_enabled === '1',
-        analytics_export_enabled: Boolean(
-          infoData.is_vip ||
-          infoData.is_complimentary ||
-          infoData.analytics_export_enabled === 1 ||
-          infoData.analytics_export_enabled === true ||
-          infoData.analytics_export_enabled === '1'
-        ),
-        gst_invoice_enabled: infoData.gst_invoice_enabled === 1 || infoData.gst_invoice_enabled === true || infoData.gst_invoice_enabled === '1',
-        ai_review_enabled: infoData.ai_review_enabled === 1 || infoData.ai_review_enabled === true || infoData.ai_review_enabled === '1',
-        bluetooth_kot_enabled: infoData.bluetooth_kot_enabled === 1 || infoData.bluetooth_kot_enabled === true || infoData.bluetooth_kot_enabled === '1',
-        kds_enabled: (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === 1 || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === true || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === '1',
-        kds_screen_enabled: infoData.kds_screen_enabled !== undefined
-          ? infoData.kds_screen_enabled
-          : (((infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === 1 || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === true || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === '1') ? 1 : 0),
-        dual_printer_enabled: (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === 1 || (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === true || (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === '1',
-        theme_color: infoData.theme_color || 'gold',
-        table_verification_mode: infoData.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
-        staff_verification_timeout_seconds: infoData.staff_verification_timeout_seconds !== undefined ? Number(infoData.staff_verification_timeout_seconds) : 120,
-        order_alarm_enabled: infoData.order_alarm_enabled !== undefined ? (infoData.order_alarm_enabled !== false && infoData.order_alarm_enabled !== 0 && infoData.order_alarm_enabled !== '0') : true,
-        upi_id: infoData.upi_id || '',
-        upi_payee_name: infoData.upi_payee_name || '',
-        print_upi_qr: (infoData.print_upi_qr !== undefined && infoData.print_upi_qr !== null) ? Number(infoData.print_upi_qr) : 1,
-        printer_mode: infoData.printer_mode || 'single',
-        printer_paper_width: infoData.printer_paper_width || '80mm',
-        auto_print_kot: Boolean(infoData.auto_print_kot === 1 || infoData.auto_print_kot === true),
-        auto_print_bill: Boolean(infoData.auto_print_bill === 1 || infoData.auto_print_bill === true),
-        ...(infoData.menu_preferences && typeof infoData.menu_preferences === 'object' ? infoData.menu_preferences : {}),
-        menu_preferences: infoData.menu_preferences || {},
-        filters_visibility: { ...defaultVis, ...infoData.filters_visibility }
-      };
-    }
-    return {
-      name: '',
-      tagline: '',
-      phone: '',
-      address: '',
-      openingHours: '',
-      google_review_url: '',
-      google_maps_url: '',
-      currency_symbol: '₹',
-      fssai_lic_no: '',
-      resto_type: 'pure_veg',
-      theme_color: 'gold',
-      custom_domain: '',
-      total_tables: 0,
-      total_cabins: 0,
-      total_rooms: 0,
-      total_vip: 0,
-      table_prefix: 'table',
-      counter_ordering_enabled: true,
-      watermark_removal_enabled: false,
-      custom_domain_enabled: false,
-      analytics_export_enabled: false,
-      gst_invoice_enabled: true,
-      ai_review_enabled: false,
-      bluetooth_kot_enabled: false,
-      kds_enabled: false,
-      kds_screen_enabled: 0,
-      dual_printer_enabled: false,
-      latitude: 26.6500,
-      longitude: 84.9167,
-      max_distance_meters: 100,
-      gst_enabled: false,
-      gstin_number: '',
-      order_retention_days: 90,
-      table_verification_mode: 'GPS_WITH_STAFF_FALLBACK',
-      staff_verification_timeout_seconds: 120,
-      order_alarm_enabled: true,
-      upi_id: '',
-      upi_payee_name: '',
-      print_upi_qr: 1,
-      filters_visibility: defaultVis
-    };
-  });
+  const [settingsForm, setSettingsForm] = useState(() => buildAdminSettingsForm(getInitialAdminState('info', null), resolveAdminSlug()));
   const settingsFormRef = useRef(settingsForm);
   settingsFormRef.current = settingsForm;
 
@@ -859,8 +901,8 @@ export default function AdminDashboard({
         } else {
           const notif = new Notification(title, options);
           notif.onclick = () => {
-            try { window.focus(); } catch {}
-            try { notif.close(); } catch {}
+            try { window.focus(); } catch { }
+            try { notif.close(); } catch { }
           };
         }
       }
@@ -1057,7 +1099,6 @@ export default function AdminDashboard({
       if (cacheSlug) {
         safeStorageSet(`admin_cache_${cacheSlug}_orders`, serialized, 'local');
       }
-      safeStorageSet('admin_cache_orders', serialized, 'local');
     }, 0);
   };
 
@@ -3050,13 +3091,44 @@ export default function AdminDashboard({
       if (!isAnalyticsTabActive) {
         lifetimeInFlightKeyRef.current = requestTenantKey;
       }
-      let [catData, dishData, infoData, comboData, subStatusData, analyticsResp] = await Promise.all([
-        fetchCategories({ adminView: true, token, slug: currentSlug }).catch(() => null),
-        fetchDishes({ adminView: true, token, slug: currentSlug }).catch(() => null),
-        fetchRestaurantInfo({ token, slug: currentSlug }).catch((err) => { console.warn('[MENU] fetchRestaurantInfo notice:', err); return null; }),
-        fetchAdminCombos(token).catch(() => null),
-        fetch('/api/admin/subscription-status', { headers: { Authorization: `Bearer ${token}` } }).then(r => r.ok ? r.json() : null).catch(() => null),
-        isAnalyticsTabActive ? Promise.resolve(undefined) : fetchAdminAnalytics(token, 'all').catch(() => null)
+      const infoPromise = fetchRestaurantInfo({ token, slug: currentSlug })
+        .catch((err) => { console.warn('[MENU] fetchRestaurantInfo notice:', err); return null; });
+      const subStatusPromise = fetch('/api/admin/subscription-status', { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => r.ok ? r.json() : null)
+        .catch(() => null);
+      const catPromise = fetchCategories({ adminView: true, token, slug: currentSlug }).catch(() => null);
+      const dishPromise = fetchDishes({ adminView: true, token, slug: currentSlug }).catch(() => null);
+      const comboPromise = fetchAdminCombos(token).catch(() => null);
+      const analyticsPromise = isAnalyticsTabActive
+        ? Promise.resolve(undefined)
+        : fetchAdminAnalytics(token, 'all').catch(() => null);
+
+      const [infoData, subStatusData] = await Promise.all([infoPromise, subStatusPromise]);
+
+      // Apply authoritative tenant identity & subscription state as soon as metadata resolves (never block UI on heavy analytics)
+      if (requestId !== activeRequestIdRef.current || (activeTenantKeyRef.current && requestTenantKey !== activeTenantKeyRef.current)) {
+        return;
+      }
+
+      if (infoData) {
+        setRestaurantInfo(infoData);
+        setSettingsForm(buildAdminSettingsForm(infoData, currentSlug));
+        if (currentSlug) localStorage.setItem(`admin_cache_${currentSlug}_info`, JSON.stringify(infoData));
+      } else {
+        setRestaurantInfo(currentSlug ? getInitialAdminState('info', null) : null);
+      }
+
+      setSubscriptionStatus(subStatusData || null);
+      if (currentSlug && subStatusData) {
+        localStorage.setItem(`admin_cache_${currentSlug}_subscription_status`, JSON.stringify(subStatusData));
+      }
+      setInitialBootstrapPending(false);
+
+      let [catData, dishData, comboData, analyticsResp] = await Promise.all([
+        catPromise,
+        dishPromise,
+        comboPromise,
+        analyticsPromise
       ]);
       if (lifetimeInFlightKeyRef.current === requestTenantKey) {
         lifetimeInFlightKeyRef.current = '';
@@ -3069,7 +3141,6 @@ export default function AdminDashboard({
 
       const safeCats = Array.isArray(catData) ? catData : categories;
       const safeDishes = Array.isArray(dishData) ? dishData : dishes;
-      const safeCombos = Array.isArray(comboData) ? comboData : combos;
 
       console.log('[MENU] requested slug:', currentSlug || '(authenticated tenant)');
       console.log('[MENU] resolved restaurant id:', infoData ? infoData.id : 'none');
@@ -3081,13 +3152,6 @@ export default function AdminDashboard({
       if (Array.isArray(dishData)) setDishes(dishData);
       if (Array.isArray(comboData)) setCombos(comboData);
 
-      if (infoData) {
-        setRestaurantInfo(infoData);
-      } else {
-        // If tenant-info request failed, do not retain previous tenant or fabricate data
-        setRestaurantInfo(currentSlug ? getInitialAdminState('info', null) : null);
-      }
-
       const shouldApplyLoadAnalytics =
         loadAnalyticsSeq !== null &&
         activeTabRef.current !== 'analytics' &&
@@ -3098,15 +3162,12 @@ export default function AdminDashboard({
       if (currentSlug) {
         if (Array.isArray(catData)) localStorage.setItem(`admin_cache_${currentSlug}_categories`, JSON.stringify(catData));
         if (Array.isArray(dishData)) localStorage.setItem(`admin_cache_${currentSlug}_dishes`, JSON.stringify(dishData));
-        if (infoData) localStorage.setItem(`admin_cache_${currentSlug}_info`, JSON.stringify(infoData));
         if (Array.isArray(comboData)) localStorage.setItem(`admin_cache_${currentSlug}_combos`, JSON.stringify(comboData));
         if (shouldApplyLoadAnalytics && analyticsResp) {
           localStorage.setItem(`admin_cache_${currentSlug}_analytics`, JSON.stringify(analyticsResp));
         }
-        if (subStatusData) localStorage.setItem(`admin_cache_${currentSlug}_subscription_status`, JSON.stringify(subStatusData));
       }
 
-      setSubscriptionStatus(subStatusData || null);
       if (analyticsResp) {
         lifetimeRetryCountRef.current = 0;
         acceptLifetimeAnalytics(analyticsResp, loadLifetimeSeq);
@@ -3128,86 +3189,12 @@ export default function AdminDashboard({
       if (shouldApplyLoadAnalytics) {
         setAnalyticsData(analyticsResp || null);
       }
-      if (infoData) {
-        const defaultVis = { must_try: true, combo: true, special: true, under100: true, veg: true, nonveg: true, egg: true, customizable: true };
-        setSettingsForm({
-          id: infoData.id,
-          name: infoData.name || '',
-          slug: infoData.slug || '',
-          tagline: infoData.tagline || '',
-          logo: infoData.logo || '',
-          phone: infoData.phone || '',
-          address: infoData.address || '',
-          openingHours: infoData.openingHours || '',
-          google_review_url: infoData.google_review_url || '',
-          google_maps_url: infoData.google_maps_url || '',
-          currency_symbol: (infoData.currency_symbol !== null && infoData.currency_symbol !== undefined) ? infoData.currency_symbol : '₹',
-          fssai_lic_no: infoData.fssai_lic_no || '',
-          resto_type: infoData.resto_type || 'pure_veg',
-          business_type: infoData.business_type !== undefined ? infoData.business_type : null,
-          food_type: infoData.food_type !== undefined ? infoData.food_type : null,
-          service_model: infoData.service_model || 'dine_in',
-          latitude: infoData.latitude !== undefined && infoData.latitude !== null ? infoData.latitude : 26.6500,
-          longitude: infoData.longitude !== undefined && infoData.longitude !== null ? infoData.longitude : 84.9167,
-          max_distance_meters: infoData.max_distance_meters || 100,
-          gst_enabled: infoData.gst_enabled !== undefined ? infoData.gst_enabled : false,
-          gstin_number: infoData.gstin_number || '',
-          total_tables: infoData.total_tables !== undefined && infoData.total_tables !== null ? Number(infoData.total_tables) : 0,
-          total_cabins: infoData.total_cabins !== undefined && infoData.total_cabins !== null ? Number(infoData.total_cabins) : 0,
-          total_rooms: infoData.total_rooms !== undefined && infoData.total_rooms !== null ? Number(infoData.total_rooms) : 0,
-          total_vip: infoData.total_vip !== undefined && infoData.total_vip !== null ? Number(infoData.total_vip) : 0,
-          total_screens: infoData.total_screens !== undefined && infoData.total_screens !== null ? Number(infoData.total_screens) : 0,
-          total_seats: infoData.total_seats !== undefined && infoData.total_seats !== null ? Number(infoData.total_seats) : 0,
-          inactive_spaces: infoData.inactive_spaces || '',
-          table_prefix: (currentSlug && localStorage.getItem(`touchqr_table_prefix_${currentSlug}`)) || infoData.table_prefix || 'table',
-          counter_ordering_enabled: Boolean(infoData.counter_ordering_enabled === 1 || infoData.counter_ordering_enabled === true || infoData.counter_ordering_enabled === '1'),
-          order_retention_days: infoData.order_retention_days || (String(infoData.plan_tier || '').toLowerCase() === 'basic' ? 30 : 90),
-          custom_domain: infoData.custom_domain || '',
-          watermark_removal_enabled: infoData.watermark_removal_enabled === 1 || infoData.watermark_removal_enabled === true || infoData.watermark_removal_enabled === '1',
-          custom_domain_enabled: infoData.custom_domain_enabled === 1 || infoData.custom_domain_enabled === true || infoData.custom_domain_enabled === '1',
-          analytics_export_enabled: Boolean(
-            infoData.is_vip ||
-            infoData.is_complimentary ||
-            infoData.analytics_export_enabled === 1 ||
-            infoData.analytics_export_enabled === true ||
-            infoData.analytics_export_enabled === '1'
-          ),
-          gst_invoice_enabled: (infoData.gst_invoice_enabled !== undefined && infoData.gst_invoice_enabled !== null)
-            ? Boolean(infoData.gst_invoice_enabled === 1 || infoData.gst_invoice_enabled === true || infoData.gst_invoice_enabled === '1')
-            : true,
-          ai_review_enabled: infoData.ai_review_enabled === 1 || infoData.ai_review_enabled === true || infoData.ai_review_enabled === '1',
-          ai_review_tone: infoData.ai_review_tone || 'warm',
-          ai_review_language: infoData.ai_review_language || 'English',
-          ai_brand_instructions: infoData.ai_brand_instructions || '',
-          ai_auto_replies: (infoData.ai_auto_replies !== undefined && infoData.ai_auto_replies !== null) ? Boolean(infoData.ai_auto_replies === 1 || infoData.ai_auto_replies === true) : true,
-          ai_require_approval: (infoData.ai_require_approval !== undefined && infoData.ai_require_approval !== null) ? Boolean(infoData.ai_require_approval === 1 || infoData.ai_require_approval === true) : true,
-          bluetooth_kot_enabled: infoData.bluetooth_kot_enabled === 1 || infoData.bluetooth_kot_enabled === true || infoData.bluetooth_kot_enabled === '1',
-          kds_enabled: (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === 1 || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === true || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === '1',
-          kds_screen_enabled: infoData.kds_screen_enabled !== undefined
-            ? infoData.kds_screen_enabled
-            : (((infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === 1 || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === true || (infoData.kds_enabled ?? infoData.permissions?.kds_enabled) === '1') ? 1 : 0),
-          dual_printer_enabled: (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === 1 || (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === true || (infoData.dual_printer_enabled ?? infoData.permissions?.dual_printer_enabled) === '1',
-          theme_color: infoData.theme_color || 'gold',
-          table_verification_mode: infoData.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
-          staff_verification_timeout_seconds: infoData.staff_verification_timeout_seconds !== undefined ? Number(infoData.staff_verification_timeout_seconds) : 120,
-          order_alarm_enabled: infoData.order_alarm_enabled !== undefined ? (infoData.order_alarm_enabled !== false && infoData.order_alarm_enabled !== 0 && infoData.order_alarm_enabled !== '0') : true,
-          printer_mode: infoData.printer_mode || 'single',
-          printer_paper_width: infoData.printer_paper_width || '80mm',
-          auto_print_kot: Boolean(infoData.auto_print_kot === 1 || infoData.auto_print_kot === true),
-          auto_print_bill: Boolean(infoData.auto_print_bill === 1 || infoData.auto_print_bill === true),
-          upi_id: infoData.upi_id || '',
-          upi_payee_name: infoData.upi_payee_name || '',
-          print_upi_qr: (infoData.print_upi_qr !== undefined && infoData.print_upi_qr !== null) ? Number(infoData.print_upi_qr) : 1,
-          ...(infoData.menu_preferences && typeof infoData.menu_preferences === 'object' ? infoData.menu_preferences : {}),
-          menu_preferences: infoData.menu_preferences || {},
-          filters_visibility: { ...defaultVis, ...infoData.filters_visibility }
-        });
-      }
     } catch (err) {
       console.error('Error loading admin dashboard data:', err);
     } finally {
       if (requestId === activeRequestIdRef.current) {
         setLoading(false);
+        setInitialBootstrapPending(false);
       }
     }
   };
@@ -3232,7 +3219,10 @@ export default function AdminDashboard({
 
     if (isTenantSwitch) {
       // Promptly clear previous tenant in-memory state before loading new tenant
-      setRestaurantInfo(currentSlug ? getInitialAdminState('info', null) : null);
+      const nextCachedInfo = currentSlug ? getInitialAdminState('info', null) : null;
+      const nextCachedSub = currentSlug ? getInitialAdminState('subscription_status', null) : null;
+      setInitialBootstrapPending(!(Boolean(nextCachedInfo?.id) && Boolean(nextCachedSub)));
+      setRestaurantInfo(nextCachedInfo);
       setCategories(currentSlug ? getInitialAdminState('categories', []) : []);
       setDishes(currentSlug ? getInitialAdminState('dishes', []) : []);
       setCombos(currentSlug ? getInitialAdminState('combos', []) : []);
@@ -3260,8 +3250,8 @@ export default function AdminDashboard({
       lastOrdersSignatureRef.current = '';
       lastServiceReqSigRef.current = '';
       setLifetimeAnalyticsData(currentSlug ? getInitialAdminState('analytics', null) : null);
-      setSubscriptionStatus(currentSlug ? getInitialAdminState('subscription_status', null) : null);
-      setSettingsForm({});
+      setSubscriptionStatus(nextCachedSub);
+      setSettingsForm(buildAdminSettingsForm(nextCachedInfo, currentSlug));
     } else if (!serviceRequestsTenantKeyRef.current) {
       serviceRequestsTenantKeyRef.current = currentTenantKey;
     }
@@ -4061,7 +4051,7 @@ export default function AdminDashboard({
             <div class="footer-info">
               ${safeAddress ? `<div>📍 ${safeAddress}</div>` : ''}
               ${safePhone ? `<div style="font-weight: 700; color: #0A2315;">📞 Phone: ${safePhone}</div>` : ''}
-              ${!settingsForm.watermark_removal_enabled ? '<div style="margin-top: 3px; font-size: 0.62rem; color: #15803D; font-weight: 800;">⚡ Powered by TouchQR</div>' : ''}
+              ${!settingsForm.watermark_removal_enabled ? `<div style="margin-top:4px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:0.62rem;color:#475569;font-weight:700;"><span style="font-style:italic;">Powered by</span>${buildTqMarkSvgHtml({ width: 18, height: 12, withPill: true })}<span style="font-weight:900;"><span style="color:#0A7A22;">Touch</span><span style="color:#D97706;">QR</span></span></div>` : ''}
             </div>
           </div>
         </body>
@@ -4092,11 +4082,11 @@ export default function AdminDashboard({
     if (isCinema) {
       let activeSeats = Array.isArray(cinemaSeatsList)
         ? cinemaSeatsList.filter(s => {
-            if (s.active === false || s.active === 0 || s.active === '0') return false;
-            if (s.screen_active === false || s.screen_active === 0 || s.screen_active === '0') return false;
-            const seatCode = `S${s.screen_number || '1'}-${s.row_label || 'A'}-${s.seat_number || '1'}`.toLowerCase();
-            return !pausedSpacesSet.has(`cinema_seat:${seatCode}`) && !pausedSpacesSet.has(seatCode);
-          })
+          if (s.active === false || s.active === 0 || s.active === '0') return false;
+          if (s.screen_active === false || s.screen_active === 0 || s.screen_active === '0') return false;
+          const seatCode = `S${s.screen_number || '1'}-${s.row_label || 'A'}-${s.seat_number || '1'}`.toLowerCase();
+          return !pausedSpacesSet.has(`cinema_seat:${seatCode}`) && !pausedSpacesSet.has(seatCode);
+        })
         : [];
       if (activeSeats.length === 0) {
         alert('No cinema seats found to print. Please configure seats first in Setup.');
@@ -4173,7 +4163,7 @@ export default function AdminDashboard({
             <div class="steps-bar">① Open Camera &nbsp;➔&nbsp; ② Scan QR &nbsp;➔&nbsp; ③ Order Food</div>
             <div class="footer-info">
               ${safeAddr}${safeTel ? ' • Phone: ' + safeTel : ''}
-              ${!settingsForm.watermark_removal_enabled ? '<div style="margin-top: 4px; font-size: 0.65rem; color: #15803D; font-weight: 800;">⚡ Powered by TouchQR</div>' : ''}
+              ${!settingsForm.watermark_removal_enabled ? `<div style="margin-top:4px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:0.65rem;color:#475569;font-weight:700;"><span style="font-style:italic;">Powered by</span>${buildTqMarkSvgHtml({ width: 18, height: 12, withPill: true })}<span style="font-weight:900;"><span style="color:#0A7A22;">Touch</span><span style="color:#D97706;">QR</span></span></div>` : ''}
             </div>
           </div>
         `;
@@ -4283,7 +4273,7 @@ export default function AdminDashboard({
           <div class="steps-bar">① Open Camera &nbsp;➔&nbsp; ② Scan QR &nbsp;➔&nbsp; ③ Order Food</div>
           <div class="footer-info">
             ${safeAddr}${safeTel ? ' • Phone: ' + safeTel : ''}
-            ${!settingsForm.watermark_removal_enabled ? '<div style="margin-top: 4px; font-size: 0.65rem; color: #15803D; font-weight: 800;">⚡ Powered by TouchQR</div>' : ''}
+            ${!settingsForm.watermark_removal_enabled ? `<div style="margin-top:4px;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:0.65rem;color:#475569;font-weight:700;"><span style="font-style:italic;">Powered by</span>${buildTqMarkSvgHtml({ width: 18, height: 12, withPill: true })}<span style="font-weight:900;"><span style="color:#0A7A22;">Touch</span><span style="color:#D97706;">QR</span></span></div>` : ''}
           </div>
         </div>
       `;
@@ -4543,11 +4533,12 @@ export default function AdminDashboard({
     ? subscriptionStatus.access_until
     : (subscriptionStatus?.current_period_end || subscriptionStatus?.trial_ends_at || restaurantInfo?.plan_expires_at);
   const daysLeft = getDaysRemaining(effectiveExpiryStr);
-  const isExpired = isSuspended || (
+  const hasResolvedTenant = Boolean(restaurantInfo?.id || subscriptionStatus);
+  const isExpired = hasResolvedTenant && (isSuspended || (
     subscriptionStatus && subscriptionStatus.billing_required !== undefined
       ? Boolean(subscriptionStatus.billing_required)
       : (!isComplimentaryActive && daysLeft !== null && daysLeft <= 0)
-  );
+  ));
   const isAnalyticsEnabled = true;
   const hasLiveOrders = Array.isArray(orders) && orders.length > 0;
   const isDirectOrderingRestoActive = (
@@ -4563,6 +4554,130 @@ export default function AdminDashboard({
     isDirectOrderingRestoActive ||
     hasLiveOrders
   );
+
+  // Neutral Business-Agnostic Initial Skeleton Gate (prevents 1-2s flash of restaurant fallback UI before tenant metadata & plan resolve)
+  if (initialBootstrapPending || (!restaurantInfo && loading)) {
+    return (
+      <div
+        className="adm-app-shell-root"
+        data-testid="admin-loading-skeleton"
+        aria-label="Loading Business Workspace"
+        style={{ minHeight: '100vh', background: '#F8FAFC', margin: 0, padding: 0 }}
+      >
+        <style>{`
+          @media (max-width: 900px) {
+            .adm-app-shell-root { padding-bottom: 70px !important; }
+            .adm-desktop-sidebar { display: none !important; }
+          }
+          @media (min-width: 901px) {
+            .adm-app-shell-root { padding-bottom: 0 !important; }
+            .adm-desktop-sidebar { display: block !important; }
+          }
+        `}</style>
+        {isImpersonating && (
+          <div
+            data-testid="impersonation-safety-banner"
+            style={{
+              position: 'sticky',
+              top: 0,
+              zIndex: 999999,
+              background: 'linear-gradient(90deg, #78350F 0%, #92400E 100%)',
+              color: '#FEF3C7',
+              padding: '10px 20px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px',
+              boxShadow: '0 4px 20px rgba(0,0,0,0.35)',
+              borderBottom: '3px solid #F59E0B'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <span style={{ fontSize: '1.4rem' }}>⚠️</span>
+              <div>
+                <div style={{ fontWeight: 900, fontSize: '0.95rem', color: '#FFFFFF', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span>You are impersonating:</span>
+                  <span style={{ color: '#FDE68A', textDecoration: 'underline', fontWeight: 900 }}>
+                    {impersonatedRestoName || 'Business Outlet'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.78rem', color: '#FCD34D', fontWeight: 600 }}>
+                  Super Admin access is active for this tenant.
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={handleExitImpersonation}
+              style={{
+                background: '#F59E0B',
+                color: '#1E293B',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '7px 16px',
+                fontWeight: 900,
+                fontSize: '0.84rem',
+                cursor: 'pointer'
+              }}
+            >
+              ↩️ Exit Impersonation
+            </button>
+          </div>
+        )}
+        <div className="adm-dashboard-shell" style={{ display: 'flex', width: '100%', minHeight: '100vh' }}>
+          <div className="adm-desktop-sidebar" style={{ width: '248px', flexShrink: 0, background: '#090C0A', padding: '20px 16px', boxSizing: 'border-box' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '26px' }}>
+              <div className="tq-skeleton" style={{ width: '36px', height: '36px', borderRadius: '10px', opacity: 0.2 }} />
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div className="tq-skeleton" style={{ height: '13px', width: '78%', opacity: 0.22 }} />
+                <div className="tq-skeleton" style={{ height: '10px', width: '54%', opacity: 0.16 }} />
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {[76, 64, 72, 60, 68, 56, 70].map((w, idx) => (
+                <div key={idx} className="tq-skeleton" style={{ height: '34px', width: `${w}%`, borderRadius: '10px', opacity: 0.14 }} />
+              ))}
+            </div>
+          </div>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+            <div style={{ height: '62px', background: '#FFFFFF', borderBottom: '1px solid #E2E8F0', padding: '0 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div className="tq-skeleton" style={{ width: '180px', height: '18px', borderRadius: '8px' }} />
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                <div className="tq-skeleton" style={{ width: '96px', height: '30px', borderRadius: '9999px' }} />
+                <div className="tq-skeleton" style={{ width: '32px', height: '32px', borderRadius: '50%' }} />
+              </div>
+            </div>
+            <div style={{ padding: '22px clamp(14px, 3vw, 26px)', display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '1360px', width: '100%', boxSizing: 'border-box' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px' }}>
+                {[0, 1, 2, 3].map(idx => (
+                  <div key={idx} style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div className="tq-skeleton" style={{ width: '48%', height: '12px' }} />
+                    <div className="tq-skeleton" style={{ width: '62%', height: '24px' }} />
+                    <div className="tq-skeleton" style={{ width: '36%', height: '10px' }} />
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+                <div style={{ background: '#FFFFFF', borderRadius: '18px', border: '1px solid #E2E8F0', padding: '20px', minHeight: '220px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div className="tq-skeleton" style={{ width: '40%', height: '16px' }} />
+                  <div className="tq-skeleton" style={{ width: '100%', height: '140px', borderRadius: '12px' }} />
+                </div>
+                <div style={{ background: '#FFFFFF', borderRadius: '18px', border: '1px solid #E2E8F0', padding: '20px', minHeight: '220px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div className="tq-skeleton" style={{ width: '44%', height: '16px' }} />
+                  <div className="tq-skeleton" style={{ width: '100%', height: '42px', borderRadius: '10px' }} />
+                  <div className="tq-skeleton" style={{ width: '100%', height: '42px', borderRadius: '10px' }} />
+                  <div className="tq-skeleton" style={{ width: '85%', height: '42px', borderRadius: '10px' }} />
+                </div>
+              </div>
+              <div style={{ textAlign: 'center', fontSize: '0.78rem', fontWeight: 700, color: '#64748B', paddingTop: '4px' }}>
+                Loading business workspace...
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="adm-app-shell-root" style={{ minHeight: '100vh', background: '#F8FAFC', margin: 0, padding: 0 }}>
@@ -5203,7 +5318,7 @@ export default function AdminDashboard({
                           <button
                             type="button"
                             disabled={isProcessing}
-                            onClick={() => handleApprovePresenceRequest(req.id).catch(() => {})}
+                            onClick={() => handleApprovePresenceRequest(req.id).catch(() => { })}
                             style={{
                               padding: '9px 16px',
                               borderRadius: '10px',
@@ -5225,7 +5340,7 @@ export default function AdminDashboard({
                           <button
                             type="button"
                             disabled={isProcessing}
-                            onClick={() => handleRejectPresenceRequest(req.id, 'Customer not present at location').catch(() => {})}
+                            onClick={() => handleRejectPresenceRequest(req.id, 'Customer not present at location').catch(() => { })}
                             style={{
                               padding: '9px 12px',
                               borderRadius: '10px',
@@ -5249,386 +5364,386 @@ export default function AdminDashboard({
 
               <ErrorBoundary compact onReset={() => setActiveTab('home')}>
                 <Suspense fallback={<div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--adm-muted, #64748B)', fontWeight: 700 }}>Loading workspace view...</div>}>
-              {/* HOME VIEW (Business Command Center) */}
-              {activeTab === 'home' && (
-                <HomeView
-                  restaurantInfo={mergedRestaurantInfo}
-                  analyticsData={lifetimeAnalyticsData || (!analyticsData?.selected_period || analyticsData.selected_period === 'all' ? analyticsData : null)}
-                  orders={orders}
-                  serviceRequests={serviceRequests}
-                  dishes={safeDishes}
-                  categories={safeCategories}
-                  combos={combos}
-                  totalTablesCount={totalTablesCount}
-                  settingsForm={settingsForm}
-                  isAudioReady={isAudioReady}
-                  subscriptionStatus={subscriptionStatus}
-                  capabilities={tenantCaps}
-                  onNavigateTab={(tab) => setActiveTab(tab)}
-                  onOpenAddDish={() => setDishModalData('new')}
-                  onOpenAddCategory={() => setCatModalData('new')}
-                  onReturnToMenu={onReturnToMenu}
-                  onNavigateToSetup={handleNavigateToSetup}
-                  currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
-                />
-              )}
-
-              {/* ORDERS VIEW */}
-              {['orders', 'floor-map', 'service-requests', 'kds'].includes(activeTab) && (
-                <OrdersView
-                  orders={orders}
-                  activeSubTab={activeTab}
-                  setActiveSubTab={setActiveTab}
-                  kotFilter={kotFilter}
-                  setKotFilter={setKotFilter}
-                  onUpdateStatus={handleUpdateStatus}
-                  onOpenAcceptRouting={(order) => {
-                    const isKdsEnabled = settingsForm.kds_screen_enabled !== 0 && settingsForm.kds_screen_enabled !== false && restaurantInfo?.kds_screen_enabled !== 0 && restaurantInfo?.kds_screen_enabled !== false;
-                    const isCounter = (String(order?.table_number || '').trim().toLowerCase() === 'counter') || (String(order?.space_type || '').trim().toLowerCase() === 'counter');
-                    if (isCounter || isKdsEnabled) {
-                      setAcceptRoutingModal(order);
-                    } else {
-                      handleUpdateStatus(order.id, 'accepted', { sent_to_kds: 0 });
-                    }
-                  }}
-                  onOpenBillModal={openBillModalWithSnapshot}
-                  onPrintBill={(order, mode) => handlePrintCustomerBill(order, mode || 'CASH')}
-                  serviceRequests={serviceRequests}
-                  onResolveServiceRequest={handleResolveServiceRequest}
-                  onApprovePresenceRequest={handleApprovePresenceRequest}
-                  onRejectPresenceRequest={handleRejectPresenceRequest}
-                  restaurantInfo={mergedRestaurantInfo}
-                  onPrintQR={handlePrintQR}
-                  onDirectPrint={handleDirectBluetoothPrint}
-                  onPreviewPrint={handlePreviewPrint}
-                  printingOrderId={printingOrderId}
-                  printingType={printingType}
-                  currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
-                  capabilities={tenantCaps}
-                  settingsForm={settingsForm}
-                  token={token}
-                  onNavigateToSetup={handleNavigateToSetup}
-                  onOpenDayClosing={() => setShowDayClosingModal(true)}
-                  ordersEnabled={isDirectOrderingEnabled}
-                />
-              )}
-
-              {/* COUNTER POS BILLING VIEW */}
-              {activeTab === 'pos' && (
-                tenantCaps.counter_ordering_enabled === false ? (
-                  <div style={{ maxWidth: '720px', margin: '40px auto', padding: '0 16px' }}>
-                    <PlanLockedCard
-                      featureKey="counter_ordering_enabled"
-                      title="Counter Quick POS & Token Billing"
-                      description="Fast cashier counter ordering, instant takeaway token generation (TK-01), and thermal bill printing."
-                      minTier="Pro"
-                      onUpgrade={() => setActiveTab('billing')}
+                  {/* HOME VIEW (Business Command Center) */}
+                  {activeTab === 'home' && (
+                    <HomeView
+                      restaurantInfo={mergedRestaurantInfo}
+                      analyticsData={lifetimeAnalyticsData || (!analyticsData?.selected_period || analyticsData.selected_period === 'all' ? analyticsData : null)}
+                      orders={orders}
+                      serviceRequests={serviceRequests}
+                      dishes={safeDishes}
+                      categories={safeCategories}
+                      combos={combos}
+                      totalTablesCount={totalTablesCount}
+                      settingsForm={settingsForm}
+                      isAudioReady={isAudioReady}
+                      subscriptionStatus={subscriptionStatus}
+                      capabilities={tenantCaps}
+                      onNavigateTab={(tab) => setActiveTab(tab)}
+                      onOpenAddDish={() => setDishModalData('new')}
+                      onOpenAddCategory={() => setCatModalData('new')}
+                      onReturnToMenu={onReturnToMenu}
+                      onNavigateToSetup={handleNavigateToSetup}
+                      currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
                     />
-                  </div>
-                ) : (
-                  <PosBillingView
-                    dishes={safeDishes}
-                    categories={safeCategories}
-                    combos={combos}
-                    orders={orders}
-                    onUpdateStatus={handleUpdateStatus}
-                    restaurantInfo={mergedRestaurantInfo}
-                    settingsForm={settingsForm}
-                    modifiersEnabled={tenantCaps.modifiers_enabled !== false}
-                    token={token}
-                    currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
-                    onPrintBill={(order, mode) => handlePrintCustomerBill(order, mode || 'CASH')}
-                    onPrintKot={(order) => handlePrintKOT(order)}
-                    onOrderCreated={(newOrder) => {
-                      if (newOrder) {
-                        setOrders(prev => [newOrder, ...prev.filter(o => o.id !== newOrder.id)]);
+                  )}
+
+                  {/* ORDERS VIEW */}
+                  {['orders', 'floor-map', 'service-requests', 'kds'].includes(activeTab) && (
+                    <OrdersView
+                      orders={orders}
+                      activeSubTab={activeTab}
+                      setActiveSubTab={setActiveTab}
+                      kotFilter={kotFilter}
+                      setKotFilter={setKotFilter}
+                      onUpdateStatus={handleUpdateStatus}
+                      onOpenAcceptRouting={(order) => {
+                        const isKdsEnabled = settingsForm.kds_screen_enabled !== 0 && settingsForm.kds_screen_enabled !== false && restaurantInfo?.kds_screen_enabled !== 0 && restaurantInfo?.kds_screen_enabled !== false;
+                        const isCounter = (String(order?.table_number || '').trim().toLowerCase() === 'counter') || (String(order?.space_type || '').trim().toLowerCase() === 'counter');
+                        if (isCounter || isKdsEnabled) {
+                          setAcceptRoutingModal(order);
+                        } else {
+                          handleUpdateStatus(order.id, 'accepted', { sent_to_kds: 0 });
+                        }
+                      }}
+                      onOpenBillModal={openBillModalWithSnapshot}
+                      onPrintBill={(order, mode) => handlePrintCustomerBill(order, mode || 'CASH')}
+                      serviceRequests={serviceRequests}
+                      onResolveServiceRequest={handleResolveServiceRequest}
+                      onApprovePresenceRequest={handleApprovePresenceRequest}
+                      onRejectPresenceRequest={handleRejectPresenceRequest}
+                      restaurantInfo={mergedRestaurantInfo}
+                      onPrintQR={handlePrintQR}
+                      onDirectPrint={handleDirectBluetoothPrint}
+                      onPreviewPrint={handlePreviewPrint}
+                      printingOrderId={printingOrderId}
+                      printingType={printingType}
+                      currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
+                      capabilities={tenantCaps}
+                      settingsForm={settingsForm}
+                      token={token}
+                      onNavigateToSetup={handleNavigateToSetup}
+                      onOpenDayClosing={() => setShowDayClosingModal(true)}
+                      ordersEnabled={isDirectOrderingEnabled}
+                    />
+                  )}
+
+                  {/* COUNTER POS BILLING VIEW */}
+                  {activeTab === 'pos' && (
+                    tenantCaps.counter_ordering_enabled === false ? (
+                      <div style={{ maxWidth: '720px', margin: '40px auto', padding: '0 16px' }}>
+                        <PlanLockedCard
+                          featureKey="counter_ordering_enabled"
+                          title="Counter Quick POS & Token Billing"
+                          description="Fast cashier counter ordering, instant takeaway token generation (TK-01), and thermal bill printing."
+                          minTier="Pro"
+                          onUpgrade={() => setActiveTab('billing')}
+                        />
+                      </div>
+                    ) : (
+                      <PosBillingView
+                        dishes={safeDishes}
+                        categories={safeCategories}
+                        combos={combos}
+                        orders={orders}
+                        onUpdateStatus={handleUpdateStatus}
+                        restaurantInfo={mergedRestaurantInfo}
+                        settingsForm={settingsForm}
+                        modifiersEnabled={tenantCaps.modifiers_enabled !== false}
+                        token={token}
+                        currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
+                        onPrintBill={(order, mode) => handlePrintCustomerBill(order, mode || 'CASH')}
+                        onPrintKot={(order) => handlePrintKOT(order)}
+                        onOrderCreated={(newOrder) => {
+                          if (newOrder) {
+                            setOrders(prev => [newOrder, ...prev.filter(o => o.id !== newOrder.id)]);
+                          }
+                        }}
+                        onNavigateToOrders={() => setActiveTab('orders')}
+                      />
+                    )
+                  )}
+
+                  {/* ANALYTICS VIEW */}
+                  {activeTab === 'analytics' && (
+                    <AnalyticsView
+                      analyticsData={analyticsData}
+                      selectedFilterPeriod={
+                        analyticsFilterState.year && analyticsFilterState.month
+                          ? `month:${analyticsFilterState.year}-${String(analyticsFilterState.month).padStart(2, '0')}`
+                          : analyticsFilterState.period
                       }
-                    }}
-                    onNavigateToOrders={() => setActiveTab('orders')}
-                  />
-                )
-              )}
+                      onExportReport={handleExportSalesReport}
+                      onDownloadAllCSV={handleExportSalesCSV}
+                      onFilterPeriod={handleFilterAnalytics}
+                      syncStatus={analyticsSyncState.status}
+                      syncError={analyticsSyncState.error}
+                      onRetrySync={() => setAnalyticsRetryKey(prev => prev + 1)}
+                      exporting={exportingReport}
+                      exportingAll={exportingAll}
+                      analyticsExportEnabled={tenantCaps.analytics_export_enabled}
+                      currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
+                      categories={safeCategories}
+                      dishes={safeDishes}
+                      combos={combos}
+                      orders={orders}
+                      restaurantInfo={mergedRestaurantInfo}
+                      onViewOrders={() => setActiveTab('orders')}
+                    />
+                  )}
 
-              {/* ANALYTICS VIEW */}
-              {activeTab === 'analytics' && (
-                <AnalyticsView
-                  analyticsData={analyticsData}
-                  selectedFilterPeriod={
-                    analyticsFilterState.year && analyticsFilterState.month
-                      ? `month:${analyticsFilterState.year}-${String(analyticsFilterState.month).padStart(2, '0')}`
-                      : analyticsFilterState.period
-                  }
-                  onExportReport={handleExportSalesReport}
-                  onDownloadAllCSV={handleExportSalesCSV}
-                  onFilterPeriod={handleFilterAnalytics}
-                  syncStatus={analyticsSyncState.status}
-                  syncError={analyticsSyncState.error}
-                  onRetrySync={() => setAnalyticsRetryKey(prev => prev + 1)}
-                  exporting={exportingReport}
-                  exportingAll={exportingAll}
-                  analyticsExportEnabled={tenantCaps.analytics_export_enabled}
-                  currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
-                  categories={safeCategories}
-                  dishes={safeDishes}
-                  combos={combos}
-                  orders={orders}
-                  restaurantInfo={mergedRestaurantInfo}
-                  onViewOrders={() => setActiveTab('orders')}
-                />
-              )}
+                  {/* MENU VIEW */}
+                  {['dishes', 'categories', 'combos'].includes(activeTab) && (
+                    <MenuView
+                      token={token}
+                      dishes={safeDishes}
+                      categories={safeCategories}
+                      combos={combos}
+                      activeSubTab={activeTab}
+                      setActiveSubTab={setActiveTab}
+                      search={search}
+                      setSearch={setSearch}
+                      selectedCatFilter={selectedCatFilter}
+                      setSelectedCatFilter={setSelectedCatFilter}
+                      onToggleAvailability={handleToggleDish}
+                      onOpenAddDish={() => setDishModalData('new')}
+                      onOpenEditDish={(dish) => setDishModalData(dish)}
+                      onDeleteDish={handleDeleteDish}
+                      onUpdateQuickPrice={handleQuickPriceSave}
+                      onToggleCategoryActive={handleToggleCategory}
+                      onReorderCategories={handleReorderCategories}
+                      onDeleteCategory={handleDeleteCategory}
+                      onOpenAddCategory={() => setCatModalData('new')}
+                      onOpenEditCategory={(cat) => setCatModalData(cat)}
+                      onOpenAddCombo={handleOpenCreateCombo}
+                      onOpenEditCombo={(combo) => setComboModalData(combo)}
+                      onDeleteCombo={handleDeleteCombo}
+                      onToggleComboAvailability={handleToggleComboAvailability}
+                      onToggleBadge={handleToggleBadge}
+                      onRefreshData={loadData}
+                      onReturnToMenu={onReturnToMenu}
+                      restaurantInfo={mergedRestaurantInfo}
+                      analyticsData={lifetimeAnalyticsData || (!analyticsData?.selected_period || analyticsData.selected_period === 'all' ? analyticsData : null)}
+                      currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
+                      maxDishes={tenantCaps.max_dishes}
+                      maxCategories={tenantCaps.max_categories}
+                      maxCombos={tenantCaps.max_combos}
+                      onUpgrade={() => {
+                        setActiveTab('billing');
+                      }}
+                    />
+                  )}
 
-              {/* MENU VIEW */}
-              {['dishes', 'categories', 'combos'].includes(activeTab) && (
-                <MenuView
-                  token={token}
-                  dishes={safeDishes}
-                  categories={safeCategories}
-                  combos={combos}
-                  activeSubTab={activeTab}
-                  setActiveSubTab={setActiveTab}
-                  search={search}
-                  setSearch={setSearch}
-                  selectedCatFilter={selectedCatFilter}
-                  setSelectedCatFilter={setSelectedCatFilter}
-                  onToggleAvailability={handleToggleDish}
-                  onOpenAddDish={() => setDishModalData('new')}
-                  onOpenEditDish={(dish) => setDishModalData(dish)}
-                  onDeleteDish={handleDeleteDish}
-                  onUpdateQuickPrice={handleQuickPriceSave}
-                  onToggleCategoryActive={handleToggleCategory}
-                  onReorderCategories={handleReorderCategories}
-                  onDeleteCategory={handleDeleteCategory}
-                  onOpenAddCategory={() => setCatModalData('new')}
-                  onOpenEditCategory={(cat) => setCatModalData(cat)}
-                  onOpenAddCombo={handleOpenCreateCombo}
-                  onOpenEditCombo={(combo) => setComboModalData(combo)}
-                  onDeleteCombo={handleDeleteCombo}
-                  onToggleComboAvailability={handleToggleComboAvailability}
-                  onToggleBadge={handleToggleBadge}
-                  onRefreshData={loadData}
-                  onReturnToMenu={onReturnToMenu}
-                  restaurantInfo={mergedRestaurantInfo}
-                  analyticsData={lifetimeAnalyticsData || (!analyticsData?.selected_period || analyticsData.selected_period === 'all' ? analyticsData : null)}
-                  currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
-                  maxDishes={tenantCaps.max_dishes}
-                  maxCategories={tenantCaps.max_categories}
-                  maxCombos={tenantCaps.max_combos}
-                  onUpgrade={() => {
-                    setActiveTab('billing');
-                  }}
-                />
-              )}
+                  {/* QR GENERATOR VIEW */}
+                  {activeTab === 'qr-generator' && (
+                    <QrGeneratorView
+                      tableNumber={tableNumber}
+                      setTableNumber={setTableNumber}
+                      totalTablesCount={totalTablesCount}
+                      onAddTable={(count, prefix) => handleAddTable(count, prefix)}
+                      onDeleteTable={(num, prefix) => handleDeleteTable(num, prefix)}
+                      onPrintQR={handlePrintQR}
+                      onPrintAllQRs={handlePrintAllQRs}
+                      settingsForm={settingsForm}
+                      token={token}
+                      restaurantInfo={mergedRestaurantInfo}
+                      capabilities={tenantCaps}
+                      onReturnToMenu={onReturnToMenu}
+                      onBackToSetup={(drawer = null) => {
+                        setInitialSetupDrawer(drawer);
+                        setActiveTab('settings');
+                      }}
+                      onUpgrade={() => {
+                        setActiveTab('billing');
+                      }}
+                      onUpdateSpaceType={handleUpdateSpaceType}
+                      onToggleSpaceActive={handleToggleSpaceActive}
+                      orders={orders}
+                    />
+                  )}
 
-              {/* QR GENERATOR VIEW */}
-              {activeTab === 'qr-generator' && (
-                <QrGeneratorView
-                  tableNumber={tableNumber}
-                  setTableNumber={setTableNumber}
-                  totalTablesCount={totalTablesCount}
-                  onAddTable={(count, prefix) => handleAddTable(count, prefix)}
-                  onDeleteTable={(num, prefix) => handleDeleteTable(num, prefix)}
-                  onPrintQR={handlePrintQR}
-                  onPrintAllQRs={handlePrintAllQRs}
-                  settingsForm={settingsForm}
-                  token={token}
-                  restaurantInfo={mergedRestaurantInfo}
-                  capabilities={tenantCaps}
-                  onReturnToMenu={onReturnToMenu}
-                  onBackToSetup={(drawer = null) => {
-                    setInitialSetupDrawer(drawer);
-                    setActiveTab('settings');
-                  }}
-                  onUpgrade={() => {
-                    setActiveTab('billing');
-                  }}
-                  onUpdateSpaceType={handleUpdateSpaceType}
-                  onToggleSpaceActive={handleToggleSpaceActive}
-                  orders={orders}
-                />
-              )}
+                  {/* OFFERS & PROMOTIONS VIEW */}
+                  {activeTab === 'offers' && (
+                    <OffersView
+                      restaurantInfo={mergedRestaurantInfo}
+                      settingsForm={settingsForm}
+                      dishes={dishes}
+                      combos={combos}
+                      categories={categories}
+                      token={token}
+                      capabilities={tenantCaps}
+                      onOffersUpdated={() => loadData(true)}
+                      onUpgrade={() => {
+                        setActiveTab('billing');
+                      }}
+                      onNavigate={(tab) => setActiveTab(tab)}
+                    />
+                  )}
 
-              {/* OFFERS & PROMOTIONS VIEW */}
-              {activeTab === 'offers' && (
-                <OffersView
-                  restaurantInfo={mergedRestaurantInfo}
-                  settingsForm={settingsForm}
-                  dishes={dishes}
-                  combos={combos}
-                  categories={categories}
-                  token={token}
-                  capabilities={tenantCaps}
-                  onOffersUpdated={() => loadData(true)}
-                  onUpgrade={() => {
-                    setActiveTab('billing');
-                  }}
-                  onNavigate={(tab) => setActiveTab(tab)}
-                />
-              )}
+                  {/* CUSTOMERS & GUEST INSIGHTS VIEW */}
+                  {activeTab === 'customers' && (
+                    <CustomersView
+                      restaurantInfo={mergedRestaurantInfo}
+                      settingsForm={settingsForm}
+                      orders={orders}
+                      token={token}
+                      capabilities={tenantCaps}
+                      currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
+                      onUpgrade={() => {
+                        setActiveTab('billing');
+                      }}
+                      onNavigate={(tab) => setActiveTab(tab)}
+                    />
+                  )}
 
-              {/* CUSTOMERS & GUEST INSIGHTS VIEW */}
-              {activeTab === 'customers' && (
-                <CustomersView
-                  restaurantInfo={mergedRestaurantInfo}
-                  settingsForm={settingsForm}
-                  orders={orders}
-                  token={token}
-                  capabilities={tenantCaps}
-                  currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
-                  onUpgrade={() => {
-                    setActiveTab('billing');
-                  }}
-                  onNavigate={(tab) => setActiveTab(tab)}
-                />
-              )}
+                  {/* BILLING & SUBSCRIPTION VIEW (FULL-PAGE WORKSPACE) */}
+                  {(activeTab === 'billing' || activeTab === 'subscription') && (
+                    <BillingView
+                      restaurantInfo={mergedRestaurantInfo}
+                      settingsForm={settingsForm}
+                      dishes={safeDishes}
+                      categories={safeCategories}
+                      combos={combos}
+                      totalTablesCount={totalTablesCount}
+                      token={token}
+                      capabilities={tenantCaps}
+                      currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
+                      onUpgrade={(planKey) => {
+                        setPaymentModalPlan(planKey || 'pro');
+                        setShowPaymentModal(true);
+                      }}
+                      onOpenBillingModal={(planKey) => {
+                        setPaymentModalPlan(planKey || 'pro');
+                        setShowPaymentModal(true);
+                      }}
+                      supportPhone={masterSupportPhone}
+                      refreshKey={billingRefreshSeq}
+                      onNavigate={(tab) => setActiveTab(tab)}
+                      onRefreshInfo={() => loadData(true)}
+                    />
+                  )}
 
-              {/* BILLING & SUBSCRIPTION VIEW (FULL-PAGE WORKSPACE) */}
-              {(activeTab === 'billing' || activeTab === 'subscription') && (
-                <BillingView
-                  restaurantInfo={mergedRestaurantInfo}
-                  settingsForm={settingsForm}
-                  dishes={safeDishes}
-                  categories={safeCategories}
-                  combos={combos}
-                  totalTablesCount={totalTablesCount}
-                  token={token}
-                  capabilities={tenantCaps}
-                  currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
-                  onUpgrade={(planKey) => {
-                    setPaymentModalPlan(planKey || 'pro');
-                    setShowPaymentModal(true);
-                  }}
-                  onOpenBillingModal={(planKey) => {
-                    setPaymentModalPlan(planKey || 'pro');
-                    setShowPaymentModal(true);
-                  }}
-                  supportPhone={masterSupportPhone}
-                  refreshKey={billingRefreshSeq}
-                  onNavigate={(tab) => setActiveTab(tab)}
-                  onRefreshInfo={() => loadData(true)}
-                />
-              )}
+                  {/* NOTIFICATIONS & ALERTS CENTER VIEW */}
+                  {activeTab === 'notifications' && (
+                    <NotificationView
+                      orders={orders}
+                      serviceRequests={serviceRequests}
+                      dishes={safeDishes}
+                      restaurantInfo={mergedRestaurantInfo}
+                      settingsForm={settingsForm}
+                      capabilities={tenantCaps}
+                      isAudioReady={isAudioReady}
+                      token={token}
+                      onNavigate={(tab, drawer = null) => {
+                        if (drawer) {
+                          setInitialSetupDrawer(drawer);
+                          setActiveSubPage(normalizeSetupSection(drawer));
+                        }
+                        setActiveTab(tab);
+                      }}
+                      onBackToDashboard={() => setActiveTab('home')}
+                      onResolveServiceRequest={handleResolveServiceRequest}
+                      onApprovePresenceRequest={handleApprovePresenceRequest}
+                      onRejectPresenceRequest={handleRejectPresenceRequest}
+                    />
+                  )}
 
-              {/* NOTIFICATIONS & ALERTS CENTER VIEW */}
-              {activeTab === 'notifications' && (
-                <NotificationView
-                  orders={orders}
-                  serviceRequests={serviceRequests}
-                  dishes={safeDishes}
-                  restaurantInfo={mergedRestaurantInfo}
-                  settingsForm={settingsForm}
-                  capabilities={tenantCaps}
-                  isAudioReady={isAudioReady}
-                  token={token}
-                  onNavigate={(tab, drawer = null) => {
-                    if (drawer) {
-                      setInitialSetupDrawer(drawer);
-                      setActiveSubPage(normalizeSetupSection(drawer));
-                    }
-                    setActiveTab(tab);
-                  }}
-                  onBackToDashboard={() => setActiveTab('home')}
-                  onResolveServiceRequest={handleResolveServiceRequest}
-                  onApprovePresenceRequest={handleApprovePresenceRequest}
-                  onRejectPresenceRequest={handleRejectPresenceRequest}
-                />
-              )}
+                  {/* HELP & SUPPORT CENTER VIEW */}
+                  {activeTab === 'support' && (
+                    <SupportView
+                      restaurantInfo={mergedRestaurantInfo}
+                      settingsForm={settingsForm}
+                      capabilities={tenantCaps}
+                      token={token}
+                      onNavigate={(tab, drawer = null) => {
+                        if (drawer) {
+                          setInitialSetupDrawer(drawer);
+                          setActiveSubPage(normalizeSetupSection(drawer));
+                        }
+                        setActiveTab(tab);
+                      }}
+                      onBackToDashboard={() => setActiveTab('home')}
+                      onBackToSettings={() => setActiveTab('settings')}
+                    />
+                  )}
 
-              {/* HELP & SUPPORT CENTER VIEW */}
-              {activeTab === 'support' && (
-                <SupportView
-                  restaurantInfo={mergedRestaurantInfo}
-                  settingsForm={settingsForm}
-                  capabilities={tenantCaps}
-                  token={token}
-                  onNavigate={(tab, drawer = null) => {
-                    if (drawer) {
-                      setInitialSetupDrawer(drawer);
-                      setActiveSubPage(normalizeSetupSection(drawer));
-                    }
-                    setActiveTab(tab);
-                  }}
-                  onBackToDashboard={() => setActiveTab('home')}
-                  onBackToSettings={() => setActiveTab('settings')}
-                />
-              )}
+                  {/* SETUP VIEW */}
+                  {activeTab === 'settings' && (
+                    <SetupView
+                      initialDrawer={initialSetupDrawer}
+                      historyRestoreSeq={historyRestoreSeq}
+                      controlledSubPage={activeSubPage}
+                      onSubPageChange={(nextSection) => {
+                        if (!nextSection && initialSetupDrawer) setInitialSetupDrawer(null);
+                        setActiveSubPage(nextSection);
+                      }}
+                      restaurantInfo={mergedRestaurantInfo}
+                      capabilities={tenantCaps}
+                      dishes={safeDishes}
+                      categories={safeCategories}
+                      combos={combos}
+                      totalTablesCount={totalTablesCount}
+                      billingRefreshSeq={billingRefreshSeq}
+                      onUpgrade={(planKey) => {
+                        if (typeof planKey === 'string' && planKey.trim()) setPaymentModalPlan(planKey.trim());
+                        setActiveTab('billing');
+                      }}
+                      settingsForm={settingsForm}
+                      setSettingsForm={setSettingsForm}
+                      handleSaveSettings={handleSaveSettings}
+                      credForm={credForm}
+                      setCredForm={setCredForm}
+                      handleChangeCredentials={handleChangeCredentials}
+                      credMsg={credMsg}
+                      token={token}
+                      uploadImage={uploadImage}
+                      setShowPrinterModal={setShowPrinterModal}
+                      setShowHelpModal={setShowHelpModal}
+                      onOpenBillingModal={(planKey) => {
+                        if (planKey) setPaymentModalPlan(planKey);
+                        setShowPaymentModal(true);
+                      }}
+                      onRefreshInfo={loadData}
+                      supportPhone={masterSupportPhone}
+                      onOptimizeDatabase={async () => {
+                        try {
+                          await optimizeDatabase(token, 90);
+                          alert('⚡ Database optimized successfully!');
+                        } catch (e) {
+                          alert('Optimization failed: ' + (e.message || 'Server error'));
+                        }
+                      }}
+                      onNavigate={(tab) => {
+                        setInitialSetupDrawer(null);
+                        setActiveTab(tab === 'qr-codes' ? 'qr-generator' : tab);
+                      }}
+                    />
+                  )}
 
-              {/* SETUP VIEW */}
-              {activeTab === 'settings' && (
-                <SetupView
-                  initialDrawer={initialSetupDrawer}
-                  historyRestoreSeq={historyRestoreSeq}
-                  controlledSubPage={activeSubPage}
-                  onSubPageChange={(nextSection) => {
-                    if (!nextSection && initialSetupDrawer) setInitialSetupDrawer(null);
-                    setActiveSubPage(nextSection);
-                  }}
-                  restaurantInfo={mergedRestaurantInfo}
-                  capabilities={tenantCaps}
-                  dishes={safeDishes}
-                  categories={safeCategories}
-                  combos={combos}
-                  totalTablesCount={totalTablesCount}
-                  billingRefreshSeq={billingRefreshSeq}
-                  onUpgrade={(planKey) => {
-                    if (typeof planKey === 'string' && planKey.trim()) setPaymentModalPlan(planKey.trim());
-                    setActiveTab('billing');
-                  }}
-                  settingsForm={settingsForm}
-                  setSettingsForm={setSettingsForm}
-                  handleSaveSettings={handleSaveSettings}
-                  credForm={credForm}
-                  setCredForm={setCredForm}
-                  handleChangeCredentials={handleChangeCredentials}
-                  credMsg={credMsg}
-                  token={token}
-                  uploadImage={uploadImage}
-                  setShowPrinterModal={setShowPrinterModal}
-                  setShowHelpModal={setShowHelpModal}
-                  onOpenBillingModal={(planKey) => {
-                    if (planKey) setPaymentModalPlan(planKey);
-                    setShowPaymentModal(true);
-                  }}
-                  onRefreshInfo={loadData}
-                  supportPhone={masterSupportPhone}
-                  onOptimizeDatabase={async () => {
-                    try {
-                      await optimizeDatabase(token, 90);
-                      alert('⚡ Database optimized successfully!');
-                    } catch (e) {
-                      alert('Optimization failed: ' + (e.message || 'Server error'));
-                    }
-                  }}
-                  onNavigate={(tab) => {
-                    setInitialSetupDrawer(null);
-                    setActiveTab(tab === 'qr-codes' ? 'qr-generator' : tab);
-                  }}
-                />
-              )}
-
-              {/* SAFE FALLBACK FOR UNRECOGNIZED / INVALID TABS */}
-              {!['home', 'orders', 'floor-map', 'service-requests', 'kds', 'analytics', 'dishes', 'categories', 'combos', 'qr-generator', 'offers', 'customers', 'billing', 'subscription', 'notifications', 'support', 'settings', 'pos'].includes(activeTab) && (
-                <HomeView
-                  restaurantInfo={mergedRestaurantInfo}
-                  analyticsData={lifetimeAnalyticsData || (!analyticsData?.selected_period || analyticsData.selected_period === 'all' ? analyticsData : null)}
-                  orders={orders}
-                  serviceRequests={serviceRequests}
-                  dishes={safeDishes}
-                  categories={safeCategories}
-                  combos={combos}
-                  totalTablesCount={totalTablesCount}
-                  settingsForm={settingsForm}
-                  isAudioReady={isAudioReady}
-                  subscriptionStatus={subscriptionStatus}
-                  capabilities={tenantCaps}
-                  onNavigateTab={(tab) => setActiveTab(tab)}
-                  onOpenAddDish={() => setDishModalData('new')}
-                  onOpenAddCategory={() => setCatModalData('new')}
-                  onReturnToMenu={onReturnToMenu}
-                  onNavigateToSetup={handleNavigateToSetup}
-                  currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
-                />
-              )}
-              </Suspense>
+                  {/* SAFE FALLBACK FOR UNRECOGNIZED / INVALID TABS */}
+                  {!['home', 'orders', 'floor-map', 'service-requests', 'kds', 'analytics', 'dishes', 'categories', 'combos', 'qr-generator', 'offers', 'customers', 'billing', 'subscription', 'notifications', 'support', 'settings', 'pos'].includes(activeTab) && (
+                    <HomeView
+                      restaurantInfo={mergedRestaurantInfo}
+                      analyticsData={lifetimeAnalyticsData || (!analyticsData?.selected_period || analyticsData.selected_period === 'all' ? analyticsData : null)}
+                      orders={orders}
+                      serviceRequests={serviceRequests}
+                      dishes={safeDishes}
+                      categories={safeCategories}
+                      combos={combos}
+                      totalTablesCount={totalTablesCount}
+                      settingsForm={settingsForm}
+                      isAudioReady={isAudioReady}
+                      subscriptionStatus={subscriptionStatus}
+                      capabilities={tenantCaps}
+                      onNavigateTab={(tab) => setActiveTab(tab)}
+                      onOpenAddDish={() => setDishModalData('new')}
+                      onOpenAddCategory={() => setCatModalData('new')}
+                      onReturnToMenu={onReturnToMenu}
+                      onNavigateToSetup={handleNavigateToSetup}
+                      currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
+                    />
+                  )}
+                </Suspense>
               </ErrorBoundary>
             </div>
           </main>
@@ -6433,29 +6548,42 @@ export default function AdminDashboard({
                 </ul>
               </div>
 
-              {/* Guide 3: Table QR Generator & Printing */}
-              <div style={{ background: '#1F2937', borderRadius: '16px', padding: '16px', border: '1px solid #374151' }}>
-                <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#FFD700', marginBottom: '6px' }}>
-                  🖨️ 3. Table QR Generator & Printing (क्यूआर कोड स्टीकर)
-                </div>
-                <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '0.82rem', color: '#D1D5DB', lineHeight: 1.6 }}>
-                  <li>Go to <strong>Setup Tab ➔ QR Generator</strong>.</li>
-                  <li>Click <strong>"+ Add New Table"</strong> to add tables (Table 1, Table 2, Table 3...).</li>
-                  <li>Click <strong>"🖨️ Print All Table QRs (Uniform)"</strong> to print identical gold-framed standee stickers for all tables in 1-click!</li>
-                </ul>
-              </div>
+              {/* Guide 3: Space QR Generator & Printing */}
+              {(() => {
+                const helpTerms = getBusinessTerminology(mergedRestaurantInfo);
+                const spSing = helpTerms.spaceSingular || 'Space';
+                const spPlur = helpTerms.spacePlural || 'Spaces';
+                const isCinemaHelp = helpTerms.serviceModel === 'cinema';
+                const isHotelHelp = helpTerms.serviceModel === 'hotel';
+                const sampleSpace = isCinemaHelp ? 'Seat A1' : isHotelHelp ? 'Room 101' : `${spSing} 4`;
+                const servedText = isCinemaHelp ? 'Delivered to Seat' : isHotelHelp ? 'Delivered to Room' : `Served to ${spSing}`;
+                return (
+                  <>
+                    <div style={{ background: '#1F2937', borderRadius: '16px', padding: '16px', border: '1px solid #374151' }}>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#FFD700', marginBottom: '6px' }}>
+                        🖨️ 3. {spSing} QR Generator &amp; Printing (क्यूआर कोड स्टीकर)
+                      </div>
+                      <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '0.82rem', color: '#D1D5DB', lineHeight: 1.6 }}>
+                        <li>Go to <strong>Setup Tab ➔ QR Standees</strong>.</li>
+                        <li>Configure your {spPlur.toLowerCase()} ({spSing} 1, {spSing} 2, {spSing} 3...) or screens/seats for instant QR codes.</li>
+                        <li>Click <strong>&quot;🖨️ Print All QR Standees&quot;</strong> to print identical framed standee stickers in 1-click!</li>
+                      </ul>
+                    </div>
 
-              {/* Guide 4: Live Kitchen Orders & Siren */}
-              <div style={{ background: '#1F2937', borderRadius: '16px', padding: '16px', border: '1px solid #374151' }}>
-                <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#FFD700', marginBottom: '6px' }}>
-                  🔔 4. Live Kitchen Siren & KOT Management (लाइव ऑर्डर सायरन)
-                </div>
-                <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '0.82rem', color: '#D1D5DB', lineHeight: 1.6 }}>
-                  <li>When a customer scans QR on Table 4 and orders, your phone/laptop will ring a loud Swiggy/Zomato style <strong>Emergency Siren Ringtone 🔊</strong>.</li>
-                  <li>Click <strong>"Accept Order" ➔ "Chef Preparing" ➔ "Served to Table" ➔ "Complete & Paid"</strong>.</li>
-                  <li>Click <strong>"🖨️ Print Thermal Receipt KOT"</strong> for kitchen printing.</li>
-                </ul>
-              </div>
+                    {/* Guide 4: Live Kitchen Orders & Siren */}
+                    <div style={{ background: '#1F2937', borderRadius: '16px', padding: '16px', border: '1px solid #374151' }}>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#FFD700', marginBottom: '6px' }}>
+                        🔔 4. Live {helpTerms.serviceStation || 'Kitchen'} Siren &amp; KOT Management (लाइव ऑर्डर सायरन)
+                      </div>
+                      <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '0.82rem', color: '#D1D5DB', lineHeight: 1.6 }}>
+                        <li>When a customer scans QR on {sampleSpace} and orders, your phone/laptop will ring a <strong>Live Order Alert Ringtone 🔊</strong>.</li>
+                        <li>Click <strong>&quot;Accept Order&quot; ➔ &quot;Preparing&quot; ➔ &quot;{servedText}&quot; ➔ &quot;Complete &amp; Paid&quot;</strong>.</li>
+                        <li>Click <strong>&quot;🖨️ Print Thermal Receipt KOT&quot;</strong> for kitchen printing.</li>
+                      </ul>
+                    </div>
+                  </>
+                );
+              })()}
 
               {/* Guide 5: GPS Location & Settings */}
               <div style={{ background: '#1F2937', borderRadius: '16px', padding: '16px', border: '1px solid #374151' }}>

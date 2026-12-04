@@ -183,7 +183,7 @@ test('Setup, Multi-Vertical Spaces & QR Security Deep Audit Suite', async (t) =>
       assert.equal(subData.permissions.max_seats, 9999);
       assert.equal(subData.permissions.allowed_themes, 'ALL');
       assert.equal(subData.permissions.kds_enabled, true);
-      assert.equal(subData.permissions.watermark_removal_enabled, true);
+      assert.equal(subData.permissions.watermark_removal_enabled, false);
       assert.equal(subData.permissions.custom_domain_enabled, true);
       assert.equal(subData.permissions.dual_printer_enabled, true);
       assert.equal(subData.permissions.gst_invoice_enabled, true);
@@ -193,7 +193,7 @@ test('Setup, Multi-Vertical Spaces & QR Security Deep Audit Suite', async (t) =>
       assert.equal(infoRes.status, 200);
       const infoData = await infoRes.json();
       assert.equal(infoData.is_complimentary, true);
-      assert.equal(infoData.watermark_removal_enabled, true);
+      assert.equal(infoData.watermark_removal_enabled, false);
       assert.equal(infoData.analytics_export_enabled, true);
       assert.equal(infoData.gst_invoice_enabled, true);
       assert.equal(infoData.kds_enabled, true);
@@ -446,6 +446,32 @@ test('Setup, Multi-Vertical Spaces & QR Security Deep Audit Suite', async (t) =>
       assert.ok(dashCode.includes('restoreDeleteCache'), 'AdminDashboard must roll back localStorage cache on failed space delete');
       assert.ok(dashCode.includes('writeInactiveCache'), 'AdminDashboard must roll back localStorage cache on failed space toggle');
       assert.ok(dashCode.includes('settingsFormRef'), 'AdminDashboard must use settingsFormRef for synchronous space mutations');
+    });
+
+    await t.test('10. Non-VIP seeded plans keep TouchQR watermark visible by default until SuperAdmin enables removal', async () => {
+      const plansRes = await fetch(`${baseUrl}/api/plans`);
+      assert.equal(plansRes.status, 200);
+      const plans = await plansRes.json();
+      const cinemaBasic = plans.find((p) => p.key === 'cinema_basic');
+      assert.ok(cinemaBasic, 'Expected seeded cinema_basic plan');
+      assert.equal(cinemaBasic.watermark_removal_enabled, false, 'cinema_basic must show Powered by TouchQR by default');
+
+      const paidRes = await query(`
+        INSERT INTO restaurants (
+          name, slug, business_type, service_model, plan_tier, subscription_type, mandate_status,
+          plan_price, active, qr_secret, total_screens, total_seats, trial_ends_at, plan_expires_at
+        ) VALUES (
+          'Cineplex Default Watermark', $1, 'cinema_theatre', 'cinema', 'cinema_basic', 'TRIAL', 'pending',
+          1499, 1, 'cine_wm_secret_01', 1, 10, '2035-01-01T00:00:00Z', '2035-01-01T00:00:00Z'
+        ) RETURNING id
+      `, [`cine-wm-${ts}`]);
+      assert.ok(paidRes[0]?.id || paidRes.lastInsertRowid);
+
+      const wmInfoRes = await fetch(`${baseUrl}/api/info?slug=cine-wm-${ts}`);
+      assert.equal(wmInfoRes.status, 200);
+      const wmInfo = await wmInfoRes.json();
+      assert.equal(wmInfo.watermark_removal_enabled, false);
+      assert.equal(wmInfo.permissions.watermark_removal_enabled, false);
     });
   } finally {
     if (server) {

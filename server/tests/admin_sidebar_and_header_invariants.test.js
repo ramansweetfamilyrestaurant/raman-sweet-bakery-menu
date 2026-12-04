@@ -132,4 +132,39 @@ test('👑 Admin Sidebar & Header Business-First Invariant Test Suite', async (t
     assert.strictEqual(isNavItemActive(posItem, 'home', 'desktop'), false);
     assert.strictEqual(isNavItemActive(ordersItem, 'floor-map', 'desktop'), true);
   });
+
+  await t.test('8. AdminDashboard neutral skeleton & multi-business default invariants prevent 2s restaurant flash', () => {
+    const dashboardPath = path.resolve('src/components/Admin/AdminDashboard.jsx');
+    const homeViewPath = path.resolve('src/components/Admin/views/HomeView.jsx');
+    const setupViewPath = path.resolve('src/components/Admin/views/SetupView.jsx');
+    const ordersViewPath = path.resolve('src/components/Admin/views/OrdersView.jsx');
+    const qrViewPath = path.resolve('src/components/Admin/views/QrGeneratorView.jsx');
+
+    const dashboardCode = fs.readFileSync(dashboardPath, 'utf8');
+    const homeCode = fs.readFileSync(homeViewPath, 'utf8');
+    const setupCode = fs.readFileSync(setupViewPath, 'utf8');
+    const ordersCode = fs.readFileSync(ordersViewPath, 'utf8');
+    const qrCode = fs.readFileSync(qrViewPath, 'utf8');
+
+    // Sidebar & Header avoid "Restaurant Admin" / "Restaurant" fallbacks when unhydrated
+    assert.strictEqual(sidebarCode.includes("'Restaurant Admin'"), false, 'AdminSidebar must NOT fall back to Restaurant Admin');
+    assert.strictEqual(headerCode.includes("'Restaurant Admin'"), false, 'AdminHeader must NOT fall back to Restaurant Admin');
+    assert.ok(sidebarCode.includes("'Business Admin'"), 'AdminSidebar must use neutral Business Admin fallback');
+    assert.ok(headerCode.includes("'Business Admin'"), 'AdminHeader must use neutral Business Admin fallback');
+
+    // AdminDashboard enforces initial bootstrap gate & neutral skeleton
+    assert.ok(dashboardCode.includes('initialBootstrapPending'), 'AdminDashboard must track initialBootstrapPending');
+    assert.ok(dashboardCode.includes('data-testid="admin-loading-skeleton"'), 'AdminDashboard must render neutral loading skeleton before hydration');
+    assert.ok(dashboardCode.includes('buildAdminSettingsForm'), 'AdminDashboard must centralize settings form defaults without restaurant pre-seeding');
+    assert.strictEqual(dashboardCode.includes("safeStorageSet('admin_cache_orders'"), false, 'AdminDashboard must not write un-scoped global admin_cache_orders');
+
+    // HomeView does not fabricate PRO PLAN / 999 before tenant subscription resolves
+    assert.strictEqual(homeCode.includes(": 'PRO PLAN'"), false, 'HomeView must not fall back to PRO PLAN');
+    assert.strictEqual(homeCode.includes(': 999)));'), false, 'HomeView must not fall back to fake 999 price');
+
+    // SetupView, OrdersView, QrGeneratorView handle non-restaurant businesses cleanly
+    assert.strictEqual(setupCode.includes("|| 'Restaurant'"), false, 'SetupView must use Business Outlet fallback instead of Restaurant');
+    assert.ok(ordersCode.includes("isHotel ? 'room' : isCinema ? 'cinema_seat' : 'table'"), 'OrdersView must include cinema_seat fallback');
+    assert.ok(qrCode.includes("isCinema ? 'cinema_seat' : isHotel ? 'room' : 'table'"), 'QrGeneratorView must include cinema_seat fallback');
+  });
 });

@@ -787,7 +787,7 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       gst_invoice_enabled: isComplimentary ? true : isValTrue(saasPlan.gst_invoice_enabled, true),
       analytics_export_enabled: resolvePlanAnalyticsExport(isComplimentary, planRows && planRows.length > 0 ? planRows[0] : null),
       multi_language_enabled: isComplimentary ? true : isValTrue(saasPlan.multi_language_enabled, true),
-      watermark_removal_enabled: isComplimentary ? true : isValTrue(saasPlan.watermark_removal_enabled, true),
+      watermark_removal_enabled: isValTrue(saasPlan.watermark_removal_enabled, false),
       custom_domain_enabled: isComplimentary ? true : isValTrue(saasPlan.custom_domain_enabled, isUnlimitedPlan),
       dual_printer_enabled: isComplimentary ? true : isValTrue(saasPlan.dual_printer_enabled, isUnlimitedPlan),
       max_rooms: isUnlimitedPlan ? 9999 : ((r.max_rooms !== undefined && r.max_rooms !== null) ? Number(r.max_rooms) : ((saasPlan.max_rooms !== undefined && saasPlan.max_rooms !== null) ? Number(saasPlan.max_rooms) : 9999)),
@@ -950,9 +950,21 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
     return res.status(400).json({ success: false, error: 'Image file size exceeds maximum limit of 10MB' });
   }
 
-  // Validate MIME type and file magic bytes
-  const allowedMimeTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
+  // Validate MIME type and file magic bytes (including safe sanitized SVG for branding/logos)
+  const allowedMimeTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/svg+xml'];
   const headerMime = String(req.file.mimetype || '').toLowerCase();
+  const isSafeSvgBuffer = (buf) => {
+    if (!buf || buf.length === 0 || buf.length > 2 * 1024 * 1024) return false;
+    const head = buf.slice(0, 512).toString('utf8').trimStart();
+    if (!/^<(?:svg|\?xml)/i.test(head)) return false;
+    const text = buf.toString('utf8');
+    if (!/<svg[\s>]/i.test(text)) return false;
+    // Block scripts, event handlers, foreignObject, and dangerous URI schemes
+    if (/<script[\s>]/i.test(text) || /<foreignObject[\s>]/i.test(text) || /\son[a-z]+\s*=/i.test(text) || /(?:javascript|vbscript|data:text\/html):/i.test(text)) {
+      return false;
+    }
+    return true;
+  };
   const detectImageMimeFromBytes = (buf) => {
     if (!buf || buf.length < 4) return null;
     if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'image/jpeg';
@@ -960,6 +972,7 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
     if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) return 'image/gif';
     if (buf.length >= 12 && buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
     if (buf.length >= 12 && buf.slice(4, 8).toString('ascii') === 'ftyp' && ['avif', 'avis', 'heic', 'mif1'].includes(buf.slice(8, 12).toString('ascii'))) return 'image/avif';
+    if (headerMime === 'image/svg+xml' && isSafeSvgBuffer(buf)) return 'image/svg+xml';
     return null;
   };
   const detectedMime = detectImageMimeFromBytes(fileBuffer);
@@ -1002,7 +1015,8 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
 
       if (req.file.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
 
-      const proxyUrl = `/api/r2-proxy/${r2Result.objectKey}`;
+      const rawProxyUrl = `/api/r2-proxy/${r2Result.objectKey}`;
+      const proxyUrl = isSuperAdminUpload ? `${rawProxyUrl}?v=${Date.now()}` : rawProxyUrl;
       return res.json({
         success: true,
         url: proxyUrl,
@@ -1018,22 +1032,24 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
   // RESILIENT FALLBACK: Store image buffer in Neon PostgreSQL database stored_images table
   try {
     const mimeLower = String(effectiveMimeType || '').toLowerCase();
-    const ext = mimeLower.includes('png') ? 'png'
-      : mimeLower.includes('webp') ? 'webp'
-        : mimeLower.includes('gif') ? 'gif'
-          : mimeLower.includes('avif') ? 'avif'
-            : 'jpg';
+    const ext = mimeLower.includes('svg') ? 'svg'
+      : mimeLower.includes('png') ? 'png'
+        : mimeLower.includes('webp') ? 'webp'
+          : mimeLower.includes('gif') ? 'gif'
+            : mimeLower.includes('avif') ? 'avif'
+              : 'jpg';
     const objectKey = (isSuperAdminUpload)
       ? `superadmin/branding/${safeFilename}.${ext}`
       : (restaurantId ? `restaurants/${restaurantId}/${entityType}/${safeFilename}.${ext}` : `uploads/${safeFilename}.${ext}`);
 
-    const proxyUrl = `/api/r2-proxy/${objectKey}`;
+    const rawProxyUrl = `/api/r2-proxy/${objectKey}`;
+    const proxyUrl = isSuperAdminUpload ? `${rawProxyUrl}?v=${Date.now()}` : rawProxyUrl;
 
     await saveR2ImageToDb(
       safeFilename,
       effectiveMimeType,
       objectKey,
-      proxyUrl,
+      rawProxyUrl,
       restaurantId,
       fileBuffer
     );
@@ -2225,7 +2241,8 @@ const handleUpdateSettings = async (req, res) => {
       'seo_rich_snippets', 'social_share_cards',
       'require_location_verification', 'verify_before_table_ordering',
       'allow_outside_geofence', 'show_permission_explanation', 'outside_geofence_action',
-      'standee_theme', 'standee_frame', 'standee_qr_color'
+      'standee_theme', 'standee_frame', 'standee_qr_color',
+      'standee_qr_logo_mode', 'standee_show_reassurance', 'standee_print_layout'
     ];
     const hasMenuPrefMutation = menu_preferences !== undefined || MENU_PREF_KEYS.some(k => req.body[k] !== undefined);
     let cleanMenuPrefsJson = undefined;
@@ -2254,6 +2271,13 @@ const handleUpdateSettings = async (req, res) => {
           if (k === 'tax_rate') {
             const parsedRate = Number(req.body[k]);
             mergedPrefs[k] = Number.isFinite(parsedRate) && parsedRate >= 0 ? parsedRate : 5;
+          } else if (k === 'standee_qr_logo_mode') {
+            const normLogoMode = String(req.body[k] || '').trim().toLowerCase();
+            mergedPrefs[k] = ['auto', 'business', 'touchqr', 'none'].includes(normLogoMode) ? normLogoMode : 'auto';
+          } else if (k === 'standee_show_reassurance') {
+            mergedPrefs[k] = !(req.body[k] === false || req.body[k] === 0 || req.body[k] === '0' || req.body[k] === 'false');
+          } else if (k === 'standee_print_layout') {
+            mergedPrefs[k] = Number(req.body[k]) === 4 ? 4 : 2;
           } else {
             mergedPrefs[k] = req.body[k];
           }

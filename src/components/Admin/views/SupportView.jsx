@@ -248,7 +248,7 @@ export default function SupportView({
         '1. Verify that Direct Ordering is enabled in Settings > Orders & Devices.',
         '2. Confirm your device has an active internet connection (check the green "Online" badge in the sidebar).',
         '3. Tap "Test Siren" in audio settings to ensure browser audio autoplay permissions are granted.',
-        '4. If using Table Presence verification, check if customers are scanning within the configured GPS geofence.'
+        `4. If using ${terms.spaceSingular || 'Space'} Presence verification, check if customers are scanning within the configured GPS geofence.`
       ],
       actionLabel: 'Go to Orders',
       actionTab: 'orders'
@@ -258,11 +258,11 @@ export default function SupportView({
       category: 'qr',
       icon: <QrCode size={18} color="#059669" />,
       title: 'QR codes not scanning or loading wrong menu',
-      subtitle: 'Verify QR configuration, table pairing, and business slug',
+      subtitle: `Verify QR configuration, ${(terms.spaceSingular || 'space').toLowerCase()} pairing, and business slug`,
       steps: [
         '1. Open the QR Standees manager from the Marketing / QR tab.',
         '2. Ensure your business slug matches your active storefront URL.',
-        '3. If you recently updated spaces or tables, download and print the latest SVG/PNG standees.',
+        `3. If you recently updated spaces or ${(terms.spacePlural || 'spaces').toLowerCase()}, download and print the latest SVG/PNG standees.`,
         '4. Test scanning with a phone camera to confirm it routes to the correct ordering space.'
       ],
       actionLabel: 'Go to QR Manager',
@@ -341,8 +341,8 @@ export default function SupportView({
       id: 'guide-qr',
       category: 'qr',
       icon: <QrCode size={18} color="#059669" />,
-      title: 'Setting Up Table & Space QR Standees',
-      desc: 'Generate printable acrylic standees with customized table numbers and brand themes.',
+      title: `Setting Up ${terms.spaceSingular || 'Space'} & QR Standees`,
+      desc: `Generate printable QR standees with customized ${(terms.spaceSingular || 'space').toLowerCase()} numbers and brand themes.`,
       actionTab: 'qr-generator'
     },
     {

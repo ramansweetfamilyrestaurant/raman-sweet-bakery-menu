@@ -120,7 +120,7 @@ const INITIAL_CREATE_FORM = {
   gst_invoice_enabled: 1,
   analytics_export_enabled: 1,
   multi_language_enabled: 1,
-  watermark_removal_enabled: 1,
+  watermark_removal_enabled: 0,
   custom_domain_enabled: 1,
   amenities_booking_enabled: 1,
   seat_runner_dispatch_enabled: 1,

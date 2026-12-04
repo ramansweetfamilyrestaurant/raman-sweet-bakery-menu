@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, useId } from 'react';
 import { 
   QrCode, 
   Printer, 
@@ -25,11 +25,75 @@ import { fetchCinemaScreens, fetchCinemaSeats, generateQrTokensApi, rotateQrSecr
 import { 
   STANDEE_THEMES, 
   STANDEE_FRAMES, 
+  STANDEE_SVG_ART,
+  CINEMA_TEMPLATE_SLOTS,
+  resolveCinemaTemplateAssetUrl,
+  resolveMetallicStops,
+  resolveStandeeSpec,
   generateStandeePrintDocument, 
   renderStandeeToCanvas 
 } from '../../../utils/standeeTemplates';
 import QRCode from 'qrcode';
 import { resolveBusinessProfile } from '../../../utils/businessTaxonomy';
+
+function TqBrandMarkSvg({ width = 24, height = 17, withPill = true }) {
+  const uid = useId().replace(/:/g, '');
+  const m = STANDEE_SVG_ART.tqMark;
+  return (
+    <svg viewBox={withPill ? m.pillViewBox : m.viewBox} width={width} height={height} aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
+      <defs>
+        <linearGradient id={`${uid}_tGreen`} x1="8%" y1="22%" x2="76%" y2="58%">
+          <stop offset="0%" stopColor="#00440F" />
+          <stop offset="35%" stopColor="#009022" />
+          <stop offset="72%" stopColor="#006616" />
+          <stop offset="100%" stopColor="#002607" />
+        </linearGradient>
+        <linearGradient id={`${uid}_tFold`} x1="50%" y1="0%" x2="50%" y2="100%">
+          <stop offset="0%" stopColor="#001D05" stopOpacity="0.92" />
+          <stop offset="100%" stopColor="#005212" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={`${uid}_qGreen`} x1="20%" y1="10%" x2="80%" y2="92%">
+          <stop offset="0%" stopColor="#003B0C" />
+          <stop offset="42%" stopColor="#00821C" />
+          <stop offset="80%" stopColor="#005812" />
+          <stop offset="100%" stopColor="#003008" />
+        </linearGradient>
+        <linearGradient id={`${uid}_qGoldBack`} x1="20%" y1="0%" x2="85%" y2="100%">
+          <stop offset="0%" stopColor="#FFCA0A" />
+          <stop offset="48%" stopColor="#F59E0B" />
+          <stop offset="100%" stopColor="#B45309" />
+        </linearGradient>
+        <linearGradient id={`${uid}_qGoldInner`} x1="10%" y1="35%" x2="92%" y2="65%">
+          <stop offset="0%" stopColor="#FFF056" />
+          <stop offset="48%" stopColor="#FFBB00" />
+          <stop offset="100%" stopColor="#C86A00" />
+        </linearGradient>
+        <linearGradient id={`${uid}_qGoldFront`} x1="0%" y1="20%" x2="95%" y2="80%">
+          <stop offset="0%" stopColor="#E59800" />
+          <stop offset="28%" stopColor="#FFE638" />
+          <stop offset="64%" stopColor="#FFC400" />
+          <stop offset="100%" stopColor="#E28400" />
+        </linearGradient>
+        <linearGradient id={`${uid}_qTail`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FFF05A" />
+          <stop offset="40%" stopColor="#FFCA08" />
+          <stop offset="100%" stopColor="#C86A00" />
+        </linearGradient>
+      </defs>
+      {withPill && <rect x="1.5" y="1.5" width="113" height="77" rx="18" fill="#FFFFFF" stroke="rgba(15,23,42,0.14)" strokeWidth="2.5" />}
+      <g transform={withPill ? 'translate(8,7)' : undefined}>
+        <path d={m.qGreen} fill={`url(#${uid}_qGreen)`} />
+        <path d={m.qGoldBack} fill={`url(#${uid}_qGoldBack)`} />
+        <path d={m.qGoldInner} fill={`url(#${uid}_qGoldInner)`} />
+        <path d={m.qGoldFront} fill={`url(#${uid}_qGoldFront)`} />
+        <path d={m.qTailShadow} fill="#002206" fillOpacity="0.22" />
+        <path d={m.qTail} fill={`url(#${uid}_qTail)`} />
+        <path d={m.tMain} fill={`url(#${uid}_tGreen)`} />
+        <path d={m.tShadow} fill={`url(#${uid}_tFold)`} />
+      </g>
+    </svg>
+  );
+}
 
 export default function QrGeneratorView({
   tableNumber,
@@ -47,6 +111,7 @@ export default function QrGeneratorView({
   orders
 }) {
   // Tenant Identity
+  const standeeSvgUid = useId().replace(/:/g, '');
   const activeSlug = settingsForm?.slug || restaurantInfo?.slug || '';
   const restaurantId = settingsForm?.id || restaurantInfo?.id || '';
   const currentName = settingsForm?.name || restaurantInfo?.name || 'Digital Menu';
@@ -91,17 +156,21 @@ export default function QrGeneratorView({
   const storageKeyTheme = `touchqr_standee_theme_${activeSlug || restaurantId}`;
   const storageKeyFrame = `touchqr_standee_frame_${activeSlug || restaurantId}`;
   const storageKeyQrColor = `touchqr_standee_qr_color_${activeSlug || restaurantId}`;
+  const storageKeyQrLogo = `touchqr_standee_qr_logo_${activeSlug || restaurantId}`;
 
   const savedTheme = settingsForm?.standee_theme || restaurantInfo?.standee_theme || (typeof window !== 'undefined' ? localStorage.getItem(storageKeyTheme) : null);
   const savedFrame = settingsForm?.standee_frame || restaurantInfo?.standee_frame || (typeof window !== 'undefined' ? localStorage.getItem(storageKeyFrame) : null);
   const savedQrColor = settingsForm?.standee_qr_color || restaurantInfo?.standee_qr_color || (typeof window !== 'undefined' ? localStorage.getItem(storageKeyQrColor) : null);
+  const savedQrLogoMode = settingsForm?.standee_qr_logo_mode || restaurantInfo?.standee_qr_logo_mode || (typeof window !== 'undefined' ? localStorage.getItem(storageKeyQrLogo) : null) || 'auto';
 
-  const defaultTheme = savedTheme || (isCinema ? 'cinema_amber' : isHotel ? 'hotel_sapphire' : 'emerald');
+  const defaultTheme = savedTheme || (isCinema ? 'cinema_amber' : 'emerald');
   const defaultFrame = savedFrame || (isCinema ? 'sticker' : isHotel ? 'tent_card' : 'acrylic');
   const [selectedTheme, setSelectedTheme] = useState(defaultTheme);
   const [selectedFrame, setSelectedFrame] = useState(defaultFrame);
   const [qrColor, setQrColor] = useState(savedQrColor || '#000000');
-  const [showReassurance, setShowReassurance] = useState(true);
+  const [qrLogoMode, setQrLogoMode] = useState(savedQrLogoMode);
+  const showReassurance = true;
+  const [showAllThemes, setShowAllThemes] = useState(false);
 
   const hasUserPickedDesignRef = useRef(false);
 
@@ -138,17 +207,28 @@ export default function QrGeneratorView({
     } catch (_) {}
   };
 
+  const handleSelectQrLogoMode = (newMode) => {
+    setQrLogoMode(newMode);
+    try {
+      localStorage.setItem(storageKeyQrLogo, newMode);
+      if (token) {
+        updateTenantSettings(token, { standee_qr_logo_mode: newMode }).catch(() => {});
+      }
+    } catch (_) {}
+  };
+
   const prevSavedDesignRef = useRef({
     slug: activeSlug,
     id: restaurantId,
     theme: savedTheme,
     frame: savedFrame,
     qrColor: savedQrColor,
+    qrLogoMode: savedQrLogoMode,
     isCinema,
     isHotel
   });
 
-  // Sync theme, frame & QR color on tenant switch, vertical resolution, or external update
+  // Sync theme, frame & QR preferences on tenant switch, vertical resolution, or external update
   useEffect(() => {
     const prev = prevSavedDesignRef.current;
     const tenantChanged = prev.slug !== activeSlug || prev.id !== restaurantId;
@@ -156,7 +236,7 @@ export default function QrGeneratorView({
     if (tenantChanged) {
       hasUserPickedDesignRef.current = false;
     }
-    const fallbackTheme = isCinema ? 'cinema_amber' : isHotel ? 'hotel_sapphire' : 'emerald';
+    const fallbackTheme = isCinema ? 'cinema_amber' : 'emerald';
     const fallbackFrame = isCinema ? 'sticker' : isHotel ? 'tent_card' : 'acrylic';
 
     if (tenantChanged || (savedTheme && savedTheme !== prev.theme) || (verticalChanged && !savedTheme && !hasUserPickedDesignRef.current)) {
@@ -168,6 +248,9 @@ export default function QrGeneratorView({
     if (tenantChanged || (savedQrColor && savedQrColor !== prev.qrColor)) {
       setQrColor(savedQrColor || '#000000');
     }
+    if (tenantChanged || (savedQrLogoMode && savedQrLogoMode !== prev.qrLogoMode)) {
+      setQrLogoMode(savedQrLogoMode || 'auto');
+    }
 
     prevSavedDesignRef.current = {
       slug: activeSlug,
@@ -175,10 +258,11 @@ export default function QrGeneratorView({
       theme: savedTheme,
       frame: savedFrame,
       qrColor: savedQrColor,
+      qrLogoMode: savedQrLogoMode,
       isCinema,
       isHotel
     };
-  }, [activeSlug, restaurantId, isCinema, isHotel, savedTheme, savedFrame, savedQrColor]);
+  }, [activeSlug, restaurantId, isCinema, isHotel, savedTheme, savedFrame, savedQrColor, savedQrLogoMode]);
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
@@ -254,7 +338,7 @@ export default function QrGeneratorView({
       const spaceLabel = spaceToDelete.label || `Space ${spaceToDelete.spaceNumber}`;
       const success = await onDeleteTable(
         spaceToDelete.spaceNumber,
-        spaceToDelete.spaceType || (isHotel ? 'room' : 'table')
+        spaceToDelete.spaceType || (isCinema ? 'cinema_seat' : isHotel ? 'room' : 'table')
       );
       if (success !== false) {
         showToast(`🗑️ ${spaceLabel} permanently removed.`);
@@ -284,7 +368,7 @@ export default function QrGeneratorView({
     try {
       let ok = true;
       if (onAddTable) {
-        ok = await onAddTable(count, isHotel ? 'room' : 'table');
+        ok = await onAddTable(count, isCinema ? 'cinema_seat' : isHotel ? 'room' : 'table');
       }
       if (ok !== false) {
         showToast(`✓ Configured ${count} ${isHotel ? 'guest rooms' : 'dining tables'}! Generating QR codes...`);
@@ -697,9 +781,78 @@ export default function QrGeneratorView({
   // --------------------------------------------------------------------------
   // 5. ACTIVE PREVIEW DATA & QR DATA URL GENERATION
   // --------------------------------------------------------------------------
+  const standeeRestaurant = {
+    ...(restaurantInfo || {}),
+    ...(settingsForm || {}),
+    name: currentName,
+    tagline: settingsForm?.tagline ?? restaurantInfo?.tagline ?? '',
+    address: settingsForm?.address ?? restaurantInfo?.address ?? '',
+    phone: settingsForm?.phone ?? restaurantInfo?.phone ?? '',
+    watermark_removal_enabled: settingsForm?.watermark_removal_enabled ?? restaurantInfo?.watermark_removal_enabled
+  };
+
   const activeSpace = useMemo(() => {
     return configuredSpaces.find(s => s.key === activePreviewKey) || configuredSpaces[0] || null;
   }, [configuredSpaces, activePreviewKey]);
+  const effectiveThemeId = isCinema ? 'cinema_amber' : selectedTheme;
+  const effectiveFrameStyle = isCinema ? 'sticker' : selectedFrame;
+  const previewSpec = resolveStandeeSpec({
+    space: activeSpace || { spaceType: isCinema ? 'cinema_seat' : (isHotel ? 'room' : 'table'), badge: 'NO SPACE SELECTED' },
+    restaurant: standeeRestaurant,
+    themeId: effectiveThemeId,
+    frameStyle: effectiveFrameStyle,
+    showReassurance,
+    qrLogoMode
+  });
+
+  const renderQrCenterBadgeOverlay = (accent = '#F59E0B', width = 14, height = 10) => {
+    const logoSpec = previewSpec.qrCenterLogo || { kind: 'none', src: '' };
+    if (logoSpec.kind === 'business' && logoSpec.src) {
+      return (
+        <span style={{
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
+          width: '22%',
+          height: '22%',
+          background: '#FFFFFF',
+          padding: '3px',
+          borderRadius: '7px',
+          border: '1px solid rgba(15,23,42,0.12)',
+          boxShadow: '0 2px 6px rgba(0,0,0,0.22)',
+          boxSizing: 'border-box',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'hidden'
+        }}>
+          <img src={logoSpec.src} alt={`${previewSpec.currentName} Logo`} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '5px', display: 'block' }} />
+        </span>
+      );
+    }
+    if (logoSpec.kind === 'tq') {
+      return (
+        <span style={{
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
+          background: '#FFFFFF',
+          padding: '3px 5px',
+          borderRadius: '7px',
+          border: '1.5px solid rgba(15,23,42,0.14)',
+          boxShadow: '0 2px 6px rgba(0,0,0,0.22)',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center'
+        }}>
+          <TqBrandMarkSvg width={Math.max(20, width + 4)} height={Math.max(13, height + 3)} withPill={false} />
+        </span>
+      );
+    }
+    return null;
+  };
 
   const activeToken = activeSpace ? tokenMap[activeSpace.key] : null;
   const isActiveTokenReady = Boolean(activeToken && isValidHmacTokenFormat(activeToken));
@@ -797,11 +950,12 @@ export default function QrGeneratorView({
 
     const htmlContent = generateStandeePrintDocument({
       cards: [{ space: activeSpace, qrDataUrl: activeQrDataUrl }],
-      restaurant: settingsForm || restaurantInfo || {},
-      themeId: selectedTheme,
-      frameStyle: selectedFrame,
+      restaurant: standeeRestaurant,
+      themeId: effectiveThemeId,
+      frameStyle: effectiveFrameStyle,
       showReassurance,
-      isBulk: false
+      isBulk: false,
+      qrLogoMode
     });
 
     executeIframePrint(htmlContent, `${activeSlug}_${activeSpace.spaceNumber}_standee`);
@@ -817,17 +971,18 @@ export default function QrGeneratorView({
     try {
       const canvas = canvasRef.current || document.createElement('canvas');
       const targetWidth = 1200 * resMultiplier;
-      const targetHeight = 1650 * resMultiplier;
+      const targetHeight = (previewSpec.isCinema && effectiveThemeId === 'cinema_amber' ? 1600 : 1650) * resMultiplier;
 
       await renderStandeeToCanvas(canvas, {
         space: activeSpace,
-        restaurant: settingsForm || restaurantInfo || {},
-        themeId: selectedTheme,
-        frameStyle: selectedFrame,
+        restaurant: standeeRestaurant,
+        themeId: effectiveThemeId,
+        frameStyle: effectiveFrameStyle,
         qrDataUrl: activeQrDataUrl,
         targetWidth,
         targetHeight,
-        showReassurance
+        showReassurance,
+        qrLogoMode
       });
 
       const link = document.createElement('a');
@@ -889,11 +1044,12 @@ export default function QrGeneratorView({
 
       const htmlContent = generateStandeePrintDocument({
         cards,
-        restaurant: settingsForm || restaurantInfo || {},
-        themeId: selectedTheme,
-        frameStyle: selectedFrame,
+        restaurant: standeeRestaurant,
+        themeId: effectiveThemeId,
+        frameStyle: effectiveFrameStyle,
         showReassurance,
-        isBulk: true
+        isBulk: true,
+        qrLogoMode
       });
 
       executeIframePrint(htmlContent, `${activeSlug}_bulk_standees_${cards.length}`);
@@ -1053,7 +1209,9 @@ export default function QrGeneratorView({
   // --------------------------------------------------------------------------
   // 8. RENDER MASTER-DETAIL LAYOUT (PHASE 2)
   // --------------------------------------------------------------------------
-  const theme = STANDEE_THEMES[selectedTheme] || STANDEE_THEMES.emerald;
+  const theme = STANDEE_THEMES[effectiveThemeId] || STANDEE_THEMES.emerald;
+  const cardMet = resolveMetallicStops(theme.cardBorder, theme.accentColor);
+  const ribMet = resolveMetallicStops(theme.ribbonAccent, theme.accentColor);
 
   return (
     <div className="standee-workspace-wrapper">
@@ -2111,7 +2269,7 @@ export default function QrGeneratorView({
                     return;
                   }
                   setMobileViewTab('list');
-                  handleAddSpaceCheck(isHotel ? 'room' : 'table');
+                  handleAddSpaceCheck(isCinema ? 'cinema_seat' : isHotel ? 'room' : 'table');
                 }}
                 disabled={savingQuick}
                 style={{
@@ -2147,25 +2305,40 @@ export default function QrGeneratorView({
             width: '100%',
             boxSizing: 'border-box'
           }}>
-            {/* The Acrylic Card Frame */}
+            {/* The Vertical-Aware Standee Card Frame */}
             <div
               className="standee-preview-card-frame"
-              style={{
-                maxWidth: '280px',
+              style={previewSpec.isCinema && theme.id === 'cinema_amber' ? {
+                maxWidth: '324px',
                 width: '100%',
-                padding: '20px 14px 16px 14px',
-                border: `${STANDEE_FRAMES[selectedFrame]?.borderWidth || '3.5px'} solid ${theme.cardBorder}`,
-                borderRadius: STANDEE_FRAMES[selectedFrame]?.borderRadius || '24px',
-                backgroundColor: theme.cardBg,
+                aspectRatio: '3 / 4',
+                padding: 0,
+                border: 'none',
+                borderRadius: '12.5% / 9.38%',
+                background: '#070D1D',
                 textAlign: 'center',
-                boxShadow: '0 12px 30px rgba(0,0,0,0.1)',
+                boxShadow: '0 14px 32px rgba(0,0,0,0.18)',
+                position: 'relative',
+                boxSizing: 'border-box',
+                overflow: 'hidden'
+              } : {
+                maxWidth: '324px',
+                width: '100%',
+                padding: '16px 14px 0 14px',
+                border: `${STANDEE_FRAMES[effectiveFrameStyle]?.borderWidth || '3.5px'} solid ${previewSpec.isCinema ? '#FFFFFF' : theme.cardBorder}`,
+                borderRadius: previewSpec.isCinema ? '22px' : (STANDEE_FRAMES[effectiveFrameStyle]?.borderRadius || '24px'),
+                background: previewSpec.isCinema
+                  ? `linear-gradient(180deg, ${theme.isDark ? theme.cardBg : '#070D1D'} 0%, #091326 70%, #2D080E 100%)`
+                  : (theme.isDark ? theme.cardBg : `radial-gradient(circle at 50% 38%, #FFFFFF 0%, ${theme.cardBg} 68%, #F6ECD4 100%)`),
+                textAlign: 'center',
+                boxShadow: '0 14px 32px rgba(0,0,0,0.14)',
                 position: 'relative',
                 boxSizing: 'border-box',
                 overflow: 'hidden'
               }}
             >
-              {/* Acrylic Top-Right Glare */}
-              {STANDEE_FRAMES[selectedFrame]?.hasGlare && (
+              {/* Acrylic Top-Right Glare (Non-Cinema) */}
+              {!previewSpec.isCinema && STANDEE_FRAMES[effectiveFrameStyle]?.hasGlare && (
                 <div style={{
                   position: 'absolute',
                   top: 0,
@@ -2178,8 +2351,8 @@ export default function QrGeneratorView({
                 }} />
               )}
 
-              {/* Inner Frame */}
-              {STANDEE_FRAMES[selectedFrame]?.hasInnerFrame && (
+              {/* Inner Frame (Non-Cinema) */}
+              {!previewSpec.isCinema && STANDEE_FRAMES[effectiveFrameStyle]?.hasInnerFrame && (
                 <div style={{
                   position: 'absolute',
                   top: '6px',
@@ -2187,263 +2360,716 @@ export default function QrGeneratorView({
                   right: '6px',
                   bottom: '6px',
                   border: `1.5px solid ${theme.innerBorder}`,
-                  borderRadius: '18px',
-                  pointerEvents: 'none'
+                  borderRadius: previewSpec.isHotel ? '12px' : '18px',
+                  pointerEvents: 'none',
+                  zIndex: 1
                 }} />
               )}
 
-              {/* Space Badge */}
-              <div style={{
-                display: 'inline-block',
-                background: theme.badgeBg,
-                color: theme.badgeText,
-                padding: '3px 12px',
-                borderRadius: '18px',
-                fontSize: '0.68rem',
-                fontWeight: 900,
-                letterSpacing: '0.4px',
-                border: `1.5px solid ${theme.badgeBorder}`,
-                boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-                marginBottom: '8px',
-                maxWidth: '92%',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-                boxSizing: 'border-box'
-              }}>
-                ✦ {activeSpace?.badge || 'NO SPACE SELECTED'} ✦
-              </div>
-
-              {/* Restaurant Name */}
-              <h3 style={{
-                fontFamily: "'Playfair Display', Georgia, serif",
-                fontSize: '1.05rem',
-                fontWeight: 900,
-                color: theme.titleColor,
-                lineHeight: 1.25,
-                margin: '0 0 2px 0',
-                padding: '0 4px',
-                wordBreak: 'break-word'
-              }}>
-                {currentName}
-              </h3>
-
-              {/* Divider */}
-              <div style={{ color: theme.dividerColor, fontSize: '0.62rem', letterSpacing: '2px', margin: '2px 0 4px 0' }}>
-                ── ◆ ──
-              </div>
-
-              {/* Tagline */}
-              <div style={{
-                fontSize: '0.62rem',
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.4px',
-                color: theme.subtitleColor,
-                marginBottom: '10px',
-                padding: '0 6px',
-                wordBreak: 'break-word',
-                lineHeight: 1.3
-              }}>
-                {(settingsForm?.tagline ?? restaurantInfo?.tagline) || (
-                  isCinema ? 'IN-SEAT FOOD ORDERING' :
-                  isHotel ? 'IN-ROOM GUEST DINING' :
-                  activeSpace?.spaceType === 'counter' ? 'TAKEAWAY & EXPRESS BILLING' :
-                  'SCAN QR CODE FOR DIGITAL MENU'
-                )}
-              </div>
-
-              {/* QR Plaque Box */}
-              <div style={{
-                backgroundColor: theme.qrBoxBg,
-                padding: '10px',
-                borderRadius: '14px',
-                border: `1.5px solid ${theme.qrBoxBorder}`,
-                display: 'inline-block',
-                marginBottom: '8px',
-                position: 'relative',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.06)'
-              }}>
-                {/* Pill */}
-                <div style={{
-                  position: 'absolute',
-                  top: '-9px',
-                  left: '50%',
-                  transform: 'translateX(-50%)',
-                  background: theme.pillBg,
-                  color: theme.pillText,
-                  border: `1px solid ${theme.pillBorder}`,
-                  fontSize: '0.54rem',
-                  fontWeight: 900,
-                  padding: '2px 8px',
-                  borderRadius: '8px',
-                  whiteSpace: 'nowrap',
-                  maxWidth: '90%',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis'
-                }}>
-                  {isCinema ? 'DELIVER TO SEAT' : isHotel ? 'IN-ROOM DINING' : activeSpace?.spaceType === 'counter' ? 'TAKEAWAY / COUNTER' : 'SCAN TO ORDER'}
-                </div>
-
-                {activeQrDataUrl ? (
+              {previewSpec.isCinema && theme.id === 'cinema_amber' ? (
+                <div style={{ position: 'relative', width: '100%', height: '100%' }}>
                   <img
-                    src={activeQrDataUrl}
-                    alt="Standee QR Code"
-                    style={{ width: '150px', height: '150px', display: 'block' }}
+                    src={resolveCinemaTemplateAssetUrl()}
+                    alt={`${previewSpec.currentName} Cinema QR Standee`}
+                    style={{ width: '100%', height: '100%', display: 'block', objectFit: 'fill', transform: 'scale(1.012)' }}
                   />
-                ) : activeSpace ? (
+                  {/* Header Cinema Business Name Overlay */}
                   <div style={{
-                    width: '150px',
-                    height: '150px',
+                    position: 'absolute',
+                    top: `${CINEMA_TEMPLATE_SLOTS.header.topPct}%`,
+                    left: `${CINEMA_TEMPLATE_SLOTS.header.leftPct}%`,
+                    width: `${CINEMA_TEMPLATE_SLOTS.header.widthPct}%`,
+                    height: `${CINEMA_TEMPLATE_SLOTS.header.heightPct}%`,
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    background: '#F1F5F9',
-                    borderRadius: '8px',
-                    color: '#64748B',
-                    fontSize: '0.7rem',
-                    gap: '6px'
+                    textAlign: 'center',
+                    zIndex: 2
                   }}>
-                    <RefreshCw size={24} className="animate-spin" color="#94A3B8" />
-                    <span>Signing Token...</span>
+                    <h3 style={{
+                      fontFamily: "'Plus Jakarta Sans', sans-serif",
+                      fontSize: '1.48rem',
+                      fontWeight: 900,
+                      letterSpacing: '-0.4px',
+                      color: '#FFFFFF',
+                      margin: 0,
+                      lineHeight: 1.08,
+                      wordBreak: 'break-word'
+                    }}>
+                      {previewSpec.currentName}
+                    </h3>
                   </div>
-                ) : (
+
+                  {/* Square QR Overlay Centered Inside White Plaque */}
                   <div style={{
-                    width: '150px',
-                    height: '150px',
+                    position: 'absolute',
+                    left: `${CINEMA_TEMPLATE_SLOTS.qr.centerXPct}%`,
+                    top: `${CINEMA_TEMPLATE_SLOTS.qr.centerYPct}%`,
+                    width: `${CINEMA_TEMPLATE_SLOTS.qr.widthPct}%`,
+                    aspectRatio: '1 / 1',
+                    transform: 'translate(-50%, -50%)',
                     display: 'flex',
-                    flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    background: '#F8FAFC',
-                    border: '1.5px dashed #CBD5E1',
-                    borderRadius: '8px',
-                    color: '#64748B',
-                    fontSize: '0.7rem',
-                    gap: '6px',
-                    padding: '8px',
-                    boxSizing: 'border-box'
+                    zIndex: 2
                   }}>
-                    <QrCode size={28} color="#94A3B8" />
-                    <span style={{ textAlign: 'center', fontSize: '0.66rem' }}>
-                      {isCinema ? 'Configure screens & seats to generate QR' : isHotel ? 'Configure guest rooms to generate QR' : 'Configure tables to generate QR'}
+                    {activeQrDataUrl ? (
+                      <>
+                        <img src={activeQrDataUrl} alt="Standee QR Code" style={{ width: '100%', height: '100%', display: 'block' }} />
+                        {renderQrCenterBadgeOverlay('#F59E0B', 14, 10)}
+                      </>
+                    ) : (
+                      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F1F5F9', borderRadius: '8px', color: '#64748B', fontSize: '0.58rem' }}>
+                        {activeSpace ? 'Signing...' : 'No Seat'}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Seat Badge Text Inside White Ticket Pill */}
+                  <div style={{
+                    position: 'absolute',
+                    left: `${CINEMA_TEMPLATE_SLOTS.seat.leftPct}%`,
+                    top: `${CINEMA_TEMPLATE_SLOTS.seat.topPct}%`,
+                    width: `${CINEMA_TEMPLATE_SLOTS.seat.widthPct}%`,
+                    height: `${CINEMA_TEMPLATE_SLOTS.seat.heightPct}%`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0 6px',
+                    boxSizing: 'border-box',
+                    zIndex: 2
+                  }}>
+                    <span style={{ color: '#090D16', fontSize: '0.94rem', fontWeight: 900, letterSpacing: '0.1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '96%' }}>
+                      {previewSpec.badgeLabel}
                     </span>
                   </div>
-                )}
-              </div>
-
-              {/* Bilingual Instructions */}
-              <div style={{ fontSize: '0.74rem', fontWeight: 800, color: theme.instructionEn, marginBottom: '2px' }}>
-                📱 POINT CAMERA AT QR TO ORDER
-              </div>
-              <div style={{ fontSize: '0.66rem', fontWeight: 600, color: theme.instructionHi, marginBottom: '6px' }}>
-                {isCinema ? 'स्कैन करें और सीट पर मंगाएं' :
-                  isHotel ? 'स्कैन करें और कमरे में खाना मंगाएं' :
-                  activeSpace?.spaceType === 'counter' ? 'स्कैन करें और पार्सल / काउंटर आर्डर करें' :
-                  'कैमरे से स्कैन करें और खाना ऑर्डर करें'}
-              </div>
-
-              {/* 3-Step Bar (Fully Responsive Elastic Pill) */}
-              <div style={{
-                background: theme.stepBg,
-                border: `1px solid ${theme.stepBorder}`,
-                color: theme.stepText,
-                borderRadius: '20px',
-                padding: '3px 8px',
-                marginBottom: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                width: '100%',
-                maxWidth: '246px',
-                margin: '0 auto 8px auto',
-                boxSizing: 'border-box',
-                gap: '2px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '2px', minWidth: 0, flexShrink: 1 }}>
-                  <span style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: '11px',
-                    height: '11px',
-                    minWidth: '11px',
-                    borderRadius: '50%',
-                    background: theme.isDark ? '#38BDF8' : '#0A2315',
-                    color: theme.isDark ? '#0F172A' : '#DFBA67',
-                    fontSize: '0.40rem',
+                  {previewSpec.showWatermark && (
+                    <div style={{
+                      position: 'absolute',
+                      bottom: '3.4%',
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      background: 'rgba(7, 13, 29, 0.80)',
+                      border: '1px solid rgba(245, 158, 11, 0.42)',
+                      padding: '2px 10px',
+                      borderRadius: '999px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '4px',
+                      fontSize: '0.50rem',
+                      color: '#E2E8F0',
+                      letterSpacing: '0.2px',
+                      zIndex: 2,
+                      whiteSpace: 'nowrap'
+                    }}>
+                      <span style={{ fontStyle: 'italic', fontWeight: 500 }}>Powered by</span>
+                      <TqBrandMarkSvg width={19} height={13} withPill={true} />
+                      <span style={{ fontWeight: 900, letterSpacing: '-0.1px' }}>
+                        <span style={{ color: '#22C55E' }}>Touch</span>
+                        <span style={{ color: '#FFCA0A' }}>QR</span>
+                      </span>
+                    </div>
+                  )}
+                </div>
+              ) : previewSpec.isCinema ? (
+                <div style={{ position: 'relative', zIndex: 2 }}>
+                  <svg viewBox={STANDEE_SVG_ART.cinemaFilmstrip.viewBox} width="82" height="86" style={{ position: 'absolute', top: '-16px', right: '-14px', pointerEvents: 'none' }} aria-hidden="true">
+                    <path d={STANDEE_SVG_ART.cinemaFilmstrip.outerBand} stroke={theme.isDark ? theme.cardBorder : '#F59E0B'} strokeWidth="19" strokeOpacity="0.92" fill="none" />
+                    <path d={STANDEE_SVG_ART.cinemaFilmstrip.sprocketTrack} stroke="#070D1D" strokeWidth="15" strokeDasharray="2.5 4.5" strokeOpacity="0.88" fill="none" />
+                    <path d={STANDEE_SVG_ART.cinemaFilmstrip.innerFrames} stroke={theme.isDark ? theme.cardBorder : '#F59E0B'} strokeWidth="9.5" fill="none" />
+                    <path d={STANDEE_SVG_ART.cinemaFilmstrip.innerFrames} stroke="#070D1D" strokeWidth="6.5" strokeDasharray="8 4" strokeOpacity="0.72" fill="none" />
+                  </svg>
+                  <h3 style={{
+                    fontFamily: "'Plus Jakarta Sans', sans-serif",
+                    fontSize: '1.30rem',
                     fontWeight: 900,
-                    lineHeight: 1,
-                    textAlign: 'center',
-                    flexShrink: 0
-                  }}>1</span>
-                  <span style={{ fontSize: '0.44rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Open Camera</span>
-                </div>
+                    letterSpacing: '-0.4px',
+                    color: '#FFFFFF',
+                    margin: '0 0 8px 0',
+                    wordBreak: 'break-word'
+                  }}>
+                    {previewSpec.currentName}
+                  </h3>
 
-                <span style={{ opacity: 0.45, fontSize: '0.42rem', flexShrink: 0, padding: '0 1px' }}>➔</span>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '2px', minWidth: 0, flexShrink: 1 }}>
-                  <span style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: '11px',
-                    height: '11px',
-                    minWidth: '11px',
-                    borderRadius: '50%',
-                    background: theme.isDark ? '#38BDF8' : '#0A2315',
-                    color: theme.isDark ? '#0F172A' : '#DFBA67',
-                    fontSize: '0.40rem',
-                    fontWeight: 900,
-                    lineHeight: 1,
-                    textAlign: 'center',
-                    flexShrink: 0
-                  }}>2</span>
-                  <span style={{ fontSize: '0.44rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Scan QR</span>
-                </div>
-
-                <span style={{ opacity: 0.45, fontSize: '0.42rem', flexShrink: 0, padding: '0 1px' }}>➔</span>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '2px', minWidth: 0, flexShrink: 1 }}>
-                  <span style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: '11px',
-                    height: '11px',
-                    minWidth: '11px',
-                    borderRadius: '50%',
-                    background: theme.isDark ? '#38BDF8' : '#0A2315',
-                    color: theme.isDark ? '#0F172A' : '#DFBA67',
-                    fontSize: '0.40rem',
-                    fontWeight: 900,
-                    lineHeight: 1,
-                    textAlign: 'center',
-                    flexShrink: 0
-                  }}>3</span>
-                  <span style={{ fontSize: '0.44rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {isCinema ? 'Seat Delivery' : isHotel ? 'Room Delivery' : activeSpace?.spaceType === 'counter' ? 'Pick Up' : 'Order Food'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Reassurance */}
-              {showReassurance && (
-                <div style={{ fontSize: '0.58rem', fontWeight: 800, color: theme.accentColor, marginBottom: '6px' }}>
-                  ⚡ Instant Digital Menu • No App Required
-                </div>
-              )}
-
-              {/* Footer */}
-              <div style={{ borderTop: theme.isDark ? '1px solid rgba(255,255,255,0.14)' : '1px solid rgba(0,0,0,0.06)', paddingTop: '6px', fontSize: '0.58rem', color: theme.isDark ? '#94A3B8' : '#64748B', wordBreak: 'break-word' }}>
-                {[settingsForm?.address ?? restaurantInfo?.address, (settingsForm?.phone ?? restaurantInfo?.phone) ? `Phone: ${settingsForm?.phone ?? restaurantInfo?.phone}` : null].filter(Boolean).join(' • ')}
-                {!(settingsForm?.watermark_removal_enabled ?? restaurantInfo?.watermark_removal_enabled) && (
-                  <div style={{ color: theme.subtitleColor, fontWeight: 800, marginTop: '2px' }}>
-                    ⚡ Powered by TouchQR
+                  {/* Hero 7-Stripe Popcorn Bucket & Tucked Red Beverage Cup Illustration */}
+                  <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '4px' }}>
+                    <svg viewBox={STANDEE_SVG_ART.cinemaHero.viewBox} width="112" height="57" aria-hidden="true">
+                      <defs>
+                        <linearGradient id={`${standeeSvgUid}_cup`} x1="0%" y1="0%" x2="100%" y2="0%">
+                          <stop offset="0%" stopColor="#EF4444" />
+                          <stop offset="55%" stopColor="#B91C1C" />
+                          <stop offset="100%" stopColor="#7F1D1D" />
+                        </linearGradient>
+                        <linearGradient id={`${standeeSvgUid}_tubShade`} x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor="#000000" stopOpacity="0" />
+                          <stop offset="100%" stopColor="#090D16" stopOpacity="0.34" />
+                        </linearGradient>
+                      </defs>
+                      <line x1="14" y1="30" x2="28" y2="25" stroke={theme.isDark ? theme.cardBorder : '#F59E0B'} strokeWidth="2.6" strokeLinecap="round" />
+                      <line x1="16" y1="41" x2="29" y2="38" stroke={theme.isDark ? theme.cardBorder : '#F59E0B'} strokeWidth="2.6" strokeLinecap="round" />
+                      <line x1="116" y1="30" x2="102" y2="25" stroke={theme.isDark ? theme.cardBorder : '#F59E0B'} strokeWidth="2.6" strokeLinecap="round" />
+                      <line x1="114" y1="41" x2="101" y2="38" stroke={theme.isDark ? theme.cardBorder : '#F59E0B'} strokeWidth="2.6" strokeLinecap="round" />
+                      <path d="M87,25 L92,9 L104,10" fill="none" stroke="#FFFFFF" strokeWidth="3.0" strokeLinecap="round" strokeLinejoin="round" />
+                      <polygon points="71,29 96,29 91,63 75,63" fill={`url(#${standeeSvgUid}_cup)`} />
+                      <ellipse cx="83.5" cy="27.8" rx="14" ry="3.4" fill="#FFFFFF" />
+                      <rect x="69.5" y="25.5" width="28" height="3.2" rx="1.6" fill="#F8FAFC" />
+                      {STANDEE_SVG_ART.cinemaHero.kernels.map((k, ki) => (
+                        <circle key={ki} cx={k.cx} cy={k.cy} r={k.r} fill={k.fill} />
+                      ))}
+                      <polygon points="35,29 77,29 70,64 42,64" fill="#FFFFFF" />
+                      <polygon points="35,29 41,29 45.5,64 42,64" fill="#DC2626" />
+                      <polygon points="46.5,29 53,29 53.5,64 49,64" fill="#DC2626" />
+                      <polygon points="58.5,29 65,29 62.5,64 58,64" fill="#DC2626" />
+                      <polygon points="70.5,29 77,29 70,64 66.5,64" fill="#B91C1C" />
+                      <polygon points="35,29 77,29 70,64 42,64" fill={`url(#${standeeSvgUid}_tubShade)`} />
+                      <path d="M34,27.8 Q56,31 78,27.8" fill="none" stroke="#FFFFFF" strokeWidth="3.4" strokeLinecap="round" />
+                    </svg>
                   </div>
-                )}
-              </div>
+
+                  <div style={{ fontSize: '1.20rem', fontWeight: 900, fontStyle: 'italic', color: '#FFFFFF', letterSpacing: '0.4px', marginBottom: '2px' }}>
+                    SCAN &amp; <span style={{ background: `linear-gradient(135deg, #FB923C, ${theme.isDark ? theme.cardBorder : '#F59E0B'})`, color: '#090D16', padding: '1px 11px', borderRadius: '9px', fontStyle: 'italic' }}>ORDER</span>
+                  </div>
+                  <div style={{ fontSize: '0.67rem', fontStyle: 'italic', fontWeight: 700, color: '#F8FAFC', marginBottom: '2px' }}>
+                    {previewSpec.currentTagline}
+                  </div>
+                  <svg viewBox="0 0 180 8" width="158" height="6" style={{ display: 'block', margin: '0 auto 12px auto' }} aria-hidden="true">
+                    <path d="M32,6 Q108,0.8 174,5" fill="none" stroke={theme.isDark ? theme.cardBorder : '#F59E0B'} strokeWidth="2.8" strokeLinecap="round" />
+                  </svg>
+
+                  {/* Open 2-Column Split: L-Bracketed QR Left + Vertical Rule + Illustrated Steps Right */}
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '2px 0',
+                    marginBottom: '12px'
+                  }}>
+                    <div style={{ flex: '0 0 auto', textAlign: 'center' }}>
+                      <div style={{ position: 'relative', display: 'inline-block', padding: '7px' }}>
+                        <span style={{ position: 'absolute', top: 0, left: 0, width: '19px', height: '19px', borderTop: `3.2px solid ${theme.isDark ? theme.cardBorder : '#F59E0B'}`, borderLeft: `3.2px solid ${theme.isDark ? theme.cardBorder : '#F59E0B'}`, borderTopLeftRadius: '9px' }} />
+                        <span style={{ position: 'absolute', top: 0, right: 0, width: '19px', height: '19px', borderTop: `3.2px solid ${theme.isDark ? theme.cardBorder : '#F59E0B'}`, borderRight: `3.2px solid ${theme.isDark ? theme.cardBorder : '#F59E0B'}`, borderTopRightRadius: '9px' }} />
+                        <span style={{ position: 'absolute', bottom: 0, left: 0, width: '19px', height: '19px', borderBottom: `3.2px solid ${theme.isDark ? theme.cardBorder : '#F59E0B'}`, borderLeft: `3.2px solid ${theme.isDark ? theme.cardBorder : '#F59E0B'}`, borderBottomLeftRadius: '9px' }} />
+                        <span style={{ position: 'absolute', bottom: 0, right: 0, width: '19px', height: '19px', borderBottom: `3.2px solid ${theme.isDark ? theme.cardBorder : '#F59E0B'}`, borderRight: `3.2px solid ${theme.isDark ? theme.cardBorder : '#F59E0B'}`, borderBottomRightRadius: '9px' }} />
+                        {activeQrDataUrl ? (
+                          <div style={{ position: 'relative', display: 'inline-block', background: '#FFF', borderRadius: '10px', padding: '5px' }}>
+                            <img src={activeQrDataUrl} alt="Standee QR Code" style={{ width: '122px', height: '122px', display: 'block' }} />
+                            {renderQrCenterBadgeOverlay(theme.isDark ? theme.cardBorder : '#F59E0B', 16, 11)}
+                          </div>
+                        ) : (
+                          <div style={{ width: '122px', height: '122px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#1E293B', borderRadius: '8px', color: '#94A3B8', fontSize: '0.58rem' }}>
+                            {activeSpace ? 'Signing...' : 'No Seat'}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '14px', textAlign: 'left', borderLeft: '1.5px solid rgba(255,255,255,0.68)', paddingLeft: '11px' }}>
+                      {previewSpec.steps.map((st, idx) => (
+                        <div key={st.num} style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                          {idx === 0 ? (
+                            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" style={{ flexShrink: 0 }} aria-hidden="true">
+                              <polygon points="6,10 18,10 16,21 8,21" fill="#DC2626" stroke="#FFFFFF" strokeWidth="1.4" />
+                              <line x1="10" y1="10" x2="10.5" y2="21" stroke="#FFFFFF" strokeWidth="1.4" />
+                              <line x1="14" y1="10" x2="13.5" y2="21" stroke="#FFFFFF" strokeWidth="1.4" />
+                              <circle cx="9.5" cy="8.5" r="2.2" fill="#FDE68A" /><circle cx="12.5" cy="7.5" r="2.4" fill="#FBBF24" /><circle cx="15" cy="8.5" r="2" fill="#FDE68A" />
+                            </svg>
+                          ) : idx === 1 ? (
+                            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke={theme.isDark ? theme.cardBorder : '#F59E0B'} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
+                              <circle cx="9" cy="19.5" r="1.5" fill={theme.isDark ? theme.cardBorder : '#F59E0B'} /><circle cx="17.5" cy="19.5" r="1.5" fill={theme.isDark ? theme.cardBorder : '#F59E0B'} />
+                              <path d="M2 4h3l2.2 10.5h11l2-6.5H6.5" />
+                            </svg>
+                          ) : (
+                            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke={theme.isDark ? theme.cardBorder : '#F59E0B'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
+                              <path d="M4 17h17" /><path d="M6 17a6.5 6.5 0 0 1 13 0" /><path d="M12.5 10.5V8m-2 0h4" />
+                              <line x1="2" y1="12" x2="4.5" y2="12" /><line x1="1.5" y1="14.5" x2="4" y2="14.5" />
+                            </svg>
+                          )}
+                          <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#F8FAFC', lineHeight: 1.25 }}>{st.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div style={{
+                    position: 'relative',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    padding: '7px 10px',
+                    borderRadius: '11px',
+                    border: '2px solid rgba(255,255,255,0.48)',
+                    background: `linear-gradient(180deg, #FBBF24 0%, ${theme.isDark ? theme.cardBorder : '#F59E0B'} 58%, #D97706 100%)`,
+                    color: '#090D16',
+                    fontSize: '0.80rem',
+                    fontWeight: 900,
+                    letterSpacing: '0.4px',
+                    boxShadow: '0 4px 14px rgba(245,158,11,0.42)'
+                  }}>
+                    <span style={{ position: 'absolute', left: '-7px', top: '50%', transform: 'translateY(-50%)', width: '12px', height: '12px', borderRadius: '50%', background: '#091122' }} />
+                    <svg viewBox={STANDEE_SVG_ART.cinemaChair.viewBox} width="23" height="23" style={{ flexShrink: 0 }} aria-hidden="true">
+                      <path d={STANDEE_SVG_ART.cinemaChair.backrest} fill="#090D16" />
+                      <path d={STANDEE_SVG_ART.cinemaChair.armsAndBase} fill="#090D16" />
+                      <path d={STANDEE_SVG_ART.cinemaChair.feet} fill="#090D16" />
+                    </svg>
+                    <span style={{ background: 'rgba(255,255,255,0.96)', padding: '3px 14px', borderRadius: '8px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {previewSpec.badgeLabel}
+                    </span>
+                  </div>
+
+                  {previewSpec.showWatermark && (
+                    <div style={{ marginTop: '6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '0.54rem', color: '#E2E8F0' }}>
+                      <span style={{ fontStyle: 'italic', fontWeight: 500 }}>Powered by</span>
+                      <TqBrandMarkSvg width={22} height={15} withPill={true} />
+                      <span style={{ fontWeight: 900, letterSpacing: '-0.1px' }}>
+                        <span style={{ color: '#22C55E' }}>Touch</span>
+                        <span style={{ color: '#FFCA0A' }}>QR</span>
+                      </span>
+                    </div>
+                  )}
+
+                  <svg viewBox="0 0 324 46" preserveAspectRatio="none" style={{ display: 'block', width: 'calc(100% + 28px)', height: '38px', margin: '2px -14px 0 -14px' }} aria-hidden="true">
+                    <defs>
+                      <linearGradient id={`${standeeSvgUid}_seatBack`} x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stopColor="#991B1B" />
+                        <stop offset="100%" stopColor="#2A0508" />
+                      </linearGradient>
+                      <linearGradient id={`${standeeSvgUid}_seatA`} x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stopColor="#EF4444" />
+                        <stop offset="35%" stopColor="#B91C1C" />
+                        <stop offset="100%" stopColor="#3B070B" />
+                      </linearGradient>
+                      <linearGradient id={`${standeeSvgUid}_seatB`} x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stopColor="#DC2626" />
+                        <stop offset="40%" stopColor="#7F1D1D" />
+                        <stop offset="100%" stopColor="#250406" />
+                      </linearGradient>
+                    </defs>
+                    <path d="M18,46 L18,22 C18,15 36,15 44,15 C52,15 68,15 68,22 L68,46 Z" fill={`url(#${standeeSvgUid}_seatBack)`} />
+                    <path d="M84,46 L84,21 C84,14 102,14 112,14 C122,14 138,14 138,21 L138,46 Z" fill={`url(#${standeeSvgUid}_seatBack)`} />
+                    <path d="M156,46 L156,22 C156,15 174,15 184,15 C194,15 212,15 212,22 L212,46 Z" fill={`url(#${standeeSvgUid}_seatBack)`} />
+                    <path d="M226,46 L226,20 C226,13 246,13 256,13 C266,13 282,13 282,20 L282,46 Z" fill={`url(#${standeeSvgUid}_seatBack)`} />
+                    <path d="M-6,46 L-6,20 C-6,13 10,12 20,13 C30,14 38,20 38,27 L38,46 Z" fill={`url(#${standeeSvgUid}_seatA)`} />
+                    <path d="M40,46 L40,26 C40,19 52,18 64,18 C76,18 86,20 86,27 L86,46 Z" fill={`url(#${standeeSvgUid}_seatB)`} />
+                    <path d="M90,46 L90,24 C90,17 108,16 122,16 C136,16 148,18 148,25 L148,46 Z" fill={`url(#${standeeSvgUid}_seatA)`} />
+                    <path d="M152,46 L152,25 C152,18 170,17 184,17 C198,17 210,19 210,26 L210,46 Z" fill={`url(#${standeeSvgUid}_seatB)`} />
+                    <path d="M214,46 L214,22 C214,15 232,14 246,14 C260,14 270,17 270,24 L270,46 Z" fill={`url(#${standeeSvgUid}_seatA)`} />
+                    <path d="M272,46 L272,18 C272,9 294,4 316,5 L328,7 L328,46 Z" fill={`url(#${standeeSvgUid}_seatA)`} />
+                  </svg>
+                </div>
+              ) : (
+                <>
+                  {/* Gold Botanical Leaf Corner Flourishes */}
+                  {[false, true].map((mirror) => {
+                    const gradId = `${standeeSvgUid}_leaf_${mirror ? 'r' : 'l'}`;
+                    return (
+                      <svg
+                        key={mirror ? 'r' : 'l'}
+                        viewBox={STANDEE_SVG_ART.cornerLeaf.viewBox}
+                        width="58"
+                        height="58"
+                        style={{
+                          position: 'absolute',
+                          top: '6px',
+                          ...(mirror ? { right: '6px', transform: 'scaleX(-1)' } : { left: '6px' }),
+                          opacity: previewSpec.isHotel ? 0.24 : 0.96,
+                          pointerEvents: 'none',
+                          zIndex: 2
+                        }}
+                        aria-hidden="true"
+                      >
+                        <defs>
+                          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor={cardMet.light} />
+                            <stop offset="48%" stopColor={cardMet.bright} />
+                            <stop offset="100%" stopColor={cardMet.mid} />
+                          </linearGradient>
+                        </defs>
+                        {STANDEE_SVG_ART.cornerLeaf.stems.map((d, si) => (
+                          <path key={si} d={d} fill="none" stroke={cardMet.deep} strokeOpacity="0.72" strokeWidth="1.35" strokeLinecap="round" />
+                        ))}
+                        {STANDEE_SVG_ART.cornerLeaf.leaves.map((lf, li) => (
+                          <React.Fragment key={li}>
+                            <path d={lf.full} fill={`url(#${gradId})`} stroke={cardMet.deep} strokeWidth="0.45" strokeOpacity="0.7" strokeLinejoin="round" />
+                            <path d={lf.hi} fill={cardMet.light} fillOpacity="0.58" />
+                            <path d={lf.vein} fill="none" stroke={cardMet.deep} strokeWidth="0.45" strokeOpacity="0.45" strokeLinecap="round" />
+                          </React.Fragment>
+                        ))}
+                        {STANDEE_SVG_ART.cornerLeaf.pods.map((p, pi) => (
+                          <ellipse key={pi} cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} transform={`rotate(${p.rot} ${p.cx} ${p.cy})`} fill="#4D7C0F" fillOpacity="0.9" />
+                        ))}
+                      </svg>
+                    );
+                  })}
+
+                  {/* Space Badge */}
+                  <div style={{
+                    display: 'inline-block',
+                    background: theme.badgeBg,
+                    color: theme.badgeText,
+                    padding: '4px 14px',
+                    borderRadius: '18px',
+                    fontSize: '0.70rem',
+                    fontWeight: 900,
+                    letterSpacing: '0.5px',
+                    border: `1.5px solid ${theme.badgeBorder}`,
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
+                    marginBottom: '6px',
+                    maxWidth: '92%',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    boxSizing: 'border-box',
+                    position: 'relative',
+                    zIndex: 2
+                  }}>
+                    ✦ {previewSpec.badgeLabel} ✦
+                  </div>
+
+                  {/* Full-width Business Name on top + Gold Lotus Divider below (adapts cleanly for long names) */}
+                  <h3 style={{
+                    fontFamily: "'Playfair Display', Georgia, serif",
+                    fontSize: previewSpec.currentName.length > 38 ? '0.98rem' : previewSpec.currentName.length > 24 ? '1.14rem' : '1.36rem',
+                    fontWeight: 900,
+                    color: theme.titleColor,
+                    lineHeight: 1.18,
+                    margin: '0 0 2px 0',
+                    padding: '0 6px',
+                    wordBreak: 'break-word'
+                  }}>
+                    {previewSpec.currentName}
+                  </h3>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', margin: '1px 0 3px 0' }}>
+                    <span style={{ flex: 1, maxWidth: '54px', height: '1px', background: `linear-gradient(90deg, transparent, ${theme.cardBorder})` }} />
+                    <svg viewBox={STANDEE_SVG_ART.lotus.viewBox} width="44" height="24" aria-hidden="true">
+                      <defs>
+                        <linearGradient id={`${standeeSvgUid}_lotus_d`} x1="0%" y1="0%" x2="0%" y2="100%">
+                          <stop offset="0%" stopColor={cardMet.isGold ? '#DFAD30' : cardMet.bright} />
+                          <stop offset="55%" stopColor={cardMet.isGold ? '#C58A16' : cardMet.mid} />
+                          <stop offset="100%" stopColor={cardMet.isGold ? '#9A6708' : cardMet.deep} />
+                        </linearGradient>
+                      </defs>
+                      <path d={STANDEE_SVG_ART.lotus.lowerLeft} fill={theme.isDark ? 'rgba(253,230,138,0.14)' : 'rgba(254,245,220,0.78)'} stroke={`url(#${standeeSvgUid}_lotus_d)`} strokeWidth="2.1" strokeLinejoin="round" />
+                      <path d={STANDEE_SVG_ART.lotus.lowerRight} fill={theme.isDark ? 'rgba(253,230,138,0.14)' : 'rgba(254,245,220,0.78)'} stroke={`url(#${standeeSvgUid}_lotus_d)`} strokeWidth="2.1" strokeLinejoin="round" />
+                      <path d={STANDEE_SVG_ART.lotus.upperLeft} fill={theme.isDark ? 'rgba(253,230,138,0.14)' : 'rgba(254,245,220,0.78)'} stroke={`url(#${standeeSvgUid}_lotus_d)`} strokeWidth="2.1" strokeLinejoin="round" />
+                      <path d={STANDEE_SVG_ART.lotus.upperRight} fill={theme.isDark ? 'rgba(253,230,138,0.14)' : 'rgba(254,245,220,0.78)'} stroke={`url(#${standeeSvgUid}_lotus_d)`} strokeWidth="2.1" strokeLinejoin="round" />
+                      <path d={STANDEE_SVG_ART.lotus.centerPetal} fill={theme.isDark ? 'rgba(253,230,138,0.14)' : 'rgba(254,245,220,0.78)'} stroke={`url(#${standeeSvgUid}_lotus_d)`} strokeWidth="2.2" strokeLinejoin="round" />
+                      <path d={STANDEE_SVG_ART.lotus.innerFlame} fill="none" stroke={`url(#${standeeSvgUid}_lotus_d)`} strokeWidth="1.5" strokeLinejoin="round" />
+                    </svg>
+                    <span style={{ flex: 1, maxWidth: '54px', height: '1px', background: `linear-gradient(270deg, transparent, ${theme.cardBorder})` }} />
+                  </div>
+
+                  <div style={{
+                    fontSize: '0.58rem',
+                    fontWeight: 800,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.4px',
+                    color: theme.subtitleColor,
+                    marginBottom: previewSpec.isHotel ? '16px' : '7px',
+                    padding: '0 6px',
+                    wordBreak: 'break-word',
+                    lineHeight: 1.3,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '5px'
+                  }}>
+                    <svg viewBox="0 0 18 14" width="13" height="10" style={{ flexShrink: 0, transform: 'scaleX(-1)' }} aria-hidden="true"><path d="M2.2,12.2 C3.0,4.5 9.0,1.6 16.2,1.6 C14.8,8.5 9.8,12.8 3.6,12.6 Z" fill={theme.isDark ? theme.accentColor : '#4B7F23'} stroke={theme.isDark ? theme.subtitleColor : '#2B5114'} strokeWidth="0.9" strokeLinejoin="round" /><path d="M1.8,12.6 L11.8,4.6 L4.2,12.8 Z" fill={theme.cardBg} /></svg>
+                    <span>{previewSpec.currentTagline}</span>
+                    <svg viewBox="0 0 18 14" width="13" height="10" style={{ flexShrink: 0 }} aria-hidden="true"><path d="M2.2,12.2 C3.0,4.5 9.0,1.6 16.2,1.6 C14.8,8.5 9.8,12.8 3.6,12.6 Z" fill={theme.isDark ? theme.accentColor : '#4B7F23'} stroke={theme.isDark ? theme.subtitleColor : '#2B5114'} strokeWidth="0.9" strokeLinejoin="round" /><path d="M1.8,12.6 L11.8,4.6 L4.2,12.8 Z" fill={theme.cardBg} /></svg>
+                  </div>
+
+                  {previewSpec.isHotel ? (
+                    <>
+                      {/* Hotel QR Plaque FIRST with overlapping IN-ROOM DINING pill */}
+                      <div style={{
+                        backgroundColor: theme.qrBoxBg,
+                        padding: '11px',
+                        borderRadius: '15px',
+                        border: `1.5px solid ${theme.qrBoxBorder}`,
+                        display: 'inline-block',
+                        marginBottom: '8px',
+                        position: 'relative',
+                        boxShadow: '0 4px 12px rgba(0,0,0,0.06)'
+                      }}>
+                        <div style={{
+                          position: 'absolute',
+                          top: '-10px',
+                          left: '50%',
+                          transform: 'translateX(-50%)',
+                          background: theme.pillBg,
+                          color: theme.pillText,
+                          border: `1.5px solid ${theme.pillBorder}`,
+                          fontSize: '0.52rem',
+                          fontWeight: 900,
+                          padding: '2px 10px',
+                          borderRadius: '9px',
+                          whiteSpace: 'nowrap',
+                          maxWidth: '92%',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis'
+                        }}>
+                          {previewSpec.scanPillText}
+                        </div>
+
+                        {activeQrDataUrl ? (
+                          <div style={{ position: 'relative', display: 'inline-block' }}>
+                            <img src={activeQrDataUrl} alt="Standee QR Code" style={{ width: '162px', height: '162px', display: 'block' }} />
+                            {renderQrCenterBadgeOverlay(theme.cardBorder || '#D4AF37', 18, 13)}
+                          </div>
+                        ) : activeSpace ? (
+                          <div style={{ width: '162px', height: '162px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#F1F5F9', borderRadius: '8px', color: '#64748B', fontSize: '0.7rem', gap: '6px' }}>
+                            <RefreshCw size={24} className="animate-spin" color="#94A3B8" />
+                            <span>Signing Token...</span>
+                          </div>
+                        ) : (
+                          <div style={{ width: '162px', height: '162px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#F8FAFC', border: '1.5px dashed #CBD5E1', borderRadius: '8px', color: '#64748B', fontSize: '0.7rem', gap: '6px', padding: '8px', boxSizing: 'border-box' }}>
+                            <QrCode size={28} color="#94A3B8" />
+                            <span style={{ textAlign: 'center', fontSize: '0.66rem' }}>
+                              Configure guest rooms to generate QR
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '9px', margin: '0 auto 8px auto', textAlign: 'left' }}>
+                        <svg viewBox="0 0 28 38" width="23" height="31" style={{ transform: 'rotate(-8deg)', flexShrink: 0 }} aria-hidden="true">
+                          <rect x="3" y="2" width="22" height="34" rx="4" fill="#FFFDF8" stroke={theme.cardBorder} strokeWidth="2.2" />
+                          <rect x="6" y="6" width="16" height="23" rx="1.5" fill={theme.stepBg} stroke={theme.dividerColor} strokeWidth="0.9" />
+                          <circle cx="14" cy="32.5" r="1.5" fill={theme.cardBorder} />
+                        </svg>
+                        <div>
+                          <div style={{ fontSize: '0.94rem', fontWeight: 900, letterSpacing: '0.2px', color: theme.instructionEn }}>
+                            {previewSpec.instructionEn}
+                          </div>
+                          {previewSpec.subtitleEn && (
+                            <div style={{ fontSize: '0.60rem', fontStyle: 'italic', color: theme.subtitleColor }}>
+                              {previewSpec.subtitleEn}
+                            </div>
+                          )}
+                          <svg viewBox="0 0 130 6" width="104" height="5" style={{ display: 'block', margin: '2px 0 0 auto' }} aria-hidden="true">
+                            <path d="M4,4 Q65,0 126,3" fill="none" stroke={theme.cardBorder} strokeWidth="2" strokeLinecap="round" />
+                          </svg>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {/* Dining / Counter: Prominent Pill Bar & Hindi line ABOVE clean QR */}
+                      <div style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        background: theme.pillBg,
+                        color: theme.pillText,
+                        border: `1.5px solid ${theme.pillBorder}`,
+                        borderRadius: '18px',
+                        padding: '4px 14px',
+                        fontSize: '0.62rem',
+                        fontWeight: 900,
+                        letterSpacing: '0.3px',
+                        marginBottom: '6px',
+                        boxShadow: '0 2px 6px rgba(0,0,0,0.09)'
+                      }}>
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke={theme.pillText} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M2 18h20" /><path d="M4 18a8 8 0 0 1 16 0" /><path d="M12 10V7m-2 0h4" />
+                        </svg>
+                        <span>{previewSpec.scanPillText}</span>
+                      </div>
+                      <div style={{ fontSize: '0.67rem', fontWeight: 800, color: theme.instructionHi, marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                        <span style={{ width: '14px', height: '1px', background: theme.cardBorder, opacity: 0.75 }} />
+                        <span>{previewSpec.instructionHi}</span>
+                        <span style={{ width: '14px', height: '1px', background: theme.cardBorder, opacity: 0.75 }} />
+                      </div>
+
+                      <div style={{
+                        backgroundColor: theme.qrBoxBg,
+                        padding: '11px',
+                        borderRadius: '15px',
+                        border: `1.5px solid ${theme.qrBoxBorder}`,
+                        display: 'inline-block',
+                        marginBottom: '10px',
+                        boxShadow: '0 4px 12px rgba(0,0,0,0.06)'
+                      }}>
+                        {activeQrDataUrl ? (
+                          <div style={{ position: 'relative', display: 'inline-block' }}>
+                            <img src={activeQrDataUrl} alt="Standee QR Code" style={{ width: '166px', height: '166px', display: 'block' }} />
+                            {renderQrCenterBadgeOverlay(theme.cardBorder || '#D4AF37', 18, 13)}
+                          </div>
+                        ) : activeSpace ? (
+                          <div style={{ width: '166px', height: '166px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#F1F5F9', borderRadius: '8px', color: '#64748B', fontSize: '0.7rem', gap: '6px' }}>
+                            <RefreshCw size={24} className="animate-spin" color="#94A3B8" />
+                            <span>Signing Token...</span>
+                          </div>
+                        ) : (
+                          <div style={{ width: '166px', height: '166px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#F8FAFC', border: '1.5px dashed #CBD5E1', borderRadius: '8px', color: '#64748B', fontSize: '0.7rem', gap: '6px', padding: '8px', boxSizing: 'border-box' }}>
+                            <QrCode size={28} color="#94A3B8" />
+                            <span style={{ textAlign: 'center', fontSize: '0.66rem' }}>
+                              Configure tables to generate QR
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  {/* 3-Step Halo Row (32px golden icon halos + clean cream pills, numbered on Hotel) */}
+                  <div style={{
+                    color: theme.stepText,
+                    padding: '2px 2px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                    margin: '0 auto 8px auto',
+                    boxSizing: 'border-box',
+                    gap: '2px'
+                  }}>
+                    {previewSpec.steps.map((st, idx) => (
+                      <React.Fragment key={st.num}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flex: '1 1 0', minWidth: 0, textAlign: 'center' }}>
+                          <span style={{ width: '32px', height: '32px', borderRadius: '50%', background: theme.stepBg, border: `1px solid ${theme.stepBorder}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                            {st.icon === 'camera' ? (
+                              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke={theme.titleColor} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><path d="M22 18.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3.5L9.2 4.5h5.6L16.5 7H20a2 2 0 0 1 2 2z" /><circle cx="12" cy="13.5" r="3.6" stroke={theme.titleColor} /><circle cx="6.2" cy="10.2" r="0.9" fill={theme.accentColor} stroke="none" /><circle cx="17.8" cy="10.2" r="0.9" fill={theme.accentColor} stroke="none" /></svg>
+                            ) : st.icon === 'qr' ? (
+                              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke={theme.titleColor} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8V5.2A1.7 1.7 0 0 1 5.2 3.5H8" /><path d="M16 3.5h2.8a1.7 1.7 0 0 1 1.7 1.7V8" /><path d="M20.5 16v2.8a1.7 1.7 0 0 1-1.7 1.7H16" /><path d="M8 20.5H5.2a1.7 1.7 0 0 1-1.7-1.7V16" /><rect x="7.8" y="7.8" width="8.4" height="8.4" rx="1.8" fill={theme.accentColor} fillOpacity="0.26" stroke={theme.accentColor} strokeWidth="1.3" /></svg>
+                            ) : st.icon === 'bag' ? (
+                              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke={theme.titleColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 7h12l1 14H5L6 7z" /><path d="M9 7V5a3 3 0 0 1 6 0v2" stroke={theme.accentColor} /></svg>
+                            ) : st.icon === 'cloche' ? (
+                              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke={theme.titleColor} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 19h17" /><path d="M4.2 19a6.8 6.8 0 0 1 13.6 0" /><circle cx="11" cy="10.4" r="1.1" /><path d="M6.6 16.5a4.6 4.6 0 0 1 2.4-2.8" stroke={theme.accentColor} strokeWidth="1.5" /><path d="M16.2 8.2c0-1 .7-1.5.7-2.4" strokeWidth="1.4" /><path d="M18.6 8.8c0-1 .7-1.5.7-2.4" strokeWidth="1.4" /><path d="M20.8 9.2c0-.9.6-1.4.6-2.2" strokeWidth="1.3" /></svg>
+                            ) : (
+                              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke={theme.titleColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20" /><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" stroke={theme.accentColor} /></svg>
+                            )}
+                          </span>
+                          <span style={{ background: theme.stepBg, border: `1px solid ${theme.stepBorder}`, padding: '2px 8px', borderRadius: '10px', display: 'inline-flex', alignItems: 'center' }}>
+                            <span style={{ fontSize: '0.55rem', fontWeight: 800, lineHeight: 1.15, whiteSpace: 'nowrap' }}>
+                              {st.label}
+                            </span>
+                          </span>
+                        </div>
+                        {idx < previewSpec.steps.length - 1 && (
+                          <svg viewBox="0 0 18 12" width="13" height="9" style={{ flexShrink: 0, marginBottom: '14px' }} aria-hidden="true">
+                            <path d="M1,6 H15.5 M11.5,2 L16,6 L11.5,10" fill="none" stroke={theme.cardBorder} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </div>
+
+                  {previewSpec.showReassurance && (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px', background: theme.isDark ? theme.stepBg : '#EAF4E8', border: `1px solid ${theme.isDark ? theme.stepBorder : '#CBE3C7'}`, color: theme.titleColor, borderRadius: '12px', padding: '3px 11px', fontSize: '0.56rem', fontWeight: 800, marginBottom: '7px' }}>
+                      <svg viewBox="0 0 16 16" width="11" height="11" fill={theme.cardBorder} style={{ flexShrink: 0 }} aria-hidden="true">
+                        <path d="M9.5 1L3 9h4.5L6.5 15L13 7H8.5L9.5 1z" />
+                      </svg>
+                      <span>Instant Digital Menu • No App Required</span>
+                    </div>
+                  )}
+
+                  {(previewSpec.addressText || previewSpec.phoneText) && (
+                    <div style={{ borderTop: `1px solid ${theme.cardBorder}55`, padding: '6px 0 6px 0', fontSize: '0.55rem', color: theme.isDark ? '#CBD5E1' : '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', textAlign: 'left' }}>
+                      {previewSpec.addressText && (
+                        <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          flex: '1 1 auto',
+                          minWidth: 0,
+                          borderRight: previewSpec.phoneText ? `1px solid ${theme.cardBorder}66` : 'none',
+                          paddingRight: previewSpec.phoneText ? '8px' : 0,
+                          justifyContent: previewSpec.phoneText ? 'flex-start' : 'center',
+                          textAlign: previewSpec.phoneText ? 'left' : 'center'
+                        }}>
+                          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke={theme.cardBorder} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>
+                          <span style={{ overflowWrap: 'anywhere' }}>{previewSpec.addressText}</span>
+                        </span>
+                      )}
+                      {previewSpec.phoneText && (
+                        previewSpec.isHotel && /^Phone:\s*/i.test(previewSpec.phoneText) ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flex: '0 0 auto', whiteSpace: 'nowrap' }}>
+                            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke={theme.cardBorder} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></svg>
+                            <span style={{ display: 'inline-flex', flexDirection: 'column', lineHeight: 1.18 }}>
+                              <span style={{ fontSize: '0.48rem', fontWeight: 600, opacity: 0.88 }}>Phone:</span>
+                              <strong style={{ fontSize: '0.56rem', fontWeight: 800, color: theme.titleColor }}>{previewSpec.phoneText.replace(/^Phone:\s*/i, '')}</strong>
+                            </span>
+                          </span>
+                        ) : (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flex: '0 0 auto', whiteSpace: 'nowrap' }}>
+                            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke={theme.cardBorder} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></svg>
+                            <span>{previewSpec.phoneText}</span>
+                          </span>
+                        )
+                      )}
+                    </div>
+                  )}
+
+                  <div style={{
+                    position: 'relative',
+                    zIndex: 3,
+                    height: '50px',
+                    margin: '2px -14px 0 -14px',
+                    color: theme.ribbonText,
+                    fontSize: '0.70rem',
+                    fontWeight: 700,
+                    overflow: 'hidden'
+                  }}>
+                    <svg viewBox={STANDEE_SVG_ART.bottomWave.viewBox} preserveAspectRatio="none" style={{ display: 'block', width: '100%', height: '100%', margin: 0 }} aria-hidden="true">
+                      <defs>
+                        <linearGradient id={`${standeeSvgUid}_wing`} x1="0%" y1="0%" x2="100%" y2="0%">
+                          <stop offset="0%" stopColor={ribMet.bright} />
+                          <stop offset="22%" stopColor={ribMet.deep} />
+                          <stop offset="50%" stopColor={ribMet.mid} />
+                          <stop offset="78%" stopColor={ribMet.deep} />
+                          <stop offset="100%" stopColor={ribMet.bright} />
+                        </linearGradient>
+                        <linearGradient id={`${standeeSvgUid}_trim`} x1="0%" y1="0%" x2="100%" y2="0%">
+                          <stop offset="0%" stopColor={ribMet.mid} />
+                          <stop offset="50%" stopColor={ribMet.rimCenter} />
+                          <stop offset="100%" stopColor={ribMet.mid} />
+                        </linearGradient>
+                        <radialGradient id={`${standeeSvgUid}_arch`} cx="50%" cy="25%" r="70%">
+                          <stop offset="0%" stopColor={theme.pillBg || theme.ribbonBg} />
+                          <stop offset="100%" stopColor={theme.ribbonBg} />
+                        </radialGradient>
+                      </defs>
+                      <path d={STANDEE_SVG_ART.bottomWave.goldWingPath} fill={`url(#${standeeSvgUid}_wing)`} />
+                      <path d={STANDEE_SVG_ART.bottomWave.leftFold} fill={ribMet.deep} fillOpacity="0.34" />
+                      <path d={STANDEE_SVG_ART.bottomWave.leftHighlight} fill={ribMet.light} fillOpacity="0.58" />
+                      <path d={STANDEE_SVG_ART.bottomWave.rightFold} fill={ribMet.deep} fillOpacity="0.34" />
+                      <path d={STANDEE_SVG_ART.bottomWave.rightHighlight} fill={ribMet.light} fillOpacity="0.58" />
+                      <path d={STANDEE_SVG_ART.bottomWave.archBody} fill={`url(#${standeeSvgUid}_arch)`} />
+                      <path d={STANDEE_SVG_ART.bottomWave.archTrim} fill="none" stroke={`url(#${standeeSvgUid}_trim)`} strokeWidth="1.9" />
+                    </svg>
+                    <div style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      bottom: '7px',
+                      padding: '0 12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px'
+                    }}>
+                      {previewSpec.showWatermark ? (
+                        <>
+                          <span style={{ width: '20px', height: '1px', background: theme.ribbonAccent, opacity: 0.45, borderRadius: '1px' }} />
+                          <span style={{ fontStyle: 'italic', fontWeight: 500, fontSize: '0.62rem', color: theme.ribbonText, opacity: 0.94 }}>Powered by</span>
+                          <TqBrandMarkSvg width={26} height={18} withPill={true} />
+                          <span style={{ fontWeight: 900, fontSize: '0.76rem', letterSpacing: '-0.2px' }}>
+                            <span style={{ color: '#22C55E' }}>Touch</span>
+                            <span style={{ color: '#FFCA0A' }}>QR</span>
+                          </span>
+                          <span style={{ width: '20px', height: '1px', background: theme.ribbonAccent, opacity: 0.45, borderRadius: '1px' }} />
+                        </>
+                      ) : (
+                        <span style={{ letterSpacing: '0.8px', fontWeight: 800, fontSize: '0.66rem', color: theme.ribbonAccent }}>✦ THANK YOU • VISIT AGAIN ✦</span>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Stand Base Shadow */}
@@ -2458,64 +3084,128 @@ export default function QrGeneratorView({
           </div>
 
           {/* APPEARANCE CUSTOMIZER */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', borderTop: '1px solid #F1F5F9', paddingTop: '12px' }}>
-            {/* Theme Selector */}
-            <div className="standee-control-row">
-              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
-                Theme Palette
-              </span>
-              <div className="standee-control-buttons">
-                {Object.values(STANDEE_THEMES).map(t => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => handleSelectTheme(t.id)}
-                    style={{
-                      padding: '4px 8px',
-                      borderRadius: '6px',
-                      fontSize: '0.68rem',
-                      fontWeight: 700,
-                      border: selectedTheme === t.id ? '2px solid #0A2315' : '1px solid #CBD5E1',
-                      background: selectedTheme === t.id ? '#F1F5F9' : '#FFFFFF',
-                      color: '#0F172A',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    {t.name}
-                  </button>
-                ))}
-              </div>
-            </div>
+          {(() => {
+            const activeVerticalKey = isCinema ? 'cinema' : (isHotel ? 'hotel' : 'dining');
+            const visibleThemes = Object.values(STANDEE_THEMES).filter(t =>
+              showAllThemes || !Array.isArray(t.verticals) || t.verticals.includes(activeVerticalKey) || t.id === selectedTheme
+            );
+            const visibleFrames = Object.values(STANDEE_FRAMES).filter(f =>
+              showAllThemes || !Array.isArray(f.verticals) || f.verticals.includes(activeVerticalKey) || f.id === selectedFrame
+            );
+            const isFixedTemplateCinema = previewSpec.isCinema && selectedTheme === 'cinema_amber';
+            const effectiveQrLogoMode = (!previewSpec.showWatermark && qrLogoMode === 'touchqr') ? 'auto' : qrLogoMode;
 
-            {/* Frame Style */}
-            <div className="standee-control-row">
-              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
-                Stand Style
-              </span>
-              <div className="standee-control-buttons">
-                {Object.values(STANDEE_FRAMES).map(f => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => handleSelectFrame(f.id)}
-                    style={{
-                      padding: '4px 8px',
-                      borderRadius: '6px',
-                      fontSize: '0.68rem',
-                      fontWeight: 700,
-                      border: selectedFrame === f.id ? '2px solid #0A2315' : '1px solid #CBD5E1',
-                      background: selectedFrame === f.id ? '#F1F5F9' : '#FFFFFF',
-                      color: '#0F172A',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    {f.name}
-                  </button>
-                ))}
-              </div>
-            </div>
+            return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', borderTop: '1px solid #F1F5F9', paddingTop: '12px' }}>
+            {!previewSpec.isCinema && (
+              <>
+                {/* Theme Selector (Dining / Hotel) */}
+                <div className="standee-control-row">
+                  <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
+                    Theme Palette
+                  </span>
+                  <div className="standee-control-buttons">
+                    {visibleThemes.map(t => {
+                      const isRec = Array.isArray(t.recommendedFor) && t.recommendedFor.includes(activeVerticalKey);
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => handleSelectTheme(t.id)}
+                          title={t.name}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            padding: '4px 8px',
+                            borderRadius: '6px',
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            border: selectedTheme === t.id ? '2px solid #0A2315' : '1px solid #CBD5E1',
+                            background: selectedTheme === t.id ? '#F1F5F9' : '#FFFFFF',
+                            color: '#0F172A',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          <span style={{
+                            width: '10px',
+                            height: '10px',
+                            borderRadius: '50%',
+                            background: t.cardBg,
+                            border: `2px solid ${t.cardBorder}`,
+                            display: 'inline-block',
+                            flexShrink: 0
+                          }} />
+                          <span>{t.shortName || t.name}</span>
+                          {isRec && <span style={{ color: '#B45309', fontSize: '0.62rem', lineHeight: 1 }}>★</span>}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => setShowAllThemes(prev => !prev)}
+                      style={{
+                        padding: '4px 7px',
+                        borderRadius: '6px',
+                        fontSize: '0.64rem',
+                        fontWeight: 700,
+                        border: '1px dashed #CBD5E1',
+                        background: '#F8FAFC',
+                        color: '#64748B',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {showAllThemes ? 'Filter Vertical' : 'All Themes'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Frame Style (Dining / Hotel) */}
+                <div className="standee-control-row">
+                  <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
+                    Stand Style
+                  </span>
+                  <div className="standee-control-buttons">
+                    {visibleFrames.map(f => {
+                      const isRec = Array.isArray(f.recommendedFor) && f.recommendedFor.includes(activeVerticalKey);
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          disabled={isFixedTemplateCinema}
+                          title={isFixedTemplateCinema ? 'Cinema Amber uses fixed multiplex armrest template' : f.name}
+                          onClick={() => !isFixedTemplateCinema && handleSelectFrame(f.id)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '4px 8px',
+                            borderRadius: '6px',
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            border: !isFixedTemplateCinema && selectedFrame === f.id ? '2px solid #0A2315' : '1px solid #CBD5E1',
+                            background: isFixedTemplateCinema ? '#F8FAFC' : selectedFrame === f.id ? '#F1F5F9' : '#FFFFFF',
+                            color: isFixedTemplateCinema ? '#94A3B8' : '#0F172A',
+                            cursor: isFixedTemplateCinema ? 'not-allowed' : 'pointer',
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          <span>{f.name}</span>
+                          {!isFixedTemplateCinema && isRec && <span style={{ color: '#B45309', fontSize: '0.62rem', lineHeight: 1 }}>★</span>}
+                        </button>
+                      );
+                    })}
+                    {isFixedTemplateCinema && (
+                      <span style={{ fontSize: '0.64rem', color: '#64748B', fontStyle: 'italic' }}>
+                        Fixed Cinema Amber template
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* QR Color Picker */}
             <div className="standee-control-row">
@@ -2554,7 +3244,110 @@ export default function QrGeneratorView({
                 ))}
               </div>
             </div>
+
+            {/* QR Center Logo Selector */}
+            <div className="standee-control-row">
+              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
+                QR Center Logo
+              </span>
+              <div className="standee-control-buttons">
+                <button
+                  type="button"
+                  onClick={() => handleSelectQrLogoMode('auto')}
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    border: effectiveQrLogoMode === 'auto' ? '2px solid #0A2315' : '1px solid #CBD5E1',
+                    background: effectiveQrLogoMode === 'auto' ? '#F1F5F9' : '#FFFFFF',
+                    color: '#0F172A',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {previewSpec.qrCenterLogo?.hasCustomLogo ? 'Auto (My Logo)' : 'Auto'}
+                </button>
+                {previewSpec.qrCenterLogo?.hasCustomLogo ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectQrLogoMode('business')}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      fontSize: '0.68rem',
+                      fontWeight: 700,
+                      border: effectiveQrLogoMode === 'business' ? '2px solid #0A2315' : '1px solid #CBD5E1',
+                      background: effectiveQrLogoMode === 'business' ? '#F1F5F9' : '#FFFFFF',
+                      color: '#0F172A',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    My Logo
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!onBackToSetup}
+                    onClick={() => onBackToSetup && onBackToSetup(isHotel ? 'profile' : 'general')}
+                    title={onBackToSetup ? 'Open Business Profile Setup to upload your logo' : 'Upload logo in Business Setup'}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      fontSize: '0.68rem',
+                      fontWeight: 700,
+                      border: '1px dashed #94A3B8',
+                      background: '#F8FAFC',
+                      color: onBackToSetup ? '#0F172A' : '#94A3B8',
+                      cursor: onBackToSetup ? 'pointer' : 'not-allowed',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    Upload Logo →
+                  </button>
+                )}
+                {previewSpec.showWatermark && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectQrLogoMode('touchqr')}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      fontSize: '0.68rem',
+                      fontWeight: 700,
+                      border: effectiveQrLogoMode === 'touchqr' ? '2px solid #0A2315' : '1px solid #CBD5E1',
+                      background: effectiveQrLogoMode === 'touchqr' ? '#F1F5F9' : '#FFFFFF',
+                      color: '#0F172A',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    TouchQR
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleSelectQrLogoMode('none')}
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    border: effectiveQrLogoMode === 'none' ? '2px solid #0A2315' : '1px solid #CBD5E1',
+                    background: effectiveQrLogoMode === 'none' ? '#F1F5F9' : '#FFFFFF',
+                    color: '#0F172A',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  Plain QR
+                </button>
+              </div>
+            </div>
           </div>
+            );
+          })()}
 
           {/* PRIMARY EXPORT BUTTONS */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderTop: '1px solid #F1F5F9', paddingTop: '12px' }}>

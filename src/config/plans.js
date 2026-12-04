@@ -19,7 +19,8 @@ export const SAAS_PLANS = {
       google_reviews_enabled: false,
       kds_enabled: false,
       bluetooth_kot_enabled: false,
-      dual_printer_enabled: false
+      dual_printer_enabled: false,
+      watermark_removal_enabled: false
     }
   },
   pro: {
@@ -40,7 +41,8 @@ export const SAAS_PLANS = {
       google_reviews_enabled: true,
       kds_enabled: true,
       bluetooth_kot_enabled: true,
-      dual_printer_enabled: false
+      dual_printer_enabled: false,
+      watermark_removal_enabled: false
     }
   },
   enterprise: {
@@ -61,7 +63,8 @@ export const SAAS_PLANS = {
       google_reviews_enabled: true,
       kds_enabled: true,
       bluetooth_kot_enabled: true,
-      dual_printer_enabled: true
+      dual_printer_enabled: true,
+      watermark_removal_enabled: false
     }
   },
 
@@ -85,7 +88,8 @@ export const SAAS_PLANS = {
       amenities_booking_enabled: true,
       kds_enabled: false,
       bluetooth_kot_enabled: false,
-      dual_printer_enabled: false
+      dual_printer_enabled: false,
+      watermark_removal_enabled: false
     }
   },
   hotel_pro: {
@@ -107,7 +111,8 @@ export const SAAS_PLANS = {
       amenities_booking_enabled: true,
       kds_enabled: true,
       bluetooth_kot_enabled: true,
-      dual_printer_enabled: false
+      dual_printer_enabled: false,
+      watermark_removal_enabled: false
     }
   },
   hotel_enterprise: {
@@ -129,7 +134,8 @@ export const SAAS_PLANS = {
       amenities_booking_enabled: true,
       kds_enabled: true,
       bluetooth_kot_enabled: true,
-      dual_printer_enabled: true
+      dual_printer_enabled: true,
+      watermark_removal_enabled: false
     }
   },
 
@@ -155,7 +161,8 @@ export const SAAS_PLANS = {
       interval_rush_mode_enabled: true,
       kds_enabled: false,
       bluetooth_kot_enabled: false,
-      dual_printer_enabled: false
+      dual_printer_enabled: false,
+      watermark_removal_enabled: false
     }
   },
   cinema_pro: {
@@ -179,7 +186,8 @@ export const SAAS_PLANS = {
       interval_rush_mode_enabled: true,
       kds_enabled: true,
       bluetooth_kot_enabled: true,
-      dual_printer_enabled: false
+      dual_printer_enabled: false,
+      watermark_removal_enabled: false
     }
   },
   cinema_enterprise: {
@@ -203,7 +211,8 @@ export const SAAS_PLANS = {
       interval_rush_mode_enabled: true,
       kds_enabled: true,
       bluetooth_kot_enabled: true,
-      dual_printer_enabled: true
+      dual_printer_enabled: true,
+      watermark_removal_enabled: false
     }
   }
 };

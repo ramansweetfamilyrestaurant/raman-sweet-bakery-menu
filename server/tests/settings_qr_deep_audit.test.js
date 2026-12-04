@@ -243,6 +243,9 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
           standee_theme: 'hotel_sapphire',
           standee_frame: 'tent_card',
           standee_qr_color: '#1E3A8A',
+          standee_qr_logo_mode: 'business',
+          standee_show_reassurance: false,
+          standee_print_layout: 4,
           inactive_spaces: ['Table 05']
         })
       });
@@ -253,6 +256,9 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
       assert.equal(info.standee_theme, 'hotel_sapphire');
       assert.equal(info.standee_frame, 'tent_card');
       assert.equal(info.standee_qr_color, '#1E3A8A');
+      assert.equal(info.standee_qr_logo_mode, 'business');
+      assert.equal(info.standee_show_reassurance, false);
+      assert.equal(info.standee_print_layout, 4);
       assert.equal(info.inactive_spaces, '5');
 
       const pausedToken = generateHmacQrToken(`audit-ent-${ts}`, 'table', '5', 'ent_secret_0001');

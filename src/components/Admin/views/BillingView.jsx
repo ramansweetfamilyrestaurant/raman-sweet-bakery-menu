@@ -528,7 +528,7 @@ export default function BillingView({
 <body>
   <div class="header">
     <div>
-      <div class="brand">TouchQR</div>
+      <div class="brand"><span style="color:#0A7A22;">Touch</span><span style="color:#D97706;">QR</span></div>
       <div class="subbrand">Hospitality & Restaurant Cloud Platform</div>
     </div>
     <div class="invoice-title">

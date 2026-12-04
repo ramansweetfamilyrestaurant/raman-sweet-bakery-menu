@@ -1,5 +1,6 @@
 import React from 'react';
 import { Phone, Clock, MapPin, ShieldCheck } from 'lucide-react';
+import { TqSquareBadge, TouchQrWordmark } from './Common/TouchQrBrandLogo';
 
 export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewModal }) {
   const isHi = lang === 'hi';
@@ -118,9 +119,11 @@ export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewMod
           <div>© {new Date().getFullYear()} {info?.name || (isHi ? 'डिजिटल मेनू' : 'Digital Menu')}. {isHi ? 'सर्वाधिकार सुरक्षित।' : 'All rights reserved.'}</div>
           {!info?.watermark_removal_enabled && (
             <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(255,255,255,0.12)', fontSize: '0.75rem', color: 'rgba(255,255,255,0.75)' }}>
-              <span>{isHi ? 'संचालित: ' : 'Powered by '}</span>
-              <a href="/" target="_blank" rel="noopener noreferrer" style={{ color: '#DFBA67', fontWeight: 800, textDecoration: 'none' }}>
-                ⚡ TouchQR — Smart Digital Menu & QR Platform
+              <a href="/" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: 'rgba(255,255,255,0.88)', fontWeight: 700, textDecoration: 'none' }}>
+                <span style={{ fontStyle: 'italic' }}>{isHi ? 'संचालित:' : 'Powered by'}</span>
+                <TqSquareBadge size={18} />
+                <TouchQrWordmark darkBg={true} style={{ fontSize: '0.82rem' }} />
+                <span style={{ color: '#94A3B8', fontWeight: 600 }}>— Smart Digital Menu & QR Platform</span>
               </a>
             </div>
           )}

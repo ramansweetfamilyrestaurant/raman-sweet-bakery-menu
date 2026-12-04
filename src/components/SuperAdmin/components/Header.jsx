@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
 import { safeStorageGet } from '../../../utils/chunkRecovery';
+import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
 
 export default function Header({ 
   username, 
@@ -30,8 +31,8 @@ export default function Header({
   const notifRef = useRef(null);
 
   const cachedLogo = safeStorageGet('touchqr_platform_logo_url') || '';
-  const effectiveLogo = logoUrl || cachedLogo || '/api/r2-proxy/superadmin/branding/logo.webp';
-  const resolvedLogoUrl = resolveImageUrl(effectiveLogo);
+  const effectiveLogo = typeof logoUrl === 'string' ? logoUrl.trim() : cachedLogo;
+  const resolvedLogoUrl = effectiveLogo ? resolveImageUrl(effectiveLogo) : '';
 
   useEffect(() => {
     setLogoErr(false);
@@ -96,16 +97,14 @@ export default function Header({
                 className="sa-header-logo-img"
               />
             ) : (
-              <div className="sa-header-logo-fallback">
-                👑
-              </div>
+              <TqSquareBadge size={30} />
             )}
           </div>
 
           {/* Typography / Titles */}
           <div className="sa-header-brand-info">
             <div className="sa-header-brand-title">
-              Touch<span className="sa-gold-text">QR</span>
+              <TouchQrWordmark darkBg={false} />
             </div>
             <div className="sa-header-brand-subtitle sa-desktop-only">
               {currentTitle}

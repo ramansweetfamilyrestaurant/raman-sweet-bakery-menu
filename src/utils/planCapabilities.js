@@ -260,7 +260,7 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
     modifiers_enabled: isBoolTrue(actualResto?.modifiers_enabled ?? perms?.modifiers_enabled, true),
     google_reviews_enabled: isBoolTrue(actualResto?.google_reviews_enabled ?? perms?.google_reviews_enabled, !isBasic),
     ai_review_enabled: isBoolTrue(actualResto?.ai_review_enabled ?? perms?.ai_review_enabled, true),
-    watermark_removal_enabled: isBoolTrue(actualResto?.watermark_removal_enabled ?? perms?.watermark_removal_enabled, true),
+    watermark_removal_enabled: isBoolTrue(actualResto?.watermark_removal_enabled ?? perms?.watermark_removal_enabled, false),
     presence_verification_enabled: isBoolTrue(actualResto?.presence_verification_enabled ?? perms?.presence_verification_enabled, true),
     allowed_themes: isComplimentary ? 'ALL' : (actualResto?.allowed_themes || perms?.allowed_themes || (isBasic ? 'gold' : !isUnlimitedPlan ? 'gold,emerald,crimson,navy' : 'ALL')),
 

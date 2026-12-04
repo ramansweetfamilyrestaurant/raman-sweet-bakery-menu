@@ -1,15 +1,28 @@
 import React from 'react';
 import { ArrowLeft, UserCheck, ShieldCheck } from 'lucide-react';
+import { resolveImageUrl } from '../../utils/imageHelper';
+import { TqSquareBadge, TouchQrWordmark } from '../Common/TouchQrBrandLogo';
 
 export default function LegalHeader({ onOpenLogin }) {
-  const [logoUrl, setLogoUrl] = React.useState('');
+  const [logoUrl, setLogoUrl] = React.useState(() => {
+    try { return localStorage.getItem('touchqr_platform_logo_url') || ''; } catch { return ''; }
+  });
   const [logoErr, setLogoErr] = React.useState(false);
 
   React.useEffect(() => {
     fetch('/api/settings')
       .then(res => res.json())
       .then(data => {
-        if (data && data.platform_logo_url) setLogoUrl(data.platform_logo_url);
+        if (data && typeof data.platform_logo_url === 'string') {
+          if (data.platform_logo_url.trim()) {
+            setLogoUrl(data.platform_logo_url);
+            setLogoErr(false);
+            try { localStorage.setItem('touchqr_platform_logo_url', data.platform_logo_url); } catch {}
+          } else {
+            setLogoUrl('');
+            try { localStorage.removeItem('touchqr_platform_logo_url'); } catch {}
+          }
+        }
       })
       .catch(() => {});
   }, []);
@@ -30,16 +43,16 @@ export default function LegalHeader({ onOpenLogin }) {
         <div className="km-legal-brand" onClick={handleBackToLanding}>
           {logoUrl && !logoErr ? (
             <img
-              src={logoUrl}
+              src={resolveImageUrl(logoUrl)}
               alt="TouchQR Logo"
               referrerPolicy="no-referrer"
               onError={() => setLogoErr(true)}
               style={{ width: '28px', height: '28px', borderRadius: '6px', objectFit: 'contain', background: '#FFF', padding: '2px', flexShrink: 0 }}
             />
           ) : (
-            <span className="km-legal-logo-icon">🍱</span>
+            <TqSquareBadge size={30} />
           )}
-          <span className="km-legal-logo-text">TouchQR</span>
+          <TouchQrWordmark darkBg={false} className="km-legal-logo-text" />
           <span className="km-legal-logo-badge">SaaS</span>
         </div>
 

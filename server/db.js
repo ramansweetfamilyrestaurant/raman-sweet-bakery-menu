@@ -2,6 +2,7 @@ import pg from 'pg';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import dns from 'dns';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -155,30 +156,86 @@ async function initDb(options = {}) {
 
   // PRODUCTION & NORMAL RUNTIME:
   if (!isTestRun && process.env.DATABASE_URL) {
+    const createStandardPool = (connStr) => {
+      const pool = new pg.Pool({
+        connectionString: connStr,
+        ssl: { rejectUnauthorized: false },
+        connectionTimeoutMillis: 10000,
+        max: 10,
+        idleTimeoutMillis: 30000,
+      });
+      pool.on('error', (poolErr) => {
+        console.error('⚠️ [PG POOL ERROR]', poolErr?.message || poolErr);
+      });
+      return pool;
+    };
+
+    const resolveHostViaPublicDns = (hostname) => new Promise((resolve, reject) => {
+      const resolver = new dns.Resolver();
+      resolver.setServers(['8.8.8.8', '1.1.1.1']);
+      const timer = setTimeout(() => reject(new Error('Public DNS lookup timed out')), 4000);
+      resolver.resolve4(hostname, (dnsErr, addresses) => {
+        clearTimeout(timer);
+        if (dnsErr || !Array.isArray(addresses) || addresses.length === 0) {
+          return reject(dnsErr || new Error(`No A records for ${hostname}`));
+        }
+        return resolve(addresses[0]);
+      });
+    });
+
     try {
       if (!pgPool) {
-        pgPool = new pg.Pool({
-          connectionString: process.env.DATABASE_URL,
-          ssl: { rejectUnauthorized: false },
-          connectionTimeoutMillis: 10000,
-          max: 10,
-          idleTimeoutMillis: 30000,
-        });
-        pgPool.on('error', (poolErr) => {
-          console.error('⚠️ [PG POOL ERROR]', poolErr?.message || poolErr);
-        });
+        pgPool = createStandardPool(process.env.DATABASE_URL);
       }
       const probeClient = await pgPool.connect();
       probeClient.release();
       dbType = 'postgres';
       console.log('⚡ Connected to PostgreSQL Database pool');
     } catch (err) {
-      console.warn('⚠️ PostgreSQL connection failed. Falling back to SQLite database:', err.message);
-      if (pgPool) {
-        await pgPool.end().catch(() => { });
-        pgPool = null;
+      const isDnsFailure = err?.code === 'ENOTFOUND' || err?.code === 'EAI_AGAIN' || /ENOTFOUND|EAI_AGAIN/i.test(String(err?.message || ''));
+      let recoveredViaPublicDns = false;
+      if (isDnsFailure) {
+        try {
+          const parsedUrl = new URL(process.env.DATABASE_URL);
+          const origHostname = parsedUrl.hostname;
+          if (origHostname) {
+            if (pgPool) {
+              await pgPool.end().catch(() => { });
+              pgPool = null;
+            }
+            const resolvedIp = await resolveHostViaPublicDns(origHostname);
+            pgPool = new pg.Pool({
+              host: resolvedIp,
+              port: Number(parsedUrl.port || 5432),
+              user: decodeURIComponent(parsedUrl.username || ''),
+              password: decodeURIComponent(parsedUrl.password || ''),
+              database: (parsedUrl.pathname || '').replace(/^\//, ''),
+              ssl: { rejectUnauthorized: false, servername: origHostname },
+              connectionTimeoutMillis: 10000,
+              max: 10,
+              idleTimeoutMillis: 30000,
+            });
+            pgPool.on('error', (poolErr) => {
+              console.error('⚠️ [PG POOL ERROR]', poolErr?.message || poolErr);
+            });
+            const retryClient = await pgPool.connect();
+            retryClient.release();
+            dbType = 'postgres';
+            recoveredViaPublicDns = true;
+            console.log(`⚡ Connected to PostgreSQL Database pool (via public DNS ${resolvedIp})`);
+          }
+        } catch (dnsRetryErr) {
+          console.warn('⚠️ Public DNS PostgreSQL fallback notice:', dnsRetryErr?.message || dnsRetryErr);
+        }
       }
-      dbType = 'sqlite';
+      if (!recoveredViaPublicDns) {
+        console.warn('⚠️ PostgreSQL connection failed. Falling back to SQLite database:', err.message);
+        if (pgPool) {
+          await pgPool.end().catch(() => { });
+          pgPool = null;
+        }
+        dbType = 'sqlite';
+      }
     }
   }
 
@@ -928,7 +985,8 @@ async function createTables(options = {}) {
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS gst_invoice_enabled INT DEFAULT 1;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS analytics_export_enabled INT DEFAULT 1;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS multi_language_enabled INT DEFAULT 1;`,
-      `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS watermark_removal_enabled INT DEFAULT 1;`,
+      `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS watermark_removal_enabled INT DEFAULT 0;`,
+      `ALTER TABLE saas_plans ALTER COLUMN watermark_removal_enabled SET DEFAULT 0;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS custom_domain_enabled INT DEFAULT 1;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS dual_printer_enabled INT DEFAULT 0;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS industry VARCHAR(50) DEFAULT 'restaurant';`,
@@ -1851,7 +1909,7 @@ async function createTables(options = {}) {
       if (!planCols.some(c => c.name === 'gst_invoice_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN gst_invoice_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'analytics_export_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN analytics_export_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'multi_language_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN multi_language_enabled INTEGER DEFAULT 1");
-      if (!planCols.some(c => c.name === 'watermark_removal_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN watermark_removal_enabled INTEGER DEFAULT 1");
+      if (!planCols.some(c => c.name === 'watermark_removal_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN watermark_removal_enabled INTEGER DEFAULT 0");
       if (!planCols.some(c => c.name === 'custom_domain_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN custom_domain_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'dual_printer_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN dual_printer_enabled INTEGER DEFAULT 0");
 
@@ -2389,12 +2447,12 @@ async function seedData(options = {}) {
           rooms_enabled, screens_enabled, seats_enabled,
           whatsapp_enabled, whatsapp_ordering_enabled, direct_ordering_enabled, counter_ordering_enabled,
           google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled,
-          dual_printer_enabled, gst_invoice_enabled, custom_domain_enabled
+          dual_printer_enabled, gst_invoice_enabled, custom_domain_enabled, watermark_removal_enabled
         )
         VALUES 
-        ('basic', 'Basic Starter Plan', 499, 999, '⚡ BASIC', 'Digital Menu Viewing & Custom Themes', 'restaurant', 50, 10, 3, 20, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0),
-        ('pro', 'Pro Luxury Plan', 999, 1999, '👑 PRO', 'Menu + WhatsApp Ordering + Google Reviews', 'restaurant', 500, 50, 10, 100, 1, 1, 4, 1, 2, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0),
-        ('enterprise', 'Enterprise VIP Plan', 1999, 3999, '🚀 ENTERPRISE', 'All Features + Direct Table QR KOT Ordering & Kitchen System', 'restaurant', 9999, 9999, 9999, 9999, 1, 1, 9999, 1, 9999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
+        ('basic', 'Basic Starter Plan', 499, 999, '⚡ BASIC', 'Digital Menu Viewing & Custom Themes', 'restaurant', 50, 10, 3, 20, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0),
+        ('pro', 'Pro Luxury Plan', 999, 1999, '👑 PRO', 'Menu + WhatsApp Ordering + Google Reviews', 'restaurant', 500, 50, 10, 100, 1, 1, 4, 1, 2, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0),
+        ('enterprise', 'Enterprise VIP Plan', 1999, 3999, '🚀 ENTERPRISE', 'All Features + Direct Table QR KOT Ordering & Kitchen System', 'restaurant', 9999, 9999, 9999, 9999, 1, 1, 9999, 1, 9999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
       `);
       console.log('💳 Seeded default SaaS Plans into saas_plans table');
     } else {
@@ -2414,41 +2472,49 @@ async function seedData(options = {}) {
       // Seed Hotel Plans
       if (!existingPlanKeys.includes('hotel_basic')) {
         await query(`
-          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_rooms, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, amenities_booking_enabled)
-          VALUES ('hotel_basic', 'Hotel Basic (Room Directory)', 999, 1999, '🏨 BASIC', 'In-Room Digital Menu Viewing & Hotel Amenities', 'hotel', 20, 50, 10, 5, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1)
+          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_rooms, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, amenities_booking_enabled, watermark_removal_enabled)
+          VALUES ('hotel_basic', 'Hotel Basic (Room Directory)', 999, 1999, '🏨 BASIC', 'In-Room Digital Menu Viewing & Hotel Amenities', 'hotel', 20, 50, 10, 5, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0)
         `);
       }
       if (!existingPlanKeys.includes('hotel_pro')) {
         await query(`
-          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_rooms, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, amenities_booking_enabled)
-          VALUES ('hotel_pro', 'Hotel Pro (In-Room QR Dining)', 1999, 3499, '👑 PRO', 'In-Room QR Ordering + Room Service Pantry Dispatch', 'hotel', 60, 500, 50, 20, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1)
+          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_rooms, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, amenities_booking_enabled, watermark_removal_enabled)
+          VALUES ('hotel_pro', 'Hotel Pro (In-Room QR Dining)', 1999, 3499, '👑 PRO', 'In-Room QR Ordering + Room Service Pantry Dispatch', 'hotel', 60, 500, 50, 20, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0)
         `);
       }
       if (!existingPlanKeys.includes('hotel_enterprise')) {
         await query(`
-          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_rooms, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, amenities_booking_enabled)
-          VALUES ('hotel_enterprise', 'Hotel Enterprise (Resort & Dining)', 3499, 5999, '🚀 ENTERPRISE', 'Unlimited Rooms + In-House Restaurant Dining + Butler Service', 'hotel', 9999, 9999, 9999, 9999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
+          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_rooms, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, amenities_booking_enabled, watermark_removal_enabled)
+          VALUES ('hotel_enterprise', 'Hotel Enterprise (Resort & Dining)', 3499, 5999, '🚀 ENTERPRISE', 'Unlimited Rooms + In-House Restaurant Dining + Butler Service', 'hotel', 9999, 9999, 9999, 9999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
         `);
       }
 
       // Seed Cinema Plans
       if (!existingPlanKeys.includes('cinema_basic')) {
         await query(`
-          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, gst_invoice_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled)
-          VALUES ('cinema_basic', 'Cinema Basic (Digital Canteen)', 1499, 2499, '🎬 BASIC', 'Digital Concessions Menu Board & QR Viewing', 'cinema', 1, 200, 50, 10, 5, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1)
+          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, gst_invoice_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, watermark_removal_enabled)
+          VALUES ('cinema_basic', 'Cinema Basic (Digital Canteen)', 1499, 2499, '🎬 BASIC', 'Digital Concessions Menu Board & QR Viewing', 'cinema', 1, 200, 50, 10, 5, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0)
         `);
       }
       if (!existingPlanKeys.includes('cinema_pro')) {
         await query(`
-          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled)
-          VALUES ('cinema_pro', 'Cinema Pro (In-Seat Ordering)', 2999, 4999, '👑 PRO', 'In-Seat QR Ordering + Concessions Runner Dispatch', 'cinema', 3, 800, 500, 50, 20, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1)
+          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, watermark_removal_enabled)
+          VALUES ('cinema_pro', 'Cinema Pro (In-Seat Ordering)', 2999, 4999, '👑 PRO', 'In-Seat QR Ordering + Concessions Runner Dispatch', 'cinema', 3, 800, 500, 50, 20, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0)
         `);
       }
       if (!existingPlanKeys.includes('cinema_enterprise')) {
         await query(`
-          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, max_dishes, max_categories, max_combos)
-          VALUES ('cinema_enterprise', 'Cinema Enterprise (Multiplex)', 4999, 7999, '🚀 ENTERPRISE', 'Unlimited Screens & Multiplex Scale Concessions Delivery', 'cinema', 9999, 9999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 9999, 9999, 9999)
+          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, max_dishes, max_categories, max_combos, watermark_removal_enabled)
+          VALUES ('cinema_enterprise', 'Cinema Enterprise (Multiplex)', 4999, 7999, '🚀 ENTERPRISE', 'Unlimited Screens & Multiplex Scale Concessions Delivery', 'cinema', 9999, 9999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 9999, 9999, 9999, 0)
         `);
+      }
+
+      // One-time migration: legacy schemas defaulted watermark_removal_enabled to 1, hiding TouchQR branding everywhere.
+      // Reset existing rows once so TouchQR branding is visible by default until SuperAdmin explicitly enables removal per plan.
+      const wmMigRows = await query("SELECT value FROM system_settings WHERE key = 'migration_watermark_removal_default_0_v1' LIMIT 1").catch(() => []);
+      if (!wmMigRows || wmMigRows.length === 0) {
+        await query('UPDATE saas_plans SET watermark_removal_enabled = 0').catch(() => {});
+        await query("INSERT INTO system_settings (key, value) VALUES ('migration_watermark_removal_default_0_v1', '1') ON CONFLICT (key) DO NOTHING").catch(() => {});
       }
     } catch (seedPlanErr) {
       console.warn('Auto-seed industry plans notice:', seedPlanErr.message);
@@ -3152,6 +3218,11 @@ export async function saveR2ImageToDb(filename, mimeType, imageKey, imageUrl, re
     if (filename) purgeLocalR2DiskCache(filename);
     if (imageKey) purgeLocalR2DiskCache(imageKey);
 
+    // Replace any prior SuperAdmin master logo row so DB fallback never serves a stale row
+    if (imageKey && imageKey.startsWith('superadmin/branding/')) {
+      await query("DELETE FROM stored_images WHERE image_key LIKE 'superadmin/branding/%'").catch(() => {});
+    }
+
     const hasR2 = Boolean(process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && !process.env.R2_ACCESS_KEY_ID.includes('your_'));
     const provider = hasR2 ? 'r2' : 'database';
 
@@ -3198,13 +3269,15 @@ export async function getImageRecordFromDb(identifier) {
       ? await query(
         `SELECT filename, mime_type, data, storage_provider, image_key, image_url, restaurant_id
          FROM stored_images
-         WHERE filename = $1 OR image_key = $1 OR image_url = $1 OR image_key LIKE $2 ESCAPE '\\' OR image_url LIKE $2 ESCAPE '\\'`,
+         WHERE filename = $1 OR image_key = $1 OR image_url = $1 OR image_key LIKE $2 ESCAPE '\\' OR image_url LIKE $2 ESCAPE '\\'
+         ORDER BY created_at DESC`,
         [cleanId, suffixPattern]
       )
       : await query(
         `SELECT filename, mime_type, data, storage_provider, image_key, image_url, restaurant_id
          FROM stored_images
-         WHERE filename = $1 OR image_key = $1 OR image_url = $1`,
+         WHERE filename = $1 OR image_key = $1 OR image_url = $1
+         ORDER BY created_at DESC`,
         [cleanId]
       );
     if (rows && rows.length > 0) {
@@ -3270,7 +3343,8 @@ export async function getImageFromDb(filename) {
     const rows = await query(
       `SELECT mime_type, data, storage_provider, image_url, image_key, filename
        FROM stored_images
-       WHERE filename = $1 OR image_key = $1 OR image_url = $1 OR image_key LIKE $2 ESCAPE '\\' OR image_url LIKE $2 ESCAPE '\\'`,
+       WHERE filename = $1 OR image_key = $1 OR image_url = $1 OR image_key LIKE $2 ESCAPE '\\' OR image_url LIKE $2 ESCAPE '\\'
+       ORDER BY created_at DESC`,
       [cleanId, suffixPattern]
     );
     if (rows && rows.length > 0) {

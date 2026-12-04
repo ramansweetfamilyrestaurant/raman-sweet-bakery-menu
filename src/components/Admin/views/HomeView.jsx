@@ -242,8 +242,10 @@ export default function HomeView({
     restaurantInfo?.plan_tier === 'vip_ultra_plan'
   );
 
+  const hasResolvedTenant = Boolean(restaurantInfo?.id || subscriptionStatus);
+
   const formatTierDisplay = (tier) => {
-    if (!tier) return 'PRO PLAN';
+    if (!tier) return 'ACTIVE PLAN';
     const clean = String(tier).replace(/_/g, ' ').toUpperCase();
     return clean.includes('PLAN') ? clean : `${clean} PLAN`;
   };
@@ -262,7 +264,7 @@ export default function HomeView({
                         ? formatTierDisplay(capabilities.plan_tier) 
                         : (restaurantInfo?.plan_tier 
                             ? formatTierDisplay(restaurantInfo.plan_tier) 
-                            : 'PRO PLAN'))))));
+                            : (hasResolvedTenant ? 'ACTIVE PLAN' : 'LOADING PLAN')))))));
 
   const planPrice = isComplimentary 
     ? 0 
@@ -270,9 +272,9 @@ export default function HomeView({
         ? Number(restaurantInfo.plan_price)
         : (subscriptionStatus?.plan_price !== undefined && subscriptionStatus?.plan_price !== null && subscriptionStatus?.plan_price !== ''
             ? Number(subscriptionStatus.plan_price)
-            : (capabilities?.plan_price !== undefined && capabilities?.plan_price !== null
+            : (hasResolvedTenant && capabilities?.plan_price !== undefined && capabilities?.plan_price !== null
                 ? Number(capabilities.plan_price)
-                : 999)));
+                : 0)));
 
   const subStatus = isComplimentary
     ? 'vip_lifetime'

@@ -19,11 +19,12 @@ export default function AdminSidebar({
   onReturnToMenu,
   capabilities = {}
 }) {
-  const restoName = restaurantInfo?.name || 'Restaurant Admin';
+  const hasTenantIdentity = Boolean(restaurantInfo && (restaurantInfo.business_type || restaurantInfo.service_model || restaurantInfo.id));
+  const restoName = restaurantInfo?.name || 'Business Admin';
   const logoUrl = restaurantInfo?.logo;
   const resolvedLogo = resolveImageUrl(logoUrl);
   const terms = getBusinessTerminology(restaurantInfo || {});
-  const categoryLabel = terms?.venueName || 'Restaurant';
+  const categoryLabel = hasTenantIdentity ? (terms?.venueName || 'Business Portal') : 'Business Portal';
 
   const [logoFailed, setLogoFailed] = React.useState(false);
 

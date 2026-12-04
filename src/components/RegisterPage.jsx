@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Store, User, Lock, Phone, ArrowRight, CheckCircle2, ShieldCheck, Sparkles, AlertCircle, Mail } from 'lucide-react';
+import { resolveImageUrl } from '../utils/imageHelper';
+import { TqSquareBadge, TouchQrWordmark } from './Common/TouchQrBrandLogo';
 
 export default function RegisterPage({ onRegisterSuccess }) {
   const [formData, setFormData] = useState({
@@ -106,9 +108,11 @@ export default function RegisterPage({ onRegisterSuccess }) {
           if (typeof data.platform_logo_url === 'string') {
             if (data.platform_logo_url.trim() !== '') {
               setLogoUrl(data.platform_logo_url);
+              setLogoErr(false);
               try { localStorage.setItem('touchqr_platform_logo_url', data.platform_logo_url); } catch {}
             } else {
               setLogoUrl('');
+              setLogoErr(false);
               try { localStorage.removeItem('touchqr_platform_logo_url'); } catch {}
             }
           }
@@ -362,17 +366,18 @@ export default function RegisterPage({ onRegisterSuccess }) {
         >
           {logoUrl && !logoErr ? (
             <img
-              src={logoUrl}
+              key={resolveImageUrl(logoUrl)}
+              src={resolveImageUrl(logoUrl)}
               alt="TouchQR Logo"
               referrerPolicy="no-referrer"
               onError={() => setLogoErr(true)}
               style={{ width: '32px', height: '32px', borderRadius: '8px', objectFit: 'contain', background: '#FFF', padding: '2px', flexShrink: 0 }}
             />
           ) : (
-            <span style={{ fontSize: '1.4rem' }}>🍱</span>
+            <TqSquareBadge size={34} />
           )}
-          <span style={{ fontSize: '1.2rem', fontWeight: 900, color: '#FFF', letterSpacing: '-0.3px' }}>
-            TouchQR <span style={{ color: '#D4AF37', fontSize: '0.75rem', fontWeight: 800 }}>SaaS</span>
+          <span style={{ fontSize: '1.2rem', fontWeight: 900, letterSpacing: '-0.3px' }}>
+            <TouchQrWordmark darkBg={true} /> <span style={{ color: '#D4AF37', fontSize: '0.75rem', fontWeight: 800 }}>SaaS</span>
           </span>
         </button>
 

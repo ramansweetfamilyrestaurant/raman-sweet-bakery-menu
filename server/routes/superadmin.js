@@ -1807,7 +1807,7 @@ router.get('/plans', authenticateToken, requireSuperAdmin, async (req, res) => {
       gst_invoice_enabled: isTrue(p.gst_invoice_enabled, true),
       analytics_export_enabled: isTrue(p.analytics_export_enabled, true),
       multi_language_enabled: isTrue(p.multi_language_enabled, true),
-      watermark_removal_enabled: isTrue(p.watermark_removal_enabled, true),
+      watermark_removal_enabled: isTrue(p.watermark_removal_enabled, false),
       custom_domain_enabled: isTrue(p.custom_domain_enabled, true),
       dual_printer_enabled: isTrue(p.dual_printer_enabled, false),
       presence_verification_enabled: isTrue(p.presence_verification_enabled, true),
@@ -1933,7 +1933,7 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
       toBoolInt(gst_invoice_enabled, 1),
       toBoolInt(analytics_export_enabled, 1),
       toBoolInt(multi_language_enabled, 1),
-      toBoolInt(watermark_removal_enabled, 1),
+      toBoolInt(watermark_removal_enabled, 0),
       toBoolInt(custom_domain_enabled, 1),
       toBoolInt(amenities_booking_enabled, 1),
       toBoolInt(seat_runner_dispatch_enabled, 1),
@@ -2744,8 +2744,8 @@ async function mirrorExternalLogoToR2(externalUrl) {
       });
 
       if (r2Result && r2Result.objectKey) {
-        const proxyUrl = `/api/r2-proxy/${r2Result.objectKey}`;
-        await saveR2ImageToDb(filename, uploadMime, r2Result.objectKey, r2Result.publicUrl || proxyUrl, null, uploadBuf);
+        const proxyUrl = `/api/r2-proxy/${r2Result.objectKey}?v=${timestamp}`;
+        await saveR2ImageToDb(filename, uploadMime, r2Result.objectKey, `/api/r2-proxy/${r2Result.objectKey}`, null, uploadBuf);
         console.log('[MIRROR LOGO SUCCESS] Saved external logo URL to R2 and Neon DB:', proxyUrl);
         return proxyUrl;
       }
@@ -2786,6 +2786,7 @@ function isSensitiveSettingKey(key) {
 router.get('/settings', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
     if (settingsCache && (Date.now() - settingsCacheTime < SETTINGS_CACHE_TTL) && !req.query.force) {
+      res.setHeader('Cache-Control', 'no-store, must-revalidate');
       return res.json(settingsCache);
     }
     const rows = await query('SELECT * FROM system_settings');
@@ -2847,6 +2848,7 @@ router.get('/settings', authenticateToken, requireSuperAdmin, async (req, res) =
 
     settingsCache = settings;
     settingsCacheTime = Date.now();
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
     res.json(settings);
   } catch (err) {
     console.error('Fetch system settings error:', err);
@@ -3004,14 +3006,22 @@ router.post('/settings', authenticateToken, requireSuperAdmin, async (req, res) 
               });
             }
           } else {
-            strVal = strVal.split('?')[0];
+            const [cleanPath, rawQuery = ''] = strVal.split('?');
+            const verMatch = rawQuery.match(/(?:^|&)((?:v|t)=\d+)/);
+            if (cleanPath.startsWith('/api/r2-proxy/superadmin/branding/')) {
+              strVal = `${cleanPath}?${verMatch ? verMatch[1] : `v=${Date.now()}`}`;
+            } else {
+              strVal = cleanPath;
+            }
           }
           purgeLocalR2DiskCache('logo.webp');
           purgeLocalR2DiskCache('superadmin/branding/logo.webp');
+          purgeLocalR2DiskCache('superadmin/branding/logo.svg');
           purgeLocalR2DiskCache(strVal);
         } else {
           purgeLocalR2DiskCache('logo.webp');
           purgeLocalR2DiskCache('superadmin/branding/logo.webp');
+          purgeLocalR2DiskCache('superadmin/branding/logo.svg');
           shouldPurgeLogoAssets = true;
         }
       }
@@ -3035,6 +3045,7 @@ router.post('/settings', authenticateToken, requireSuperAdmin, async (req, res) 
       try {
         if (isR2Active()) {
           await deleteImageFromR2('superadmin/branding/logo.webp');
+          await deleteImageFromR2('superadmin/branding/logo.svg');
         }
       } catch (r2DelErr) {
         console.warn('Notice deleting superadmin logo from R2:', r2DelErr.message);

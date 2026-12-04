@@ -392,6 +392,107 @@ async function runTests() {
       assert.ok(appJsx.includes('menuLoadSeqRef'), 'App.jsx loadMenuData must guard against stale out-of-order responses');
       assert.ok(appJsx.includes('segments.includes(\'admin\')'), 'App.jsx must use segment-safe admin route detection');
     });
+
+    await testAsync('11. SuperAdmin platform logo upload, SVG validation, cache-busting & reset work end-to-end', async () => {
+      const [superAdmin] = await query("SELECT id, username FROM admins WHERE role = 'superadmin' LIMIT 1");
+      assert.ok(superAdmin, 'Master superadmin must exist');
+      const superToken = jwt.sign(
+        { id: superAdmin.id, username: superAdmin.username, role: 'superadmin', restaurant_id: null },
+        JWT_SECRET,
+        { expiresIn: '1h' }
+      );
+
+      const png1 = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c6360000200000500010d0a2db40000000049454e44ae426082', 'hex');
+      const png2 = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cf00000301010018dd8d0000000049454e44ae426082', 'hex');
+
+      const fd1 = new FormData();
+      fd1.append('entityType', 'superadmin');
+      fd1.append('image', new Blob([png1], { type: 'image/png' }), 'logo1.png');
+      const up1 = await fetch(`${baseUrl}/api/admin/upload?entityType=superadmin`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${superToken}` },
+        body: fd1
+      });
+      assert.strictEqual(up1.status, 200);
+      const up1Data = await up1.json();
+      assert.ok(up1Data.r2ProxyUrl && /\?v=\d+/.test(up1Data.r2ProxyUrl), `Expected cache-busted SuperAdmin URL, got ${up1Data.r2ProxyUrl}`);
+
+      const save1 = await fetch(`${baseUrl}/api/superadmin/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${superToken}` },
+        body: JSON.stringify({ platform_logo_url: up1Data.r2ProxyUrl })
+      });
+      assert.strictEqual(save1.status, 200);
+
+      const pub1 = await fetch(`${baseUrl}/api/settings`);
+      assert.strictEqual(pub1.status, 200);
+      assert.ok((pub1.headers.get('cache-control') || '').includes('no-store'));
+      const pub1Json = await pub1.json();
+      assert.strictEqual(pub1Json.platform_logo_url, up1Data.r2ProxyUrl);
+
+      const proxy1 = await fetch(`${baseUrl}${pub1Json.platform_logo_url}`);
+      assert.strictEqual(proxy1.status, 200);
+      assert.deepStrictEqual(Buffer.from(await proxy1.arrayBuffer()), png1);
+
+      const fd2 = new FormData();
+      fd2.append('entityType', 'superadmin');
+      fd2.append('image', new Blob([png2], { type: 'image/png' }), 'logo2.png');
+      const up2 = await fetch(`${baseUrl}/api/admin/upload?entityType=superadmin`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${superToken}` },
+        body: fd2
+      });
+      assert.strictEqual(up2.status, 200);
+      const up2Data = await up2.json();
+      assert.notStrictEqual(up2Data.r2ProxyUrl, up1Data.r2ProxyUrl);
+
+      const save2 = await fetch(`${baseUrl}/api/superadmin/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${superToken}` },
+        body: JSON.stringify({ platform_logo_url: up2Data.r2ProxyUrl })
+      });
+      assert.strictEqual(save2.status, 200);
+      const proxy2 = await fetch(`${baseUrl}${up2Data.r2ProxyUrl}`);
+      assert.strictEqual(proxy2.status, 200);
+      assert.deepStrictEqual(Buffer.from(await proxy2.arrayBuffer()), png2);
+
+      const safeSvg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#0A7A22"/></svg>', 'utf8');
+      const fdSvg = new FormData();
+      fdSvg.append('entityType', 'superadmin');
+      fdSvg.append('image', new Blob([safeSvg], { type: 'image/svg+xml' }), 'brand.svg');
+      const upSvg = await fetch(`${baseUrl}/api/admin/upload?entityType=superadmin`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${superToken}` },
+        body: fdSvg
+      });
+      assert.strictEqual(upSvg.status, 200);
+      const upSvgData = await upSvg.json();
+      const proxySvg = await fetch(`${baseUrl}${upSvgData.r2ProxyUrl}`);
+      assert.strictEqual(proxySvg.status, 200);
+      assert.ok((proxySvg.headers.get('content-type') || '').includes('svg'));
+      assert.ok((proxySvg.headers.get('content-security-policy') || '').includes('sandbox'));
+
+      const badSvg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'utf8');
+      const fdBad = new FormData();
+      fdBad.append('entityType', 'superadmin');
+      fdBad.append('image', new Blob([badSvg], { type: 'image/svg+xml' }), 'bad.svg');
+      const upBad = await fetch(`${baseUrl}/api/admin/upload?entityType=superadmin`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${superToken}` },
+        body: fdBad
+      });
+      assert.strictEqual(upBad.status, 400);
+
+      const resetRes = await fetch(`${baseUrl}/api/superadmin/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${superToken}` },
+        body: JSON.stringify({ platform_logo_url: '' })
+      });
+      assert.strictEqual(resetRes.status, 200);
+      const pubReset = await fetch(`${baseUrl}/api/settings`);
+      const pubResetJson = await pubReset.json();
+      assert.strictEqual(pubResetJson.platform_logo_url, '');
+    });
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await closeDbPool();

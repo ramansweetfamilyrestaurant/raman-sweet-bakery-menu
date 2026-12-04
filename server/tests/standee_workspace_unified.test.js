@@ -338,7 +338,7 @@ test('Standee card markup includes brand title, space badge, instructions, and l
   assert.ok(cardHtml.includes('Raman Bakery &amp; Family Restaurant'), 'Contains escaped restaurant title');
   assert.ok(cardHtml.includes('Authentic Indian Sweets &amp; Dining'), 'Contains escaped tagline');
   assert.ok(cardHtml.includes('POINT CAMERA AT QR TO ORDER'), 'Contains English instruction');
-  assert.ok(cardHtml.includes('कैमरे से स्कैन करें और स्वादिष्ट खाना ऑर्डर करें'), 'Contains Hindi instruction');
+  assert.ok(cardHtml.includes('QR स्कैन करें और अपना पसंदीदा खाना ऑर्डर करें'), 'Contains Hindi instruction');
   assert.ok(cardHtml.includes('SCAN TO ORDER'), 'Contains scan pill');
   assert.ok(cardHtml.includes(dummyQrDataUrl), 'Contains local QR image');
   assert.ok(cardHtml.includes('No App Required'), 'Contains reassurance line');
@@ -375,6 +375,19 @@ test('Print document includes strict @page A4 styling and prevents card splittin
   // Verify 3 cards are partitioned into 2 pages (cardsPerPage = 2)
   const pageMatches = docHtml.match(/<div class="a4-print-page">/g);
   assert.strictEqual(pageMatches.length, 2, '3 cards split cleanly into 2 A4 pages');
+
+  // Verify 4-up (2x2) grid sheet option places up to 4 cards on 1 A4 page
+  const grid4Html = generateStandeePrintDocument({
+    cards: [...cards, { space: { key: 'table:4', label: 'Table 4', badge: 'TABLE NO. 4' }, qrDataUrl: 'data:image/png;base64,dummy4' }],
+    restaurant: { name: 'Royal Diner' },
+    themeId: 'emerald',
+    frameStyle: 'acrylic',
+    showReassurance: true,
+    isBulk: true,
+    cardsPerPage: 4
+  });
+  const grid4Matches = grid4Html.match(/<div class="a4-print-page a4-grid-4">/g);
+  assert.strictEqual(grid4Matches.length, 1, '4 cards group onto 1 A4 sheet in 2x2 grid mode');
 
   // Verify script waits for images before print
   assert.ok(docHtml.includes('window.print();'), 'Includes automatic print trigger');

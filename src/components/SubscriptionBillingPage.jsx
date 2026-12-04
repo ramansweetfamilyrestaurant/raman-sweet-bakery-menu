@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ShieldCheck, Sparkles, ArrowRight, CheckCircle2, AlertCircle, LogOut, Check, Zap, Crown, Rocket } from 'lucide-react';
 import { createCashfreeSubscription, verifyCashfreeSubscription, fetchPublicPlans } from '../api/client';
 import { SAAS_PLANS } from '../config/plans';
+import { resolveImageUrl } from '../utils/imageHelper';
+import { TqSquareBadge, TouchQrWordmark } from './Common/TouchQrBrandLogo';
 
 const resolveFeatureStrings = (plan) => {
   if (Array.isArray(plan?.features)) return plan.features;
@@ -75,9 +77,11 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
           if (typeof data.platform_logo_url === 'string') {
             if (data.platform_logo_url.trim() !== '') {
               setLogoUrl(data.platform_logo_url);
+              setLogoErr(false);
               try { localStorage.setItem('touchqr_platform_logo_url', data.platform_logo_url); } catch {}
             } else {
               setLogoUrl('');
+              setLogoErr(false);
               try { localStorage.removeItem('touchqr_platform_logo_url'); } catch {}
             }
           }
@@ -464,17 +468,18 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {(logoUrl || activeResto?.logo) && !logoErr ? (
             <img
-              src={logoUrl || activeResto?.logo}
+              key={resolveImageUrl(logoUrl || activeResto?.logo)}
+              src={resolveImageUrl(logoUrl || activeResto?.logo)}
               alt="TouchQR Logo"
               referrerPolicy="no-referrer"
               onError={() => setLogoErr(true)}
               style={{ width: '32px', height: '32px', borderRadius: '8px', objectFit: 'contain', background: '#FFF', padding: '2px', flexShrink: 0 }}
             />
           ) : (
-            <span style={{ fontSize: '1.4rem' }}>🍱</span>
+            <TqSquareBadge size={34} />
           )}
-          <span style={{ fontSize: '1rem', fontWeight: 900, color: '#DFBA67', letterSpacing: '-0.2px' }}>
-            TouchQR SaaS
+          <span style={{ fontSize: '1.05rem', fontWeight: 900, letterSpacing: '-0.2px' }}>
+            <TouchQrWordmark darkBg={true} /> <span style={{ color: '#DFBA67', fontSize: '0.78rem', fontWeight: 800 }}>SaaS</span>
           </span>
         </div>
         <button

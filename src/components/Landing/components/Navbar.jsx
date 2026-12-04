@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Menu, X, ArrowRight, UserCheck } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
+import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
 
 export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -8,7 +9,7 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
 
   let cachedLogo = '';
   try { cachedLogo = localStorage.getItem('touchqr_platform_logo_url') || ''; } catch {}
-  const effectiveLogoUrl = logoUrl || cachedLogo;
+  const effectiveLogoUrl = typeof logoUrl === 'string' ? logoUrl.trim() : cachedLogo;
   const resolvedUrl = effectiveLogoUrl ? resolveImageUrl(effectiveLogoUrl) : '';
 
   React.useEffect(() => {
@@ -35,9 +36,9 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
           {resolvedUrl && !logoErr ? (
             <img key={resolvedUrl} src={resolvedUrl} alt="TouchQR Logo" referrerPolicy="no-referrer" onError={() => setLogoErr(true)} style={{ maxHeight: '36px', maxWidth: '140px', width: 'auto', height: 'auto', borderRadius: '8px', objectFit: 'contain', background: '#FFF', padding: '2px', flexShrink: 0 }} />
           ) : (
-            <div className="km-logo-icon">⚡</div>
+            <TqSquareBadge size={36} />
           )}
-          <span className="km-logo-text">TouchQR</span>
+          <TouchQrWordmark darkBg={false} className="km-logo-text" />
           <span className="km-logo-tag">SaaS</span>
         </button>
 

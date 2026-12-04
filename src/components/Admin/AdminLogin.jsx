@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Lock, User, KeyRound, ArrowLeft, ArrowRight, AlertCircle, Eye, EyeOff, Crown, RefreshCw, ShieldCheck } from 'lucide-react';
 import { adminLogin } from '../../api/client';
+import { TqSquareBadge, TouchQrWordmark } from '../Common/TouchQrBrandLogo';
 
 export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, targetSlug }) {
   const [mode, setMode] = useState('login'); // 'login' | 'forgot'
@@ -85,20 +86,26 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
       }}>
         {/* Brand Header */}
         <div style={{ textAlign: 'center', marginBottom: '22px' }}>
-          <div style={{
-            width: '56px',
-            height: '56px',
-            borderRadius: '16px',
-            background: 'linear-gradient(135deg, #0A2315 0%, #153B25 100%)',
-            border: '1.5px solid #D4AF37',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 14px',
-            boxShadow: '0 6px 18px rgba(10, 35, 21, 0.25)'
-          }}>
-            {mode === 'forgot' ? <Lock size={26} color="#DFBA67" /> : <Crown size={28} color="#DFBA67" />}
-          </div>
+          {mode === 'forgot' ? (
+            <div style={{
+              width: '56px',
+              height: '56px',
+              borderRadius: '16px',
+              background: 'linear-gradient(135deg, #0A2315 0%, #153B25 100%)',
+              border: '1.5px solid #D4AF37',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 14px',
+              boxShadow: '0 6px 18px rgba(10, 35, 21, 0.25)'
+            }}>
+              <Lock size={26} color="#DFBA67" />
+            </div>
+          ) : (
+            <div style={{ display: 'flex', justifyContent: 'center', margin: '0 auto 14px', filter: 'drop-shadow(0 6px 18px rgba(10, 35, 21, 0.22))' }}>
+              <TqSquareBadge size={56} />
+            </div>
+          )}
 
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '6px', background: 'rgba(10, 35, 21, 0.08)', color: '#0A2315', fontSize: '0.70rem', fontWeight: 900, letterSpacing: '0.08em', border: '1px solid rgba(212, 175, 55, 0.4)', marginBottom: '8px' }}>
             BUSINESS ADMIN
@@ -111,7 +118,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
             margin: '0 0 4px 0',
             letterSpacing: '-0.02em'
           }}>
-            {mode === 'forgot' ? 'Reset Password' : (restaurantName ? `${restaurantName}` : 'Sign in to TouchQR')}
+            {mode === 'forgot' ? 'Reset Password' : (restaurantName ? `${restaurantName}` : <>Sign in to <TouchQrWordmark darkBg={false} /></>)}
           </h1>
           <p style={{ fontSize: '0.80rem', color: '#64748B', margin: 0, fontWeight: 600, lineHeight: 1.4 }}>
             {mode === 'forgot'

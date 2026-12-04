@@ -125,6 +125,17 @@ export async function optimizeImage(buffer, originalMime = 'image/jpeg') {
     throw new Error('Invalid image buffer provided');
   }
 
+  if (String(originalMime || '').toLowerCase() === 'image/svg+xml') {
+    return {
+      buffer,
+      mimeType: 'image/svg+xml',
+      extension: '.svg',
+      originalFormat: 'svg',
+      originalSize: buffer.length,
+      optimizedSize: buffer.length
+    };
+  }
+
   const sharp = await getSharp();
   if (!sharp) {
     return {
@@ -176,10 +187,10 @@ export async function optimizeImage(buffer, originalMime = 'image/jpeg') {
  * Generates a structured, tenant-isolated object key for Cloudflare R2.
  * Format: restaurants/{restaurantId}/{entityType}/{unique-id}.webp
  */
-export function generateObjectKey(restaurantId, entityType = 'dishes', filename = '') {
+export function generateObjectKey(restaurantId, entityType = 'dishes', filename = '', mimeType = '') {
   if (entityType === 'superadmin' || entityType === 'branding') {
-    // Fixed key ensures Cloudflare R2 automatically overwrites the logo without creating duplicate files
-    return `superadmin/branding/logo.webp`;
+    const ext = String(mimeType || '').toLowerCase() === 'image/svg+xml' ? 'svg' : 'webp';
+    return `superadmin/branding/logo.${ext}`;
   }
 
   const safeRestoId = parseInt(restaurantId, 10);
@@ -212,7 +223,7 @@ export async function uploadImageToR2({ buffer, mimeType, restaurantId, entityTy
   const optimized = await optimizeImage(buffer, mimeType);
 
   // 2. Generate structured key
-  const objectKey = generateObjectKey(restaurantId, entityType);
+  const objectKey = generateObjectKey(restaurantId, entityType, '', optimized.mimeType || mimeType);
 
   const targetBucket = String(config.bucketName || '').trim();
 

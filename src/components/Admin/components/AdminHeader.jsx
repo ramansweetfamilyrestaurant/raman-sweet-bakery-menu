@@ -37,12 +37,13 @@ export default function AdminHeader({
   const searchInputRef = useRef(null);
   const searchContainerRef = useRef(null);
   const userMenuContainerRef = useRef(null);
+  const hasTenantIdentity = Boolean(restaurantInfo && (restaurantInfo.business_type || restaurantInfo.service_model || restaurantInfo.id));
   const terms = getBusinessTerminology(restaurantInfo || {});
   const isCinema = terms?.serviceModel === 'cinema';
   const isHotel = terms?.serviceModel === 'hotel';
-  const restoMobileName = restaurantInfo?.name || 'Restaurant Admin';
+  const restoMobileName = restaurantInfo?.name || 'Business Admin';
   const resolvedMobileLogo = resolveImageUrl(restaurantInfo?.logo);
-  const categoryMobileLabel = terms?.venueName || 'Restaurant';
+  const categoryMobileLabel = hasTenantIdentity ? (terms?.venueName || 'Business Portal') : 'Business Portal';
 
   useEffect(() => {
     setMobileLogoFailed(false);

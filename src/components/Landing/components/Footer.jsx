@@ -1,7 +1,13 @@
 import React from 'react';
+import { resolveImageUrl } from '../../../utils/imageHelper';
+import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
 
 export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
   const [logoErr, setLogoErr] = React.useState(false);
+
+  React.useEffect(() => {
+    setLogoErr(false);
+  }, [logoUrl]);
 
   const scrollToSection = (id) => {
     const element = document.getElementById(id);
@@ -30,16 +36,17 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
             >
               {logoUrl && !logoErr ? (
                 <img
-                  src={logoUrl}
+                  key={resolveImageUrl(logoUrl)}
+                  src={resolveImageUrl(logoUrl)}
                   alt="TouchQR Logo"
                   referrerPolicy="no-referrer"
                   onError={() => setLogoErr(true)}
                   style={{ width: '30px', height: '30px', borderRadius: '8px', objectFit: 'contain', background: '#FFF', padding: '2px', flexShrink: 0 }}
                 />
               ) : (
-                <div className="km-logo-icon">⚡</div>
+                <TqSquareBadge size={32} />
               )}
-              <span className="km-logo-text" style={{ color: '#FFF' }}>TouchQR</span>
+              <TouchQrWordmark darkBg={true} className="km-logo-text" />
               <span className="km-logo-tag">SaaS</span>
             </button>
             <p>

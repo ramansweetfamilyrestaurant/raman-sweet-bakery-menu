@@ -2,13 +2,14 @@ import React from 'react';
 import { LayoutDashboard, Store, CreditCard, Layers, Database, History, Megaphone, Settings, MessageSquare, LogOut, ChevronLeft, ChevronRight } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
 import { safeStorageGet } from '../../../utils/chunkRecovery';
+import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
 
 export default function Sidebar({ activeView, setActiveView, collapsed, setCollapsed, onLogout, logoUrl, onOpenSupport, onOpenBroadcast, badgeCounts = {} }) {
   const [logoErr, setLogoErr] = React.useState(false);
 
   const cachedLogo = safeStorageGet('touchqr_platform_logo_url') || '';
-  const effectiveLogoUrl = logoUrl || cachedLogo || '/api/r2-proxy/superadmin/branding/logo.webp';
-  const resolvedUrl = resolveImageUrl(effectiveLogoUrl);
+  const effectiveLogoUrl = typeof logoUrl === 'string' ? logoUrl.trim() : cachedLogo;
+  const resolvedUrl = effectiveLogoUrl ? resolveImageUrl(effectiveLogoUrl) : '';
 
   React.useEffect(() => {
     setLogoErr(false);
@@ -47,19 +48,12 @@ export default function Sidebar({ activeView, setActiveView, collapsed, setColla
                 }}
               />
             ) : (
-              <div style={{
-                width: '32px', height: '32px', borderRadius: '8px',
-                background: 'linear-gradient(135deg, #D4AF37 0%, #B48F27 100%)',
-                color: '#0A2315', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontWeight: 900, flexShrink: 0
-              }}>
-                👑
-              </div>
+              <TqSquareBadge size={32} />
             )}
             {!collapsed && (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: '0.95rem', fontWeight: 900, letterSpacing: '-0.3px', color: '#FFF' }}>
-                  TouchQR
+                <span style={{ fontSize: '0.95rem', fontWeight: 900, letterSpacing: '-0.3px' }}>
+                  <TouchQrWordmark darkBg={true} />
                 </span>
                 <span style={{ fontSize: '0.65rem', color: '#D4AF37', fontWeight: 800 }}>SUPER ADMIN</span>
               </div>

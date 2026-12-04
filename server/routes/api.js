@@ -137,7 +137,7 @@ function buildTenantFeaturePermissions(resto = {}, saasPlan = {}) {
     : resolveWithToggle(saasPlan.google_reviews_enabled, resto.google_reviews_enabled, planTierKey !== 'basic');
   const multiLanguageEnabled = resolveWithToggle(saasPlan.multi_language_enabled, resto.multi_language_enabled, true);
   const modifiersEnabled = resolveWithToggle(saasPlan.modifiers_enabled, resto.modifiers_enabled, true);
-  const watermarkRemovalEnabled = isComplimentary ? true : isFieldTrue(saasPlan.watermark_removal_enabled, true);
+  const watermarkRemovalEnabled = isFieldTrue(saasPlan.watermark_removal_enabled, false);
   const customDomainEnabled = isComplimentary ? true : isFieldTrue(saasPlan.custom_domain_enabled, isUnlimited);
   const analyticsExportEnabled = isComplimentary ? true : isFieldTrue(saasPlan.analytics_export_enabled, true);
   const gstInvoiceEnabled = isComplimentary ? true : isFieldTrue(saasPlan.gst_invoice_enabled, true);
@@ -444,9 +444,11 @@ router.get('/settings', async (req, res) => {
         settings[r.key] = r.value;
       }
     });
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
     res.json(settings);
   } catch (err) {
     console.error('Fetch public settings error:', err);
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
     res.json({ support_whatsapp: '919876543210' });
   }
 });
@@ -521,7 +523,7 @@ router.get('/plans', async (req, res) => {
       bluetooth_kot_enabled: isValTrue(p.bluetooth_kot_enabled, true),
       ai_review_enabled: isValTrue(p.ai_review_enabled, true),
       multi_language_enabled: isValTrue(p.multi_language_enabled, true),
-      watermark_removal_enabled: isValTrue(p.watermark_removal_enabled, true),
+      watermark_removal_enabled: isValTrue(p.watermark_removal_enabled, false),
       analytics_export_enabled: isValTrue(p.analytics_export_enabled, true),
       amenities_booking_enabled: isValTrue(p.amenities_booking_enabled, true),
       seat_runner_dispatch_enabled: isValTrue(p.seat_runner_dispatch_enabled, true),

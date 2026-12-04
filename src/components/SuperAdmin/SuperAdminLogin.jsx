@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Crown, Lock, User, ArrowLeft, ShieldAlert, Eye, EyeOff, ShieldCheck, RefreshCw } from 'lucide-react';
 import { superAdminLogin } from '../../api/client';
 import { resolveImageUrl } from '../../utils/imageHelper';
+import { TqSquareBadge, TouchQrWordmark } from '../Common/TouchQrBrandLogo';
 
 export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
   const [username, setUsername] = useState('');
@@ -136,20 +137,8 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
             />
           </div>
         ) : (
-          <div style={{
-            width: '60px',
-            height: '60px',
-            borderRadius: '16px',
-            background: 'linear-gradient(135deg, #0A2315 0%, #164E2A 100%)',
-            color: '#DFBA67',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '12px auto 14px',
-            boxShadow: '0 8px 24px rgba(10, 35, 21, 0.3)',
-            border: '2px solid #D4AF37'
-          }}>
-            <Crown size={28} color="#DFBA67" />
+          <div style={{ display: 'flex', justifyContent: 'center', margin: '12px auto 14px', filter: 'drop-shadow(0 8px 24px rgba(10, 35, 21, 0.25))' }}>
+            <TqSquareBadge size={60} />
           </div>
         )}
 
@@ -157,8 +146,8 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
           <Crown size={12} color="#DFBA67" /> SUPER ADMIN
         </div>
 
-        <h1 style={{ fontSize: '1.45rem', fontWeight: 900, color: '#0A2315', margin: '0 0 4px 0', letterSpacing: '-0.02em' }}>
-          TouchQR
+        <h1 style={{ fontSize: '1.45rem', fontWeight: 900, margin: '0 0 4px 0', letterSpacing: '-0.02em' }}>
+          <TouchQrWordmark darkBg={false} />
         </h1>
         <p style={{ fontSize: '0.82rem', color: '#64748B', margin: '0 0 16px 0', fontWeight: 600 }}>
           Multi-Business SaaS Control Center

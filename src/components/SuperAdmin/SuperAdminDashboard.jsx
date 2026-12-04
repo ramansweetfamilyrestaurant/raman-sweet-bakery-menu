@@ -7,6 +7,7 @@ import { BUSINESS_TYPES, BUSINESS_TYPE_METADATA, BUSINESS_TYPE_ALIASES, resolveB
 import { calculateTenantMrr, formatTenantPlanDisplay, isLifetimeVipTenant, isVipTenant } from '../../utils/subscriptionState';
 import { formatAuditErrorMessage, computeAuditStats } from '../../utils/auditLogHelpers';
 import { safeStorageGet, safeStorageSet, safeStorageRemove } from '../../utils/chunkRecovery';
+import { TqSquareBadge, TouchQrWordmark } from '../Common/TouchQrBrandLogo';
 import ErrorBoundary from '../ErrorBoundary';
 import GrantFreeAccessModal from './modals/GrantFreeAccessModal';
 import RevokeFreeAccessModal from './modals/RevokeFreeAccessModal';
@@ -3390,7 +3391,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                             style={{ width: '56px', height: '56px', borderRadius: '12px', objectFit: 'contain', background: '#FFF', padding: '3px', border: '1.5px solid #D4AF37', flexShrink: 0 }}
                           />
                         ) : (
-                          <div style={{ width: '56px', height: '56px', borderRadius: '12px', background: '#0A2315', color: '#DFBA67', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: '1.6rem', flexShrink: 0 }}>👑</div>
+                          <TqSquareBadge size={56} />
                         )}
                         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '4px', overflow: 'hidden' }}>
                           <strong style={{ fontSize: '0.84rem', color: 'var(--sa-text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Platform Master Logo</strong>
@@ -3712,19 +3713,17 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
               {paymentKeys.platform_logo_url && !logoErr ? (
                 <img
-                  src={resolveImageUrl(paymentKeys.platform_logo_url || '/api/r2-proxy/superadmin/branding/logo.webp')}
+                  src={resolveImageUrl(paymentKeys.platform_logo_url)}
                   alt="Super Admin Logo"
                   referrerPolicy="no-referrer"
                   onError={(e) => { e.currentTarget.onerror = null; setLogoErr(true); }}
                   style={{ width: '36px', height: '36px', borderRadius: '9px', objectFit: 'contain', background: '#FFFFFF', padding: '2px', border: '1.5px solid #DFBA67', flexShrink: 0 }}
                 />
               ) : (
-                <div style={{ width: '36px', height: '36px', borderRadius: '9px', background: 'rgba(212, 175, 55, 0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#DFBA67', border: '1px solid rgba(212, 175, 55, 0.3)', flexShrink: 0 }}>
-                  <Crown size={18} />
-                </div>
+                <TqSquareBadge size={36} />
               )}
               <div>
-                <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#FFFFFF', display: 'block', lineHeight: 1.2 }}>TouchQR Command</span>
+                <span style={{ fontSize: '0.84rem', fontWeight: 900, display: 'block', lineHeight: 1.2 }}><TouchQrWordmark darkBg={true} /> <span style={{ color: '#FFFFFF' }}>Command</span></span>
                 <span style={{ fontSize: '0.68rem', color: '#A7F3D0', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#4ADE80', display: 'inline-block' }} />
                   All Systems Operational

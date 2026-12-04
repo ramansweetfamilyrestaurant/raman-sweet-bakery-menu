@@ -3093,11 +3093,11 @@ export default function SetupView({
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <span style={{ fontSize: '1.2rem' }}>
-                    {BUSINESS_TYPE_METADATA[settingsForm.business_type || 'restaurant']?.icon || '🍽️'}
+                    {BUSINESS_TYPE_METADATA[settingsForm.business_type || restaurantInfo?.business_type]?.icon || '🏢'}
                   </span>
                   <div>
                     <strong style={{ fontSize: '0.86rem', color: '#0F172A', fontWeight: 700 }}>
-                      {BUSINESS_TYPE_METADATA[settingsForm.business_type || 'restaurant']?.label?.replace(/\s*\(.*\)/, '') || 'Restaurant'}
+                      {BUSINESS_TYPE_METADATA[settingsForm.business_type || restaurantInfo?.business_type]?.label?.replace(/\s*\(.*\)/, '') || 'Business Outlet'}
                     </strong>
                     <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>
                       Managed centrally via SuperAdmin
@@ -4338,7 +4338,7 @@ export default function SetupView({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', border: '1px solid #A7F3D0', color: '#065F46', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-                  {BUSINESS_TYPE_METADATA[settingsForm.business_type || 'restaurant']?.icon || '🏢'}
+                  {BUSINESS_TYPE_METADATA[settingsForm.business_type || restaurantInfo?.business_type]?.icon || '🏢'}
                 </div>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -4350,7 +4350,7 @@ export default function SetupView({
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A' }}>
-                  {BUSINESS_TYPE_METADATA[settingsForm.business_type || 'restaurant']?.label?.replace(/\s*\(.*\)/, '') || 'Restaurant'}
+                  {BUSINESS_TYPE_METADATA[settingsForm.business_type || restaurantInfo?.business_type]?.label?.replace(/\s*\(.*\)/, '') || 'Business Outlet'}
                 </span>
                 <Lock size={14} color="#94A3B8" />
               </div>
@@ -12958,8 +12958,8 @@ export default function SetupView({
                       fontSize: '0.84rem'
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span>{BUSINESS_TYPE_METADATA[currentBusinessType || 'restaurant']?.icon || '🏢'}</span>
-                        <span>{BUSINESS_TYPE_METADATA[currentBusinessType || 'restaurant']?.label || currentBusinessType}</span>
+                        <span>{BUSINESS_TYPE_METADATA[currentBusinessType]?.icon || '🏢'}</span>
+                        <span>{BUSINESS_TYPE_METADATA[currentBusinessType]?.label || currentBusinessType || 'Business Outlet'}</span>
                       </div>
                       <Lock size={14} color="#64748B" />
                     </div>

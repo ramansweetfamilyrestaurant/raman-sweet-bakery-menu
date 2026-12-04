@@ -1,5 +1,6 @@
 import React from 'react';
 import { X, KeyRound, Lock, ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
+import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
 
 export default function OwnerLoginModal({
   show,
@@ -113,17 +114,23 @@ export default function OwnerLoginModal({
 
         {/* Brand Icon & Header */}
         <div style={{ textAlign: 'center', marginBottom: '18px' }}>
-          <div style={{
-            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            width: '54px', height: '54px', borderRadius: '16px',
-            background: 'rgba(212, 175, 55, 0.15)', border: '1px solid #D4AF37',
-            color: '#FFD700', marginBottom: '12px'
-          }}>
-            {mode === 'forgot' ? <Lock size={26} /> : <KeyRound size={26} />}
-          </div>
+          {mode === 'forgot' ? (
+            <div style={{
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              width: '54px', height: '54px', borderRadius: '16px',
+              background: 'rgba(212, 175, 55, 0.15)', border: '1px solid #D4AF37',
+              color: '#FFD700', marginBottom: '12px'
+            }}>
+              <Lock size={26} />
+            </div>
+          ) : (
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
+              <TqSquareBadge size={54} />
+            </div>
+          )}
 
           <h2 id="owner-login-modal-title" style={{ fontSize: '1.35rem', fontWeight: 900, color: '#FFD700', margin: '0 0 6px 0', letterSpacing: '-0.3px' }}>
-            {mode === 'forgot' ? 'Reset Admin Password' : 'TouchQR Business Login'}
+            {mode === 'forgot' ? 'Reset Admin Password' : <><TouchQrWordmark darkBg={true} /> <span style={{ color: '#FFF' }}>Business Login</span></>}
           </h2>
 
           <p style={{ fontSize: '0.84rem', color: '#94A3B8', margin: 0, lineHeight: 1.4 }}>

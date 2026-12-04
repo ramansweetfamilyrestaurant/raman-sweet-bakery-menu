@@ -240,9 +240,15 @@ export async function updateTenantSettings(token, settingsData) {
   return handleResponse(res, 'Failed to update tenant settings');
 }
 
-// Helper: Compress image file on client-side before uploading (max 800px, 82% JPEG quality)
-async function compressImageFile(file) {
+// Helper: Compress raster image file on client-side before uploading (preserve SVG & transparent brand logos)
+async function compressImageFile(file, entityType = 'dishes') {
   if (!file || !file.type || !file.type.startsWith('image/')) return file;
+  const mimeLower = String(file.type).toLowerCase();
+  if (mimeLower === 'image/svg+xml') return file;
+  const isBrandAsset = entityType === 'superadmin' || entityType === 'branding' || entityType === 'logos';
+  if (isBrandAsset && (mimeLower === 'image/png' || mimeLower === 'image/webp') && Number(file.size || 0) <= 1.5 * 1024 * 1024) {
+    return file;
+  }
 
   return new Promise((resolve) => {
     const reader = new FileReader();
@@ -312,7 +318,7 @@ export async function uploadImage(file, tokenOrEntityType, entityTypeOrToken = '
 
   let processedFile = file;
   try {
-    processedFile = await compressImageFile(file);
+    processedFile = await compressImageFile(file, entityType);
   } catch (err) {
     console.warn('Image compression notice, using original file:', err.message);
   }
