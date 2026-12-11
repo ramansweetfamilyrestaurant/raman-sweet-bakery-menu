@@ -921,8 +921,8 @@ export default function AdminDashboard({
   const triggerWaiterCallNotification = (tableLabel, requestType, requestId) => {
     void showDashboardNotification(`🛎️ ${tableLabel}: STAFF CALL!`, {
       body: `Customer requested "${requestType || 'Staff Assistance'}". Click to view.`,
-      icon: '/icon-192.png',
-      badge: '/badge-96.png',
+      icon: '/icon-192.png?v=2',
+      badge: '/badge-96.png?v=2',
       tag: `waiter-call-${requestId}`,
       requireInteraction: true,
       vibrate: [300, 100, 300],
@@ -933,8 +933,8 @@ export default function AdminDashboard({
   const triggerPresenceVerificationNotification = (tableLabel, requestId) => {
     void showDashboardNotification(`🛡️ ${tableLabel}: PRESENCE VERIFICATION!`, {
       body: `Customer is requesting presence verification for ${tableLabel} (Request P-${requestId}). Click to approve.`,
-      icon: '/icon-192.png',
-      badge: '/badge-96.png',
+      icon: '/icon-192.png?v=2',
+      badge: '/badge-96.png?v=2',
       tag: `presence-${requestId}`,
       requireInteraction: true,
       vibrate: [400, 150, 400, 150, 400],
@@ -945,8 +945,8 @@ export default function AdminDashboard({
   const triggerBackgroundNotification = (count) => {
     void showDashboardNotification('🛎️ NEW LIVE ORDER RECEIVED!', {
       body: `You have ${count} active pending/kitchen order(s)! Click to view order details & print KOT.`,
-      icon: '/icon-192.png',
-      badge: '/badge-96.png',
+      icon: '/icon-192.png?v=2',
+      badge: '/badge-96.png?v=2',
       tag: 'new-order',
       requireInteraction: true,
       vibrate: [300, 100, 300, 100, 300],
@@ -957,8 +957,8 @@ export default function AdminDashboard({
   const triggerFoodPreparedNotification = (tblNum) => {
     void showDashboardNotification('🍳 FOOD PREPARED IN KITCHEN!', {
       body: `🛎️ ${tblNum} Food is Prepared in Kitchen! Ready to serve to customer.`,
-      icon: '/icon-192.png',
-      badge: '/badge-96.png',
+      icon: '/icon-192.png?v=2',
+      badge: '/badge-96.png?v=2',
       tag: 'food-prepared',
       requireInteraction: true,
       vibrate: [200, 100, 200, 100, 400],
