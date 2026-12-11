@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { X, Clock, Phone, MapPin, ShieldCheck, ExternalLink, Star, Store } from 'lucide-react';
 import { getRestaurantLogoUrl } from '../utils/imageHelper';
 import { triggerHaptic } from '../utils/haptics';
-import { sanitizeHttpUrl, openSafeExternalUrl } from '../utils/customerHelpers';
+import { sanitizeHttpUrl, openSafeExternalUrl, isFlagEnabled } from '../utils/customerHelpers';
 
 export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpenReviewModal }) {
   useEffect(() => {
@@ -24,7 +24,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
   const addressText = String(info?.address || '').trim();
   const mapsUrl = String(info?.google_maps_url || '').trim();
   const safeMapsUrl = sanitizeHttpUrl(mapsUrl);
-  const hasReviewsBtn = Boolean(info?.google_reviews_enabled);
+  const hasReviewsBtn = isFlagEnabled(info?.google_reviews_enabled, false) && Boolean(onOpenReviewModal || sanitizeHttpUrl(info?.google_review_url) || safeMapsUrl);
   const hasAnyInfo = Boolean(fssaiText || openingHoursText || phoneText || addressText || safeMapsUrl || hasReviewsBtn);
 
   const infoRowStyle = {
@@ -125,10 +125,10 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
               src={getRestaurantLogoUrl(info?.logo)}
               alt={info?.name || 'Logo'}
               onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
-              style={{ width: '44px', height: '44px', borderRadius: '50%', border: '2px solid rgba(255, 255, 255, 0.4)', objectFit: 'cover', flexShrink: 0 }}
+              style={{ width: '44px', height: '44px', borderRadius: '50%', border: '2px solid var(--gold-bright, #D4AF37)', background: 'rgba(0, 0, 0, 0.22)', objectFit: 'cover', flexShrink: 0 }}
             />
             <div style={{ minWidth: 0, flex: 1 }}>
-              <h3 style={{ fontSize: '1.08rem', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.25, margin: 0, overflowWrap: 'break-word' }}>
+              <h3 style={{ fontSize: '1.08rem', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.25, margin: 0, textTransform: 'capitalize', overflowWrap: 'break-word' }}>
                 {info?.name || (lang === 'hi' ? 'डिजिटल मेन्यू' : 'Digital Menu')}
               </h3>
               <span style={{ fontSize: '0.72rem', color: '#4ADE80', fontWeight: 700, display: 'block', marginTop: '2px', overflowWrap: 'break-word' }}>
@@ -154,7 +154,9 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
               <ShieldCheck size={22} color="#16A34A" style={{ flexShrink: 0 }} />
               <div style={{ minWidth: 0 }}>
                 <h4 style={{ fontSize: '0.80rem', fontWeight: 800, color: '#16A34A', margin: '0 0 1px 0' }}>
-                  {info?.badge ? `FSSAI Certified ${info.badge}` : (lang === 'hi' ? 'FSSAI प्रमाणित आउटलेट' : 'FSSAI Certified')}
+                  {lang === 'hi'
+                    ? (info?.badge ? `FSSAI प्रमाणित • ${info.badge}` : 'FSSAI प्रमाणित आउटलेट')
+                    : (info?.badge ? `FSSAI Certified ${info.badge}` : 'FSSAI Certified')}
                 </h4>
                 <p style={{ fontSize: '0.73rem', color: '#15803D', margin: 0, fontWeight: 600 }}>
                   {lang === 'hi' ? 'लाइसेंस नंबर:' : 'Lic No:'} {fssaiText}
@@ -192,7 +194,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                 </span>
                 <a
                   href={`tel:${phoneText}`}
-                  style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--primary-emerald)', textDecoration: 'none' }}
+                  style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--theme-price-color, var(--primary-emerald))', textDecoration: 'none' }}
                 >
                   {phoneText}
                 </a>
@@ -246,6 +248,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
             {phoneText && (
               <a
                 href={`tel:${phoneText}`}
+                className="tq-tap"
                 onClick={() => triggerHaptic('light')}
                 style={{
                   flex: '1 1 auto',
@@ -256,6 +259,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                   background: 'var(--theme-btn-gradient, var(--primary-emerald))',
                   color: 'var(--theme-btn-text, #FFFFFF)',
                   padding: '9px 14px',
+                  minHeight: '42px',
                   borderRadius: 'var(--radius-pill)',
                   fontSize: '0.80rem',
                   fontWeight: 800,
@@ -273,6 +277,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                 href={safeMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                className="tq-tap"
                 onClick={() => triggerHaptic('light')}
                 style={{
                   flex: '1 1 auto',
@@ -284,6 +289,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                   color: 'var(--text-dark, #0F172A)',
                   border: '1px solid var(--border-light, #CBD5E1)',
                   padding: '9px 14px',
+                  minHeight: '42px',
                   borderRadius: 'var(--radius-pill)',
                   fontSize: '0.80rem',
                   fontWeight: 800,
@@ -300,6 +306,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
             {hasReviewsBtn && (
               <button
                 type="button"
+                className="tq-tap"
                 onClick={() => {
                   triggerHaptic('medium');
                   if (onClose) onClose();
@@ -316,6 +323,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                   color: 'var(--dock-btn-text, #0A2315)',
                   border: 'none',
                   padding: '9px 14px',
+                  minHeight: '42px',
                   borderRadius: 'var(--radius-pill)',
                   fontSize: '0.80rem',
                   fontWeight: 900,

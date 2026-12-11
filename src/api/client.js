@@ -704,6 +704,174 @@ export async function updateOrderStatus(id, status, token, extraBody = {}) {
   return handleResponse(res, 'Failed to update order status');
 }
 
+export async function fireCinemaIntervalBatch(token, screenNumber = null) {
+  const res = await fetch(`${API_BASE}/admin/cinema/fire-interval-batch`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(screenNumber ? { screen_number: screenNumber } : {})
+  });
+  return handleResponse(res, 'Failed to fire interval batch');
+}
+
+export async function assignOrderRunner(id, runnerName, token) {
+  const res = await fetch(`${API_BASE}/admin/orders/${encodeURIComponent(id)}/assign-runner`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ runner_name: runnerName || '' })
+  });
+  return handleResponse(res, 'Failed to assign runner');
+}
+
+export async function fetchCinemaRunners(token) {
+  const res = await fetch(`${API_BASE}/admin/cinema/runners`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to load runners');
+}
+
+export async function createCinemaRunner(payload, token) {
+  const res = await fetch(`${API_BASE}/admin/cinema/runners`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload)
+  });
+  return handleResponse(res, 'Failed to create runner');
+}
+
+export async function updateCinemaRunner(id, payload, token) {
+  const res = await fetch(`${API_BASE}/admin/cinema/runners/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload)
+  });
+  return handleResponse(res, 'Failed to update runner');
+}
+
+export async function forceLogoutCinemaRunner(id, token) {
+  const res = await fetch(`${API_BASE}/admin/cinema/runners/${encodeURIComponent(id)}/logout`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to force logout runner');
+}
+
+export async function forceLogoutAllCinemaRunners(token) {
+  const res = await fetch(`${API_BASE}/admin/cinema/runners/logout-all`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to logout all runners');
+}
+
+export async function deleteCinemaRunner(id, token) {
+  const res = await fetch(`${API_BASE}/admin/cinema/runners/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to delete runner');
+}
+
+export async function verifyAdminOrderPayment(id, action, token, paymentReference = '') {
+  const res = await fetch(`${API_BASE}/admin/orders/${encodeURIComponent(id)}/verify-payment`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({
+      action: action || 'verify_upi',
+      ...(paymentReference ? { payment_reference: paymentReference } : {})
+    })
+  });
+  return handleResponse(res, 'Failed to verify payment');
+}
+
+export async function refundAdminOrder(id, { amount, reason } = {}, token) {
+  const res = await fetch(`${API_BASE}/admin/orders/${encodeURIComponent(id)}/refund`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({
+      ...(amount !== undefined && amount !== null && amount !== '' ? { amount: Number(amount) } : {}),
+      reason: String(reason || '').trim()
+    })
+  });
+  return handleResponse(res, 'Failed to process PhonePe refund');
+}
+
+export async function submitCustomerUpiReference(orderId, paymentReference, slug, trackingToken) {
+  const res = await fetch(`${API_BASE}/orders/${encodeURIComponent(orderId)}/upi-reference`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(trackingToken ? { 'X-Order-Tracking-Token': trackingToken } : {})
+    },
+    body: JSON.stringify({
+      slug,
+      payment_reference: paymentReference
+    })
+  });
+  return handleResponse(res, 'Failed to submit UPI reference');
+}
+
+export async function createCustomerPgOrder(orderId, slug, trackingToken, returnUrl = '') {
+  const res = await fetch(`${API_BASE}/payment/customer-order/create`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(trackingToken ? { 'X-Order-Tracking-Token': trackingToken } : {})
+    },
+    body: JSON.stringify({
+      order_id: orderId,
+      slug,
+      ...(returnUrl ? { return_url: returnUrl } : {})
+    })
+  });
+  return handleResponse(res, 'Failed to initiate online payment');
+}
+
+export async function verifyCustomerPgOrder(orderId, slug, trackingToken) {
+  const res = await fetch(`${API_BASE}/payment/customer-order/verify`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(trackingToken ? { 'X-Order-Tracking-Token': trackingToken } : {})
+    },
+    body: JSON.stringify({
+      order_id: orderId,
+      slug
+    })
+  });
+  return handleResponse(res, 'Failed to verify online payment');
+}
+
+export async function fetchAdminPhonePeSettings(token) {
+  const res = await fetch(`${API_BASE}/admin/phonepe-settings`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to load PhonePe settings');
+}
+
+export async function updateAdminPhonePeSettings(token, payload) {
+  const res = await fetch(`${API_BASE}/admin/phonepe-settings`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(payload || {})
+  });
+  return handleResponse(res, 'Failed to save PhonePe settings');
+}
+
 export async function trackOrderStatus(id, slug = '', trackingToken = '', observerToken = '') {
   const cleanId = encodeURIComponent(id);
   const cleanSlug = slug ? String(slug).trim().toLowerCase() : '';
@@ -711,10 +879,14 @@ export async function trackOrderStatus(id, slug = '', trackingToken = '', observ
     ? `${API_BASE}/orders/track/${cleanId}?slug=${encodeURIComponent(cleanSlug)}`
     : `${API_BASE}/orders/track/${cleanId}`;
   const headers = {};
+  const activeTrackingOrderMatch = cleanSlug
+    ? safeStorageGet(`tq_active_tracking_order_${cleanSlug}`, '', 'session')
+    : '';
+  const canUseFallbackActiveTrackingTok = !activeTrackingOrderMatch || String(activeTrackingOrderMatch) === String(id);
   const storedToken =
     safeStorageGet(`tq_track_${id}`, '', 'session') ||
     safeStorageGet(`tq_track_${id}`, '', 'local') ||
-    (cleanSlug ? safeStorageGet(`tq_active_tracking_token_${cleanSlug}`, '', 'session') : '') ||
+    (cleanSlug && canUseFallbackActiveTrackingTok ? safeStorageGet(`tq_active_tracking_token_${cleanSlug}`, '', 'session') : '') ||
     '';
   const storedObserverToken =
     safeStorageGet(`tq_obs_${id}`, '', 'session') ||
@@ -766,6 +938,7 @@ export async function subscribeOrderLiveStream({
   trackingToken = '',
   observerToken = '',
   signal,
+  onOpen,
   onEvent
 } = {}) {
   if (!slug || (!orderId && (!tableNumber || !tableToken)) || typeof fetch !== 'function') {
@@ -797,6 +970,9 @@ export async function subscribeOrderLiveStream({
     }
     if (!res.ok || !res.body || typeof res.body.getReader !== 'function') {
       return { ok: false, status: res.status };
+    }
+    if (typeof onOpen === 'function') {
+      try { onOpen(); } catch { }
     }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -1265,6 +1441,45 @@ export async function deleteCinemaSeat(token, seatId) {
     headers: { Authorization: `Bearer ${token}` }
   });
   return handleResponse(res, 'Failed to delete cinema seat');
+}
+
+export async function updateCinemaSeat(token, seatId, data) {
+  const res = await fetch(`${API_BASE}/admin/cinema/seats/${encodeURIComponent(seatId)}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(data || {})
+  });
+  return handleResponse(res, 'Failed to update cinema seat');
+}
+
+export async function fetchCinemaShows(token) {
+  const res = await fetch(`${API_BASE}/admin/cinema/shows`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to fetch cinema shows');
+}
+
+export async function createCinemaShow(token, data) {
+  const res = await fetch(`${API_BASE}/admin/cinema/shows`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(data || {})
+  });
+  return handleResponse(res, 'Failed to create cinema show');
+}
+
+export async function deleteCinemaShow(token, showId) {
+  const res = await fetch(`${API_BASE}/admin/cinema/shows/${encodeURIComponent(showId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to delete cinema show');
 }
 
 // ========== OFFERS & PROMOTIONS CLIENT API ==========

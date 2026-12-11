@@ -1,11 +1,11 @@
 import React from 'react';
-import { ChevronRight } from 'lucide-react';
 import { getDishImageUrl } from '../utils/imageHelper';
 import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { getValidDishModifiers } from '../utils/billingHelper';
 import { triggerHaptic } from '../utils/haptics';
-import { isFlagEnabled } from '../utils/customerHelpers';
+import { isFlagEnabled, stripBadgeEmojis } from '../utils/customerHelpers';
 import { normalizeDishDietType } from '../utils/dietHelper';
+import DietBadgeIcon from './Common/DietBadgeIcon';
 
 const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUpdateCartQuantity, cartItems = [], dishCartItems = null, currencySymbol = '₹', lang = 'en', filtersVisibility, modifiersEnabled = true }) {
   const symbol = getCurrencySymbol(currencySymbol);
@@ -88,7 +88,7 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
               textAlign: 'center',
               fontSize: '0.72rem',
               fontWeight: 900,
-              color: isSecondary ? '#B45309' : 'var(--theme-price-color, var(--primary-emerald, #10B981))'
+              color: isSecondary ? 'var(--accent-round-title, #B45309)' : 'var(--theme-price-color, var(--primary-emerald, #10B981))'
             }}
           >
             {qty}
@@ -105,8 +105,8 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
               background: isSecondary
                 ? 'var(--theme-btn-secondary-bg, linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%))'
                 : 'var(--theme-btn-gradient, linear-gradient(135deg, #10B981 0%, #059669 100%))',
-              color: isSecondary ? '#92400E' : 'var(--theme-btn-text, #FFFFFF)',
-              border: 'none',
+              color: isSecondary ? 'var(--theme-text-primary, #92400E)' : 'var(--theme-btn-text, #FFFFFF)',
+              border: isSecondary ? '1px solid var(--theme-card-border, #F59E0B)' : 'none',
               width: '20px',
               height: '20px',
               padding: 0,
@@ -138,11 +138,11 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
             : 'var(--theme-btn-gradient, linear-gradient(135deg, var(--primary-emerald) 0%, var(--gold-primary) 100%))',
           color: isSecondary ? 'var(--theme-text-primary, #92400E)' : 'var(--theme-btn-text, #FFFFFF)',
           border: isSecondary ? '1px solid var(--theme-card-border, #F59E0B)' : 'none',
-          padding: hasHalfPrice ? '5px 11px' : '5px 14px',
-          minHeight: '30px',
+          padding: hasHalfPrice ? '3px 8px' : '4px 11px',
+          minHeight: '26px',
           whiteSpace: 'nowrap',
           borderRadius: 'var(--radius-pill)',
-          fontSize: hasHalfPrice ? '0.7rem' : '0.74rem',
+          fontSize: hasHalfPrice ? '0.65rem' : '0.70rem',
           fontWeight: 900,
           cursor: 'pointer',
           boxShadow: isSecondary ? 'var(--theme-shadow, 0 2px 8px rgba(0, 0, 0, 0.15))' : 'var(--theme-shadow, 0 3px 10px rgba(0, 0, 0, 0.25))',
@@ -191,7 +191,7 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
       <div style={{
         position: 'relative',
         width: '100%',
-        paddingTop: '60%',
+        paddingTop: '72%',
         backgroundColor: 'var(--bg-secondary)',
         overflow: 'hidden'
       }}>
@@ -214,170 +214,91 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
           }}
         />
 
-        {/* Ultra-Clean Non-Overlapping Badges Overlay */}
-        <div style={{
-          position: 'absolute',
-          top: '6px',
-          left: '6px',
-          right: '6px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '4px',
-          zIndex: 5,
-          pointerEvents: 'none'
-        }}>
-          {/* Dynamic Dietary Badge */}
+        {/* Clean Top-Left Offer / Bestseller Badge Only */}
+        {((dish.offer_badge || dish.offer?.offer_badge) && hasValidFullOffer || dish.badge) && (
           <div style={{
-            background: 'rgba(255, 255, 255, 0.96)',
-            border: isNonVeg ? '1px solid #DC2626' : isEgg ? '1px solid #D97706' : '1px solid var(--veg-green)',
-            borderRadius: 'var(--radius-pill)',
-            padding: '1.5px 5px',
-            display: 'inline-flex',
+            position: 'absolute',
+            top: '6px',
+            left: '6px',
+            right: '6px',
+            display: 'flex',
             alignItems: 'center',
-            gap: '3px',
-            boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
-            whiteSpace: 'nowrap',
-            maxWidth: '50%'
+            gap: '4px',
+            zIndex: 5,
+            pointerEvents: 'none'
           }}>
-            <span style={{
-              width: '7px',
-              height: '7px',
-              border: isNonVeg ? '1.5px solid #DC2626' : isEgg ? '1.5px solid #D97706' : '1.5px solid var(--veg-green)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: '2px',
-              padding: '1px'
-            }}>
-              <span style={{
-                width: '3.5px',
-                height: '3.5px',
-                borderRadius: '50%',
-                background: isNonVeg ? '#DC2626' : isEgg ? '#D97706' : 'var(--veg-green)'
-              }} />
-            </span>
-            <span style={{
-              fontSize: '0.62rem',
-              fontWeight: 800,
-              color: isNonVeg ? '#991B1B' : isEgg ? '#92400E' : 'var(--primary-dark-green)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.2px'
-            }}>
-              {isNonVeg ? (lang === 'hi' ? 'नॉन-वेज' : 'Non-Veg') : isEgg ? (lang === 'hi' ? 'एग' : 'Egg') : (lang === 'hi' ? 'वेज' : 'Veg')}
-            </span>
-          </div>
-
-          {/* Special Offer Badge */}
-          {(dish.offer_badge || dish.offer?.offer_badge) && hasValidFullOffer && (
-            <div style={{
-              background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
-              color: '#B45309',
-              border: '1px solid #F59E0B',
-              borderRadius: 'var(--radius-pill)',
-              padding: '2px 7px',
-              fontSize: '0.62rem',
-              fontWeight: 900,
-              boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
-              display: 'inline-block',
-              maxWidth: '48%',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap'
-            }}>
-              🔥 {dish.offer_badge || dish.offer?.offer_badge}
-            </div>
-          )}
-
-          {/* Customizable / Add-ons Badge */}
-          {(hasModifiers || hasHalfPrice) && !((dish.offer_badge || dish.offer?.offer_badge) && hasValidFullOffer) && filtersVisibility?.customizable !== false && (
-            <div style={{
-              background: 'var(--theme-badge-bg, rgba(255, 255, 255, 0.95))',
-              color: 'var(--theme-badge-text, var(--primary-emerald, #0A2315))',
-              border: '1px solid var(--theme-card-border, var(--border-light, rgba(0, 0, 0, 0.15)))',
-              borderRadius: 'var(--radius-pill)',
-              padding: '2px 7px',
-              fontSize: '0.62rem',
-              fontWeight: 800,
-              boxShadow: '0 2px 6px rgba(0,0,0,0.12)',
-              letterSpacing: '0.2px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '2px',
-              maxWidth: '48%',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap'
-            }}>
-              ✨ {lang === 'hi' ? 'कस्टमाइज़ेबल' : 'Customizable'}
-            </div>
-          )}
-
-          {/* Dynamic Custom Special Badge (Must Try, Bestseller, etc.) */}
-          {dish.badge && (() => {
-            const lower = dish.badge.toLowerCase();
-            let bg = 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)';
-            let color = '#92400E';
-            let border = '1px solid #D97706';
-            let icon = '🏷️';
-            
-            if (lower.includes('bestseller')) {
-              bg = 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)';
-              color = '#B45309';
-              border = '1px solid #F59E0B';
-              icon = '🔥';
-            } else if (lower.includes('must try') || lower.includes('musttry')) {
-              if (filtersVisibility?.must_try === false) return null;
-              bg = 'linear-gradient(135deg, #FEF2F2 0%, #FEE2E2 100%)';
-              color = '#B91C1C';
-              border = '1px solid #EF4444';
-              icon = '⭐';
-            } else if (lower.includes('special') || lower.includes('chef')) {
-              if (filtersVisibility?.special === false) return null;
-              bg = 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)';
-              color = '#4338CA';
-              border = '1px solid #6366F1';
-              icon = '✨';
-            } else if (lower.includes('combo')) {
-              if (filtersVisibility?.combo === false) return null;
-              bg = 'linear-gradient(135deg, #F3E8FF 0%, #E9D5FF 100%)';
-              color = '#6B21A8';
-              border = '1px solid #A855F7';
-              icon = '🍕';
-            } else if (lower.includes('100') || lower.includes('under')) {
-              if (filtersVisibility?.under100 === false) return null;
-              bg = 'linear-gradient(135deg, #F0FDF4 0%, #DCFCE7 100%)';
-              color = '#15803D';
-              border = '1px solid #22C55E';
-              icon = '⚡';
-            }
-
-            return (
+            {(dish.offer_badge || dish.offer?.offer_badge) && hasValidFullOffer && (
               <div style={{
-                background: bg,
-                color: color,
-                border: border,
+                background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
+                color: '#B45309',
+                border: '1px solid #F59E0B',
                 borderRadius: 'var(--radius-pill)',
                 padding: '1.5px 6px',
-                fontSize: '0.56rem',
+                fontSize: '0.58rem',
                 fontWeight: 900,
-                boxShadow: '0 2px 6px rgba(0,0,0,0.12)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '2px',
-                whiteSpace: 'nowrap',
-                maxWidth: '50%',
+                boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
+                maxWidth: '100%',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
-                marginLeft: 'auto'
+                whiteSpace: 'nowrap'
               }}>
-                <span style={{ fontSize: '0.62rem' }}>{icon}</span>
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{dish.badge}</span>
+                {stripBadgeEmojis(dish.offer_badge || dish.offer?.offer_badge)}
               </div>
-            );
-          })()}
-        </div>
+            )}
+
+            {!((dish.offer_badge || dish.offer?.offer_badge) && hasValidFullOffer) && dish.badge && (() => {
+              const lower = dish.badge.toLowerCase();
+              let bg = 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)';
+              let color = '#92400E';
+              let border = '1px solid #D97706';
+
+              if (lower.includes('bestseller')) {
+                bg = 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)';
+                color = '#B45309';
+                border = '1px solid #F59E0B';
+              } else if (lower.includes('must try') || lower.includes('musttry')) {
+                if (filtersVisibility?.must_try === false) return null;
+                bg = 'linear-gradient(135deg, #FEF2F2 0%, #FEE2E2 100%)';
+                color = '#B91C1C';
+                border = '1px solid #EF4444';
+              } else if (lower.includes('special') || lower.includes('chef')) {
+                if (filtersVisibility?.special === false) return null;
+                bg = 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)';
+                color = '#4338CA';
+                border = '1px solid #6366F1';
+              } else if (lower.includes('combo')) {
+                if (filtersVisibility?.combo === false) return null;
+                bg = 'linear-gradient(135deg, #F3E8FF 0%, #E9D5FF 100%)';
+                color = '#6B21A8';
+                border = '1px solid #A855F7';
+              } else if (lower.includes('100') || lower.includes('under')) {
+                if (filtersVisibility?.under100 === false) return null;
+                bg = 'linear-gradient(135deg, #F0FDF4 0%, #DCFCE7 100%)';
+                color = '#15803D';
+                border = '1px solid #22C55E';
+              }
+
+              return (
+                <div style={{
+                  background: bg,
+                  color: color,
+                  border: border,
+                  borderRadius: 'var(--radius-pill)',
+                  padding: '1.5px 6px',
+                  fontSize: '0.58rem',
+                  fontWeight: 900,
+                  boxShadow: '0 2px 6px rgba(0,0,0,0.12)',
+                  whiteSpace: 'nowrap',
+                  maxWidth: '100%',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}>
+                  {stripBadgeEmojis(dish.badge)}
+                </div>
+              );
+            })()}
+          </div>
+        )}
 
         {!isAvailable && (
           <div style={{
@@ -404,7 +325,7 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
 
       {/* Card Details */}
       <div style={{
-        padding: '16px',
+        padding: '10px',
         display: 'flex',
         flexDirection: 'column',
         flexGrow: 1,
@@ -413,64 +334,30 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
         <div>
           <div style={{
             display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: '8px',
-            marginBottom: '6px'
+            alignItems: 'center',
+            gap: '6px',
+            marginBottom: '4px'
           }}>
-            <h3 style={{
-              fontSize: '1.08rem',
-              fontWeight: 700,
-              color: 'var(--text-dark)',
-              lineHeight: 1.25,
-              minWidth: 0,
-              flex: 1,
-              overflowWrap: 'break-word',
-              margin: 0
-            }}>
-              {displayName}
-            </h3>
-
-            {dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price) ? (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '1px', flexShrink: 0 }}>
-                <span style={{
-                  fontSize: '0.96rem',
-                  fontWeight: 900,
-                  color: 'var(--theme-price-color, var(--primary-emerald, #059669))',
-                  whiteSpace: 'nowrap',
-                  lineHeight: 1.15
-                }}>
-                  {symbol}{formatPriceNumber(dish.offer_price)}
-                </span>
-                <span style={{
-                  fontSize: '0.70rem',
-                  color: '#94A3B8',
-                  textDecoration: 'line-through',
-                  fontWeight: 600,
-                  lineHeight: 1.1
-                }}>
-                  {symbol}{formatPriceNumber(dish.price)}
-                </span>
-              </div>
-            ) : (
-              <span style={{
-                fontSize: '0.96rem',
-                fontWeight: 900,
-                color: 'var(--theme-price-color, var(--text-dark))',
-                whiteSpace: 'nowrap',
-                lineHeight: 1.2,
-                flexShrink: 0
-              }}>
-                {symbol}{formatPriceNumber(dish.price)}
-              </span>
-            )}
+            <DietBadgeIcon dietType={dish.type} lang={lang} size={14} />
           </div>
+          <h3 style={{
+            fontSize: '0.88rem',
+            fontWeight: 800,
+            color: 'var(--text-dark)',
+            lineHeight: 1.25,
+            textTransform: 'capitalize',
+            overflowWrap: 'break-word',
+            margin: '0 0 4px 0'
+          }}>
+            {displayName}
+          </h3>
 
           {displayDesc && (
             <p style={{
-              fontSize: '0.82rem',
+              fontSize: '0.72rem',
               color: 'var(--text-muted)',
-              lineHeight: 1.45,
+              lineHeight: 1.35,
+              margin: '0 0 4px 0',
               display: '-webkit-box',
               WebkitLineClamp: 2,
               WebkitBoxOrient: 'vertical',
@@ -482,30 +369,55 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
         </div>
 
         <div style={{
-          marginTop: '12px',
-          paddingTop: '10px',
+          marginTop: '8px',
+          paddingTop: '8px',
           borderTop: '1px solid var(--theme-divider, var(--border-light))',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: '8px'
+          gap: '6px'
         }}>
-          <span style={{
-            fontSize: '0.72rem',
-            fontWeight: 700,
-            color: 'var(--primary-emerald)'
-          }}>
-            {hasHalfPrice
-              ? `${(dish.portion_half_label && dish.portion_half_label !== 'Half' && dish.portion_half_label !== 'Half Portion') ? dish.portion_half_label.replace(/\s*portion$/i, '').trim() : (lang === 'hi' ? 'हाफ' : 'Half')} ${symbol}${formatPriceNumber(dish.price_half)} | ${(dish.portion_full_label && dish.portion_full_label !== 'Full' && dish.portion_full_label !== 'Full Portion') ? dish.portion_full_label.replace(/\s*portion$/i, '').trim() : (lang === 'hi' ? 'फुल' : 'Full')} ${symbol}${formatPriceNumber(dish.offer_price !== undefined && dish.offer_price !== null && dish.offer_price !== '' && Number(dish.offer_price) >= 0 && Number(dish.offer_price) < Number(dish.price) ? dish.offer_price : dish.price)}`
-              : (dish.portion && !dish.portion.toLowerCase().includes('portion') ? dish.portion : '')}
-          </span>
+          {hasValidFullOffer ? (
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', flexShrink: 0 }}>
+              <span style={{
+                fontSize: '0.84rem',
+                fontWeight: 700,
+                color: 'var(--theme-price-color, var(--primary-emerald, #059669))',
+                whiteSpace: 'nowrap',
+                lineHeight: 1.15
+              }}>
+                {symbol}{formatPriceNumber(dish.offer_price)}
+              </span>
+              <span style={{
+                fontSize: '0.68rem',
+                color: '#94A3B8',
+                textDecoration: 'line-through',
+                fontWeight: 500,
+                lineHeight: 1.1
+              }}>
+                {symbol}{formatPriceNumber(dish.price)}
+              </span>
+            </div>
+          ) : (
+            <span style={{
+              fontSize: '0.84rem',
+              fontWeight: 700,
+              color: 'var(--theme-price-color, var(--text-dark))',
+              whiteSpace: 'nowrap',
+              lineHeight: 1.2,
+              flexShrink: 0
+            }}>
+              {symbol}{formatPriceNumber(hasHalfPrice ? dish.price_half : dish.price)}
+            </span>
+          )}
 
           <span style={{
             display: 'inline-flex',
             alignItems: 'center',
             flexWrap: 'wrap',
-            gap: '6px'
+            gap: '4px',
+            marginLeft: 'auto'
           }}>
             {onAddToCart && isAvailable && (
               hasHalfPrice ? (
@@ -517,17 +429,6 @@ const DishCard = React.memo(function DishCard({ dish, onClick, onAddToCart, onUp
                 renderCartAction('full', lang === 'hi' ? '+ जोड़ें' : '+ Add', false)
               )
             )}
-
-            <span style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '2px',
-              fontSize: '0.74rem',
-              fontWeight: 700,
-              color: 'var(--primary-emerald)'
-            }}>
-              {lang === 'hi' ? 'देखें' : 'View'} <ChevronRight size={14} />
-            </span>
           </span>
         </div>
       </div>

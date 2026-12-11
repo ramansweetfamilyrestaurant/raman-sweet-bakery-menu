@@ -28,9 +28,9 @@ test('🛡️ Customer Review Modal & Smart Reputation Audit Suite', async (t) =
     assert.ok(modalSource.includes('document.body.style.overflow = originalOverflow'), 'Must restore body scroll on unmount');
   });
 
-  await t.test('4. CustomerReviewModal includes 1-2 star negative review safeguard to protect Google rating', () => {
-    assert.ok(modalSource.includes('isNegativeRating'), 'Must detect negative rating (<= 2 stars)');
-    assert.ok(modalSource.includes('handleWhatsAppManager'), 'Must route 1-2 star feedback privately to WhatsApp/Manager');
+  await t.test('4. CustomerReviewModal includes 1-3 star private feedback safeguard to protect Google rating', () => {
+    assert.ok(modalSource.includes('isNegativeRating'), 'Must detect low rating (1-3 stars)');
+    assert.ok(modalSource.includes('handleSubmitPrivateFeedback'), 'Must route 1-3 star feedback to anonymous Private Feedback endpoint');
   });
 
   await t.test('5. App.jsx passes lang prop to CustomerReviewModal', () => {

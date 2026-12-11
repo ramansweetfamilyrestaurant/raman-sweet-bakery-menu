@@ -1,11 +1,90 @@
 import React, { useEffect } from 'react';
-import LegalPageLayout from './LegalPageLayout';
+import LegalPageLayout, { useMerchantLegalInfo } from './LegalPageLayout';
 
 export default function RefundPolicy({ onOpenLogin, onStartTrial }) {
+  const { merchantInfo, loadingMerchant, merchantError, hasSlug } = useMerchantLegalInfo('Refund & Cancellation Policy');
+
   useEffect(() => {
-    document.title = 'TouchQR - Refund & Cancellation Policy';
+    if (!hasSlug && !merchantInfo) {
+      document.title = 'TouchQR - Refund & Cancellation Policy';
+    }
     window.scrollTo(0, 0);
-  }, []);
+  }, [hasSlug, merchantInfo]);
+
+  if (hasSlug && (loadingMerchant || merchantError)) {
+    return (
+      <LegalPageLayout
+        title="Refund & Cancellation Policy"
+        onOpenLogin={onOpenLogin}
+        onStartTrial={onStartTrial}
+        merchantInfo={merchantInfo}
+        loadingMerchant={loadingMerchant}
+        merchantError={merchantError}
+        hasSlug={hasSlug}
+      />
+    );
+  }
+
+  if (merchantInfo) {
+    const bizName = merchantInfo.name;
+    const merchantToc = [
+      { id: 'order-cancellation', title: 'Order Cancellation Policy' },
+      { id: 'refund-eligibility', title: 'Refund Eligibility' },
+      { id: 'refund-timeline', title: 'Refund Timeline & Mode' },
+      { id: 'non-refundable', title: 'Non-Refundable Cases' },
+      { id: 'merchant-contact', title: 'Merchant Support Contact' }
+    ];
+    return (
+      <LegalPageLayout
+        title="Refund & Cancellation Policy"
+        categoryBadge="ORDER REFUND POLICY"
+        lastUpdated="December 2026"
+        tocItems={merchantToc}
+        onOpenLogin={onOpenLogin}
+        onStartTrial={onStartTrial}
+        merchantInfo={merchantInfo}
+      >
+        <section id="order-cancellation" className="km-legal-section">
+          <h2 className="km-legal-h2">1. Order Cancellation Policy</h2>
+          <p className="km-legal-p">
+            Orders placed with <strong>{bizName}</strong> can only be cancelled before kitchen preparation begins. Once items are accepted and marked for preparation, cancellation is subject to kitchen discretion.
+          </p>
+        </section>
+        <section id="refund-eligibility" className="km-legal-section">
+          <h2 className="km-legal-h2">2. Refund Eligibility</h2>
+          <p className="km-legal-p">
+            Full or partial refunds are issued by <strong>{bizName}</strong> in the following cases:
+          </p>
+          <ul className="km-legal-ul">
+            <li>Ordered item is out of stock or unavailable after online payment.</li>
+            <li>Order is cancelled by the merchant or show/service is cancelled.</li>
+            <li>Duplicate payment was debited due to a payment gateway or network issue.</li>
+            <li>Wrong or missing items reported immediately upon delivery at your seat, table, or room.</li>
+          </ul>
+        </section>
+        <section id="refund-timeline" className="km-legal-section">
+          <h2 className="km-legal-h2">3. Refund Timeline &amp; Mode</h2>
+          <p className="km-legal-p">
+            Approved refunds for prepaid online payments (PhonePe / UPI / Card) are processed back to the <strong>original payment method</strong> within <strong>5–7 business days</strong>, subject to your bank or UPI provider’s settlement timeline.
+          </p>
+        </section>
+        <section id="non-refundable" className="km-legal-section">
+          <h2 className="km-legal-h2">4. Non-Refundable Cases</h2>
+          <p className="km-legal-p">
+            Orders already prepared and delivered to the verified seat/table/room, or where the customer is unavailable at the delivery location during service, are generally non-refundable.
+          </p>
+        </section>
+        <section id="merchant-contact" className="km-legal-section">
+          <h2 className="km-legal-h2">5. Merchant Support Contact</h2>
+          <p className="km-legal-p">
+            For any order cancellation or refund queries, please contact <strong>{bizName}</strong> directly
+            {merchantInfo.phone ? ` at ${merchantInfo.phone}` : ''}
+            {merchantInfo.address ? ` (${merchantInfo.address})` : ''}.
+          </p>
+        </section>
+      </LegalPageLayout>
+    );
+  }
 
   const tocItems = [
     { id: 'free-trial', title: '16-Day Free Trial Policy' },

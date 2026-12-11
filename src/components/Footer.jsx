@@ -1,6 +1,7 @@
 import React from 'react';
 import { Phone, Clock, MapPin, ShieldCheck } from 'lucide-react';
-import { TqSquareBadge, TouchQrWordmark } from './Common/TouchQrBrandLogo';
+import { TouchQrWordmark } from './Common/TouchQrBrandLogo';
+import { isFlagEnabled } from '../utils/customerHelpers';
 
 export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewModal }) {
   const isHi = lang === 'hi';
@@ -9,8 +10,8 @@ export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewMod
     <footer style={{
       background: 'var(--footer-gradient, linear-gradient(180deg, #05140B 0%, #0A2315 100%))',
       color: '#FFFFFF',
-      marginTop: '40px',
-      padding: '40px 20px calc(136px + env(safe-area-inset-bottom, 0px))',
+      marginTop: '32px',
+      padding: '28px 18px calc(132px + env(safe-area-inset-bottom, 0px))',
       borderTop: '3px solid var(--gold-bright)'
     }}>
       <div style={{
@@ -20,22 +21,24 @@ export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewMod
         flexDirection: 'column',
         alignItems: 'center',
         textAlign: 'center',
-        gap: '16px'
+        gap: '14px'
       }}>
         <div>
           <h3 style={{
-            fontSize: '1.4rem',
+            fontSize: '1.3rem',
             fontWeight: 800,
             color: '#FFFFFF',
+            textTransform: 'capitalize',
             marginBottom: '4px'
           }}>
             {info?.name || 'Digital Menu'}
           </h3>
           {info?.tagline && (
             <p style={{
-              fontSize: '0.84rem',
-              color: '#A7F3D0',
-              fontWeight: 600
+              fontSize: '0.82rem',
+              color: 'var(--gold-bright, #FDE68A)',
+              fontWeight: 600,
+              margin: 0
             }}>
               {info.tagline}
             </p>
@@ -79,7 +82,7 @@ export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewMod
           </div>
         )}
 
-        {Boolean(info?.google_reviews_enabled) && onOpenReviewModal && (
+        {isFlagEnabled(info?.google_reviews_enabled, false) && onOpenReviewModal && (
           <button
             type="button"
             onClick={onOpenReviewModal}
@@ -99,31 +102,58 @@ export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewMod
               marginTop: '4px'
             }}
           >
-            ⭐ {isHi ? 'गूगल पर हमें रेट और रिव्यू दें' : 'Rate & Review Us on Google'}
+            {isHi ? 'गूगल पर हमें रेट और रिव्यू दें' : 'Rate & Review Us on Google'}
           </button>
         )}
 
         <div style={{
-          width: '60px',
-          height: '1px',
-          background: 'rgba(255, 255, 255, 0.3)',
-          margin: '4px 0'
-        }} />
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'center',
+          alignItems: 'center',
+          gap: '8px 10px',
+          fontSize: '0.74rem',
+          fontWeight: 600,
+          color: 'rgba(255, 255, 255, 0.78)',
+          marginTop: '2px'
+        }}>
+          {(() => {
+            const slugQuery = info?.slug ? `?slug=${encodeURIComponent(String(info.slug).trim())}` : '';
+            const linkStyle = { color: 'inherit', textDecoration: 'none' };
+            return (
+              <>
+                <a href={`/privacy-policy${slugQuery}`} target="_blank" rel="noopener noreferrer" style={linkStyle}>
+                  {isHi ? 'प्राइवेसी पॉलिसी' : 'Privacy Policy'}
+                </a>
+                <span style={{ opacity: 0.4 }}>•</span>
+                <a href={`/terms-of-service${slugQuery}`} target="_blank" rel="noopener noreferrer" style={linkStyle}>
+                  {isHi ? 'नियम व शर्तें' : 'Terms of Service'}
+                </a>
+                <span style={{ opacity: 0.4 }}>•</span>
+                <a href={`/refund-policy${slugQuery}`} target="_blank" rel="noopener noreferrer" style={linkStyle}>
+                  {isHi ? 'रिफंड पॉलिसी' : 'Refund Policy'}
+                </a>
+                <span style={{ opacity: 0.4 }}>•</span>
+                <a href={`/contact${slugQuery}`} target="_blank" rel="noopener noreferrer" style={linkStyle}>
+                  {isHi ? 'संपर्क करें' : 'Contact Us'}
+                </a>
+              </>
+            );
+          })()}
+        </div>
 
         <div style={{
           width: '100%',
           textAlign: 'center',
-          fontSize: '0.78rem',
+          fontSize: '0.76rem',
           color: 'rgba(255, 255, 255, 0.6)'
         }}>
-          <div>© {new Date().getFullYear()} {info?.name || (isHi ? 'डिजिटल मेनू' : 'Digital Menu')}. {isHi ? 'सर्वाधिकार सुरक्षित।' : 'All rights reserved.'}</div>
+          <div style={{ textTransform: 'capitalize' }}>© {new Date().getFullYear()} {info?.name || (isHi ? 'डिजिटल मेनू' : 'Digital Menu')}. {isHi ? 'सर्वाधिकार सुरक्षित।' : 'All rights reserved.'}</div>
           {!info?.watermark_removal_enabled && (
-            <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(255,255,255,0.12)', fontSize: '0.75rem', color: 'rgba(255,255,255,0.75)' }}>
-              <a href="/" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: 'rgba(255,255,255,0.88)', fontWeight: 700, textDecoration: 'none' }}>
-                <span style={{ fontStyle: 'italic' }}>{isHi ? 'संचालित:' : 'Powered by'}</span>
-                <TqSquareBadge size={18} />
+            <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(255,255,255,0.12)', fontSize: '0.74rem', color: 'rgba(255,255,255,0.72)' }}>
+              <a href="/" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '5px', color: 'rgba(255,255,255,0.88)', fontWeight: 700, textDecoration: 'none' }}>
+                <span style={{ fontWeight: 500, color: 'rgba(255,255,255,0.68)' }}>{isHi ? 'संचालित:' : 'Powered by'}</span>
                 <TouchQrWordmark darkBg={true} style={{ fontSize: '0.82rem' }} />
-                <span style={{ color: '#94A3B8', fontWeight: 600 }}>— Smart Digital Menu & QR Platform</span>
               </a>
             </div>
           )}

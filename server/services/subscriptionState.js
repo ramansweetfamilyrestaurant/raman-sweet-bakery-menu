@@ -2,6 +2,53 @@ import { resolveBusinessProfile, getAvailableSpaceTypesForBusiness } from '../co
 import { classifyPlanTier, resolvePlanAllowedThemes } from '../config/themes.js';
 
 /**
+ * Maps a tenant's raw plan_tier + industry vertical to the canonical saas_plans.key
+ * (matching SuperAdmin SaaS Plans Matrix grouping for Hotels, Cinemas & VIP tenants).
+ */
+export function resolveEffectiveSaasPlanKey(resto = {}) {
+  const rawTier = String(resto?.plan_tier || 'pro').toLowerCase().trim() || 'pro';
+  const profile = resolveBusinessProfile(resto || {});
+  const sModel = String(profile.service_model || '').toLowerCase();
+  const isHotel = sModel === 'hotel';
+  const isCinema = sModel === 'cinema';
+
+  if (isHotel && !rawTier.startsWith('hotel_')) {
+    if (rawTier === 'basic') return 'hotel_basic';
+    if (rawTier === 'pro') return 'hotel_pro';
+    if (rawTier === 'enterprise' || rawTier.includes('vip')) return 'hotel_enterprise';
+  }
+  if (isCinema && !rawTier.startsWith('cinema_')) {
+    if (rawTier === 'basic') return 'cinema_basic';
+    if (rawTier === 'pro') return 'cinema_pro';
+    if (rawTier === 'enterprise' || rawTier.includes('vip')) return 'cinema_enterprise';
+  }
+  if (!isHotel && !isCinema && (rawTier === 'vip' || rawTier === 'vip_ultra' || rawTier === 'vip_ultra_plan')) {
+    return 'enterprise';
+  }
+  return rawTier;
+}
+
+export async function fetchSaasPlanForResto(queryFn, resto = {}) {
+  const rawKey = String(resto?.plan_tier || 'pro').toLowerCase().trim() || 'pro';
+  const effKey = resolveEffectiveSaasPlanKey(resto);
+  try {
+    const rows = effKey !== rawKey
+      ? await queryFn('SELECT * FROM saas_plans WHERE LOWER(key) IN ($1, $2)', [rawKey, effKey])
+      : await queryFn('SELECT * FROM saas_plans WHERE LOWER(key) = $1', [effKey]);
+    if (!rows || rows.length === 0) return {};
+    const preferEff = effKey.startsWith('hotel_') || effKey.startsWith('cinema_') || rawKey === 'vip' || rawKey === 'vip_ultra';
+    const primaryKey = preferEff ? effKey : rawKey;
+    const secondaryKey = preferEff ? rawKey : effKey;
+    return rows.find(p => String(p.key || '').toLowerCase() === primaryKey)
+      || rows.find(p => String(p.key || '').toLowerCase() === secondaryKey)
+      || rows[0]
+      || {};
+  } catch {
+    return {};
+  }
+}
+
+/**
  * CANONICAL SUBSCRIPTION STATE MACHINE & RESOLUTION HELPER
  * TouchQR Billing System — Canonical Source of Truth
  */
@@ -470,8 +517,23 @@ export function resolveAuthoritativeEntitlements({ resto, sub = null, saasPlan =
     cinema_ordering_enabled: (isBasicPlan || !isCinema) ? false : isValTrue(plan.cinema_ordering_enabled ?? plan.direct_ordering_enabled, isUnlimitedPlan),
     room_ordering_enabled: (isBasicPlan || !isHotel) ? false : isValTrue(plan.room_ordering_enabled ?? plan.direct_ordering_enabled, isUnlimitedPlan),
     amenities_booking_enabled: isHotel ? isValTrue(plan.amenities_booking_enabled, true) : false,
-    seat_runner_dispatch_enabled: isCinema ? isValTrue(plan.seat_runner_dispatch_enabled, true) : false,
-    interval_rush_mode_enabled: isCinema ? isValTrue(plan.interval_rush_mode_enabled, true) : false,
+    seat_runner_dispatch_enabled: (isBasicPlan || !isCinema) ? false : isValTrue(plan.seat_runner_dispatch_enabled, true),
+    interval_rush_mode_enabled: (isBasicPlan || !isCinema) ? false : isValTrue(plan.interval_rush_mode_enabled, true),
+    seat_assistance_enabled: (() => {
+      if (resto?.seat_assistance_enabled === 0 || resto?.seat_assistance_enabled === false || resto?.seat_assistance_enabled === '0' || resto?.seat_assistance_enabled === 'false') {
+        return false;
+      }
+      if (resto?.seat_assistance_enabled === 1 || resto?.seat_assistance_enabled === true || resto?.seat_assistance_enabled === '1' || resto?.seat_assistance_enabled === 'true') {
+        return true;
+      }
+      if (plan.seat_assistance_enabled !== undefined && plan.seat_assistance_enabled !== null) {
+        if (isCinema && plan.industry && String(plan.industry).toLowerCase() !== 'cinema') {
+          return false;
+        }
+        return isValTrue(plan.seat_assistance_enabled, !isCinema);
+      }
+      return !isCinema;
+    })(),
     gst_invoice_enabled: isValTrue(plan.gst_invoice_enabled, true),
     analytics_export_enabled: isValTrue(plan.analytics_export_enabled, true),
     modifiers_enabled: isValTrue(plan.modifiers_enabled, true),
@@ -557,6 +619,12 @@ export function resolveAuthoritativeEntitlements({ resto, sub = null, saasPlan =
       applicable: isCinema,
       status: isCinema ? (capabilities.interval_rush_mode_enabled ? 'AVAILABLE' : 'LOCKED') : 'UNSUPPORTED',
       inapplicable_reason: 'Applicable to Cinema & Multiplex only'
+    },
+    seat_assistance_enabled: {
+      label: isCinema ? 'Call Staff / Seat Usher Assistance' : 'Call Staff / Waiter Service Alerts',
+      enabled: capabilities.seat_assistance_enabled,
+      applicable: true,
+      status: capabilities.seat_assistance_enabled ? 'AVAILABLE' : 'LOCKED'
     },
     gst_invoice_enabled: {
       label: '5% GST Tax Invoicing',

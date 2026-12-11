@@ -37,6 +37,11 @@ export function isOrderActiveInKitchen(order) {
     return false;
   }
 
+  // Exclude unpaid Cashfree gateway sessions that have not completed checkout
+  if (String(order.payment_status || '').trim().toLowerCase() === 'awaiting_pg') {
+    return false;
+  }
+
   // Status and KDS routing evaluation
   const status = typeof order.status === 'string' ? order.status.trim().toLowerCase() : '';
   const isSentToKds = order.sent_to_kds === 1 || order.sent_to_kds === true || order.sent_to_kds === '1';
@@ -48,13 +53,19 @@ export function isOrderActiveInKitchen(order) {
     order.token_number ||
     String(order.table_number || '').toLowerCase().includes('counter')
   );
+  const normPaymentMethod = typeof order.payment_method === 'string' ? order.payment_method.trim().toLowerCase() : '';
   const isPaidPosDineInTicket = Boolean(
     status === 'accepted' &&
     isSentToKds &&
-    (order.is_pos_paid === true || (typeof order.payment_method === 'string' && order.payment_method.trim() !== ''))
+    (order.is_pos_paid === true || normPaymentMethod !== '')
+  );
+  const isPrepaidCinemaOrOnlineTicket = Boolean(
+    (status === 'accepted' || status === 'kitchen' || status === 'preparing') &&
+    (status !== 'accepted' || isSentToKds) &&
+    (String(order.payment_status || '').toLowerCase() === 'paid' || ['phonepe_pg', 'cashfree_pg', 'upi_direct'].includes(normPaymentMethod))
   );
   const isSettled = order.is_settled === 1 || order.is_settled === true || order.is_settled === '1';
-  if (isSettled && !isTakeawayOrToken && !isPaidPosDineInTicket) {
+  if (isSettled && !isTakeawayOrToken && !isPaidPosDineInTicket && !isPrepaidCinemaOrOnlineTicket) {
     return false;
   }
 

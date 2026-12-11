@@ -23,7 +23,8 @@ import {
   CheckSquare,
   Square,
   AlertCircle,
-  ExternalLink
+  ExternalLink,
+  Printer
 } from 'lucide-react';
 import { playKdsChime, unlockNotificationSound } from '../../../utils/soundManager';
 import { filterActiveKitchenOrders } from '../../../utils/kdsQueueFilter';
@@ -31,14 +32,22 @@ import { parseKdsTimestampMs, getKdsSoundPreference, setKdsSoundPreference } fro
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
 import { resolveBusinessOrderNumber, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
 import { safeStorageGet } from '../../../utils/chunkRecovery';
+import { fireCinemaIntervalBatch } from '../../../api/client';
+import { parseCinemaSeatLocation, isIntervalOrder } from '../../../utils/cinemaOrderHelpers';
+import CinemaKdsBar from './CinemaKdsBar';
 
 export default function KdsDisplayView({
   orders = [],
   onUpdateStatus,
   restaurantInfo = {},
-  kdsEnabled = true
+  kdsEnabled = true,
+  token = null,
+  onRefreshOrders = null,
+  onPrintKot = null,
+  intervalRushEnabled = true
 }) {
   const terminology = getBusinessTerminology(restaurantInfo || {});
+  const isCinemaKds = terminology.serviceModel === 'cinema';
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [soundEnabled, setSoundEnabled] = useState(() => {
@@ -49,6 +58,9 @@ export default function KdsDisplayView({
   const [checkedItemsMap, setCheckedItemsMap] = useState({}); // { `${orderId}_${itemIdx}`: boolean }
   const [showPrepSummary, setShowPrepSummary] = useState(true);
   const [selectedFilter, setSelectedFilter] = useState('all'); // 'all' | 'rush' | 'fresh'
+  const [selectedCinemaScreen, setSelectedCinemaScreen] = useState('all');
+  const [selectedDeliverySlot, setSelectedDeliverySlot] = useState('all');
+  const [firingIntervalBatch, setFiringIntervalBatch] = useState(false);
   const [recentlyCompleted, setRecentlyCompleted] = useState([]);
   const [showCompletedDrawer, setShowCompletedDrawer] = useState(false);
   const [completingIds, setCompletingIds] = useState([]);
@@ -167,7 +179,7 @@ export default function KdsDisplayView({
       order?.is_pos_paid === true ||
       (typeof order?.payment_method === 'string' && order.payment_method.trim() !== '')
     );
-    if (isSettled && hasPosPayment && !isTakeawayOrToken) {
+    if (isSettled && hasPosPayment && !isTakeawayOrToken && raw === 'accepted') {
       return 'accepted';
     }
     return ['accepted', 'preparing', 'kitchen'].includes(raw) ? raw : 'kitchen';
@@ -275,10 +287,62 @@ export default function KdsDisplayView({
     return `Table ${str}`;
   };
 
-  // Aggregated Chef Prep Matrix (Consolidated quantities across all active tickets)
+  // Filtered displayed tickets
+  const displayedOrders = useMemo(() => {
+    let base = activeKitchenOrders;
+    if (selectedFilter === 'rush') {
+      base = base.filter(o => getElapsedMins(o.created_at) >= 15);
+    } else if (selectedFilter === 'fresh') {
+      base = base.filter(o => getElapsedMins(o.created_at) < 15);
+    }
+    if (isCinemaKds) {
+      if (selectedCinemaScreen !== 'all') {
+        const targetScreen = Number(selectedCinemaScreen);
+        base = base.filter(o => {
+          const loc = parseCinemaSeatLocation(o.table_number);
+          return loc && loc.screenNumber === targetScreen;
+        });
+      }
+      if (selectedDeliverySlot === 'now') {
+        base = base.filter(o => !isIntervalOrder(o));
+      } else if (selectedDeliverySlot === 'interval') {
+        base = base.filter(o => isIntervalOrder(o));
+      }
+    }
+    return base;
+  }, [activeKitchenOrders, selectedFilter, isCinemaKds, selectedCinemaScreen, selectedDeliverySlot, currentTime]);
+
+  const queuedIntervalOrders = useMemo(() => {
+    if (!isCinemaKds) return [];
+    const activeIds = new Set(activeKitchenOrders.map(o => o.id));
+    return (orders || []).filter(o => {
+      if (!o || activeIds.has(o.id)) return false;
+      const st = String(o.status || '').toLowerCase();
+      const isDone = st === 'completed' || st === 'cancelled' || st === 'rejected' || o.kitchen_prepared === 1 || o.kitchen_prepared === true;
+      const isWaitingPg = String(o.payment_status || '').toLowerCase() === 'awaiting_pg';
+      return !isDone && !isWaitingPg && isIntervalOrder(o) && Number(o.interval_batch_fired) !== 1;
+    });
+  }, [isCinemaKds, activeKitchenOrders, orders]);
+
+  const handleFireIntervalBatch = async (screenNumber = null) => {
+    if (!token || firingIntervalBatch) return;
+    setFiringIntervalBatch(true);
+    try {
+      await fireCinemaIntervalBatch(token, screenNumber);
+      if (typeof onRefreshOrders === 'function') {
+        await onRefreshOrders();
+      }
+    } catch (err) {
+      showTransientError(err?.message || 'Failed to fire interval batch');
+    } finally {
+      if (isMountedRef.current) setFiringIntervalBatch(false);
+    }
+  };
+
+  // Aggregated Chef Prep Matrix (respects active Cinema Screen / Interval filter!)
   const aggregatedPrepItems = useMemo(() => {
     const map = {};
-    activeKitchenOrders.forEach(o => {
+    displayedOrders.forEach(o => {
       const items = parseItems(o.items);
       items.forEach(it => {
         const name = it.name || it.dish_name || 'Item';
@@ -289,25 +353,14 @@ export default function KdsDisplayView({
       });
     });
     return Object.entries(map).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
-  }, [activeKitchenOrders]);
+  }, [displayedOrders]);
 
-  // Metrics summary
-  const rushCount = activeKitchenOrders.filter(o => getElapsedMins(o.created_at) >= 15).length;
-  const totalDishesCount = activeKitchenOrders.reduce((sum, o) => {
+  // Metrics summary synced with visible displayedOrders
+  const rushCount = displayedOrders.filter(o => getElapsedMins(o.created_at) >= 15).length;
+  const totalDishesCount = displayedOrders.reduce((sum, o) => {
     const items = parseItems(o.items);
     return sum + items.reduce((iSum, it) => iSum + Number(it.quantity || it.qty || 1), 0);
   }, 0);
-
-  // Filtered displayed tickets
-  const displayedOrders = useMemo(() => {
-    if (selectedFilter === 'rush') {
-      return activeKitchenOrders.filter(o => getElapsedMins(o.created_at) >= 15);
-    }
-    if (selectedFilter === 'fresh') {
-      return activeKitchenOrders.filter(o => getElapsedMins(o.created_at) < 15);
-    }
-    return activeKitchenOrders;
-  }, [activeKitchenOrders, selectedFilter, currentTime]);
 
   if (!kdsEnabled) {
     return (
@@ -627,6 +680,24 @@ export default function KdsDisplayView({
       )}
 
       {/* =========================================================================
+          1.75 CINEMA SCREEN FILTER & INTERVAL BATCH CONTROL BAR
+         ========================================================================= */}
+      {isCinemaKds && (
+        <CinemaKdsBar
+          orders={activeKitchenOrders}
+          queuedOrders={queuedIntervalOrders}
+          totalScreens={restaurantInfo?.total_screens || 0}
+          selectedScreen={selectedCinemaScreen}
+          onSelectScreen={setSelectedCinemaScreen}
+          selectedSlot={selectedDeliverySlot}
+          onSelectSlot={setSelectedDeliverySlot}
+          onFireIntervalBatch={token ? handleFireIntervalBatch : null}
+          firingBatch={firingIntervalBatch}
+          intervalRushEnabled={intervalRushEnabled}
+        />
+      )}
+
+      {/* =========================================================================
           2. SUMMARY BAR
          ========================================================================= */}
       {showPrepSummary && aggregatedPrepItems.length > 0 && (
@@ -887,6 +958,59 @@ export default function KdsDisplayView({
                           Round {roundNum}
                         </span>
                       )}
+                      {isIntervalOrder(order) && (
+                        <span style={{
+                          background: Number(order.interval_batch_fired) === 1 ? 'rgba(239, 68, 68, 0.22)' : 'rgba(245, 158, 11, 0.22)',
+                          border: Number(order.interval_batch_fired) === 1 ? '1px solid #EF4444' : '1px solid #F59E0B',
+                          color: Number(order.interval_batch_fired) === 1 ? '#FCA5A5' : '#FDE68A',
+                          padding: '1px 7px',
+                          borderRadius: '5px',
+                          fontSize: '0.70rem',
+                          fontWeight: 700,
+                          whiteSpace: 'nowrap'
+                        }}>
+                          {Number(order.interval_batch_fired) === 1 ? '🔥 INTERVAL FIRED' : '⏸️ INTERVAL'}
+                        </span>
+                      )}
+                      {order.delivery_code && (
+                        <span style={{
+                          background: 'rgba(16, 185, 129, 0.16)',
+                          border: '1px solid rgba(16, 185, 129, 0.4)',
+                          color: '#6EE7B7',
+                          padding: '1px 7px',
+                          borderRadius: '5px',
+                          fontSize: '0.70rem',
+                          fontWeight: 800,
+                          whiteSpace: 'nowrap'
+                        }}>
+                          🔑 {order.delivery_code}
+                        </span>
+                      )}
+                      {(() => {
+                        const isPaidTicket = Boolean(
+                          order.is_settled === 1 ||
+                          order.is_settled === '1' ||
+                          order.is_settled === true ||
+                          String(order.payment_status || '').toLowerCase() === 'paid'
+                        );
+                        const pStatus = String(order.payment_status || '').toLowerCase();
+                        const pMethod = String(order.payment_method || '').toLowerCase();
+                        const isUpiWait = !isPaidTicket && (pStatus === 'awaiting_verification' || pMethod === 'upi_direct');
+                        return (
+                          <span style={{
+                            background: isPaidTicket ? 'rgba(16, 185, 129, 0.18)' : (isUpiWait ? 'rgba(245, 158, 11, 0.18)' : 'rgba(148, 163, 184, 0.15)'),
+                            border: isPaidTicket ? '1px solid rgba(16, 185, 129, 0.45)' : (isUpiWait ? '1px solid rgba(245, 158, 11, 0.45)' : '1px solid rgba(148, 163, 184, 0.3)'),
+                            color: isPaidTicket ? '#6EE7B7' : (isUpiWait ? '#FDE68A' : '#CBD5E1'),
+                            padding: '1px 7px',
+                            borderRadius: '5px',
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            whiteSpace: 'nowrap'
+                          }}>
+                            {isPaidTicket ? '✓ PAID' : (isUpiWait ? '⏳ UPI VERIFY' : (resolvedKdsPrefix === 'cinema_seat' ? '🪑 PAY AT SEAT' : '💵 COLLECT'))}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <span style={{ fontSize: '0.75rem', color: '#94A3B8', fontWeight: 400, display: 'block', overflowWrap: 'anywhere' }}>
                       {order.customer_name || (resolvedKdsPrefix === 'room' ? 'In-Room Guest' : resolvedKdsPrefix === 'cinema_seat' ? 'Cinema Guest' : 'Dine-in')}
@@ -1051,19 +1175,49 @@ export default function KdsDisplayView({
                   </div>
                 </div>
 
-                {/* TICKET BOTTOM ACTION: MARK READY */}
+                {/* TICKET BOTTOM ACTION: MARK READY + PRINT KOT */}
                 <div style={{
                   padding: '10px 14px',
                   background: '#0F172A',
-                  borderTop: '1px solid rgba(255, 255, 255, 0.06)'
+                  borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
                 }}>
+                  {typeof onPrintKot === 'function' && (
+                    <button
+                      type="button"
+                      onClick={() => onPrintKot(order, 'kot')}
+                      title="Print Kitchen KOT Ticket"
+                      style={{
+                        height: '44px',
+                        minHeight: '44px',
+                        padding: '0 12px',
+                        borderRadius: '10px',
+                        border: '1px solid #334155',
+                        background: '#1E293B',
+                        color: '#E2E8F0',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '5px',
+                        flexShrink: 0
+                      }}
+                    >
+                      <Printer size={15} />
+                      <span>KOT</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={completingIds.includes(order.id)}
                     onClick={() => handleMarkPrepared(order)}
                     className="kds-action-btn"
                     style={{
-                      width: '100%',
+                      flex: 1,
                       height: '44px',
                       minHeight: '44px',
                       borderRadius: '10px',

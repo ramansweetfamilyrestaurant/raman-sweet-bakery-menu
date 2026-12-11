@@ -20,6 +20,7 @@ export const SAAS_PLANS = {
       kds_enabled: false,
       bluetooth_kot_enabled: false,
       dual_printer_enabled: false,
+      seat_assistance_enabled: true,
       watermark_removal_enabled: false
     }
   },
@@ -42,6 +43,7 @@ export const SAAS_PLANS = {
       kds_enabled: true,
       bluetooth_kot_enabled: true,
       dual_printer_enabled: false,
+      seat_assistance_enabled: true,
       watermark_removal_enabled: false
     }
   },
@@ -64,6 +66,7 @@ export const SAAS_PLANS = {
       kds_enabled: true,
       bluetooth_kot_enabled: true,
       dual_printer_enabled: true,
+      seat_assistance_enabled: true,
       watermark_removal_enabled: false
     }
   },
@@ -89,6 +92,7 @@ export const SAAS_PLANS = {
       kds_enabled: false,
       bluetooth_kot_enabled: false,
       dual_printer_enabled: false,
+      seat_assistance_enabled: true,
       watermark_removal_enabled: false
     }
   },
@@ -112,6 +116,7 @@ export const SAAS_PLANS = {
       kds_enabled: true,
       bluetooth_kot_enabled: true,
       dual_printer_enabled: false,
+      seat_assistance_enabled: true,
       watermark_removal_enabled: false
     }
   },
@@ -135,6 +140,7 @@ export const SAAS_PLANS = {
       kds_enabled: true,
       bluetooth_kot_enabled: true,
       dual_printer_enabled: true,
+      seat_assistance_enabled: true,
       watermark_removal_enabled: false
     }
   },
@@ -157,8 +163,9 @@ export const SAAS_PLANS = {
       direct_ordering_enabled: false,
       counter_ordering_enabled: false,
       google_reviews_enabled: true,
-      seat_runner_dispatch_enabled: true,
-      interval_rush_mode_enabled: true,
+      seat_runner_dispatch_enabled: false,
+      interval_rush_mode_enabled: false,
+      seat_assistance_enabled: false,
       kds_enabled: false,
       bluetooth_kot_enabled: false,
       dual_printer_enabled: false,
@@ -184,6 +191,7 @@ export const SAAS_PLANS = {
       google_reviews_enabled: true,
       seat_runner_dispatch_enabled: true,
       interval_rush_mode_enabled: true,
+      seat_assistance_enabled: false,
       kds_enabled: true,
       bluetooth_kot_enabled: true,
       dual_printer_enabled: false,
@@ -209,6 +217,7 @@ export const SAAS_PLANS = {
       google_reviews_enabled: true,
       seat_runner_dispatch_enabled: true,
       interval_rush_mode_enabled: true,
+      seat_assistance_enabled: false,
       kds_enabled: true,
       bluetooth_kot_enabled: true,
       dual_printer_enabled: true,

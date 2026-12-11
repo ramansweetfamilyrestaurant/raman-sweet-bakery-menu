@@ -72,6 +72,8 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
       total_cabins: restaurantInfo?.total_cabins !== undefined && restaurantInfo?.total_cabins !== null ? Number(restaurantInfo.total_cabins) : 0,
       total_vip: restaurantInfo?.total_vip !== undefined && restaurantInfo?.total_vip !== null ? Number(restaurantInfo.total_vip) : 0,
       total_rooms: restaurantInfo?.total_rooms !== undefined && restaurantInfo?.total_rooms !== null ? Number(restaurantInfo.total_rooms) : 0,
+      total_screens: restaurantInfo?.total_screens !== undefined && restaurantInfo?.total_screens !== null ? Number(restaurantInfo.total_screens) : 0,
+      total_seats: restaurantInfo?.total_seats !== undefined && restaurantInfo?.total_seats !== null ? Number(restaurantInfo.total_seats) : 0,
       business_type: restaurantInfo?.business_type || profile.business_type || 'restaurant',
       food_type: restaurantInfo?.food_type || profile.food_type || 'pure_veg',
       service_model: restaurantInfo?.service_model || profile.service_model || 'dine_in',
@@ -145,6 +147,8 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
         total_cabins: restaurantInfo.total_cabins !== undefined && restaurantInfo.total_cabins !== null ? Number(restaurantInfo.total_cabins) : (prev.total_cabins || 0),
         total_vip: restaurantInfo.total_vip !== undefined && restaurantInfo.total_vip !== null ? Number(restaurantInfo.total_vip) : (prev.total_vip || 0),
         total_rooms: restaurantInfo.total_rooms !== undefined && restaurantInfo.total_rooms !== null ? Number(restaurantInfo.total_rooms) : (prev.total_rooms || 0),
+        total_screens: restaurantInfo.total_screens !== undefined && restaurantInfo.total_screens !== null ? Number(restaurantInfo.total_screens) : (prev.total_screens || 0),
+        total_seats: restaurantInfo.total_seats !== undefined && restaurantInfo.total_seats !== null ? Number(restaurantInfo.total_seats) : (prev.total_seats || 0),
         business_type: isFreshHydration ? (restaurantInfo.business_type || profile.business_type || 'restaurant') : (prev.business_type || restaurantInfo.business_type || profile.business_type || 'restaurant'),
         food_type: isFreshHydration ? (restaurantInfo.food_type || profile.food_type || 'pure_veg') : (prev.food_type || restaurantInfo.food_type || profile.food_type || 'pure_veg'),
         service_model: isFreshHydration ? (restaurantInfo.service_model || profile.service_model || 'dine_in') : (prev.service_model || restaurantInfo.service_model || profile.service_model || 'dine_in'),
@@ -426,7 +430,15 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
         service_model: formData.service_model,
         resto_type: safeResto,
         theme_color: formData.theme_color,
-        location_initialized: hasValidGps
+        location_initialized: hasValidGps,
+        ...(isCinema ? {
+          total_screens: Math.max(0, parseInt(formData.total_screens, 10) || 0),
+          total_seats: Math.max(0, parseInt(formData.total_seats, 10) || 0)
+        } : isHotel ? {
+          total_rooms: Math.max(0, parseInt(formData.total_rooms, 10) || 0)
+        } : {
+          total_tables: Math.max(0, parseInt(formData.total_tables, 10) || 0)
+        })
       };
 
       await updateTenantSettings(token, payload);
@@ -1168,6 +1180,72 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                       ))}
                     </select>
                   </div>
+                </div>
+
+                {/* Initial Space Capacities */}
+                <div style={{ display: 'grid', gridTemplateColumns: isCinema ? '1fr 1fr' : '1fr', gap: '12px', marginTop: '12px' }}>
+                  {isCinema ? (
+                    <>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#E2E8F0', marginBottom: '4px' }}>
+                          Auditorium Screens
+                        </label>
+                        <input
+                          type="number"
+                          name="total_screens"
+                          min="0"
+                          max="100"
+                          value={formData.total_screens ?? 0}
+                          onChange={(e) => setFormData(prev => ({ ...prev, total_screens: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
+                          style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '0.96rem', outline: 'none', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#E2E8F0', marginBottom: '4px' }}>
+                          Total Theatre Seats
+                        </label>
+                        <input
+                          type="number"
+                          name="total_seats"
+                          min="0"
+                          max="10000"
+                          value={formData.total_seats ?? 0}
+                          onChange={(e) => setFormData(prev => ({ ...prev, total_seats: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
+                          style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '0.96rem', outline: 'none', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                    </>
+                  ) : isHotel ? (
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#E2E8F0', marginBottom: '4px' }}>
+                        Total Guest Rooms / Suites
+                      </label>
+                      <input
+                        type="number"
+                        name="total_rooms"
+                        min="0"
+                        max="1000"
+                        value={formData.total_rooms ?? 0}
+                        onChange={(e) => setFormData(prev => ({ ...prev, total_rooms: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
+                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '0.96rem', outline: 'none', boxSizing: 'border-box' }}
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#E2E8F0', marginBottom: '4px' }}>
+                        Total Dining Tables
+                      </label>
+                      <input
+                        type="number"
+                        name="total_tables"
+                        min="0"
+                        max="500"
+                        value={formData.total_tables ?? 0}
+                        onChange={(e) => setFormData(prev => ({ ...prev, total_tables: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
+                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '0.96rem', outline: 'none', boxSizing: 'border-box' }}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* Live Preview (Zero Contradiction Guarantee) */}

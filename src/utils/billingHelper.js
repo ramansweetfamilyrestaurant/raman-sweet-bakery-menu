@@ -117,9 +117,17 @@ export function calculateBillDetails(order, allOrders = [], restaurantInfo = {},
 
   const isTargetSettled = Boolean(order.is_settled === 1 || order.is_settled === '1' || order.is_settled === true);
 
+  const isTargetCounterOrTakeaway = Boolean(
+    order.order_type === 'takeaway' ||
+    String(order.table_number || '').trim().toLowerCase() === 'counter' ||
+    String(order.space_type || '').trim().toLowerCase() === 'counter' ||
+    order.token_number ||
+    order.token_display
+  );
+
   // Consolidate ONLY eligible orders belonging to this exact dining session (matching backend settlement lock scope)
   let sessionOrders = [];
-  if (order.session_id) {
+  if (!isTargetCounterOrTakeaway && order.session_id) {
     sessionOrders = (Array.isArray(allOrders) ? allOrders : []).filter(o => {
       if (o.session_id !== order.session_id) return false;
       if (o.status === 'rejected' || o.status === 'cancelled') return false;
@@ -658,6 +666,9 @@ export function buildDayClosingWhatsAppMessage({
   msg += `📲 UPI / QR Pay  : *${formatMoney(closingData.upi_sales)}*\n`;
   if (closingData.card_sales > 0) {
     msg += `💳 Card Pay      : *${formatMoney(closingData.card_sales)}*\n`;
+  }
+  if (closingData.other_sales > 0) {
+    msg += `🌐 Online / PG   : *${formatMoney(closingData.other_sales)}*\n`;
   }
   if (closingData.tax_amount > 0) {
     msg += `🧾 GST Tax (Incl): ${formatMoney(closingData.tax_amount)}\n`;

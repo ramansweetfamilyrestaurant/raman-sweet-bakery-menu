@@ -490,7 +490,7 @@ export function getBusinessTerminology(restaurant = {}) {
       spaceIcon: '🎬',
       serviceStation: 'Concession Pantry',
       kdsTitle: 'Seat Dispatch Terminal',
-      callStaffLabel: 'Help & Usher',
+      callStaffLabel: 'Help',
       standeeLabel: 'Seat QR Sticker',
       catalogTitle: 'Concessions Menu'
     };

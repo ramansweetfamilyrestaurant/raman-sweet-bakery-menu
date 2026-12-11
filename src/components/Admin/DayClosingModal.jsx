@@ -708,6 +708,51 @@ export default function DayClosingModal({
                     </div>
                   </div>
 
+                  {/* CINEMA GRANULAR BREAKDOWN (Screen, Slot & Runner) */}
+                  {isCinema && summary.cinema_breakdown && (
+                    <div style={{
+                      background: '#FFFBEB',
+                      border: '1px solid #FDE68A',
+                      borderRadius: '14px',
+                      padding: '14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px'
+                    }}>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#92400E', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        🎬 Cinema Breakdown (Screens, Interval & Runners)
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
+                        <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '10px', border: '1px solid #FDE68A' }}>
+                          <div style={{ fontSize: '0.70rem', color: '#64748B', fontWeight: 700 }}>⚡ Deliver Now ({summary.cinema_breakdown.by_slot?.now?.orders || 0})</div>
+                          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0F172A' }}>{currency}{Number(summary.cinema_breakdown.by_slot?.now?.sales || 0).toFixed(2)}</div>
+                        </div>
+                        <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '10px', border: '1px solid #FDE68A' }}>
+                          <div style={{ fontSize: '0.70rem', color: '#64748B', fontWeight: 700 }}>⏸️ Interval Batch ({summary.cinema_breakdown.by_slot?.interval?.orders || 0})</div>
+                          <div style={{ fontSize: '0.95rem', fontWeight: 900, color: '#B45309' }}>{currency}{Number(summary.cinema_breakdown.by_slot?.interval?.sales || 0).toFixed(2)}</div>
+                        </div>
+                      </div>
+                      {Array.isArray(summary.cinema_breakdown.by_screen) && summary.cinema_breakdown.by_screen.length > 0 && (
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          {summary.cinema_breakdown.by_screen.map((sc) => (
+                            <span key={sc.screen_number} style={{ fontSize: '0.72rem', fontWeight: 800, padding: '4px 9px', borderRadius: '8px', background: '#FFFFFF', border: '1px solid #FDE68A', color: '#0F172A' }}>
+                              Screen {sc.screen_number}: {sc.orders} orders ({currency}{Number(sc.sales || 0).toFixed(0)})
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {Array.isArray(summary.cinema_breakdown.by_runner) && summary.cinema_breakdown.by_runner.length > 0 && (
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          {summary.cinema_breakdown.by_runner.map((rn) => (
+                            <span key={rn.runner_name} style={{ fontSize: '0.72rem', fontWeight: 700, padding: '4px 9px', borderRadius: '8px', background: '#FEF3C7', color: '#92400E' }}>
+                              🏃 {rn.runner_name}: {rn.orders} deliveries ({currency}{Number(rn.sales || 0).toFixed(0)})
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* PAYMENT CHANNEL BREAKDOWN */}
                   <div style={{
                     background: '#FFFFFF',
@@ -751,17 +796,33 @@ export default function DayClosingModal({
                         </div>
                       )}
 
-                      {summary.other_sales > 0 && (
+                      {Number(summary.online_pg_sales || 0) > 0 && (
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '8px 10px', background: '#F8FAFC', borderRadius: '10px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span style={{ fontSize: '1.1rem' }}>⚡</span>
-                            <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0F172A' }}>Other Payment Channels</span>
+                            <span style={{ fontSize: '1.1rem' }}>🌐</span>
+                            <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0F172A' }}>Online Gateway (Cashfree PG)</span>
                           </div>
-                          <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#374151' }}>
-                            {currency}{summary.other_sales.toFixed(2)}
+                          <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0F766E' }}>
+                            {currency}{Number(summary.online_pg_sales || 0).toFixed(2)}
                           </span>
                         </div>
                       )}
+
+                      {(() => {
+                        const nonPgOtherSales = Math.max(0, Number(summary.other_sales || 0) - Number(summary.online_pg_sales || 0));
+                        if (nonPgOtherSales <= 0.005) return null;
+                        return (
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '8px 10px', background: '#F8FAFC', borderRadius: '10px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <span style={{ fontSize: '1.1rem' }}>⚡</span>
+                              <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0F172A' }}>Other Payment Channels</span>
+                            </div>
+                            <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#374151' }}>
+                              {currency}{nonPgOtherSales.toFixed(2)}
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 

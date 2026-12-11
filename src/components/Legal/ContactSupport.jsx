@@ -1,14 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import LegalPageLayout from './LegalPageLayout';
-import { Mail, Phone, MessageSquare, Clock, CheckCircle, Send } from 'lucide-react';
+import LegalPageLayout, { useMerchantLegalInfo } from './LegalPageLayout';
+import { Mail, Phone, MessageSquare, Clock, CheckCircle, Send, MapPin } from 'lucide-react';
 
 export default function ContactSupport({ onOpenLogin, onStartTrial }) {
+  const { merchantInfo, loadingMerchant, merchantError, hasSlug } = useMerchantLegalInfo('Contact Us');
   const [supportPhone, setSupportPhone] = useState('919876543210');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    document.title = 'TouchQR - Contact & Support';
+    if (!hasSlug && !merchantInfo) {
+      document.title = 'TouchQR - Contact & Support';
+    }
     window.scrollTo(0, 0);
+    if (hasSlug) return;
 
     fetch('/api/settings')
       .then(res => res.json())
@@ -18,7 +22,7 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
         }
       })
       .catch(() => { });
-  }, []);
+  }, [hasSlug, merchantInfo]);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -84,14 +88,61 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
     }, 400);
   };
 
+  if (hasSlug && (loadingMerchant || merchantError)) {
+    return (
+      <LegalPageLayout
+        title="Contact & Support"
+        onOpenLogin={onOpenLogin}
+        onStartTrial={onStartTrial}
+        merchantInfo={merchantInfo}
+        loadingMerchant={loadingMerchant}
+        merchantError={merchantError}
+        hasSlug={hasSlug}
+      />
+    );
+  }
+
   return (
     <LegalPageLayout
-      title="Contact TouchQR Support"
-      categoryBadge="HELP CENTER"
-      lastUpdated="August 10, 2026"
+      title={merchantInfo ? 'Contact & Support' : 'Contact TouchQR Support'}
+      categoryBadge={merchantInfo ? 'MERCHANT SUPPORT' : 'HELP CENTER'}
+      lastUpdated={merchantInfo ? 'December 2026' : 'August 10, 2026'}
       onOpenLogin={onOpenLogin}
       onStartTrial={onStartTrial}
+      merchantInfo={merchantInfo}
     >
+      {merchantInfo && (
+        <section className="km-legal-section">
+          <h2 className="km-legal-h2">Contact {merchantInfo.name}</h2>
+          <p className="km-legal-p">
+            For order assistance, delivery updates, or refund support at <strong>{merchantInfo.name}</strong>, please reach us directly using the details below:
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '16px', margin: '18px 0' }}>
+            {merchantInfo.phone && (
+              <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
+                <div style={{ color: '#059669', marginBottom: '6px' }}><Phone size={20} /></div>
+                <strong style={{ display: 'block', color: 'var(--km-text)', fontSize: '0.95rem' }}>Venue Phone</strong>
+                <a href={`tel:${merchantInfo.phone}`} style={{ fontSize: '0.88rem', color: '#059669', fontWeight: 700, textDecoration: 'none' }}>{merchantInfo.phone}</a>
+              </div>
+            )}
+            {(merchantInfo.openingHours || merchantInfo.opening_hours) && (
+              <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
+                <div style={{ color: '#D97706', marginBottom: '6px' }}><Clock size={20} /></div>
+                <strong style={{ display: 'block', color: 'var(--km-text)', fontSize: '0.95rem' }}>Opening Hours</strong>
+                <span style={{ fontSize: '0.84rem', color: 'var(--km-muted)' }}>{merchantInfo.openingHours || merchantInfo.opening_hours}</span>
+              </div>
+            )}
+            {merchantInfo.address && (
+              <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px' }}>
+                <div style={{ color: '#6366F1', marginBottom: '6px' }}><MapPin size={20} /></div>
+                <strong style={{ display: 'block', color: 'var(--km-text)', fontSize: '0.95rem' }}>Address</strong>
+                <span style={{ fontSize: '0.84rem', color: 'var(--km-muted)' }}>{merchantInfo.address}</span>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+      {!merchantInfo && (
       <section className="km-legal-section">
         <h2 className="km-legal-h2">How Can We Help You Today?</h2>
         <p className="km-legal-p">
@@ -268,6 +319,7 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
           )}
         </div>
       </section>
+      )}
     </LegalPageLayout>
   );
 }

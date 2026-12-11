@@ -308,4 +308,122 @@ test('Reviews, AI Reply, Offers & Customers Deep Audit Suite', async (t) => {
     assert.equal(guestRecords.length, 2, 'Same-session unphoned Rahul merges while distinct session Rahul stays separate');
     assert.equal(metrics.totalRevenue, 120, 'Zero total_amount and invalid string must not fallback-inflate or poison totalRevenue with NaN');
   });
+
+  await t.test('7. POST /api/ai-review-draft enforces gates, rejects low ratings, and calls Gemini 2.5 Flash with Local SEO context', async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    const origFetch = global.fetch;
+
+    try {
+      delete process.env.GEMINI_API_KEY;
+      await query(
+        `UPDATE restaurants SET address = 'Indiranagar, Bengaluru', google_reviews_enabled = 1 WHERE id = $1`,
+        [vipId]
+      );
+
+      const lockedRes = await requestJson(server, 'POST', '/api/ai-review-draft', null, {
+        restaurantId: basicId,
+        rating: 5,
+        selectedChips: ['Delicious Food']
+      });
+      assert.equal(lockedRes.status, 403);
+
+      const lowRes = await requestJson(server, 'POST', '/api/ai-review-draft', null, {
+        restaurantId: vipId,
+        rating: 2,
+        selectedChips: ['Delicious Food']
+      });
+      assert.equal(lowRes.status, 400);
+      assert.equal(lowRes.body.error, 'low_rating_private');
+
+      const noKeyRes = await requestJson(server, 'POST', '/api/ai-review-draft', null, {
+        restaurantId: vipId,
+        rating: 5,
+        selectedChips: ['Delicious Food']
+      });
+      assert.equal(noKeyRes.status, 503);
+      assert.equal(noKeyRes.body.error, 'ai_not_configured');
+
+      process.env.GEMINI_API_KEY = 'test-gemini-key';
+      let capturedUrl = '';
+      let capturedPrompt = '';
+      global.fetch = async (url, opts) => {
+        capturedUrl = String(url);
+        if (capturedUrl.includes('generativelanguage.googleapis.com')) {
+          const parsedBody = JSON.parse(opts.body);
+          capturedPrompt = parsedBody?.contents?.[0]?.parts?.[0]?.text || '';
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              candidates: [{ content: { parts: [{ text: 'Had an amazing meal at VIP Bistro in Indiranagar, Bengaluru. Loved the Paneer Tikka and warm hospitality.' }] } }]
+            })
+          };
+        }
+        return origFetch(url, opts);
+      };
+
+      const aiRes = await requestJson(server, 'POST', '/api/ai-review-draft', null, {
+        restaurantId: vipId,
+        rating: 5,
+        selectedChips: ['🍽️ Paneer Tikka', '⚡ Great Hospitality'],
+        orderedItems: ['Paneer Tikka', 'Masala Chai'],
+        lang: 'en',
+        variationSeed: 2
+      });
+      assert.equal(aiRes.status, 200);
+      assert.equal(aiRes.body.success, true);
+      assert.equal(aiRes.body.provider, 'gemini_ai');
+      assert.equal(aiRes.body.model, 'gemini-3.5-flash-lite');
+      assert.ok(capturedUrl.includes('gemini-3.5-flash-lite:generateContent'));
+      assert.ok(capturedPrompt.includes('Indiranagar, Bengaluru'));
+      assert.ok(capturedPrompt.includes('Paneer Tikka'));
+      assert.ok(aiRes.body.review.includes('Indiranagar'));
+    } finally {
+      global.fetch = origFetch;
+      if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+      else delete process.env.GEMINI_API_KEY;
+    }
+  });
+
+  await t.test('8. POST /api/private-feedback stores anonymous 1-3 star feedback without requiring phone', async () => {
+    const shortRes = await requestJson(server, 'POST', '/api/private-feedback', null, {
+      restaurantId: vipId,
+      rating: 2,
+      feedbackText: 'ok'
+    });
+    assert.equal(shortRes.status, 400);
+    assert.equal(shortRes.body.error, 'feedback_too_short');
+
+    const okRes = await requestJson(server, 'POST', '/api/private-feedback', null, {
+      restaurantId: vipId,
+      rating: 3,
+      feedbackText: 'AC was slightly warm near the corner table',
+      customerName: 'Rohan',
+      customerPhone: '9876543210',
+      orderedItems: ['Paneer Tikka']
+    });
+    assert.equal(okRes.status, 201);
+    assert.equal(okRes.body.success, true);
+
+    const saved = await query('SELECT id, rating, feedback_text, customer_name, customer_phone, ordered_items, status FROM private_feedback WHERE restaurant_id = $1 ORDER BY id DESC LIMIT 1', [vipId]);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].rating, 3);
+    assert.equal(saved[0].feedback_text, 'AC was slightly warm near the corner table');
+    assert.equal(saved[0].customer_name, 'Rohan');
+    assert.equal(saved[0].customer_phone, '9876543210');
+    assert.equal(saved[0].ordered_items, 'Paneer Tikka');
+    assert.equal(saved[0].status, 'new');
+
+    const listRes = await requestJson(server, 'GET', '/api/admin/private-feedback', vipToken);
+    assert.equal(listRes.status, 200);
+    assert.ok(Array.isArray(listRes.body.items));
+    assert.equal(listRes.body.items[0].id, saved[0].id);
+
+    const crossRes = await requestJson(server, 'PATCH', `/api/admin/private-feedback/${saved[0].id}`, basicToken, { status: 'resolved' });
+    assert.equal(crossRes.status, 404);
+
+    const resolveRes = await requestJson(server, 'PATCH', `/api/admin/private-feedback/${saved[0].id}`, vipToken, { status: 'resolved' });
+    assert.equal(resolveRes.status, 200);
+    assert.equal(resolveRes.body.status, 'resolved');
+  });
 });

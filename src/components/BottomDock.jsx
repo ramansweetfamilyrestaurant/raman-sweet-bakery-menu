@@ -8,12 +8,15 @@ export default function BottomDock({ categoriesCount, lang, onOpenCategories, on
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: '2px',
+    gap: '3px',
     background: 'transparent',
     border: 'none',
-    padding: '4px 6px',
+    borderRadius: 'var(--radius-pill)',
+    padding: '4px 10px',
+    minHeight: '44px',
     cursor: 'pointer',
     fontSize: '0.70rem',
+    lineHeight: 1.1,
     flex: 1,
     minWidth: 0
   };
@@ -28,7 +31,7 @@ export default function BottomDock({ categoriesCount, lang, onOpenCategories, on
         transform: 'translateX(-50%)',
         zIndex: 2000,
         width: 'calc(100% - 28px)',
-        maxWidth: '440px'
+        maxWidth: '340px'
       }}
     >
       <div style={{
@@ -38,11 +41,11 @@ export default function BottomDock({ categoriesCount, lang, onOpenCategories, on
         borderRadius: 'var(--radius-pill)',
         border: '1px solid var(--border-light, rgba(212, 175, 55, 0.45))',
         boxShadow: 'var(--theme-shadow, 0 10px 28px rgba(10, 35, 21, 0.36))',
-        padding: '5px 12px',
+        padding: '4px 8px',
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'space-around',
-        gap: '6px',
+        justifyContent: 'space-between',
+        gap: '4px',
         animation: 'tqSlideUpFade 0.34s cubic-bezier(0.16, 1, 0.3, 1)'
       }}>
         {/* Restaurant Info */}
@@ -67,6 +70,7 @@ export default function BottomDock({ categoriesCount, lang, onOpenCategories, on
         <button
           type="button"
           className="tq-tap tq-menu-pill"
+          aria-label={categoriesCount > 0 ? (lang === 'hi' ? `मेनू (${categoriesCount} श्रेणियां)` : `Menu (${categoriesCount} categories)`) : (lang === 'hi' ? 'मेनू' : 'Menu')}
           onClick={() => {
             triggerHaptic('medium');
             if (onOpenCategories) onOpenCategories();
@@ -74,12 +78,14 @@ export default function BottomDock({ categoriesCount, lang, onOpenCategories, on
           style={{
             display: 'inline-flex',
             alignItems: 'center',
+            justifyContent: 'center',
             gap: '6px',
             background: 'var(--gold-gradient, linear-gradient(135deg, #DFBA67 0%, #C5A059 50%, #9B7733 100%))',
             color: 'var(--dock-btn-text, var(--primary-emerald, #0A2315))',
             fontSize: '0.80rem',
             fontWeight: 900,
-            padding: '7px 18px',
+            padding: '8px 20px',
+            minHeight: '38px',
             border: 'none',
             borderRadius: 'var(--radius-pill)',
             boxShadow: '0 4px 16px rgba(0, 0, 0, 0.28)',
@@ -103,11 +109,11 @@ export default function BottomDock({ categoriesCount, lang, onOpenCategories, on
           }}
           style={{
             ...sideBtnStyle,
-            color: 'rgba(255, 255, 255, 0.72)',
-            fontWeight: 600
+            color: '#FFFFFF',
+            fontWeight: 700
           }}
         >
-          <Lock size={16} color="rgba(255, 255, 255, 0.72)" />
+          <Lock size={16} color="var(--gold-bright, #D4AF37)" />
           <span>{lang === 'hi' ? 'एडमिन' : 'Admin'}</span>
         </button>
       </div>

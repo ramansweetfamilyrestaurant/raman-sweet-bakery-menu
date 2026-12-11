@@ -45,7 +45,7 @@ export default function PresenceVerificationModal({
           ? ['GPS']
           : ['GPS', 'STAFF']);
   const isStaffAllowed = presencePolicy?.staff_fallback_allowed !== false && allowedMethods.includes('STAFF');
-  const isGpsAllowed = allowedMethods.includes('GPS') || allowedMethods.includes('QR') || mode !== 'STAFF_ONLY';
+  const isGpsAllowed = allowedMethods.includes('GPS') || allowedMethods.includes('QR');
   const initialTimeoutSec = Number(presencePolicy?.staff_timeout_seconds || restaurantInfo?.staff_verification_timeout_seconds) || 120;
 
   const activeSpace = (spaceType || String(restaurantInfo?.table_prefix || 'table')).toLowerCase();
@@ -304,8 +304,8 @@ export default function PresenceVerificationModal({
         isAcquiringGpsRef.current = false;
         setViewState('GPS_FAILED');
         setErrorMessage(isHi
-          ? 'GPS सिग्नल में अधिक समय लग रहा है। कृपया दोबारा प्रयास करें या स्टाफ सत्यापन चुनें।'
-          : 'Getting your GPS signal timed out. Please tap retry or use Staff Verification below.');
+          ? (isStaffAllowed ? 'GPS सिग्नल में अधिक समय लग रहा है। कृपया दोबारा प्रयास करें या स्टाफ सत्यापन चुनें।' : 'GPS सिग्नल में अधिक समय लग रहा है। कृपया लोकेशन परमिशन ऑन करके दोबारा प्रयास करें।')
+          : (isStaffAllowed ? 'Getting your GPS signal timed out. Please tap retry or use Staff Verification below.' : 'Getting your GPS signal timed out. Please enable location permissions and tap Retry.'));
       }
     }, 15000);
 
@@ -415,20 +415,30 @@ export default function PresenceVerificationModal({
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         if (hasCompleted || !isMountedRef.current || mySeq !== attemptSeqRef.current) return;
+        hasCompleted = true;
+        if (gpsWatchdogRef.current) clearTimeout(gpsWatchdogRef.current);
         const result = await verifyPositionWithServer(pos);
         if (result === true) {
-          hasCompleted = true;
-          if (gpsWatchdogRef.current) clearTimeout(gpsWatchdogRef.current);
           return;
         }
         if (!isMountedRef.current || mySeq !== attemptSeqRef.current) return;
         if (result && result.outside) {
-          // If outside radius / low network accuracy, try Tier 2 for satellite precision
+          // If outside radius / low network accuracy, try Tier 2 for satellite precision with fresh outer watchdog
+          hasCompleted = false;
+          if (gpsWatchdogRef.current) clearTimeout(gpsWatchdogRef.current);
+          gpsWatchdogRef.current = setTimeout(() => {
+            if (!hasCompleted && isMountedRef.current && mySeq === attemptSeqRef.current) {
+              hasCompleted = true;
+              isAcquiringGpsRef.current = false;
+              setViewState('GPS_FAILED');
+              setErrorMessage(isHi
+                ? 'GPS सिग्नल समय-सीमा समाप्त। कृपया खिड़की के पास जाएं या स्टाफ सत्यापन का उपयोग करें।'
+                : 'High-accuracy GPS timed out. Please move near an open area or use staff verification.');
+            }
+          }, 14000);
           tryTier2HighAccuracy();
           return;
         }
-        hasCompleted = true;
-        if (gpsWatchdogRef.current) clearTimeout(gpsWatchdogRef.current);
         isAcquiringGpsRef.current = false;
         setViewState('GPS_FAILED');
         setErrorMessage(result?.message || (isHi ? 'लोकेशन सत्यापन विफल रहा।' : 'Location verification failed.'));
@@ -820,7 +830,11 @@ export default function PresenceVerificationModal({
               gap: '6px'
             }}>
               <Radio size={15} color="#2563EB" />
-              <span>{isHi ? 'सुरक्षित जियोफेंस जांच चल रही है...' : 'Verifying high-precision geofence...'}</span>
+              <span>
+                {mode === 'QR_ONLY' || !hasConfiguredGps
+                  ? (isHi ? 'सुरक्षित QR उपस्थिति सत्यापित हो रही है...' : 'Verifying secure QR presence...')
+                  : (isHi ? 'सुरक्षित जियोफेंस जांच चल रही है...' : 'Verifying high-precision geofence...')}
+              </span>
             </div>
 
             {isStaffAllowed && (
@@ -859,13 +873,13 @@ export default function PresenceVerificationModal({
             <div style={{
               width: '64px',
               height: '64px',
-              background: '#FEF2F2',
+              background: 'var(--alert-error-bg, #FEF2F2)',
               borderRadius: '50%',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               margin: '0 auto 16px',
-              color: '#DC2626'
+              color: 'var(--danger-text, #DC2626)'
             }}>
               <AlertCircle size={32} />
             </div>
@@ -902,7 +916,7 @@ export default function PresenceVerificationModal({
                   }}
                 >
                   <RotateCcw size={17} />
-                  <span>{isHi ? 'दोबारा प्रयास करें' : 'Retry Location GPS'}</span>
+                  <span>{mode === 'QR_ONLY' ? (isHi ? 'QR पुनः सत्यापित करें' : 'Retry QR Verification') : (isHi ? 'दोबारा प्रयास करें' : 'Retry Location GPS')}</span>
                 </button>
               )}
 
@@ -960,19 +974,21 @@ export default function PresenceVerificationModal({
             <div style={{
               width: '72px',
               height: '72px',
-              background: '#F0FDF4',
+              background: 'var(--alert-success-bg, #F0FDF4)',
               borderRadius: '50%',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               margin: '0 auto 18px',
-              color: '#059669',
+              color: 'var(--alert-success-text, #059669)',
               animation: 'pulse 1.8s infinite'
             }}>
               <UserCheck size={36} />
             </div>
-            <h3 style={{ fontSize: '1.12rem', fontWeight: 800, color: 'var(--text-dark, #0F172A)', marginBottom: '8px' }}>
-              {isHi ? 'स्टाफ से संपर्क किया जा रहा है...' : 'Contacting on-site staff...'}
+            <h3 style={{ fontSize: '1.14rem', fontWeight: 800, color: 'var(--text-dark, #0F172A)', marginBottom: '8px' }}>
+              {isHi
+                ? (isCin ? 'थिएटर अशर / स्टाफ से संपर्क किया जा रहा है...' : 'स्टाफ से संपर्क किया जा रहा है...')
+                : (isCin ? 'Contacting theatre usher...' : isHot ? 'Contacting front desk...' : 'Contacting on-site staff...')}
             </h3>
             <p style={{ fontSize: '0.84rem', color: 'var(--text-muted, #64748B)', lineHeight: 1.5 }}>
               {isHi
@@ -990,24 +1006,26 @@ export default function PresenceVerificationModal({
             <div style={{
               width: '70px',
               height: '70px',
-              background: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)',
+              background: 'var(--alert-success-bg, linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%))',
               borderRadius: '50%',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               margin: '0 auto 16px',
-              color: '#059669',
+              color: 'var(--alert-success-text, #059669)',
               boxShadow: '0 8px 24px rgba(5, 150, 105, 0.2)'
             }}>
               <Clock size={34} style={{ animation: 'spin 12s linear infinite' }} />
             </div>
             <h3 style={{ fontSize: '1.14rem', fontWeight: 800, color: 'var(--text-dark, #0F172A)', marginBottom: '6px' }}>
-              {isHi ? 'स्टाफ को सत्यापन अनुरोध भेजा गया' : 'Verification Sent to Staff'}
+              {isHi
+                ? (isCin ? 'थिएटर अशर को सत्यापन अनुरोध भेजा गया' : 'स्टाफ को सत्यापन अनुरोध भेजा गया')
+                : (isCin ? 'Verification Sent to Theatre Usher' : isHot ? 'Verification Sent to Front Desk' : 'Verification Sent to Staff')}
             </h3>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-muted, #475569)', lineHeight: 1.5, marginBottom: '14px' }}>
               {isHi
-                ? <>कृपया किसी भी स्टाफ सदस्य से <strong>{currentLabel}</strong> पर आपकी उपस्थिति की पुष्टि करने का अनुरोध करें।</>
-                : <>Please ask any staff member or attendant to confirm your presence at <strong>{currentLabel}</strong>.</>}
+                ? <>कृपया {isCin ? 'किसी भी थिएटर अशर' : 'किसी भी स्टाफ सदस्य'} से <strong>{currentLabel}</strong> पर आपकी उपस्थिति की पुष्टि करने का अनुरोध करें।</>
+                : <>Please ask {isCin ? 'a theatre usher or cinema staff member' : isHot ? 'front desk / room service staff' : 'any staff member'} to confirm your presence at <strong>{currentLabel}</strong>.</>}
             </p>
 
             {/* Countdown timer badge */}
@@ -1082,13 +1100,13 @@ export default function PresenceVerificationModal({
             <div style={{
               width: '64px',
               height: '64px',
-              background: '#FEF2F2',
+              background: 'var(--alert-error-bg, #FEF2F2)',
               borderRadius: '50%',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               margin: '0 auto 16px',
-              color: '#DC2626'
+              color: 'var(--danger-text, #DC2626)'
             }}>
               <XCircle size={32} />
             </div>
@@ -1247,7 +1265,7 @@ export default function PresenceVerificationModal({
             <div style={{
               width: '72px',
               height: '72px',
-              background: '#ECFDF5',
+              background: 'var(--alert-success-bg, #ECFDF5)',
               borderRadius: '50%',
               display: 'flex',
               alignItems: 'center',

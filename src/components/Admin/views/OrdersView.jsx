@@ -30,10 +30,12 @@ import {
   ArrowUpRight
 } from 'lucide-react';
 import KdsDisplayView from './KdsDisplayView';
+import CinemaRunnerDispatch from './CinemaRunnerDispatch';
 import PlanLockedCard from '../components/PlanLockedCard';
 import { resolveBusinessProfile, getBusinessTerminology } from '../../../utils/businessTaxonomy';
 import { formatOrderLabel, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
-import { fetchCinemaScreens, fetchCinemaSeats } from '../../../api/client';
+import { fetchCinemaScreens, fetchCinemaSeats, verifyAdminOrderPayment, assignOrderRunner, refundAdminOrder } from '../../../api/client';
+import { isIntervalOrder, getOrderPaymentBadge, parseCinemaSeatLocation } from '../../../utils/cinemaOrderHelpers';
 import { triggerBillAction, safeParseModifiers, safeParseItems, calculateBillDetails } from '../../../utils/billingHelper';
 import { getCurrencySymbol, formatPriceNumber } from '../../../utils/currencyHelper';
 
@@ -101,8 +103,10 @@ const OrdersView = React.memo(function OrdersView({
   settingsForm = {},
   capabilities = {},
   token = null,
+  onRefreshOrders = null,
   onNavigateToSetup = null,
-  onOpenDayClosing = null
+  onOpenDayClosing = null,
+  onToggleSpaceActive = null
 }) {
   currencySymbol = getCurrencySymbol(currencySymbol);
 
@@ -110,6 +114,106 @@ const OrdersView = React.memo(function OrdersView({
   const isKdsEntitled = capabilities && capabilities.kds_enabled !== undefined
     ? Boolean(capabilities.kds_enabled)
     : Boolean(restaurantInfo?.kds_enabled);
+
+  const [verifyingPayId, setVerifyingPayId] = useState(null);
+  const [paymentActionError, setPaymentActionError] = useState(null);
+  const [verifiedPaymentPatches, setVerifiedPaymentPatches] = useState({});
+  const [drawerRunnerDraft, setDrawerRunnerDraft] = useState('');
+  const [assigningDrawerRunnerId, setAssigningDrawerRunnerId] = useState(null);
+
+  useEffect(() => {
+    setVerifiedPaymentPatches({});
+  }, [restaurantInfo?.id]);
+
+  useEffect(() => {
+    setVerifiedPaymentPatches((prev) => {
+      const keys = Object.keys(prev || {});
+      if (keys.length === 0) return prev;
+      let changed = false;
+      const next = { ...prev };
+      const ordMap = new Map((Array.isArray(orders) ? orders : []).map(o => [String(o.id), o]));
+      const nowMs = Date.now();
+      for (const k of keys) {
+        const patch = prev[k];
+        const srv = ordMap.get(k);
+        if (!srv || ((srv.is_settled === 1 || srv.is_settled === '1' || srv.is_settled === true) && patch?.is_settled === 0)) {
+          delete next[k];
+          changed = true;
+          continue;
+        }
+        if (patch && patch._patchedAt && (nowMs - patch._patchedAt > 8000)) {
+          delete next[k];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [orders]);
+
+  const acceptOrderSmart = (order) => {
+    if (!order) return;
+    if (isCounterOrderSpace(order)) {
+      if (onOpenAcceptRouting) onOpenAcceptRouting(order);
+      return;
+    }
+    if (!onUpdateStatus) return;
+    if (isIntervalOrder(order) && Number(order.interval_batch_fired) !== 1) {
+      // Accept into Interval Hold Queue without firing prematurely to Kitchen KDS
+      onUpdateStatus(order.id, 'accepted', { sent_to_kds: 0 });
+      return;
+    }
+    onUpdateStatus(order.id, 'kitchen');
+  };
+
+  const handleVerifyOrderUpi = async (order, action = 'verify_upi') => {
+    if (!token || !order?.id || verifyingPayId) return;
+    setVerifyingPayId(order.id);
+    setPaymentActionError(null);
+    try {
+      const res = await verifyAdminOrderPayment(order.id, action, token);
+      if (res) {
+        setVerifiedPaymentPatches(prev => ({
+          ...prev,
+          [order.id]: {
+            ...(prev[order.id] || {}),
+            is_settled: res.is_settled,
+            payment_status: res.payment_status,
+            payment_method: res.payment_method,
+            payment_reference: res.payment_reference ?? (action === 'reject_upi' ? null : order.payment_reference ?? null),
+            _patchedAt: Date.now()
+          }
+        }));
+      }
+      if (typeof onRefreshOrders === 'function') await onRefreshOrders();
+    } catch (err) {
+      console.warn('Order payment verification error:', err);
+      setPaymentActionError(err?.message || 'Failed to update UPI payment verification. Please try again.');
+    } finally {
+      setVerifyingPayId(null);
+    }
+  };
+
+  const handleAssignDrawerRunner = async (order, runnerName) => {
+    if (!token || !order?.id || assigningDrawerRunnerId) return;
+    const cleanName = String(runnerName || '').trim();
+    setAssigningDrawerRunnerId(order.id);
+    try {
+      const res = await assignOrderRunner(order.id, cleanName, token);
+      setVerifiedPaymentPatches(prev => ({
+        ...prev,
+        [order.id]: {
+          ...(prev[order.id] || {}),
+          runner_name: res?.runner_name ?? (cleanName || null),
+          _patchedAt: Date.now()
+        }
+      }));
+      if (typeof onRefreshOrders === 'function') await onRefreshOrders();
+    } catch (err) {
+      alert(err?.message || 'Failed to assign runner');
+    } finally {
+      setAssigningDrawerRunnerId(null);
+    }
+  };
 
   const handleTriggerBillAction = (order) => {
     triggerBillAction(order, onOpenBillModal);
@@ -129,7 +233,16 @@ const OrdersView = React.memo(function OrdersView({
     }
     if (typeof onUpdateStatus !== 'function') return false;
     try {
-      const result = await onUpdateStatus(targetOrder.id, 'completed');
+      const isSeatWithCode = Boolean(targetOrder?.delivery_code && String(targetOrder.delivery_code).trim()) && (
+        isCinema || String(targetOrder?.order_type || '').toLowerCase() === 'seat_service'
+      );
+      let extraBody = {};
+      if (isSeatWithCode && typeof window !== 'undefined' && typeof window.prompt === 'function') {
+        const entered = window.prompt(`Enter 4-digit customer delivery code for Order #${targetOrder.order_number || targetOrder.id}:`);
+        if (entered === null) return false;
+        extraBody = { delivery_code: String(entered).trim() };
+      }
+      const result = await onUpdateStatus(targetOrder.id, 'completed', extraBody);
       return result !== false;
     } catch (err) {
       alert(err?.message || 'Failed to complete order handover');
@@ -144,10 +257,21 @@ const OrdersView = React.memo(function OrdersView({
   const isCinema = terminology.serviceModel === 'cinema';
   const isHotel = terminology.serviceModel === 'hotel';
   const isDining = !isCinema && !isHotel;
+  const isIntervalRushEnabled = capabilities?.interval_rush_mode_enabled !== false && capabilities?.direct_ordering_enabled !== false;
+
+  const inactiveSpaceSet = useMemo(() => {
+    return new Set(
+      String(settingsForm?.inactive_spaces ?? restaurantInfo?.inactive_spaces ?? '')
+        .split(',')
+        .map(s => s.trim().toLowerCase())
+        .filter(Boolean)
+    );
+  }, [settingsForm?.inactive_spaces, restaurantInfo?.inactive_spaces]);
 
   const [cinemaScreens, setCinemaScreens] = useState([]);
   const [cinemaSeats, setCinemaSeats] = useState([]);
   const [loadingCinema, setLoadingCinema] = useState(false);
+  const [cinemaQueueMode, setCinemaQueueMode] = useState('queue'); // 'queue' | 'runner'
 
   useEffect(() => {
     if (!isCinema || !token) return;
@@ -174,8 +298,10 @@ const OrdersView = React.memo(function OrdersView({
   }, [isCinema, token]);
 
   const validOrders = useMemo(
-    () => (Array.isArray(orders) ? orders : []).filter(o => o.status !== 'rejected' && o.status !== 'cancelled'),
-    [orders]
+    () => (Array.isArray(orders) ? orders : [])
+      .filter(o => o.status !== 'rejected' && o.status !== 'cancelled')
+      .map(o => (verifiedPaymentPatches[o.id] ? { ...o, ...verifiedPaymentPatches[o.id] } : o)),
+    [orders, verifiedPaymentPatches]
   );
   const safeServiceRequests = useMemo(
     () => (Array.isArray(serviceRequests) ? serviceRequests : []),
@@ -225,7 +351,7 @@ const OrdersView = React.memo(function OrdersView({
       return statusLower === 'completed';
     }
 
-    if (isSettled && statusLower === 'accepted' && !sentToKds) {
+    if (isSettled && ['pending', 'ordered', 'accepted', 'kitchen', 'preparing', 'ready'].includes(statusLower)) {
       return false;
     }
 
@@ -293,6 +419,10 @@ const OrdersView = React.memo(function OrdersView({
 
   const handleRejectOrder = (order) => {
     if (!order) return;
+    if (isOrderSettledFlag(order)) {
+      alert('Cannot cancel or reject an already settled/paid order.');
+      return;
+    }
     setSelectedOrderRejectReason(ORDER_REJECT_PRESETS[0]);
     setCustomOrderRejectReason('');
     setRejectOrderModal(order);
@@ -318,6 +448,12 @@ const OrdersView = React.memo(function OrdersView({
 
   const handleAcceptAndPrintKot = async (order) => {
     if (!order) return;
+    if (isIntervalOrder(order) && Number(order.interval_batch_fired) !== 1) {
+      if (onUpdateStatus) {
+        await onUpdateStatus(order.id, 'accepted', { sent_to_kds: 0, skipAutoKot: true });
+      }
+      return;
+    }
     let updated = true;
     if (onUpdateStatus) {
       updated = await onUpdateStatus(order.id, 'kitchen', { skipAutoKot: true });
@@ -330,8 +466,11 @@ const OrdersView = React.memo(function OrdersView({
   const [selectedOrderState, setSelectedOrder] = useState(null);
   const selectedOrder = useMemo(() => {
     if (!selectedOrderState) return null;
-    return Array.isArray(orders) ? (orders.find(o => String(o.id) === String(selectedOrderState.id)) || null) : null;
-  }, [orders, selectedOrderState]);
+    const found = Array.isArray(orders) ? (orders.find(o => String(o.id) === String(selectedOrderState.id)) || null) : null;
+    if (!found) return null;
+    const patch = verifiedPaymentPatches[found.id];
+    return patch ? { ...found, ...patch } : found;
+  }, [orders, selectedOrderState, verifiedPaymentPatches]);
   useEffect(() => {
     if (selectedOrderState && !selectedOrder) {
       setSelectedOrder(null);
@@ -339,6 +478,8 @@ const OrdersView = React.memo(function OrdersView({
   }, [selectedOrderState, selectedOrder]);
   const [sourceFilter, setSourceFilter] = useState('all'); // 'all' | 'direct' | 'whatsapp' | 'manual'
   const [spaceCategoryFilter, setSpaceCategoryFilter] = useState('all');
+  const [floorScreenFilter, setFloorScreenFilter] = useState('all');
+  const [floorRowFilter, setFloorRowFilter] = useState('all');
   const [processingReqState, setProcessingReqState] = useState({});
   const pendingPresenceReqIdsRef = useRef(new Set());
   const [rejectingModalReq, setRejectingModalReq] = useState(null);
@@ -365,6 +506,7 @@ const OrdersView = React.memo(function OrdersView({
       raw.toLowerCase() === 'counter' ||
       raw.toLowerCase() === 'counter:counter' ||
       expType === 'counter' ||
+      /^counter\s*#?\s*\d*$/i.test(raw) ||
       /^(takeaway|parcel|pickup)$/i.test(raw) ||
       (!raw && (orderType === 'takeaway' || order.token_display || order.token_number));
 
@@ -376,8 +518,8 @@ const OrdersView = React.memo(function OrdersView({
       const m = raw.match(/^cabin\s*#?\s*(\d+)/i);
       return { space_type: 'cabin', space_number: String(m[1]) };
     }
-    if (/^vip\s*#?\s*(\d+)/i.test(raw)) {
-      const m = raw.match(/^vip\s*#?\s*(\d+)/i);
+    if (/^(?:vip(?:\s*lounge)?|lounge)\s*#?\s*(\d+)/i.test(raw)) {
+      const m = raw.match(/^(?:vip(?:\s*lounge)?|lounge)\s*#?\s*(\d+)/i);
       return { space_type: 'vip', space_number: String(m[1]) };
     }
     if (/^room\s*#?\s*(\d+)/i.test(raw)) {
@@ -443,8 +585,8 @@ const OrdersView = React.memo(function OrdersView({
       const m = raw.match(/^cabin\s*#?\s*(\d+)/i);
       return { space_type: 'cabin', space_number: String(m[1]) };
     }
-    if (/^vip\s*#?\s*(\d+)/i.test(raw)) {
-      const m = raw.match(/^vip\s*#?\s*(\d+)/i);
+    if (/^(?:vip(?:\s*lounge)?|lounge)\s*#?\s*(\d+)/i.test(raw)) {
+      const m = raw.match(/^(?:vip(?:\s*lounge)?|lounge)\s*#?\s*(\d+)/i);
       return { space_type: 'vip', space_number: String(m[1]) };
     }
     if (/^room\s*#?\s*(\d+)/i.test(raw)) {
@@ -519,6 +661,27 @@ const OrdersView = React.memo(function OrdersView({
           });
         }
       }
+      const isCinemaCounterAllowed = capabilities?.counter_ordering_enabled !== false;
+      const isCinemaCounterOn = isCinemaCounterAllowed && Boolean(
+        settingsForm?.counter_ordering_enabled === 1 ||
+        settingsForm?.counter_ordering_enabled === true ||
+        settingsForm?.counter_ordering_enabled === '1' ||
+        restaurantInfo?.counter_ordering_enabled === 1 ||
+        restaurantInfo?.counter_ordering_enabled === true ||
+        restaurantInfo?.counter_ordering_enabled === '1'
+      );
+      if (isCinemaCounterOn) {
+        spaces.push({
+          id: 'counter_COUNTER',
+          space_type: 'counter',
+          space_number: 'COUNTER',
+          category: 'counter',
+          label: 'Concession Counter',
+          displayLabel: '🍿 Concession Counter',
+          icon: '🍿',
+          prefix: 'COUNTER'
+        });
+      }
       return spaces;
     }
     if (isHotel) {
@@ -526,7 +689,7 @@ const OrdersView = React.memo(function OrdersView({
       const roomCount = (rawRooms !== undefined && rawRooms !== null && !isNaN(Number(rawRooms)))
         ? Math.max(0, Math.floor(Number(rawRooms)))
         : 0;
-      return Array.from({ length: roomCount }, (_, i) => {
+      const hotelSpaces = Array.from({ length: roomCount }, (_, i) => {
         const num = String(i + 1);
         return {
           id: `room_${num}`,
@@ -539,6 +702,28 @@ const OrdersView = React.memo(function OrdersView({
           prefix: 'Room'
         };
       });
+      const isCounterAllowedHotel = capabilities?.counter_ordering_enabled !== false;
+      const isCounterEnabledHotel = isCounterAllowedHotel && Boolean(
+        settingsForm?.counter_ordering_enabled === 1 ||
+        settingsForm?.counter_ordering_enabled === true ||
+        settingsForm?.counter_ordering_enabled === '1' ||
+        restaurantInfo?.counter_ordering_enabled === 1 ||
+        restaurantInfo?.counter_ordering_enabled === true ||
+        restaurantInfo?.counter_ordering_enabled === '1'
+      );
+      if (isCounterEnabledHotel) {
+        hotelSpaces.push({
+          id: 'counter_COUNTER',
+          space_type: 'counter',
+          space_number: 'COUNTER',
+          category: 'counter',
+          label: 'Front Desk Counter',
+          displayLabel: '🛎️ Front Desk Counter',
+          icon: '🛎️',
+          prefix: 'COUNTER'
+        });
+      }
+      return hotelSpaces;
     }
 
     // Standard Dining: Tables + Cabins + VIP
@@ -667,17 +852,25 @@ const OrdersView = React.memo(function OrdersView({
         ? activeSessionBill.grandTotal
         : sessionScopedOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
 
+      const canonicalSpaceKey = `${space.space_type}:${space.space_number}`;
+      const lowerSpaceKey = canonicalSpaceKey.toLowerCase();
+      const lowerSpaceNum = String(space.space_number || '').trim().toLowerCase();
+      const isPaused = inactiveSpaceSet.has(lowerSpaceKey) || (!lowerSpaceKey.startsWith('counter:') && inactiveSpaceSet.has(lowerSpaceNum));
+
       return {
         ...space,
+        spaceKey: canonicalSpaceKey,
+        isPaused,
         status,
         activeOrder,
         activeOrders: sessionScopedOrders,
+        allSpaceOrders: spaceActiveOrders,
         queuedOrdersCount,
         spaceSessionTotal,
         serviceRequest: serviceReq
       };
     });
-  }, [activeSubTab, spaceInventory, validOrders, safeServiceRequests, restaurantInfo, settingsForm]);
+  }, [activeSubTab, spaceInventory, validOrders, safeServiceRequests, restaurantInfo, settingsForm, inactiveSpaceSet]);
 
   // Summary operational counters
   const summaryCounters = useMemo(() => {
@@ -698,10 +891,43 @@ const OrdersView = React.memo(function OrdersView({
     return { free, activeOrders, calls, ready, served, total: spaceGrid.length };
   }, [spaceGrid]);
 
+  const floorScreenOptions = useMemo(() => {
+    if (!isCinema) return [];
+    const screens = new Set();
+    spaceGrid.forEach((s) => {
+      if (s.category === 'cinema_seat') {
+        const loc = parseCinemaSeatLocation(s.table_number);
+        if (loc?.screenNumber) screens.add(loc.screenNumber);
+      }
+    });
+    return Array.from(screens).sort((a, b) => a - b);
+  }, [spaceGrid, isCinema]);
+
+  const floorRowOptions = useMemo(() => {
+    if (!isCinema) return [];
+    const rows = new Set();
+    spaceGrid.forEach((s) => {
+      if (s.category === 'cinema_seat') {
+        const loc = parseCinemaSeatLocation(s.table_number);
+        if (loc?.rowLabel && (floorScreenFilter === 'all' || Number(floorScreenFilter) === loc.screenNumber)) {
+          rows.add(loc.rowLabel);
+        }
+      }
+    });
+    return Array.from(rows).sort((a, b) => a.length - b.length || a.localeCompare(b));
+  }, [spaceGrid, isCinema, floorScreenFilter]);
+
   const filteredSpaceGrid = useMemo(() => {
-    if (spaceCategoryFilter === 'all') return spaceGrid;
-    return spaceGrid.filter(s => s.category === spaceCategoryFilter);
-  }, [spaceGrid, spaceCategoryFilter]);
+    return spaceGrid.filter((s) => {
+      if (spaceCategoryFilter !== 'all' && s.category !== spaceCategoryFilter) return false;
+      if (isCinema && s.category === 'cinema_seat') {
+        const loc = parseCinemaSeatLocation(s.table_number);
+        if (floorScreenFilter !== 'all' && loc?.screenNumber !== Number(floorScreenFilter)) return false;
+        if (floorRowFilter !== 'all' && loc?.rowLabel !== floorRowFilter) return false;
+      }
+      return true;
+    });
+  }, [spaceGrid, spaceCategoryFilter, isCinema, floorScreenFilter, floorRowFilter]);
 
   const handleApprove = async (req) => {
     if (!req || !onApprovePresenceRequest) return;
@@ -833,7 +1059,7 @@ const OrdersView = React.memo(function OrdersView({
   );
 
   const isServedStageOrder = (o) => Boolean(
-    o?.status === 'served' || (o?.status === 'ready' && isCounterOrderSpace(o))
+    o?.status === 'served' || ((o?.status === 'ready' || isKitchenPreparedFlag(o)) && isCounterOrderSpace(o))
   );
 
   const isCounterOrderSpace = (o) => {
@@ -845,6 +1071,7 @@ const OrdersView = React.memo(function OrdersView({
     return Boolean(
       tbl === 'counter' ||
       tbl === 'counter:counter' ||
+      /^counter\s*#?\d*$/i.test(tbl) ||
       sp === 'counter' ||
       /^(takeaway|parcel|pickup)$/i.test(tbl) ||
       (!tbl && (orderType === 'takeaway' || o?.token_display || o?.token_number))
@@ -875,7 +1102,7 @@ const OrdersView = React.memo(function OrdersView({
         pending++;
       } else if (isOrderPrepReady(o)) {
         served++;
-      } else if (o.status === 'kitchen' || o.status === 'accepted' || o.status === 'preparing') {
+      } else if (o.status === 'kitchen' || o.status === 'preparing' || (o.status === 'accepted' && (Number(o.sent_to_kds) === 1 || String(o.delivery_slot || '').toLowerCase() === 'interval'))) {
         kitchen++;
       }
     }
@@ -894,7 +1121,7 @@ const OrdersView = React.memo(function OrdersView({
     const isDone = isOrderCompleted(o);
     // Status Filter
     if (kotFilter === 'pending' && (isDone || !(o.status === 'pending' || o.status === 'ordered'))) return false;
-    if (kotFilter === 'kitchen' && (isDone || !(o.status === 'kitchen' || o.status === 'accepted' || o.status === 'preparing') || isOrderPrepReady(o))) return false;
+    if (kotFilter === 'kitchen' && (isDone || !(o.status === 'kitchen' || o.status === 'preparing' || (o.status === 'accepted' && (Number(o.sent_to_kds) === 1 || String(o.delivery_slot || '').toLowerCase() === 'interval'))) || isOrderPrepReady(o))) return false;
     if (kotFilter === 'served' && (isDone || !isOrderPrepReady(o))) return false;
     if (kotFilter === 'completed' && !isDone) return false;
 
@@ -932,8 +1159,9 @@ const OrdersView = React.memo(function OrdersView({
     if (status === 'completed') {
       return { label: 'COMPLETED', bg: '#F1F5F9', color: '#475569', border: '#E2E8F0' };
     }
-    const isPaidPosKitchenActive = isObj && isSettled && Number(orderOrStatus.sent_to_kds) === 1 && ['accepted', 'kitchen', 'preparing', 'ready'].includes(String(status || '').toLowerCase());
-    if (isSettled && !isTakeawayOrToken && !isCinema && !isPaidPosKitchenActive) {
+    const lowerStat = String(status || '').toLowerCase();
+    const isActiveLifecycleStage = ['pending', 'ordered', 'accepted', 'kitchen', 'preparing', 'ready'].includes(lowerStat);
+    if (isSettled && !isTakeawayOrToken && !isCinema && !isActiveLifecycleStage) {
       return { label: 'COMPLETED', bg: '#F1F5F9', color: '#475569', border: '#E2E8F0' };
     }
     if (status === 'served' || status === 'ready') {
@@ -951,6 +1179,9 @@ const OrdersView = React.memo(function OrdersView({
       case 'ordered':
         return { label: 'PENDING', bg: '#FEF3C7', color: '#D97706', border: '#FDE68A' };
       case 'accepted':
+        if (isObj && isIntervalOrder(orderOrStatus) && Number(orderOrStatus.interval_batch_fired) !== 1) {
+          return { label: '⏸️ INTERVAL HOLD', bg: '#FEF3C7', color: '#B45309', border: '#F59E0B' };
+        }
         if (isObj && Number(orderOrStatus.sent_to_kds) === 0) {
           return { label: 'PACKING AT COUNTER', bg: '#F0FDF4', color: '#0F766E', border: '#99F6E4' };
         }
@@ -1401,7 +1632,7 @@ const OrdersView = React.memo(function OrdersView({
             }}
           >
             <MapPin size={15} />
-            <span>{isCinema ? `Seats Map (${cinemaSeats.length})` : isHotel ? `Room Status (${spaceInventory.length})` : `Tables Map (${spaceInventory.length})`}</span>
+            <span>{isCinema ? `Seats Map (${spaceInventory.length})` : isHotel ? `Room Status (${spaceInventory.length})` : `Tables Map (${spaceInventory.length})`}</span>
           </button>
 
           {/* Service Requests Subtab */}
@@ -1722,8 +1953,81 @@ const OrdersView = React.memo(function OrdersView({
               ))}
             </div>
 
-            {/* Source Filters */}
-            <div className="orders-source-wrap" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {paymentActionError && (
+              <div
+                role="alert"
+                style={{
+                  marginTop: '10px',
+                  width: '100%',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  background: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  color: '#991B1B',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px'
+                }}
+              >
+                <span>⚠️ {paymentActionError}</span>
+                <button
+                  type="button"
+                  onClick={() => setPaymentActionError(null)}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#991B1B',
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    fontSize: '0.85rem'
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            {/* Source Filters & Cinema Seat Runner Switch */}
+            <div className="orders-source-wrap" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {isCinema && capabilities?.seat_runner_dispatch_enabled !== false && capabilities?.direct_ordering_enabled !== false && (
+                <div style={{ display: 'inline-flex', background: '#F1F5F9', padding: '3px', borderRadius: '9px', border: '1px solid #E2E8F0', gap: '2px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setCinemaQueueMode('queue')}
+                    style={{
+                      padding: '5px 10px',
+                      borderRadius: '7px',
+                      border: 'none',
+                      background: cinemaQueueMode === 'queue' ? '#0F172A' : 'transparent',
+                      color: cinemaQueueMode === 'queue' ? '#FFFFFF' : '#475569',
+                      fontSize: '0.73rem',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    📋 Live Queue
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCinemaQueueMode('runner')}
+                    style={{
+                      padding: '5px 10px',
+                      borderRadius: '7px',
+                      border: 'none',
+                      background: cinemaQueueMode === 'runner' ? '#D97706' : 'transparent',
+                      color: cinemaQueueMode === 'runner' ? '#FFFFFF' : '#475569',
+                      fontSize: '0.73rem',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🏃 Seat Runner
+                  </button>
+                </div>
+              )}
               <label htmlFor="orders-source-filter" style={{ fontSize: '0.72rem', color: '#64748B', fontWeight: 600 }}>Source:</label>
               <select
                 id="orders-source-filter"
@@ -1750,9 +2054,22 @@ const OrdersView = React.memo(function OrdersView({
           </div>
 
           {/* ========================================================
-          4. MAIN LIVE ORDER WORKSPACE (DESKTOP HYBRID + MOBILE)
+          4. MAIN LIVE ORDER WORKSPACE (RUNNER DISPATCH OR DESKTOP HYBRID + MOBILE)
          ======================================================== */}
-          {filteredOrders.length === 0 ? (
+          {isCinema && cinemaQueueMode === 'runner' ? (
+            <CinemaRunnerDispatch
+              orders={validOrders}
+              totalScreens={settingsForm?.total_screens || restaurantInfo?.total_screens || cinemaScreens.length}
+              restaurantSlug={restaurantInfo?.slug || ''}
+              currencySymbol={currencySymbol}
+              token={token}
+              onUpdateStatus={onUpdateStatus}
+              onOpenBillModal={onOpenBillModal}
+              onRefreshOrders={onRefreshOrders}
+              onInspectOrder={setSelectedOrder}
+              intervalRushEnabled={isIntervalRushEnabled}
+            />
+          ) : filteredOrders.length === 0 ? (
             <div
               className="orders-empty-state"
               style={{
@@ -1901,6 +2218,33 @@ const OrdersView = React.memo(function OrdersView({
                                   Round 1
                                 </span>
                               ) : null}
+                              {isIntervalOrder(order) && (
+                                <span style={{
+                                  padding: '2px 6px',
+                                  borderRadius: '6px',
+                                  background: Number(order.interval_batch_fired) === 1 ? '#FEE2E2' : '#FEF3C7',
+                                  color: Number(order.interval_batch_fired) === 1 ? '#B91C1C' : '#B45309',
+                                  border: '1px solid #FDE68A',
+                                  fontSize: '0.64rem',
+                                  fontWeight: 800,
+                                  whiteSpace: 'nowrap'
+                                }}>
+                                  {Number(order.interval_batch_fired) === 1 ? '🔥 Interval Fired' : '⏸️ Interval'}
+                                </span>
+                              )}
+                              {order.delivery_code && (
+                                <span style={{
+                                  padding: '2px 6px',
+                                  borderRadius: '6px',
+                                  background: '#0F172A',
+                                  color: '#FBBF24',
+                                  fontSize: '0.64rem',
+                                  fontWeight: 800,
+                                  whiteSpace: 'nowrap'
+                                }}>
+                                  🔑 {order.delivery_code}
+                                </span>
+                              )}
                             </div>
                             <span style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 600 }}>
                               {getOrderSourceDisplay(order)}
@@ -1945,7 +2289,7 @@ const OrdersView = React.memo(function OrdersView({
                                 const mods = safeParseModifiers(i.modifiers);
                                 const incTxt = (i.includes || i.comboIncludes) ? ` [${i.includes || i.comboIncludes}]` : '';
                                 const modTxt = mods.length > 0 ? ` [+ ${mods.map(m => m.name || m).join(', ')}]` : '';
-                                return `${i.quantity || 1}x ${i.name}${i.portion ? ` (${i.portion})` : ''}${incTxt}${modTxt}`;
+                                return `${i.qty ?? i.quantity ?? 1}x ${i.name}${i.portion ? ` (${i.portion})` : ''}${incTxt}${modTxt}`;
                               }).join(', ')}
                             </div>
                             {getOrderNotes(order) && (
@@ -1968,9 +2312,49 @@ const OrdersView = React.memo(function OrdersView({
                             )}
                           </td>
 
-                          {/* Total Amount */}
+                          {/* Total Amount & Payment State */}
                           <td style={{ padding: '14px 18px', fontWeight: 900, color: '#0F172A', fontSize: '0.90rem' }}>
-                            {currencySymbol}{formatPriceNumber(order.total_amount || order.total || 0)}
+                            <div>{currencySymbol}{formatPriceNumber(order.total_amount || order.total || 0)}</div>
+                            {(() => {
+                              const pBadge = getOrderPaymentBadge(order);
+                              if (!pBadge) return null;
+                              return (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px', alignItems: 'flex-start' }}>
+                                  <span style={{
+                                    display: 'inline-block',
+                                    padding: '2px 6px',
+                                    borderRadius: '6px',
+                                    background: pBadge.bg,
+                                    color: pBadge.color,
+                                    border: `1px solid ${pBadge.border}`,
+                                    fontSize: '0.62rem',
+                                    fontWeight: 800,
+                                    whiteSpace: 'nowrap'
+                                  }}>
+                                    {pBadge.label}
+                                  </span>
+                                  {pBadge.code === 'awaiting_upi' && token && (
+                                    <button
+                                      type="button"
+                                      disabled={verifyingPayId === order.id}
+                                      onClick={(e) => { e.stopPropagation(); handleVerifyOrderUpi(order, 'verify_upi'); }}
+                                      style={{
+                                        padding: '2px 7px',
+                                        borderRadius: '6px',
+                                        border: '1px solid #EA580C',
+                                        background: '#FFF7ED',
+                                        color: '#C2410C',
+                                        fontSize: '0.64rem',
+                                        fontWeight: 800,
+                                        cursor: verifyingPayId === order.id ? 'wait' : 'pointer'
+                                      }}
+                                    >
+                                      {verifyingPayId === order.id ? '...' : '✓ Verify UPI Paid'}
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
 
                           {/* Status */}
@@ -1996,17 +2380,7 @@ const OrdersView = React.memo(function OrdersView({
                               {isPending && (
                                 <>
                                   <button
-                                    onClick={() => {
-                                      if (isCounterOrderSpace(order)) {
-                                        if (onOpenAcceptRouting) {
-                                          onOpenAcceptRouting(order);
-                                        }
-                                        return;
-                                      }
-                                      if (onUpdateStatus) {
-                                        onUpdateStatus(order.id, 'kitchen');
-                                      }
-                                    }}
+                                    onClick={() => acceptOrderSmart(order)}
                                     style={{
                                       padding: '6px 12px',
                                       borderRadius: '8px',
@@ -2018,9 +2392,11 @@ const OrdersView = React.memo(function OrdersView({
                                       cursor: 'pointer'
                                     }}
                                   >
-                                    {isAutoPrintKotEnabled && !isCounterOrderSpace(order) ? '⚡ Accept + KOT' : '⚡ Accept'}
+                                    {isIntervalOrder(order) && Number(order.interval_batch_fired) !== 1
+                                      ? '⏸️ Accept (Interval)'
+                                      : (isAutoPrintKotEnabled && !isCounterOrderSpace(order) ? '⚡ Accept + KOT' : '⚡ Accept')}
                                   </button>
-                                  {onDirectPrint && !isAutoPrintKotEnabled && !isCounterOrderSpace(order) && (
+                                  {onDirectPrint && !isAutoPrintKotEnabled && !isCounterOrderSpace(order) && !(isIntervalOrder(order) && Number(order.interval_batch_fired) !== 1) && (
                                     <button
                                       onClick={() => handleAcceptAndPrintKot(order)}
                                       style={{
@@ -2041,34 +2417,71 @@ const OrdersView = React.memo(function OrdersView({
                                       <Printer size={12} /> +KOT
                                     </button>
                                   )}
-                                  <button
-                                    onClick={() => handleRejectOrder(order)}
-                                    style={{
-                                      padding: '6px 10px',
-                                      borderRadius: '8px',
-                                      background: '#FEE2E2',
-                                      color: '#DC2626',
-                                      border: '1px solid #FCA5A5',
-                                      fontSize: '0.74rem',
-                                      fontWeight: 800,
-                                      cursor: 'pointer'
-                                    }}
-                                    title="Reject & Cancel Order"
-                                  >
-                                    ✕ Reject
-                                  </button>
+                                  {isOrderSettledFlag(order) ? (
+                                    <span
+                                      style={{
+                                        padding: '5px 9px',
+                                        borderRadius: '8px',
+                                        background: '#F0FDF4',
+                                        color: '#15803D',
+                                        border: '1px solid #BBF7D0',
+                                        fontSize: '0.70rem',
+                                        fontWeight: 800,
+                                        whiteSpace: 'nowrap'
+                                      }}
+                                      title="Prepaid / Settled order cannot be cancelled"
+                                    >
+                                      🔒 Paid
+                                    </span>
+                                  ) : (
+                                    <button
+                                      onClick={() => handleRejectOrder(order)}
+                                      style={{
+                                        padding: '6px 10px',
+                                        borderRadius: '8px',
+                                        background: '#FEE2E2',
+                                        color: '#DC2626',
+                                        border: '1px solid #FCA5A5',
+                                        fontSize: '0.74rem',
+                                        fontWeight: 800,
+                                        cursor: 'pointer'
+                                      }}
+                                      title="Reject & Cancel Order"
+                                    >
+                                      ✕ Reject
+                                    </button>
+                                  )}
                                 </>
                               )}
 
                               {isKitchen && (() => {
-                                const showSyncedKdsReadyBtn = !isKitchenPrepDone && !isCounterOrderSpace(order) && (
+                                const isHeldIntervalOrder = isIntervalOrder(order) && Number(order.interval_batch_fired) !== 1 && Number(order.sent_to_kds) !== 1;
+                                const showSyncedKdsReadyBtn = !isHeldIntervalOrder && !isKitchenPrepDone && !isCounterOrderSpace(order) && (
                                   order.status === 'kitchen' ||
                                   order.status === 'preparing' ||
                                   (order.status === 'accepted' && Number(order.sent_to_kds) === 1)
                                 );
                                 return (
                                   <>
-                                    {showSyncedKdsReadyBtn ? (
+                                    {isHeldIntervalOrder ? (
+                                      <span
+                                        style={{
+                                          padding: '6px 11px',
+                                          borderRadius: '8px',
+                                          background: '#FEF3C7',
+                                          color: '#92400E',
+                                          border: '1px solid #FDE68A',
+                                          fontSize: '0.73rem',
+                                          fontWeight: 800,
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '4px'
+                                        }}
+                                        title="Order held until Interval Batch is fired in Runner Dispatch"
+                                      >
+                                        ⏸️ Held for Interval
+                                      </span>
+                                    ) : showSyncedKdsReadyBtn ? (
                                       <button
                                         onClick={() => {
                                           if (!onUpdateStatus) return null;
@@ -2108,22 +2521,40 @@ const OrdersView = React.memo(function OrdersView({
                                         {getKitchenAdvanceLabel(order, { compact: true })}
                                       </button>
                                     )}
-                                    <button
-                                      onClick={() => handleRejectOrder(order)}
-                                      style={{
-                                        padding: '6px 10px',
-                                        borderRadius: '8px',
-                                        background: '#FEE2E2',
-                                        color: '#DC2626',
-                                        border: '1px solid #FCA5A5',
-                                        fontSize: '0.74rem',
-                                        fontWeight: 800,
-                                        cursor: 'pointer'
-                                      }}
-                                      title="Cancel order in kitchen (dish unavailable or guest cancelled)"
-                                    >
-                                      ✕ Cancel
-                                    </button>
+                                    {isOrderSettledFlag(order) ? (
+                                      <span
+                                        style={{
+                                          padding: '5px 9px',
+                                          borderRadius: '8px',
+                                          background: '#F0FDF4',
+                                          color: '#15803D',
+                                          border: '1px solid #BBF7D0',
+                                          fontSize: '0.70rem',
+                                          fontWeight: 800,
+                                          whiteSpace: 'nowrap'
+                                        }}
+                                        title="Prepaid / Settled order cannot be cancelled"
+                                      >
+                                        🔒 Paid
+                                      </span>
+                                    ) : (
+                                      <button
+                                        onClick={() => handleRejectOrder(order)}
+                                        style={{
+                                          padding: '6px 10px',
+                                          borderRadius: '8px',
+                                          background: '#FEE2E2',
+                                          color: '#DC2626',
+                                          border: '1px solid #FCA5A5',
+                                          fontSize: '0.74rem',
+                                          fontWeight: 800,
+                                          cursor: 'pointer'
+                                        }}
+                                        title="Cancel order in kitchen (dish unavailable or guest cancelled)"
+                                      >
+                                        ✕ Cancel
+                                      </button>
+                                    )}
                                   </>
                                 );
                               })()}
@@ -2351,6 +2782,31 @@ const OrdersView = React.memo(function OrdersView({
                               Round 1
                             </span>
                           ) : null}
+                          {isIntervalOrder(order) && (
+                            <span style={{
+                              padding: '2px 6px',
+                              borderRadius: '6px',
+                              background: Number(order.interval_batch_fired) === 1 ? '#FEE2E2' : '#FEF3C7',
+                              color: Number(order.interval_batch_fired) === 1 ? '#B91C1C' : '#B45309',
+                              border: '1px solid #FDE68A',
+                              fontSize: '0.64rem',
+                              fontWeight: 800
+                            }}>
+                              {Number(order.interval_batch_fired) === 1 ? '🔥 Interval Fired' : '⏸️ Interval'}
+                            </span>
+                          )}
+                          {order.delivery_code && (
+                            <span style={{
+                              padding: '2px 6px',
+                              borderRadius: '6px',
+                              background: '#0F172A',
+                              color: '#FBBF24',
+                              fontSize: '0.64rem',
+                              fontWeight: 800
+                            }}>
+                              🔑 {order.delivery_code}
+                            </span>
+                          )}
                           <span style={{ fontSize: '0.70rem', color: '#64748B', marginLeft: '4px' }}>
                             <OrderTimeAgo timestamp={order.created_at} />
                           </span>
@@ -2412,7 +2868,7 @@ const OrdersView = React.memo(function OrdersView({
                             <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                               <div style={{ minWidth: 0, flex: 1 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                                  <span style={{ overflowWrap: 'anywhere' }}>{it.quantity || 1}x {it.name}</span>
+                                  <span style={{ overflowWrap: 'anywhere' }}>{it.qty ?? it.quantity ?? 1}x {it.name}</span>
                                   {it.portion && (
                                     <span style={{ fontSize: '0.66rem', color: '#0F766E', background: '#CCFBF1', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>
                                       {it.portion}
@@ -2430,7 +2886,7 @@ const OrdersView = React.memo(function OrdersView({
                                   </div>
                                 )}
                               </div>
-                              <strong style={{ color: '#0F172A', flexShrink: 0 }}>{currencySymbol}{Math.round((it.price || 0) * (it.quantity || 1))}</strong>
+                              <strong style={{ color: '#0F172A', flexShrink: 0 }}>{currencySymbol}{Math.round((it.price || 0) * (it.qty ?? it.quantity ?? 1))}</strong>
                             </div>
                           );
                         })}
@@ -2460,23 +2916,52 @@ const OrdersView = React.memo(function OrdersView({
                           <strong style={{ fontSize: '1.1rem', color: '#0F172A' }}>
                             {currencySymbol}{formatPriceNumber(order.total_amount || order.total || 0)}
                           </strong>
+                          {(() => {
+                            const pBadge = getOrderPaymentBadge(order);
+                            if (!pBadge) return null;
+                            return (
+                              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+                                <span style={{
+                                  display: 'inline-block',
+                                  padding: '2px 6px',
+                                  borderRadius: '6px',
+                                  background: pBadge.bg,
+                                  color: pBadge.color,
+                                  border: `1px solid ${pBadge.border}`,
+                                  fontSize: '0.62rem',
+                                  fontWeight: 800
+                                }}>
+                                  {pBadge.label}
+                                </span>
+                                {pBadge.code === 'awaiting_upi' && token && (
+                                  <button
+                                    type="button"
+                                    disabled={verifyingPayId === order.id}
+                                    onClick={(e) => { e.stopPropagation(); handleVerifyOrderUpi(order, 'verify_upi'); }}
+                                    style={{
+                                      padding: '2px 7px',
+                                      borderRadius: '6px',
+                                      border: '1px solid #EA580C',
+                                      background: '#FFF7ED',
+                                      color: '#C2410C',
+                                      fontSize: '0.64rem',
+                                      fontWeight: 800,
+                                      cursor: verifyingPayId === order.id ? 'wait' : 'pointer'
+                                    }}
+                                  >
+                                    {verifyingPayId === order.id ? '...' : '✓ Verify UPI Paid'}
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         <div className="orders-card-actions" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
                           {isPending && (
                             <>
                               <button
-                                onClick={() => {
-                                  if (isCounterOrderSpace(order)) {
-                                    if (onOpenAcceptRouting) {
-                                      onOpenAcceptRouting(order);
-                                    }
-                                    return;
-                                  }
-                                  if (onUpdateStatus) {
-                                    onUpdateStatus(order.id, 'kitchen');
-                                  }
-                                }}
+                                onClick={() => acceptOrderSmart(order)}
                                 style={{
                                   padding: '8px 14px',
                                   borderRadius: '10px',
@@ -2488,9 +2973,11 @@ const OrdersView = React.memo(function OrdersView({
                                   cursor: 'pointer'
                                 }}
                               >
-                                {isAutoPrintKotEnabled && !isCounterOrderSpace(order) ? '⚡ Accept + KOT' : '⚡ Accept'}
+                                {isIntervalOrder(order) && Number(order.interval_batch_fired) !== 1
+                                  ? '⏸️ Accept (Interval)'
+                                  : (isAutoPrintKotEnabled && !isCounterOrderSpace(order) ? '⚡ Accept + KOT' : '⚡ Accept')}
                               </button>
-                              {onDirectPrint && !isAutoPrintKotEnabled && !isCounterOrderSpace(order) && (
+                              {onDirectPrint && !isAutoPrintKotEnabled && !isCounterOrderSpace(order) && !(isIntervalOrder(order) && Number(order.interval_batch_fired) !== 1) && (
                                 <button
                                   onClick={() => handleAcceptAndPrintKot(order)}
                                   style={{
@@ -2511,34 +2998,70 @@ const OrdersView = React.memo(function OrdersView({
                                   <Printer size={13} /> +KOT
                                 </button>
                               )}
-                              <button
-                                onClick={() => handleRejectOrder(order)}
-                                style={{
-                                  padding: '8px 12px',
-                                  borderRadius: '10px',
-                                  background: '#FEE2E2',
-                                  color: '#DC2626',
-                                  border: '1px solid #FCA5A5',
-                                  fontSize: '0.78rem',
-                                  fontWeight: 800,
-                                  cursor: 'pointer'
-                                }}
-                                title="Reject Order"
-                              >
-                                ✕ Reject
-                              </button>
+                              {isOrderSettledFlag(order) ? (
+                                <span
+                                  style={{
+                                    padding: '7px 10px',
+                                    borderRadius: '10px',
+                                    background: '#F0FDF4',
+                                    color: '#15803D',
+                                    border: '1px solid #BBF7D0',
+                                    fontSize: '0.74rem',
+                                    fontWeight: 800
+                                  }}
+                                  title="Prepaid / Settled order cannot be cancelled"
+                                >
+                                  🔒 Paid
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={() => handleRejectOrder(order)}
+                                  style={{
+                                    padding: '8px 12px',
+                                    borderRadius: '10px',
+                                    background: '#FEE2E2',
+                                    color: '#DC2626',
+                                    border: '1px solid #FCA5A5',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 800,
+                                    cursor: 'pointer'
+                                  }}
+                                  title="Reject Order"
+                                >
+                                  ✕ Reject
+                                </button>
+                              )}
                             </>
                           )}
 
                           {isKitchen && (() => {
-                            const showSyncedKdsReadyBtn = !isKitchenPrepDone && !isCounterOrderSpace(order) && (
+                            const isHeldIntervalOrder = isIntervalOrder(order) && Number(order.interval_batch_fired) !== 1 && Number(order.sent_to_kds) !== 1;
+                            const showSyncedKdsReadyBtn = !isHeldIntervalOrder && !isKitchenPrepDone && !isCounterOrderSpace(order) && (
                               order.status === 'kitchen' ||
                               order.status === 'preparing' ||
                               (order.status === 'accepted' && Number(order.sent_to_kds) === 1)
                             );
                             return (
                               <>
-                                {showSyncedKdsReadyBtn ? (
+                                {isHeldIntervalOrder ? (
+                                  <span
+                                    style={{
+                                      padding: '8px 12px',
+                                      borderRadius: '10px',
+                                      background: '#FEF3C7',
+                                      color: '#92400E',
+                                      border: '1px solid #FDE68A',
+                                      fontSize: '0.76rem',
+                                      fontWeight: 800,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px'
+                                    }}
+                                    title="Order held until Interval Batch is fired in Runner Dispatch"
+                                  >
+                                    ⏸️ Held for Interval
+                                  </span>
+                                ) : showSyncedKdsReadyBtn ? (
                                   <button
                                     onClick={() => {
                                       if (!onUpdateStatus) return null;
@@ -2578,22 +3101,39 @@ const OrdersView = React.memo(function OrdersView({
                                     {getKitchenAdvanceLabel(order, { compact: true })}
                                   </button>
                                 )}
-                                <button
-                                  onClick={() => handleRejectOrder(order)}
-                                  style={{
-                                    padding: '8px 12px',
-                                    borderRadius: '10px',
-                                    background: '#FEE2E2',
-                                    color: '#DC2626',
-                                    border: '1px solid #FCA5A5',
-                                    fontSize: '0.78rem',
-                                    fontWeight: 800,
-                                    cursor: 'pointer'
-                                  }}
-                                  title="Cancel order in kitchen (dish unavailable or guest cancelled)"
-                                >
-                                  ✕ Cancel
-                                </button>
+                                {isOrderSettledFlag(order) ? (
+                                  <span
+                                    style={{
+                                      padding: '7px 10px',
+                                      borderRadius: '10px',
+                                      background: '#F0FDF4',
+                                      color: '#15803D',
+                                      border: '1px solid #BBF7D0',
+                                      fontSize: '0.74rem',
+                                      fontWeight: 800
+                                    }}
+                                    title="Prepaid / Settled order cannot be cancelled"
+                                  >
+                                    🔒 Paid
+                                  </span>
+                                ) : (
+                                  <button
+                                    onClick={() => handleRejectOrder(order)}
+                                    style={{
+                                      padding: '8px 12px',
+                                      borderRadius: '10px',
+                                      background: '#FEE2E2',
+                                      color: '#DC2626',
+                                      border: '1px solid #FCA5A5',
+                                      fontSize: '0.78rem',
+                                      fontWeight: 800,
+                                      cursor: 'pointer'
+                                    }}
+                                    title="Cancel order in kitchen (dish unavailable or guest cancelled)"
+                                  >
+                                    ✕ Cancel
+                                  </button>
+                                )}
                               </>
                             );
                           })()}
@@ -2701,7 +3241,7 @@ const OrdersView = React.memo(function OrdersView({
                             </button>
                           )}
 
-                          {(order.status === 'completed' || order.is_settled === 1) && (
+                          {(order.status === 'completed' || isOrderSettledFlag(order)) && (
                             <button
                               onClick={() => onPrintBill ? onPrintBill(order, order.payment_method || 'CASH') : null}
                               style={{
@@ -2826,6 +3366,50 @@ const OrdersView = React.memo(function OrdersView({
             ))}
           </div>
 
+          {isCinema && floorScreenOptions.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => { setFloorScreenFilter('all'); setFloorRowFilter('all'); }}
+                style={{
+                  padding: '5px 12px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
+                  border: floorScreenFilter === 'all' ? '1px solid #B45309' : '1px solid #E2E8F0',
+                  background: floorScreenFilter === 'all' ? '#FEF3C7' : '#FFFFFF',
+                  color: floorScreenFilter === 'all' ? '#92400E' : '#475569'
+                }}
+              >
+                All Screens
+              </button>
+              {floorScreenOptions.map((scr) => (
+                <button
+                  key={scr}
+                  type="button"
+                  onClick={() => { setFloorScreenFilter(String(scr)); setFloorRowFilter('all'); }}
+                  style={{
+                    padding: '5px 12px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer',
+                    border: floorScreenFilter === String(scr) ? '1px solid #B45309' : '1px solid #E2E8F0',
+                    background: floorScreenFilter === String(scr) ? '#FEF3C7' : '#FFFFFF',
+                    color: floorScreenFilter === String(scr) ? '#92400E' : '#475569'
+                  }}
+                >
+                  🎬 Screen {scr}
+                </button>
+              ))}
+              {floorRowOptions.length > 1 && (
+                <select
+                  value={floorRowFilter}
+                  onChange={(e) => setFloorRowFilter(e.target.value)}
+                  style={{ padding: '5px 10px', borderRadius: '999px', border: '1px solid #CBD5E1', fontSize: '0.72rem', fontWeight: 700, background: '#FFFFFF', color: '#0F172A' }}
+                >
+                  <option value="all">All Rows</option>
+                  {floorRowOptions.map((r) => (
+                    <option key={r} value={r}>Row {r}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+
           {/* Physical Spaces Grid */}
           {filteredSpaceGrid.length === 0 ? (
             <div style={{
@@ -2917,6 +3501,12 @@ const OrdersView = React.memo(function OrdersView({
                   badgeText = '🔴 ACTIVE';
                   badgeBg = '#FEE2E2';
                   badgeColor = '#DC2626';
+                } else if (space.isPaused) {
+                  cardBg = '#FFFBEB';
+                  borderColor = '#FDE68A';
+                  badgeText = '⏸️ PAUSED';
+                  badgeBg = '#FEF3C7';
+                  badgeColor = '#B45309';
                 }
 
                 return (
@@ -2973,6 +3563,29 @@ const OrdersView = React.memo(function OrdersView({
                               {space.activeOrders.map((o, idx) => `Round ${o.round_number || (idx + 1)}`).join(' + ')}
                             </div>
                           )}
+                          {Array.isArray(space.allSpaceOrders) && space.allSpaceOrders.length > 1 && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+                              {space.allSpaceOrders.map((queuedOrd) => (
+                                <button
+                                  key={queuedOrd.id}
+                                  type="button"
+                                  onClick={() => setSelectedOrder(queuedOrd)}
+                                  style={{
+                                    padding: '2px 6px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #CBD5E1',
+                                    background: '#F8FAFC',
+                                    color: '#0F172A',
+                                    fontSize: '0.62rem',
+                                    fontWeight: 800,
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  #{queuedOrd.order_number || queuedOrd.id}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                           <span style={{ fontSize: '0.66rem', color: '#64748B', display: 'block', marginTop: '2px', overflowWrap: 'anywhere' }}>
                             ⏱️ <OrderTimeAgo timestamp={space.activeOrder.created_at} /> • {space.activeOrder.customer_name || 'Guest'}
                           </span>
@@ -2993,15 +3606,41 @@ const OrdersView = React.memo(function OrdersView({
                         </div>
                       )}
 
-                      {isFree && (
+                      {isFree && !space.isPaused && (
                         <span style={{ fontSize: '0.74rem', color: '#16A34A', fontWeight: 600, display: 'block', marginTop: '6px' }}>
                           Ready for guests ✨
+                        </span>
+                      )}
+                      {isFree && space.isPaused && (
+                        <span style={{ fontSize: '0.74rem', color: '#B45309', fontWeight: 700, display: 'block', marginTop: '6px' }}>
+                          Temporarily paused (QR offline)
                         </span>
                       )}
                     </div>
 
                     {/* Actions Row */}
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', borderTop: '1px solid rgba(0,0,0,0.05)', paddingTop: '8px' }}>
+                      {isFree && onToggleSpaceActive && space.spaceKey && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleSpaceActive(space.spaceKey)}
+                          style={{
+                            width: '100%',
+                            padding: '6px 10px',
+                            minHeight: '34px',
+                            borderRadius: '8px',
+                            border: space.isPaused ? '1px solid #86EFAC' : '1px solid #FCD34D',
+                            background: space.isPaused ? '#DCFCE7' : '#FFFBEB',
+                            color: space.isPaused ? '#166534' : '#B45309',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            cursor: 'pointer'
+                          }}
+                          title={space.isPaused ? 'Resume ordering for this space' : 'Pause ordering for this space'}
+                        >
+                          {space.isPaused ? '🟢 Resume Space' : '⏸️ Pause Space'}
+                        </button>
+                      )}
                       {isOrder && space.activeOrder && (
                         <>
                           <button
@@ -3044,12 +3683,16 @@ const OrdersView = React.memo(function OrdersView({
                             </button>
                           )}
                           {isOrderSettledFlag(space.activeOrder) ? (() => {
-                            const isReadyForHandover = isServedStageOrder(space.activeOrder) || isKitchenPreparedFlag(space.activeOrder);
+                            const settledOrd = space.activeOrder;
+                            const settledStatus = String(settledOrd?.status || '').toLowerCase();
+                            const isHeldIntervalMapOrder = isIntervalOrder(settledOrd) && Number(settledOrd?.interval_batch_fired) !== 1 && Number(settledOrd?.sent_to_kds) !== 1;
+                            const isReadyForHandover = !isHeldIntervalMapOrder && (isServedStageOrder(settledOrd) || isKitchenPreparedFlag(settledOrd) || settledStatus === 'ready');
                             return (
                               <>
-                                {isReadyForHandover ? (
+                                {settledStatus === 'pending' || settledStatus === 'ordered' ? (
                                   <button
-                                    onClick={() => handleCompleteSettledOrder(space.activeOrder)}
+                                    type="button"
+                                    onClick={() => acceptOrderSmart(settledOrd)}
                                     style={{
                                       flex: 1,
                                       padding: '6px 8px',
@@ -3062,9 +3705,71 @@ const OrdersView = React.memo(function OrdersView({
                                       fontWeight: 800,
                                       cursor: 'pointer'
                                     }}
-                                    title="Customer picked up prepaid order - mark complete"
+                                    title="Accept prepaid order"
+                                  >
+                                    ⚡ Accept
+                                  </button>
+                                ) : isHeldIntervalMapOrder ? (
+                                  <span
+                                    style={{
+                                      flex: 1,
+                                      padding: '6px 8px',
+                                      borderRadius: '8px',
+                                      background: '#FEF3C7',
+                                      color: '#92400E',
+                                      border: '1px solid #FDE68A',
+                                      minHeight: '36px',
+                                      fontSize: '0.68rem',
+                                      fontWeight: 800,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center'
+                                    }}
+                                    title="Held until Interval Batch is fired in Runner Dispatch"
+                                  >
+                                    ⏸️ Held for Interval
+                                  </span>
+                                ) : isReadyForHandover ? (
+                                  <button
+                                    onClick={() => handleCompleteSettledOrder(settledOrd)}
+                                    style={{
+                                      flex: 1,
+                                      padding: '6px 8px',
+                                      borderRadius: '8px',
+                                      background: '#16A34A',
+                                      color: '#FFFFFF',
+                                      border: 'none',
+                                      minHeight: '36px',
+                                      fontSize: '0.70rem',
+                                      fontWeight: 800,
+                                      cursor: 'pointer'
+                                    }}
+                                    title="Customer received prepaid order - mark complete"
                                   >
                                     ✓ Handover
+                                  </button>
+                                ) : (settledStatus === 'accepted' && Number(settledOrd?.sent_to_kds) !== 1) ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (!onUpdateStatus) return;
+                                      onUpdateStatus(settledOrd.id, 'accepted', { kitchen_prepared: 1 });
+                                    }}
+                                    style={{
+                                      flex: 1,
+                                      padding: '6px 8px',
+                                      borderRadius: '8px',
+                                      background: '#10B981',
+                                      color: '#FFFFFF',
+                                      border: 'none',
+                                      minHeight: '36px',
+                                      fontSize: '0.70rem',
+                                      fontWeight: 800,
+                                      cursor: 'pointer'
+                                    }}
+                                    title="Mark counter-packed prepaid order ready for handover"
+                                  >
+                                    🍳 Mark Ready
                                   </button>
                                 ) : (
                                   <button
@@ -3088,7 +3793,7 @@ const OrdersView = React.memo(function OrdersView({
                                   </button>
                                 )}
                                 <button
-                                  onClick={() => onPrintBill ? onPrintBill(space.activeOrder, space.activeOrder?.payment_method || 'CASH') : null}
+                                  onClick={() => onPrintBill ? onPrintBill(settledOrd, settledOrd?.payment_method || 'CASH') : null}
                                   style={{
                                     padding: '6px 8px',
                                     borderRadius: '8px',
@@ -3124,7 +3829,7 @@ const OrdersView = React.memo(function OrdersView({
                             >
                               Print Bill
                             </button>
-                          ) : (!isServedStageOrder(space.activeOrder) && (!isCounterOrderSpace(space.activeOrder) || ['pending', 'ordered'].includes(String(space.activeOrder?.status || '').toLowerCase()))) ? (() => {
+                          ) : (!isServedStageOrder(space.activeOrder) && (!isCounterOrderSpace(space.activeOrder) || ['pending', 'ordered', 'accepted', 'kitchen', 'preparing'].includes(String(space.activeOrder?.status || '').toLowerCase()))) ? (() => {
                             const ord = space.activeOrder;
                             const ordStatus = String(ord?.status || '').toLowerCase();
                             if (ordStatus === 'pending' || ordStatus === 'ordered') {
@@ -3134,8 +3839,8 @@ const OrdersView = React.memo(function OrdersView({
                                   onClick={() => {
                                     if (isCounterOrderSpace(ord) && onOpenAcceptRouting) {
                                       onOpenAcceptRouting(ord);
-                                    } else if (onUpdateStatus) {
-                                      onUpdateStatus(ord.id, 'kitchen');
+                                    } else {
+                                      acceptOrderSmart(ord);
                                     }
                                   }}
                                   style={{
@@ -3358,11 +4063,13 @@ const OrdersView = React.memo(function OrdersView({
                 No Pending Service Calls
               </h4>
               <p style={{ fontSize: '0.76rem', color: '#64748B', margin: 0 }}>
-                {isHotel
-                  ? 'When guests in rooms ring for assistance or request room service, calls will appear here live.'
-                  : isCinema
-                    ? 'When guests at cinema seats ring for assistance, calls will appear here live.'
-                    : 'When customers at tables or counters ring for assistance or request water, calls will appear here live.'}
+                {capabilities?.seat_assistance_enabled === false
+                  ? 'Seat Assistance / Call Staff is currently OFF by plan/SuperAdmin setting for this venue (presence verification requests still appear here when triggered).'
+                  : (isHotel
+                    ? 'When guests in rooms ring for assistance or request room service, calls will appear here live.'
+                    : isCinema
+                      ? 'When guests at cinema seats ring for assistance, calls will appear here live.'
+                      : 'When customers at tables or counters ring for assistance or request water, calls will appear here live.')}
               </p>
             </div>
           ) : (
@@ -3460,25 +4167,6 @@ const OrdersView = React.memo(function OrdersView({
                             ✕ Reject
                           </button>
                         </div>
-                        <button
-                          type="button"
-                          disabled={Boolean(processingReqState[req.id])}
-                          onClick={() => handleResolveCall(req.id)}
-                          style={{
-                            padding: '8px 10px',
-                            minHeight: '36px',
-                            borderRadius: '8px',
-                            background: '#F1F5F9',
-                            color: '#64748B',
-                            border: '1px solid #CBD5E1',
-                            fontSize: '0.72rem',
-                            fontWeight: 600,
-                            cursor: processingReqState[req.id] ? 'wait' : 'pointer',
-                            opacity: processingReqState[req.id] ? 0.65 : 1
-                          }}
-                        >
-                          {processingReqState[req.id] ? 'Dismissing...' : 'Dismiss Call'}
-                        </button>
                       </div>
                     ) : (
                       <button
@@ -3530,10 +4218,14 @@ const OrdersView = React.memo(function OrdersView({
       {activeSubTab === 'kds' && isKdsEntitled && (
         <div style={{ width: '100%', boxSizing: 'border-box' }}>
           <KdsDisplayView
-            orders={orders}
+            orders={validOrders}
             onUpdateStatus={onUpdateStatus}
             restaurantInfo={restaurantInfo || settingsForm}
             kdsEnabled={isKdsEntitled}
+            token={token}
+            onRefreshOrders={onRefreshOrders}
+            onPrintKot={onDirectPrint}
+            intervalRushEnabled={isIntervalRushEnabled}
           />
         </div>
       )}
@@ -3646,6 +4338,142 @@ const OrdersView = React.memo(function OrdersView({
                     overflowWrap: 'anywhere'
                   }}>
                     📝 <strong>Kitchen / Cooking Note:</strong> {getOrderNotes(selectedOrder)}
+                  </div>
+                )}
+
+                {(() => {
+                  const selPayBadge = getOrderPaymentBadge(selectedOrder);
+                  if (!selPayBadge) return null;
+                  return (
+                    <div style={{
+                      background: selPayBadge.bg,
+                      border: `1px solid ${selPayBadge.border}`,
+                      borderRadius: '10px',
+                      padding: '8px 12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '8px'
+                    }}>
+                      <div>
+                        <span style={{ fontSize: '0.74rem', fontWeight: 800, color: selPayBadge.color, display: 'block' }}>
+                          💳 {selPayBadge.label}
+                        </span>
+                        {selectedOrder.payment_reference && (
+                          <span style={{ fontSize: '0.70rem', color: '#475569', fontWeight: 700, display: 'block', marginTop: '2px', overflowWrap: 'anywhere' }}>
+                            UTR / Ref: {selectedOrder.payment_reference}
+                          </span>
+                        )}
+                      </div>
+                      {selPayBadge.code === 'awaiting_upi' && token && (
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          <button
+                            type="button"
+                            disabled={verifyingPayId === selectedOrder.id}
+                            onClick={() => handleVerifyOrderUpi(selectedOrder, 'verify_upi')}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '7px',
+                              border: 'none',
+                              background: '#16A34A',
+                              color: '#FFFFFF',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {verifyingPayId === selectedOrder.id ? '...' : '✓ Verify UPI Received'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={verifyingPayId === selectedOrder.id}
+                            onClick={() => handleVerifyOrderUpi(selectedOrder, 'reject_upi')}
+                            style={{
+                              padding: '4px 9px',
+                              borderRadius: '7px',
+                              border: '1px solid #FCA5A5',
+                              background: '#FFFFFF',
+                              color: '#DC2626',
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Switch to Cash
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {(selectedOrder.delivery_code || selectedOrder.runner_name || isCinema || isHotel) && (
+                  <div style={{
+                    background: '#FFFFFF',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: '10px',
+                    padding: '8px 12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+                      {selectedOrder.delivery_code && (
+                        <span style={{
+                          padding: '2px 8px',
+                          borderRadius: '6px',
+                          background: '#0F172A',
+                          color: '#FBBF24',
+                          fontSize: '0.72rem',
+                          fontWeight: 800
+                        }}>
+                          🔑 Handover Code: {selectedOrder.delivery_code}
+                        </span>
+                      )}
+                      <span style={{ fontSize: '0.72rem', color: '#475569', fontWeight: 700 }}>
+                        🏃 Runner: <strong style={{ color: '#0F172A' }}>{selectedOrder.runner_name || 'Unassigned'}</strong>
+                      </span>
+                    </div>
+                    {token && !isOrderCompleted(selectedOrder) && (isHotel || (isCinema && capabilities?.seat_runner_dispatch_enabled !== false && capabilities?.direct_ordering_enabled !== false)) && (
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          placeholder={selectedOrder.runner_name ? `Change runner (${selectedOrder.runner_name})` : (isHotel ? 'Assign room bellboy / runner...' : 'Assign usher / seat runner...')}
+                          value={drawerRunnerDraft}
+                          onChange={(e) => setDrawerRunnerDraft(e.target.value)}
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            padding: '5px 8px',
+                            borderRadius: '7px',
+                            border: '1px solid #CBD5E1',
+                            fontSize: '0.74rem'
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={assigningDrawerRunnerId === selectedOrder.id}
+                          onClick={async () => {
+                            await handleAssignDrawerRunner(selectedOrder, drawerRunnerDraft);
+                            setDrawerRunnerDraft('');
+                          }}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '7px',
+                            border: 'none',
+                            background: '#0F172A',
+                            color: '#FFFFFF',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            flexShrink: 0
+                          }}
+                        >
+                          {assigningDrawerRunnerId === selectedOrder.id ? '...' : 'Assign'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -3843,7 +4671,7 @@ const OrdersView = React.memo(function OrdersView({
                       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '0.76rem', color: '#64748B', borderTop: '1px solid #E2E8F0', paddingTop: '6px', marginTop: '2px' }}>
                         <span>Payment Mode</span>
                         <span style={{ fontWeight: 700, color: '#0F172A', textTransform: 'uppercase' }}>
-                          {selectedOrder.payment_method || 'Cash at Counter'} {isOrderSettledFlag(selectedOrder) ? '• Paid' : '• Pending'}
+                          {getOrderPaymentBadge(selectedOrder)?.label || `${selectedOrder.payment_method || 'Cash at Counter'} ${isOrderSettledFlag(selectedOrder) ? '• Paid' : '• Pending'}`}
                         </span>
                       </div>
 
@@ -3964,14 +4792,7 @@ const OrdersView = React.memo(function OrdersView({
                   <div className="orders-drawer-cta-grid" style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px' }}>
                     <button
                       onClick={() => {
-                        if (isCounterOrderSpace(selectedOrder)) {
-                          if (onOpenAcceptRouting) {
-                            onOpenAcceptRouting(selectedOrder);
-                          }
-                          setSelectedOrder(null);
-                          return;
-                        }
-                        if (onUpdateStatus) onUpdateStatus(selectedOrder.id, 'kitchen');
+                        acceptOrderSmart(selectedOrder);
                         setSelectedOrder(null);
                       }}
                       style={{
@@ -3991,27 +4812,46 @@ const OrdersView = React.memo(function OrdersView({
                         ? (isCinema ? 'Accept, Send to Concession & Print KOT' : isHotel ? 'Accept, Send to Room Kitchen & Print KOT' : 'Accept, Send to Kitchen & Print KOT')
                         : (isCinema ? 'Accept & Send to Concession' : isHotel ? 'Accept & Send to Room Service Kitchen' : 'Accept & Send to Kitchen')}
                     </button>
-                    <button
-                      onClick={() => {
-                        handleRejectOrder(selectedOrder);
-                        setSelectedOrder(null);
-                      }}
-                      style={{
-                        padding: '12px 18px',
-                        borderRadius: '12px',
-                        background: '#FEE2E2',
-                        color: '#DC2626',
-                        border: '1px solid #FCA5A5',
-                        fontSize: '0.84rem',
-                        fontWeight: 800,
-                        cursor: 'pointer'
-                      }}
-                      title="Reject and cancel this order"
-                    >
-                      ✕ Reject
-                    </button>
+                    {isOrderSettledFlag(selectedOrder) ? (
+                      <span
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: '12px',
+                          background: '#F0FDF4',
+                          color: '#15803D',
+                          border: '1px solid #BBF7D0',
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          display: 'inline-flex',
+                          alignItems: 'center'
+                        }}
+                        title="Prepaid / Settled order cannot be cancelled"
+                      >
+                        🔒 Paid (Locked)
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          handleRejectOrder(selectedOrder);
+                          setSelectedOrder(null);
+                        }}
+                        style={{
+                          padding: '12px 18px',
+                          borderRadius: '12px',
+                          background: '#FEE2E2',
+                          color: '#DC2626',
+                          border: '1px solid #FCA5A5',
+                          fontSize: '0.84rem',
+                          fontWeight: 800,
+                          cursor: 'pointer'
+                        }}
+                        title="Reject and cancel this order"
+                      >
+                        ✕ Reject
+                      </button>
+                    )}
                   </div>
-                  {onDirectPrint && !isAutoPrintKotEnabled && !isCounterOrderSpace(selectedOrder) && (
+                  {onDirectPrint && !isAutoPrintKotEnabled && !isCounterOrderSpace(selectedOrder) && !(isIntervalOrder(selectedOrder) && Number(selectedOrder.interval_batch_fired) !== 1) && (
                     <button
                       onClick={() => {
                         handleAcceptAndPrintKot(selectedOrder);
@@ -4040,7 +4880,8 @@ const OrdersView = React.memo(function OrdersView({
               )}
 
               {!isOrderCompleted(selectedOrder) && !isServedStageOrder(selectedOrder) && (selectedOrder.status === 'kitchen' || selectedOrder.status === 'accepted' || selectedOrder.status === 'preparing' || selectedOrder.status === 'ready') && (() => {
-                const showDrawerKdsReadyBtn = !isKitchenPreparedFlag(selectedOrder) && !isCounterOrderSpace(selectedOrder) && (
+                const isHeldIntervalOrder = isIntervalOrder(selectedOrder) && Number(selectedOrder.interval_batch_fired) !== 1 && Number(selectedOrder.sent_to_kds) !== 1;
+                const showDrawerKdsReadyBtn = !isHeldIntervalOrder && !isKitchenPreparedFlag(selectedOrder) && !isCounterOrderSpace(selectedOrder) && (
                   selectedOrder.status === 'kitchen' ||
                   selectedOrder.status === 'preparing' ||
                   (selectedOrder.status === 'accepted' && Number(selectedOrder.sent_to_kds) === 1)
@@ -4048,7 +4889,28 @@ const OrdersView = React.memo(function OrdersView({
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <div className="orders-drawer-cta-grid" style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px' }}>
-                      {showDrawerKdsReadyBtn ? (
+                      {isHeldIntervalOrder ? (
+                        <span
+                          style={{
+                            width: '100%',
+                            padding: '12px',
+                            borderRadius: '12px',
+                            background: '#FEF3C7',
+                            color: '#92400E',
+                            border: '1px solid #FDE68A',
+                            fontSize: '0.82rem',
+                            fontWeight: 800,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '6px',
+                            boxSizing: 'border-box'
+                          }}
+                          title="Order held until Interval Batch is fired in Runner Dispatch or KDS"
+                        >
+                          ⏸️ Held for Interval
+                        </span>
+                      ) : showDrawerKdsReadyBtn ? (
                         <button
                           onClick={() => {
                             const targetKitchenStatus = ['accepted', 'preparing', 'kitchen'].includes(selectedOrder.status) ? selectedOrder.status : 'kitchen';
@@ -4092,25 +4954,92 @@ const OrdersView = React.memo(function OrdersView({
                           {getKitchenAdvanceLabel(selectedOrder)}
                         </button>
                       )}
-                      <button
-                        onClick={() => {
-                          handleRejectOrder(selectedOrder);
-                          setSelectedOrder(null);
-                        }}
-                        style={{
-                          padding: '12px 16px',
-                          borderRadius: '12px',
-                          background: '#FEE2E2',
-                          color: '#DC2626',
-                          border: '1px solid #FCA5A5',
-                          fontSize: '0.84rem',
-                          fontWeight: 800,
-                          cursor: 'pointer'
-                        }}
-                        title="Cancel order during kitchen preparation (items unavailable or guest cancelled)"
-                      >
-                        ✕ Cancel Order
-                      </button>
+                      {isOrderSettledFlag(selectedOrder) ? (
+                        <>
+                          <span
+                            style={{
+                              padding: '12px 14px',
+                              borderRadius: '12px',
+                              background: '#F0FDF4',
+                              color: '#15803D',
+                              border: '1px solid #BBF7D0',
+                              fontSize: '0.78rem',
+                              fontWeight: 800,
+                              display: 'inline-flex',
+                              alignItems: 'center'
+                            }}
+                            title="Prepaid / Settled order cannot be cancelled directly"
+                          >
+                            {String(selectedOrder.payment_status || '').toLowerCase() === 'refunded'
+                              ? '↩️ Refunded'
+                              : String(selectedOrder.payment_status || '').toLowerCase() === 'partially_refunded'
+                                ? `↩️ Partial Refund (${currencySymbol}${Number(selectedOrder.refund_amount || 0).toFixed(0)})`
+                                : '🔒 Paid (Locked)'}
+                          </span>
+                          {String(selectedOrder.payment_method || '').toLowerCase() === 'phonepe_pg' &&
+                            String(selectedOrder.payment_status || '').toLowerCase() !== 'refunded' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!token) return;
+                                const totalAmt = Number(selectedOrder.grand_total_amount || selectedOrder.total_amount || 0);
+                                const prevRef = Number(selectedOrder.refund_amount || 0);
+                                const maxRem = Math.max(0, Math.round((totalAmt - prevRef) * 100) / 100);
+                                const amtStr = window.prompt(`Refund amount (${currencySymbol}) — leave as ${maxRem} for full refund:`, String(maxRem));
+                                if (amtStr === null) return;
+                                const reason = window.prompt('Refund reason (required, e.g., Item out of stock / Guest cancelled):', 'Customer requested refund');
+                                if (!reason || !reason.trim()) return;
+                                try {
+                                  const res = await refundAdminOrder(selectedOrder.id, { amount: Number(amtStr), reason: reason.trim() }, token);
+                                  setSelectedOrder(prev => prev ? {
+                                    ...prev,
+                                    payment_status: res.payment_status,
+                                    refund_amount: res.total_refunded,
+                                    refund_status: res.refund_status,
+                                    ...(res.full_refund ? { status: 'cancelled' } : {})
+                                  } : null);
+                                  if (typeof onRefreshOrders === 'function') onRefreshOrders();
+                                  alert(`✅ PhonePe refund initiated (${currencySymbol}${res.refund_amount})`);
+                                } catch (err) {
+                                  alert(`❌ ${err?.message || 'PhonePe refund failed'}`);
+                                }
+                              }}
+                              style={{
+                                padding: '12px 14px',
+                                borderRadius: '12px',
+                                background: '#FEF2F2',
+                                color: '#DC2626',
+                                border: '1px solid #FECACA',
+                                fontSize: '0.80rem',
+                                fontWeight: 800,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              💸 Refund (PhonePe)
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            handleRejectOrder(selectedOrder);
+                            setSelectedOrder(null);
+                          }}
+                          style={{
+                            padding: '12px 16px',
+                            borderRadius: '12px',
+                            background: '#FEE2E2',
+                            color: '#DC2626',
+                            border: '1px solid #FCA5A5',
+                            fontSize: '0.84rem',
+                            fontWeight: 800,
+                            cursor: 'pointer'
+                          }}
+                          title="Cancel order during kitchen preparation (items unavailable or guest cancelled)"
+                        >
+                          ✕ Cancel Order
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -4139,26 +5068,78 @@ const OrdersView = React.memo(function OrdersView({
                     {isCinema ? '✓ Complete Prepaid Seat Delivery' : '🎉 Handover to Customer & Complete'}
                   </button>
                 ) : isCinema ? (
-                  <button
-                    onClick={() => {
-                      handleTriggerBillAction(selectedOrder);
-                      setSelectedOrder(null);
-                    }}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      borderRadius: '12px',
-                      background: '#16A34A',
-                      color: '#FFFFFF',
-                      fontSize: '0.84rem',
-                      fontWeight: 900,
-                      border: 'none',
-                      cursor: 'pointer',
-                      boxShadow: '0 2px 8px rgba(22, 163, 74, 0.3)'
-                    }}
-                  >
-                    ✓ Complete Seat Delivery
-                  </button>
+                  String(selectedOrder.payment_status || '').toLowerCase() === 'awaiting_verification' ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{
+                        padding: '9px 12px',
+                        borderRadius: '10px',
+                        background: '#FFF7ED',
+                        border: '1px solid #FED7AA',
+                        color: '#9A3412',
+                        fontSize: '0.76rem',
+                        fontWeight: 800
+                      }}>
+                        📲 UPI Claim Submitted{selectedOrder.payment_reference ? ` (UTR: ${selectedOrder.payment_reference})` : ''} — Verify payment before closing seat delivery.
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                        <button
+                          type="button"
+                          disabled={verifyingPayId === selectedOrder.id}
+                          onClick={() => handleVerifyOrderUpi(selectedOrder, 'verify_upi')}
+                          style={{
+                            padding: '11px',
+                            borderRadius: '10px',
+                            background: '#16A34A',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            fontSize: '0.80rem',
+                            fontWeight: 900,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {verifyingPayId === selectedOrder.id ? '...' : '✓ Verify UPI Paid'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={verifyingPayId === selectedOrder.id}
+                          onClick={() => handleVerifyOrderUpi(selectedOrder, 'reject_upi')}
+                          style={{
+                            padding: '11px',
+                            borderRadius: '10px',
+                            background: '#FFFFFF',
+                            color: '#DC2626',
+                            border: '1px solid #FCA5A5',
+                            fontSize: '0.78rem',
+                            fontWeight: 800,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Collect Cash Instead
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        handleTriggerBillAction(selectedOrder);
+                        setSelectedOrder(null);
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '12px',
+                        borderRadius: '12px',
+                        background: '#16A34A',
+                        color: '#FFFFFF',
+                        fontSize: '0.84rem',
+                        fontWeight: 900,
+                        border: 'none',
+                        cursor: 'pointer',
+                        boxShadow: '0 2px 8px rgba(22, 163, 74, 0.3)'
+                      }}
+                    >
+                      ✓ Complete Seat Delivery
+                    </button>
+                  )
                 ) : (
                   <button
                     onClick={() => {
@@ -4358,6 +5339,21 @@ const OrdersView = React.memo(function OrdersView({
             <p style={{ margin: '0 0 14px', fontSize: '0.82rem', color: '#64748B', lineHeight: 1.45 }}>
               Select a reason for <strong>{formatCleanTableLabel(rejectOrderModal.table_number, rejectOrderModal.space_type, rejectOrderModal.token_display, rejectOrderModal)}</strong>. The customer tracker will show this reason.
             </p>
+            {String(rejectOrderModal.payment_status || '').toLowerCase() === 'awaiting_verification' && rejectOrderModal.payment_reference && (
+              <div style={{
+                marginBottom: '12px',
+                padding: '9px 12px',
+                borderRadius: '10px',
+                background: '#FFF7ED',
+                border: '1px solid #FDBA74',
+                color: '#9A3412',
+                fontSize: '0.76rem',
+                fontWeight: 800,
+                lineHeight: 1.4
+              }}>
+                ⚠️ Guest submitted UPI Reference ({rejectOrderModal.payment_reference}). Cancelling rejects the entire order — if you want to collect cash instead, keep the order and use "Switch to Cash".
+              </div>
+            )}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
               {ORDER_REJECT_PRESETS.map((reason) => (

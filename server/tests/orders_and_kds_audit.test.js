@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import esbuild from 'esbuild';
@@ -1700,6 +1701,207 @@ const ROOT_DIR = path.resolve(__dirname, '../..');
     const unauthTrackRes = await fetch(`${baseUrl}/api/orders/track/${utcOrderId}?slug=${encodeURIComponent(prevSlug)}`);
     assert.equal(unauthTrackRes.status, 401);
     pass('UTC timestamp parsing, /orders/track/:id observer header fallback, and settled bill continuity verified');
+
+    // 11. Deep Order Flow Lifecycle: Ready round-merging, idempotency conflict, UPI CF clearing, cancelled/awaiting_pg guards, served prepaid active-table & Auto-KOT
+    const t11Slug = `orders-flow-e2e-${ts}`;
+    const t11QrSecret = `secret_t11_${ts}`;
+    const t11RestoIns = await query(`
+      INSERT INTO restaurants (name, slug, business_type, plan_tier, plan_price, active, total_tables, direct_ordering_enabled, table_verification_mode, qr_secret, upi_id, trial_ends_at, plan_expires_at)
+      VALUES ($1, $2, 'restaurant', 'enterprise', 1990, 1, 10, 1, 'qr_only', $3, 'cafe@upi', '2030-01-01T00:00:00Z', '2030-01-01T00:00:00Z') RETURNING id
+    `, ['Order Flow Audit Cafe', t11Slug, t11QrSecret]);
+    const t11RestoId = t11RestoIns[0].id;
+    const t11AdminToken = jwt.sign({ id: 502, restaurant_id: t11RestoId, username: 't11_admin', role: 'restaurant_admin' }, JWT_SECRET);
+    const { generatePresenceToken, generateQrContextHash } = await import('../utils/presenceVerification.js');
+    const t11CatIns = await query('INSERT INTO categories (restaurant_id, name) VALUES ($1, $2) RETURNING id', [t11RestoId, 'Audit Snacks']);
+    const t11DishIns = await query('INSERT INTO dishes (restaurant_id, category_id, name, price, available) VALUES ($1, $2, $3, 110, 1) RETURNING id, name, price', [t11RestoId, t11CatIns[0].id, 'Audit Masala Tea']);
+    const testDish = t11DishIns[0];
+
+    const t6Token = generateHmacQrToken(t11Slug, 'table', '6', t11QrSecret, t11RestoId);
+    const t6PresenceToken = generatePresenceToken({
+      verificationToken: `pv_audit_t6_${ts}`,
+      restaurantId: t11RestoId,
+      slug: t11Slug,
+      spaceType: 'table',
+      spaceNumber: '6',
+      verificationMethod: 'QR',
+      qrContextHash: generateQrContextHash(t11Slug, 'table', '6', t6Token)
+    });
+    const r6_1Res = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        slug: t11Slug,
+        table_number: '6',
+        space_type: 'table',
+        table_token: t6Token,
+        presence_token: t6PresenceToken,
+        customer_name: 'Round Six Guest',
+        idempotency_key: 'audit_r6_1_' + Date.now(),
+        items: [{ dish_id: testDish.id, quantity: 1 }]
+      })
+    });
+    const r6_1Body = await r6_1Res.json();
+    assert.equal(r6_1Res.status, 200, JSON.stringify(r6_1Body));
+    assert.equal(r6_1Body.round_number, 1);
+
+    // Move Round 1 to 'ready' status, then submit Round 2 -> must merge into same session as Round 2
+    await fetch(`${baseUrl}/api/admin/orders/${r6_1Body.order_id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t11AdminToken}` },
+      body: JSON.stringify({ status: 'ready' })
+    });
+
+    const r6_2Key = 'audit_r6_2_' + Date.now();
+    const r6_2Res = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        slug: t11Slug,
+        table_number: '6',
+        space_type: 'table',
+        table_token: t6Token,
+        presence_token: t6PresenceToken,
+        customer_name: 'Round Six Guest',
+        idempotency_key: r6_2Key,
+        items: [{ dish_id: testDish.id, quantity: 1 }]
+      })
+    });
+    const r6_2Body = await r6_2Res.json();
+    assert.equal(r6_2Res.status, 200, JSON.stringify(r6_2Body));
+    assert.equal(r6_2Body.round_number, 2, 'Order placed while Round 1 is ready must merge as Round 2');
+    assert.equal(r6_2Body.session_id, r6_1Body.session_id, 'Round 2 must share Round 1 session_id');
+
+    // Reusing same idempotency_key with different cart quantity must return 409 idempotency_conflict
+    const conflictRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        slug: t11Slug,
+        table_number: '6',
+        space_type: 'table',
+        table_token: t6Token,
+        presence_token: t6PresenceToken,
+        customer_name: 'Round Six Guest',
+        idempotency_key: r6_2Key,
+        items: [{ dish_id: testDish.id, quantity: 3 }]
+      })
+    });
+    assert.equal(conflictRes.status, 409, 'Changed cart payload with same idempotency_key must return 409 conflict');
+
+    // Served prepaid dine-in order must remain discoverable via /orders/active-table with prev_order_id for receipt handoff
+    const t7Token = generateHmacQrToken(t11Slug, 'table', '7', t11QrSecret, t11RestoId);
+    const r7Ins = await query(`
+      INSERT INTO orders (restaurant_id, table_number, order_type, customer_name, items, total_amount, subtotal_amount, grand_total_amount, status, payment_method, payment_status, is_settled, session_id, round_number, created_at)
+      VALUES ($1, '7', 'dine_in', 'Prepaid Dine Guest', '[{"name":"Dish","price":120,"quantity":1}]', 120, 120, 120, 'kitchen', 'upi_direct', 'paid', 1, $2, 1, CURRENT_TIMESTAMP)
+      RETURNING id
+    `, [t11RestoId, `sess_${t11RestoId}_7_prepaid`]);
+    const r7Id = r7Ins[0].id;
+    const t7Obs = await fetch(`${baseUrl}/api/orders/active-table?slug=${encodeURIComponent(t11Slug)}&table_number=7&space_type=table&tkn=${encodeURIComponent(t7Token)}`);
+    const t7ObsBody = await t7Obs.json();
+    assert.ok(t7ObsBody?.session_observer_token, 'Prepaid dine-in order in kitchen issues session_observer_token');
+
+    await fetch(`${baseUrl}/api/admin/orders/${r7Id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t11AdminToken}` },
+      body: JSON.stringify({ status: 'served' })
+    });
+
+    const t7Res = await fetch(`${baseUrl}/api/orders/active-table?slug=${encodeURIComponent(t11Slug)}&table_number=7&space_type=table&tkn=${encodeURIComponent(t7Token)}&prev_order_id=${r7Id}`, {
+      headers: { 'X-Session-Observer-Token': t7ObsBody.session_observer_token }
+    });
+    assert.equal(t7Res.status, 200);
+    const t7Body = await t7Res.json();
+    assert.equal(t7Body?.is_settled, 1, 'Settled served dine-in order must return settled receipt summary via active-table prev_order_id');
+    assert.ok(t7Body?.bill_summary, 'Settled served dine-in order must include bill_summary');
+
+    // Switching awaiting_pg Cashfree order to Manual UPI UTR clears cf_order_id atomically
+    const pgOrdIns = await query(`
+      INSERT INTO orders (restaurant_id, table_number, order_type, customer_name, items, total_amount, subtotal_amount, grand_total_amount, status, payment_method, payment_status, cf_order_id, is_settled, tracking_token_hash, created_at)
+      VALUES ($1, '8', 'dine_in', 'PG Switch Guest', '[{"name":"Dish","price":150,"quantity":1}]', 150, 150, 150, 'pending', 'cashfree_pg', 'awaiting_pg', 'cf_stale_999', 0, $2, CURRENT_TIMESTAMP)
+      RETURNING id
+    `, [t11RestoId, crypto.createHash('sha256').update('pg_switch_tok').digest('hex')]);
+    const pgOrdId = pgOrdIns[0].id;
+
+    // Cannot advance awaiting_pg order to kitchen or mark_paid blindly via admin endpoints
+    const advPgRes = await fetch(`${baseUrl}/api/admin/orders/${pgOrdId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t11AdminToken}` },
+      body: JSON.stringify({ status: 'kitchen' })
+    });
+    assert.equal(advPgRes.status, 409, 'Admin status transition must reject awaiting_pg Cashfree orders with 409');
+
+    const markPgRes = await fetch(`${baseUrl}/api/admin/orders/${pgOrdId}/verify-payment`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t11AdminToken}` },
+      body: JSON.stringify({ action: 'mark_paid', method: 'cash' })
+    });
+    assert.notEqual(markPgRes.status, 200, 'verify-payment mark_paid must not mark unpaid awaiting_pg Cashfree order paid');
+
+    const upiRefRes = await fetch(`${baseUrl}/api/orders/${pgOrdId}/upi-reference`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Order-Tracking-Token': 'pg_switch_tok' },
+      body: JSON.stringify({ slug: t11Slug, payment_reference: 'UTR8877665544' })
+    });
+    assert.equal(upiRefRes.status, 200);
+    const [convertedRow] = await query('SELECT payment_method, payment_status, cf_order_id FROM orders WHERE id = $1', [pgOrdId]);
+    assert.equal(convertedRow.payment_method, 'upi_direct');
+    assert.equal(convertedRow.payment_status, 'awaiting_verification');
+    assert.equal(convertedRow.cf_order_id, null, 'Switching awaiting_pg order to Manual UPI must clear stale cf_order_id');
+
+    // Cancelled order cannot be settled or modified
+    const cancelOrdIns = await query(`
+      INSERT INTO orders (restaurant_id, table_number, order_type, customer_name, items, total_amount, status, is_settled, created_at)
+      VALUES ($1, '8', 'dine_in', 'Cancelled Guest', '[{"name":"Dish","price":80,"quantity":1}]', 80, 'cancelled', 0, CURRENT_TIMESTAMP)
+      RETURNING id
+    `, [t11RestoId]);
+    const cancelSettleRes = await fetch(`${baseUrl}/api/admin/orders/${cancelOrdIns[0].id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t11AdminToken}` },
+      body: JSON.stringify({ status: 'completed', settle: { method: 'cash' } })
+    });
+    assert.equal(cancelSettleRes.status, 400, 'PATCH /orders/:id/status must block settling cancelled orders');
+
+    // Verify AdminDashboard captures prevOrderBeforeOptimistic before optimistic setOrders for Auto-Print KOT
+    const adminDashSource = fs.readFileSync(path.join(ROOT_DIR, 'src/components/Admin/AdminDashboard.jsx'), 'utf8');
+    const prevOrdCapIdx = adminDashSource.indexOf('const prevOrderBeforeOptimistic =');
+    const optSetIdx = adminDashSource.indexOf('setOrders(prev => prev.map(o =>');
+    assert.ok(prevOrdCapIdx !== -1 && optSetIdx !== -1 && prevOrdCapIdx < optSetIdx, 'AdminDashboard handleUpdateStatus captures prevOrderBeforeOptimistic before optimistic setOrders');
+    assert.ok(
+      adminDashSource.includes('setIncomingOrderAlert(') &&
+      adminDashSource.includes('!hasAnyPendingIncoming && orderAlarmEnabledRef.current') &&
+      adminDashSource.includes('View Orders →'),
+      'AdminDashboard triggers cross-tab visual incomingOrderAlert banner and one-shot sound alert for non-pending new orders'
+    );
+
+    pass('Ready round merge, idempotency conflict, served prepaid active-table, UPI CF clear, cancelled/awaiting_pg guards, and Auto-KOT ordering verified');
+
+    // Verify public announcements on SQLite, seats/screens permissions in /api/info, and active-table 'ordered' status
+    const annRes = await fetch(`${baseUrl}/api/announcements?restaurant_id=${t11RestoId}`);
+    assert.equal(annRes.status, 200, 'GET /api/announcements must return 200 on SQLite');
+    const annData = await annRes.json();
+    assert.ok(Array.isArray(annData), 'GET /api/announcements must return an array');
+
+    const t11RestoRow = await query('SELECT slug FROM restaurants WHERE id = $1', [t11RestoId]);
+    const infoRes = await fetch(`${baseUrl}/api/info?slug=${encodeURIComponent(t11RestoRow[0].slug)}`);
+    assert.equal(infoRes.status, 200, 'GET /api/info must return 200');
+    const infoData = await infoRes.json();
+    assert.equal(typeof infoData.permissions?.seats_enabled, 'boolean', 'GET /api/info permissions.seats_enabled must be boolean');
+    assert.equal(typeof infoData.permissions?.screens_enabled, 'boolean', 'GET /api/info permissions.screens_enabled must be boolean');
+
+    const orderedIns = await query(`
+      INSERT INTO orders (restaurant_id, table_number, order_type, customer_name, items, total_amount, status, is_settled, created_at)
+      VALUES ($1, '7', 'dine_in', 'Ordered Guest', '[{"name":"Tea","price":199,"quantity":1}]', 199, 'ordered', 0, CURRENT_TIMESTAMP)
+      RETURNING id
+    `, [t11RestoId]);
+    const activeOrderedRes = await fetch(`${baseUrl}/api/orders/active-table?slug=${encodeURIComponent(t11RestoRow[0].slug)}&table_number=7&space_type=table&tkn=${encodeURIComponent(t7Token)}`);
+    assert.equal(activeOrderedRes.status, 200, 'GET /api/orders/active-table must return 200 for ordered status');
+    const activeOrderedData = await activeOrderedRes.json();
+    const foundOrdered = Number(activeOrderedData?.order_id) === Number(orderedIns[0].id)
+      || Number(activeOrderedData?.order?.id) === Number(orderedIns[0].id)
+      || Number(activeOrderedData?.id) === Number(orderedIns[0].id)
+      || (Array.isArray(activeOrderedData?.orders) && activeOrderedData.orders.some(o => Number(o.id) === Number(orderedIns[0].id)));
+    assert.ok(foundOrdered, 'GET /api/orders/active-table must return orders in ordered status');
+    pass('Public announcements SQLite fix, seats/screens info permissions, and active-table ordered status verified');
 
     console.log(`\nAll ${passed} Orders & KDS audit tests passed.`);
   } catch (err) {

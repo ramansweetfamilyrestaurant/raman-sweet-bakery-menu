@@ -193,6 +193,7 @@ export function classifyPaymentMethod(rawMethod) {
     return 'upi';
   }
   if (pMethod.includes('card')) return 'card';
+  if (pMethod.includes('cashfree') || pMethod.includes('gateway') || pMethod.includes('razorpay')) return 'other';
   if (pMethod.includes('cash')) return 'cash';
   return 'other';
 }

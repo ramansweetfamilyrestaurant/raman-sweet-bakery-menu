@@ -58,6 +58,17 @@
   --dock-btn-text: #0A2315;
   --theme-btn-text: #FFFFFF;
   --theme-nav-active-text: #FFFFFF;
+  --callout-bg: #FFFBEB;
+  --callout-border: #FDE68A;
+  --callout-text: #B45309;
+  --alert-success-bg: #F0FDF4;
+  --alert-success-border: #BBF7D0;
+  --alert-success-text: #14532D;
+  --alert-error-bg: #FEF2F2;
+  --alert-error-border: #FECACA;
+  --alert-error-text: #B91C1C;
+  --accent-round-title: #1D4ED8;
+  --danger-text: #DC2626;
 }
 
 /* ========== MULTI-TENANT BRAND THEME PRESETS ========== */
@@ -114,6 +125,17 @@
   --dock-btn-text: #0A2315;
   --theme-btn-text: #FFFFFF;
   --theme-nav-active-text: #FFFFFF;
+  --callout-bg: #FFFBEB;
+  --callout-border: #FDE68A;
+  --callout-text: #B45309;
+  --alert-success-bg: #F0FDF4;
+  --alert-success-border: #BBF7D0;
+  --alert-success-text: #14532D;
+  --alert-error-bg: #FEF2F2;
+  --alert-error-border: #FECACA;
+  --alert-error-text: #B91C1C;
+  --accent-round-title: #1D4ED8;
+  --danger-text: #DC2626;
 }
 
 /* Theme 2: Emerald Mint & Teal */
@@ -467,6 +489,69 @@
   --dock-btn-text: #020617;
   --theme-btn-text: #020617;
   --theme-nav-active-text: #020617;
+}
+
+/* Theme 9: Low-Glare Cinema Auditorium (Theatre Dark Mode with Warm Amber) */
+[data-theme="theatre"] {
+  --bg-app: #090B10;
+  --theme-page-bg: #090B10;
+  --theme-page-gradient: linear-gradient(180deg, #090B10 0%, #05070B 100%);
+  --bg-card: #121620;
+  --bg-card-soft: #181D2B;
+  --bg-secondary: #181D2B;
+  --theme-card-bg: #121620;
+  --theme-card-border: rgba(245, 158, 11, 0.28);
+  --theme-card-hover: rgba(245, 158, 11, 0.6);
+  --theme-surface: #121620;
+  --theme-input-bg: #0E121B;
+  --text-dark: #F3F4F6;
+  --text-muted: #9CA3AF;
+  --text-primary: #F3F4F6;
+  --theme-text-primary: #F3F4F6;
+  --primary-emerald: #F59E0B;
+  --theme-primary: #F59E0B;
+  --theme-primary-dark: #B45309;
+  --gold-primary: #D97706;
+  --gold-bright: #FBBF24;
+  --accent-gold: #FBBF24;
+  --gold-soft: #1C1917;
+  --bg-champagne: #181D2B;
+  --gold-border: rgba(245, 158, 11, 0.35);
+  --gold-border-light: rgba(245, 158, 11, 0.22);
+  --gold-gradient: linear-gradient(135deg, #FBBF24 0%, #D97706 100%);
+  --header-gradient: linear-gradient(180deg, #05070B 0%, #111520 100%);
+  --footer-gradient: linear-gradient(180deg, #030407 0%, #090B10 100%);
+  --dock-gradient: linear-gradient(135deg, #111827 0%, #1F2937 100%);
+  --border-light: rgba(245, 158, 11, 0.26);
+  --theme-divider: rgba(245, 158, 11, 0.16);
+  --theme-nav-bg: #121620;
+  --theme-nav-active: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+  --theme-badge-bg: #1E1B18;
+  --theme-badge-text: #FBBF24;
+  --theme-price-color: #FBBF24;
+  --theme-btn-gradient: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+  --theme-btn-secondary-bg: linear-gradient(135deg, #1F2937 0%, #374151 100%);
+  --theme-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --theme-modal-bg: #121620;
+  --theme-modal-border: rgba(245, 158, 11, 0.32);
+  --theme-modal-header: #0B0E14;
+  --veg-green-border: rgba(34, 197, 94, 0.45);
+  --accent-coral: #FB7185;
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.6);
+  --dock-btn-text: #111827;
+  --theme-btn-text: #111827;
+  --theme-nav-active-text: #111827;
+  --callout-bg: rgba(245, 158, 11, 0.12);
+  --callout-border: rgba(245, 158, 11, 0.36);
+  --callout-text: #FCD34D;
+  --alert-success-bg: rgba(16, 185, 129, 0.14);
+  --alert-success-border: rgba(16, 185, 129, 0.38);
+  --alert-success-text: #6EE7B7;
+  --alert-error-bg: rgba(239, 68, 68, 0.14);
+  --alert-error-border: rgba(239, 68, 68, 0.42);
+  --alert-error-text: #FCA5A5;
+  --accent-round-title: #93C5FD;
+  --danger-text: #FCA5A5;
 }
 
 * {

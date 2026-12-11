@@ -1,16 +1,16 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { 
-  Clock, 
-  Maximize2, 
-  Minimize2, 
-  Flame, 
-  Bell, 
+import {
+  Clock,
+  Maximize2,
+  Minimize2,
+  Flame,
+  Bell,
   BellRing,
-  AlertTriangle, 
-  Lock, 
-  KeyRound, 
-  CheckCircle, 
-  Delete, 
+  AlertTriangle,
+  Lock,
+  KeyRound,
+  CheckCircle,
+  Delete,
   LogOut,
   RotateCcw,
   Layers,
@@ -24,7 +24,8 @@ import {
   Volume2,
   VolumeX,
   UtensilsCrossed,
-  CheckCircle2
+  CheckCircle2,
+  Printer
 } from 'lucide-react';
 import {
   playKitchenSiren,
@@ -47,6 +48,8 @@ import {
   shouldShowKdsSoundPrompt
 } from '../../../utils/kdsHelpers';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
+import { parseCinemaSeatLocation, isIntervalOrder } from '../../../utils/cinemaOrderHelpers';
+import CinemaKdsBar from './CinemaKdsBar';
 
 export default function StandaloneKdsPage({ slug = '' }) {
   const [polledOrders, setPolledOrders] = useState([]);
@@ -112,6 +115,11 @@ export default function StandaloneKdsPage({ slug = '' }) {
   });
   const [restaurantMeta, setRestaurantMeta] = useState(null);
   const terminology = getBusinessTerminology(restaurantMeta || {});
+  const isCinemaKds = terminology.serviceModel === 'cinema';
+  const [selectedCinemaScreen, setSelectedCinemaScreen] = useState('all');
+  const [selectedDeliverySlot, setSelectedDeliverySlot] = useState('all');
+  const [firingIntervalBatch, setFiringIntervalBatch] = useState(false);
+  const [intervalQueuedOrders, setIntervalQueuedOrders] = useState([]);
   const [checkedItemsMap, setCheckedItemsMap] = useState({});
   const [showPrepSummary, setShowPrepSummary] = useState(true);
   const [recentlyCompleted, setRecentlyCompleted] = useState([]);
@@ -188,10 +196,63 @@ export default function StandaloneKdsPage({ slug = '' }) {
       clearInterval(timer);
       stopSiren();
       if (pollingAbortControllerRef.current) {
-        try { pollingAbortControllerRef.current.abort(); } catch (e) {}
+        try { pollingAbortControllerRef.current.abort(); } catch (e) { }
       }
     };
   }, []);
+
+  // Dedicated KDS PWA manifest so Home Screen installs launch /<slug>/kitchen with short name
+  useEffect(() => {
+    if (!resolvedSlug) return undefined;
+    const origin = window.location.origin;
+    const shortVenue = restaurantName && restaurantName !== 'Kitchen Display System' ? `${restaurantName} KDS` : 'Kitchen KDS';
+    const kdsManifest = {
+      name: shortVenue.slice(0, 32),
+      short_name: 'Kitchen',
+      start_url: `${origin}/${encodeURIComponent(resolvedSlug)}/kitchen`,
+      scope: '/',
+      display: 'standalone',
+      theme_color: '#090D16',
+      background_color: '#090D16',
+      icons: [
+        { src: `${origin}/icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: `${origin}/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' }
+      ]
+    };
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    const prevHref = manifestLink ? manifestLink.getAttribute('href') : '/manifest.json';
+    if (manifestLink) {
+      manifestLink.setAttribute('href', `data:application/manifest+json;charset=utf-8,${encodeURIComponent(JSON.stringify(kdsManifest))}`);
+    }
+    return () => {
+      if (manifestLink && prevHref) manifestLink.setAttribute('href', prevHref);
+    };
+  }, [resolvedSlug, restaurantName]);
+
+  // Keep kitchen screen awake while KDS is unlocked and visible
+  useEffect(() => {
+    if (needsPinUnlock || typeof navigator === 'undefined' || !navigator.wakeLock) return undefined;
+    let sentinel = null;
+    let cancelled = false;
+    const requestWakeLock = async () => {
+      try {
+        if (!cancelled && document.visibilityState === 'visible') {
+          const s = await navigator.wakeLock.request('screen');
+          if (cancelled) { s.release().catch(() => {}); } else { sentinel = s; }
+        }
+      } catch {}
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') requestWakeLock();
+    };
+    requestWakeLock();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (sentinel) sentinel.release().catch(() => {});
+    };
+  }, [needsPinUnlock]);
 
   // Browser online/offline & tab wake-up listeners as supplemental sync signals
   useEffect(() => {
@@ -297,7 +358,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
         setIsAudioReady(true);
         setAudioUnlocked(true);
       }
-    }).catch(() => {});
+    }).catch(() => { });
 
     // Passive gesture listener: silently resumes AudioContext on user interaction unless muted
     const gestureEvents = ['click', 'touchstart', 'pointerdown', 'keydown'];
@@ -319,7 +380,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
             setSoundPreference('enabled');
           }
         }
-      }).catch(() => {});
+      }).catch(() => { });
     };
 
     gestureEvents.forEach(evt => window.addEventListener(evt, handleGestureUnlock, { passive: true }));
@@ -391,7 +452,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
       if (success && isMountedRef.current) {
         setIsAudioReady(true);
         setAudioUnlocked(true);
-        try { playKdsChime(); } catch (e) {}
+        try { playKdsChime(); } catch (e) { }
       } else if (isMountedRef.current) {
         setIsAudioReady(false);
         setAudioUnlocked(false);
@@ -417,7 +478,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
         if (success && isMountedRef.current) {
           setIsAudioReady(true);
           setAudioUnlocked(true);
-          try { playKdsChime(); } catch (e) {}
+          try { playKdsChime(); } catch (e) { }
         } else if (isMountedRef.current) {
           setIsAudioReady(false);
           setAudioUnlocked(false);
@@ -434,7 +495,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
         if (success && isMountedRef.current) {
           setIsAudioReady(true);
           setAudioUnlocked(true);
-          try { playKdsChime(); } catch (e) {}
+          try { playKdsChime(); } catch (e) { }
         } else if (isMountedRef.current) {
           setIsAudioReady(false);
           setAudioUnlocked(false);
@@ -510,7 +571,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
         pollingAbortControllerRef.current = null;
         isPollingInProgressRef.current = false;
       }
-      try { abortController.abort(); } catch (e) {}
+      try { abortController.abort(); } catch (e) { }
     }, pollTimeoutMs);
 
     try {
@@ -621,6 +682,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
           protectedOrders = filterActiveKitchenOrders(Array.from(activeById.values()));
         }
         setPolledOrders(protectedOrders);
+        setIntervalQueuedOrders(Array.isArray(data.interval_queued_orders) ? data.interval_queued_orders : []);
 
         // Reconcile unknown-outcome completions using request-start snapshot; preserve newer entries untouched for deferred refresh
         const serverReconcileMap = data.reconcile_statuses && typeof data.reconcile_statuses === 'object'
@@ -774,11 +836,17 @@ export default function StandaloneKdsPage({ slug = '' }) {
     setCheckedItemsMap({});
     setCompletingOrderIds([]);
     setRecallingOrderIds([]);
+    setSelectedCinemaScreen('all');
+    setSelectedDeliverySlot('all');
+    setIntervalQueuedOrders([]);
     setPinError('');
     setPinSubmitting(false);
     setNotFound(false);
     setKdsDisabled(false);
     setPinUnconfigured(false);
+    setSelectedCinemaScreen('all');
+    setSelectedDeliverySlot('all');
+    setIntervalQueuedOrders([]);
 
     fetchOrders();
     const interval = setInterval(() => {
@@ -795,7 +863,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
         pinTimeoutRef.current = null;
       }
       if (pollingAbortControllerRef.current) {
-        try { pollingAbortControllerRef.current.abort(); } catch (e) {}
+        try { pollingAbortControllerRef.current.abort(); } catch (e) { }
       }
       isPollingInProgressRef.current = false;
     };
@@ -812,7 +880,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
             setRestaurantMeta(d);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [resolvedSlug]);
 
@@ -825,7 +893,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
       pinTimeoutRef.current = null;
     }
     if (pollingAbortControllerRef.current) {
-      try { pollingAbortControllerRef.current.abort(); } catch (e) {}
+      try { pollingAbortControllerRef.current.abort(); } catch (e) { }
       pollingAbortControllerRef.current = null;
     }
     isPollingInProgressRef.current = false;
@@ -850,6 +918,9 @@ export default function StandaloneKdsPage({ slug = '' }) {
     setCheckedItemsMap({});
     setCompletingOrderIds([]);
     setRecallingOrderIds([]);
+    setSelectedCinemaScreen('all');
+    setSelectedDeliverySlot('all');
+    setIntervalQueuedOrders([]);
   };
 
   const startAuthenticatedKdsSession = (targetSlug, data) => {
@@ -861,7 +932,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
       pinTimeoutRef.current = null;
     }
     if (pollingAbortControllerRef.current) {
-      try { pollingAbortControllerRef.current.abort(); } catch (e) {}
+      try { pollingAbortControllerRef.current.abort(); } catch (e) { }
       pollingAbortControllerRef.current = null;
     }
     isPollingInProgressRef.current = false;
@@ -1054,7 +1125,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
     let completeTimedOut = false;
     const completeTimeoutId = setTimeout(() => {
       completeTimedOut = true;
-      try { completeAbortController.abort(); } catch (e) {}
+      try { completeAbortController.abort(); } catch (e) { }
     }, 12000);
 
     let serverResponded = false;
@@ -1169,7 +1240,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
     let recallTimedOut = false;
     const recallTimeoutId = setTimeout(() => {
       recallTimedOut = true;
-      try { recallAbortController.abort(); } catch (e) {}
+      try { recallAbortController.abort(); } catch (e) { }
     }, 12000);
 
     try {
@@ -1249,10 +1320,10 @@ export default function StandaloneKdsPage({ slug = '' }) {
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+      document.documentElement.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => { });
     } else {
       if (document.exitFullscreen) {
-        document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+        document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => { });
       }
     }
   };
@@ -1293,7 +1364,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
     const str = String(raw).trim();
 
     const cMatch = str.match(/^S?(\d+)[- •_:|]+(?:Row[- _:|]*)?([A-Za-z0-9]+)[- •_:|]+(?:Seat[- _:|]*)?(\d+)$/i) ||
-                   str.match(/Screen\s*(\d+)\s*[-•_:|]\s*Row\s*([A-Za-z0-9]+)\s*[-•_:|]\s*Seat\s*(\d+)/i);
+      str.match(/Screen\s*(\d+)\s*[-•_:|]\s*Row\s*([A-Za-z0-9]+)\s*[-•_:|]\s*Seat\s*(\d+)/i);
     if (cMatch) {
       return `Screen ${cMatch[1]} • Row ${cMatch[2].toUpperCase()} • Seat ${cMatch[3]}`;
     }
@@ -1348,9 +1419,63 @@ export default function StandaloneKdsPage({ slug = '' }) {
     }));
   };
 
+  const displayedOrders = useMemo(() => {
+    if (!isCinemaKds) return orders;
+    let base = orders;
+    if (selectedCinemaScreen !== 'all') {
+      const targetScreen = Number(selectedCinemaScreen);
+      base = base.filter((o) => {
+        const loc = parseCinemaSeatLocation(o.table_number);
+        return loc && loc.screenNumber === targetScreen;
+      });
+    }
+    if (selectedDeliverySlot === 'now') {
+      base = base.filter((o) => !isIntervalOrder(o));
+    } else if (selectedDeliverySlot === 'interval') {
+      base = base.filter((o) => isIntervalOrder(o));
+    }
+    return base;
+  }, [orders, isCinemaKds, selectedCinemaScreen, selectedDeliverySlot]);
+
+  const handleFireIntervalBatch = async (screenNumber = null) => {
+    const targetSlug = resolveCurrentSlug();
+    const kdsTok = getStoredKdsToken(targetSlug);
+    if (!targetSlug || !kdsTok || firingIntervalBatch) return;
+    setFiringIntervalBatch(true);
+    try {
+      const res = await fetch(`/api/kitchen/cinema/fire-interval-batch?slug=${encodeURIComponent(targetSlug)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${kdsTok}`
+        },
+        body: JSON.stringify(screenNumber ? { screen_number: screenNumber } : {})
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody?.message || 'Could not fire interval batch.');
+      }
+      const data = await res.json().catch(() => ({}));
+      setRecallNotice({
+        type: 'success',
+        message: `Fired ${Number(data?.fired_count || 0)} interval order(s) to Kitchen Queue.`
+      });
+      if (fetchOrdersRef.current) {
+        await fetchOrdersRef.current({ force: true });
+      }
+    } catch (err) {
+      setRecallNotice({
+        type: 'error',
+        message: err?.message || 'Failed to fire interval batch. Please try again.'
+      });
+    } finally {
+      if (isMountedRef.current) setFiringIntervalBatch(false);
+    }
+  };
+
   const aggregatedPrepItems = useMemo(() => {
     const map = {};
-    orders.forEach(o => {
+    displayedOrders.forEach(o => {
       const items = parseItems(o.items);
       items.forEach(it => {
         const name = it.name || it.dish_name || 'Item';
@@ -1361,10 +1486,10 @@ export default function StandaloneKdsPage({ slug = '' }) {
       });
     });
     return Object.entries(map).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
-  }, [orders]);
+  }, [displayedOrders]);
 
-  const rushCount = orders.filter(o => getElapsedMins(o.created_at) >= 15).length;
-  const totalDishesCount = orders.reduce((sum, o) => {
+  const rushCount = displayedOrders.filter(o => getElapsedMins(o.created_at) >= 15).length;
+  const totalDishesCount = displayedOrders.reduce((sum, o) => {
     const items = parseItems(o.items);
     return sum + items.reduce((iSum, it) => iSum + Number(it.quantity || it.qty || 1), 0);
   }, 0);
@@ -2057,6 +2182,23 @@ export default function StandaloneKdsPage({ slug = '' }) {
         </div>
       </div>
 
+      {isCinemaKds && (
+        <div style={{ marginBottom: '12px' }}>
+          <CinemaKdsBar
+            orders={orders}
+            queuedOrders={intervalQueuedOrders}
+            totalScreens={restaurantMeta?.total_screens || 0}
+            selectedScreen={selectedCinemaScreen}
+            onSelectScreen={setSelectedCinemaScreen}
+            selectedSlot={selectedDeliverySlot}
+            onSelectSlot={setSelectedDeliverySlot}
+            onFireIntervalBatch={handleFireIntervalBatch}
+            firingBatch={firingIntervalBatch}
+            intervalRushEnabled={restaurantMeta?.interval_rush_mode_enabled !== false && restaurantMeta?.interval_rush_mode_enabled !== 0 && restaurantMeta?.capabilities?.interval_rush_mode_enabled !== false && restaurantMeta?.direct_ordering_enabled !== false && restaurantMeta?.direct_ordering_enabled !== 0}
+          />
+        </div>
+      )}
+
       {/* SUMMARY BAR */}
       {showPrepSummary && aggregatedPrepItems.length > 0 && (
         <div style={{
@@ -2154,7 +2296,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
       )}
 
       {/* TICKETS GRID */}
-      {orders.length === 0 ? (
+      {displayedOrders.length === 0 ? (
         <div style={{
           display: 'flex',
           flexDirection: 'column',
@@ -2185,7 +2327,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
             margin: '0 0 6px 0',
             letterSpacing: '-0.01em'
           }}>
-            No active orders
+            {orders.length === 0 ? 'No active orders' : 'No orders match active filters'}
           </h2>
           <p style={{
             fontSize: '0.875rem',
@@ -2195,12 +2337,36 @@ export default function StandaloneKdsPage({ slug = '' }) {
             maxWidth: '320px',
             lineHeight: 1.5
           }}>
-            New orders will appear here automatically.
+            {orders.length === 0
+              ? 'New orders will appear here automatically.'
+              : 'Try clearing the screen or delivery slot filter to see active kitchen orders.'}
           </p>
+          {orders.length > 0 && (selectedCinemaScreen !== 'all' || selectedDeliverySlot !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCinemaScreen('all');
+                setSelectedDeliverySlot('all');
+              }}
+              style={{
+                marginTop: '14px',
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+                background: 'rgba(56, 189, 248, 0.14)',
+                color: '#7DD3FC',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              Reset Filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="touchqr-kds-grid">
-          {orders.map(order => {
+          {displayedOrders.map(order => {
             const elapsedMins = getElapsedMins(order.created_at);
             const isRush = elapsedMins >= 15;
             const isCritical = elapsedMins >= 25;
@@ -2244,7 +2410,11 @@ export default function StandaloneKdsPage({ slug = '' }) {
                   <div style={{ minWidth: 0, flex: '1 1 150px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <div style={{ fontSize: '1rem', fontWeight: 600, color: '#FFFFFF', letterSpacing: '-0.01em', lineHeight: 1.2, overflowWrap: 'anywhere' }}>
-                        {formatKdsLocation(order.table_number, order.space_type, resolvedKdsPrefix)}
+                        {(!order.space_type && String(order.order_type || '').toLowerCase() === 'dine_in' && kdsSvcLower === 'hotel')
+                          ? formatKdsLocation(order.table_number, 'table', resolvedKdsPrefix)
+                          : (!order.space_type && String(order.order_type || '').toLowerCase() === 'room_service')
+                            ? formatKdsLocation(order.table_number, 'room', resolvedKdsPrefix)
+                            : formatKdsLocation(order.table_number, order.space_type, resolvedKdsPrefix)}
                       </div>
                       {resolveBusinessOrderNumber(order) && (
                         <span style={{
@@ -2288,6 +2458,59 @@ export default function StandaloneKdsPage({ slug = '' }) {
                           Round {roundNum}
                         </span>
                       )}
+                      {isIntervalOrder(order) && (
+                        <span style={{
+                          background: Number(order.interval_batch_fired) === 1 ? 'rgba(239, 68, 68, 0.22)' : 'rgba(245, 158, 11, 0.22)',
+                          border: Number(order.interval_batch_fired) === 1 ? '1px solid #EF4444' : '1px solid #F59E0B',
+                          color: Number(order.interval_batch_fired) === 1 ? '#FCA5A5' : '#FDE68A',
+                          padding: '1px 7px',
+                          borderRadius: '5px',
+                          fontSize: '0.70rem',
+                          fontWeight: 700,
+                          whiteSpace: 'nowrap'
+                        }}>
+                          {Number(order.interval_batch_fired) === 1 ? '🔥 INTERVAL FIRED' : '⏸️ INTERVAL'}
+                        </span>
+                      )}
+                      {order.delivery_code && (
+                        <span style={{
+                          background: 'rgba(16, 185, 129, 0.16)',
+                          border: '1px solid rgba(16, 185, 129, 0.4)',
+                          color: '#6EE7B7',
+                          padding: '1px 7px',
+                          borderRadius: '5px',
+                          fontSize: '0.70rem',
+                          fontWeight: 800,
+                          whiteSpace: 'nowrap'
+                        }}>
+                          🔑 {order.delivery_code}
+                        </span>
+                      )}
+                      {(() => {
+                        const isPaidTicket = Boolean(
+                          order.is_settled === 1 ||
+                          order.is_settled === '1' ||
+                          order.is_settled === true ||
+                          String(order.payment_status || '').toLowerCase() === 'paid'
+                        );
+                        const pStatus = String(order.payment_status || '').toLowerCase();
+                        const pMethod = String(order.payment_method || '').toLowerCase();
+                        const isUpiWait = !isPaidTicket && (pStatus === 'awaiting_verification' || pMethod === 'upi_direct');
+                        return (
+                          <span style={{
+                            background: isPaidTicket ? 'rgba(16, 185, 129, 0.18)' : (isUpiWait ? 'rgba(245, 158, 11, 0.18)' : 'rgba(148, 163, 184, 0.15)'),
+                            border: isPaidTicket ? '1px solid rgba(16, 185, 129, 0.45)' : (isUpiWait ? '1px solid rgba(245, 158, 11, 0.45)' : '1px solid rgba(148, 163, 184, 0.3)'),
+                            color: isPaidTicket ? '#6EE7B7' : (isUpiWait ? '#FDE68A' : '#CBD5E1'),
+                            padding: '1px 7px',
+                            borderRadius: '5px',
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            whiteSpace: 'nowrap'
+                          }}>
+                            {isPaidTicket ? '✓ PAID' : (isUpiWait ? '⏳ UPI VERIFY' : (resolvedKdsPrefix === 'cinema_seat' ? '🪑 PAY AT SEAT' : '💵 COLLECT'))}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <span style={{ fontSize: '0.75rem', color: '#94A3B8', fontWeight: 400, display: 'block', overflowWrap: 'anywhere' }}>
                       {order.customer_name || (resolvedKdsPrefix === 'room' ? 'In-Room Guest' : resolvedKdsPrefix === 'cinema_seat' ? 'Cinema Guest' : 'Dine-in')}
@@ -2344,7 +2567,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
                       let mods = [];
                       if (Array.isArray(rawMods)) mods = rawMods;
                       else if (typeof rawMods === 'string') {
-                        try { const p = JSON.parse(rawMods); if (Array.isArray(p)) mods = p; } catch {}
+                        try { const p = JSON.parse(rawMods); if (Array.isArray(p)) mods = p; } catch { }
                       }
 
                       return (
@@ -2452,14 +2675,69 @@ export default function StandaloneKdsPage({ slug = '' }) {
                   </div>
                 </div>
 
-                {/* TICKET FOOTER: READY BUTTON */}
-                <div style={{ padding: '10px 14px', background: '#0F172A', borderTop: '1px solid rgba(255, 255, 255, 0.06)', boxSizing: 'border-box' }}>
+                {/* TICKET FOOTER: READY BUTTON + PRINT KOT */}
+                <div style={{ padding: '10px 14px', background: '#0F172A', borderTop: '1px solid rgba(255, 255, 255, 0.06)', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+                        const locText = formatKdsLocation(order.table_number, order.space_type || (String(order.order_type || '').toLowerCase() === 'room_service' ? 'room' : String(order.order_type || '').toLowerCase() === 'dine_in' && kdsSvcLower === 'hotel' ? 'table' : null), resolvedKdsPrefix);
+                        const kotNum = resolveBusinessOrderNumber(order) || order.id;
+                        const tokDisp = resolveTakeawayToken(order);
+                        const roundNum = Number(order.round_number) || 1;
+                        const isInt = String(order.delivery_slot || '').toLowerCase() === 'interval';
+                        const rowsHtml = items.map((it) => {
+                          let mods = [];
+                          try { mods = Array.isArray(it.modifiers) ? it.modifiers : (typeof it.modifiers === 'string' ? JSON.parse(it.modifiers) : []); } catch { mods = []; }
+                          const modStr = mods.length > 0 ? `<div style="font-size:10px;color:#333;padding-left:4px;">+ ${mods.map(m => esc(m.name || m)).join(', ')}</div>` : '';
+                          const incStr = (it.includes || it.comboIncludes) ? `<div style="font-size:10px;color:#333;font-style:italic;padding-left:4px;">Includes: ${esc(it.includes || it.comboIncludes)}</div>` : '';
+                          return `<tr><td style="padding:3px 0;font-weight:700;vertical-align:top;">${esc(it.quantity || it.qty || 1)}x</td><td style="padding:3px 4px;"><div>${esc(it.name || it.dish_name || 'Item')}${it.portion ? ` (${esc(it.portion)})` : ''}</div>${incStr}${modStr}</td></tr>`;
+                        }).join('');
+                        const html = `<!DOCTYPE html><html><head><title>KOT #${esc(kotNum)}</title><style>body{font-family:monospace;padding:12px;width:270px;margin:0;color:#000}h2{margin:0 0 4px;font-size:15px}p{margin:2px 0;font-size:12px}table{width:100%;border-collapse:collapse;margin-top:8px;border-top:1px dashed #000;border-bottom:1px dashed #000}</style></head><body><h2>KOT #${esc(kotNum)}${tokDisp ? ` • ${esc(tokDisp)}` : ''}</h2><p><strong>${esc(locText)}</strong>${roundNum > 1 ? ` • Round ${roundNum}` : ''}${isInt ? ' • INTERVAL' : ''}</p>${order.delivery_code ? `<p>Code: <strong>${esc(order.delivery_code)}</strong></p>` : ''}${order.notes ? `<p>Note: ${esc(order.notes)}</p>` : ''}<table>${rowsHtml}</table><p style="margin-top:6px;font-size:11px;">${new Date().toLocaleTimeString('en-IN')}</p></body></html>`;
+                        const frame = document.createElement('iframe');
+                        frame.style.position = 'fixed';
+                        frame.style.right = '0';
+                        frame.style.bottom = '0';
+                        frame.style.width = '0';
+                        frame.style.height = '0';
+                        frame.style.border = '0';
+                        document.body.appendChild(frame);
+                        frame.contentDocument.write(html);
+                        frame.contentDocument.close();
+                        frame.contentWindow.focus();
+                        frame.contentWindow.print();
+                        setTimeout(() => { try { document.body.removeChild(frame); } catch (_) { } }, 1500);
+                      } catch (_) { }
+                    }}
+                    title="Print Kitchen KOT Ticket"
+                    style={{
+                      height: '44px',
+                      minHeight: '44px',
+                      padding: '0 12px',
+                      borderRadius: '10px',
+                      border: '1px solid #334155',
+                      background: '#1E293B',
+                      color: '#E2E8F0',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                      flexShrink: 0
+                    }}
+                  >
+                    <Printer size={15} />
+                    <span>KOT</span>
+                  </button>
                   <button
                     disabled={completingOrderIds.includes(order.id)}
                     onClick={() => handleMarkPrepared(order)}
                     className="kds-action-btn"
                     style={{
-                      width: '100%',
+                      flex: 1,
                       height: '44px',
                       minHeight: '44px',
                       borderRadius: '10px',

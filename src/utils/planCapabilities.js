@@ -94,6 +94,12 @@ export const FEATURE_METADATA = Object.freeze({
     benefit: 'Ensure diners are physically present on-premise before they can submit QR orders.',
     icon: '📍',
     minTier: 'Basic'
+  },
+  seat_assistance_enabled: {
+    name: 'Seat Assistance (Call Staff / Usher)',
+    benefit: 'Let seated guests ping ushers or service staff directly for water, cleanup, seat help, or bill requests.',
+    icon: '🛎️',
+    minTier: 'SuperAdmin'
   }
 });
 
@@ -245,8 +251,46 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
     cinema_ordering_enabled: isCinema && !isBasic ? isBoolTrue(perms?.cinema_ordering_enabled ?? actualResto?.cinema_ordering_enabled, isUnlimitedPlan || isCinema) : false,
     room_ordering_enabled: isHotel && !isBasic ? isBoolTrue(perms?.room_ordering_enabled ?? actualResto?.room_ordering_enabled, isUnlimitedPlan || isHotel) : false,
     amenities_booking_enabled: isHotel ? isBoolTrue(perms?.amenities_booking_enabled ?? actualResto?.amenities_booking_enabled, true) : false,
-    interval_rush_mode_enabled: isCinema ? isBoolTrue(perms?.interval_rush_mode_enabled ?? actualResto?.interval_rush_mode_enabled, true) : false,
-    seat_runner_dispatch_enabled: isCinema ? isBoolTrue(perms?.seat_runner_dispatch_enabled ?? actualResto?.seat_runner_dispatch_enabled, true) : false,
+    interval_rush_mode_enabled: (isCinema && !isBasic) ? isBoolTrue(perms?.interval_rush_mode_enabled ?? actualResto?.interval_rush_mode_enabled, true) : false,
+    seat_runner_dispatch_enabled: (isCinema && !isBasic) ? isBoolTrue(perms?.seat_runner_dispatch_enabled ?? actualResto?.seat_runner_dispatch_enabled, true) : false,
+    seat_assistance_enabled: (() => {
+      const hasOverrideField = Boolean(actualResto && Object.prototype.hasOwnProperty.call(actualResto, 'seat_assistance_override'));
+      if (hasOverrideField) {
+        const ov = actualResto.seat_assistance_override;
+        if (ov === 0 || ov === false || ov === '0' || ov === 'false') return false;
+        if (ov === 1 || ov === true || ov === '1' || ov === 'true') return true;
+        // Inherit mode (null): authoritative subscriptionStatus permissions win over potentially cached info booleans
+        if (perms?.seat_assistance_enabled !== undefined && perms?.seat_assistance_enabled !== null) {
+          return isBoolTrue(perms.seat_assistance_enabled, !isCinema);
+        }
+        if (actualSub?.seat_assistance_enabled !== undefined && actualSub?.seat_assistance_enabled !== null) {
+          return isBoolTrue(actualSub.seat_assistance_enabled, !isCinema);
+        }
+        if (actualResto?.permissions?.seat_assistance_enabled !== undefined && actualResto?.permissions?.seat_assistance_enabled !== null) {
+          return isBoolTrue(actualResto.permissions.seat_assistance_enabled, !isCinema);
+        }
+        if (actualResto?.seat_assistance_enabled !== undefined && actualResto?.seat_assistance_enabled !== null) {
+          return isBoolTrue(actualResto.seat_assistance_enabled, !isCinema);
+        }
+        return !isCinema;
+      }
+      if (actualResto?.seat_assistance_enabled === 0 || actualResto?.seat_assistance_enabled === false || actualResto?.seat_assistance_enabled === '0' || actualResto?.seat_assistance_enabled === 'false') {
+        return false;
+      }
+      if (actualResto?.seat_assistance_enabled === 1 || actualResto?.seat_assistance_enabled === true || actualResto?.seat_assistance_enabled === '1' || actualResto?.seat_assistance_enabled === 'true') {
+        return true;
+      }
+      if (perms?.seat_assistance_enabled !== undefined && perms?.seat_assistance_enabled !== null) {
+        return isBoolTrue(perms.seat_assistance_enabled, !isCinema);
+      }
+      if (actualSub?.seat_assistance_enabled !== undefined && actualSub?.seat_assistance_enabled !== null) {
+        return isBoolTrue(actualSub.seat_assistance_enabled, !isCinema);
+      }
+      if (actualResto?.permissions?.seat_assistance_enabled !== undefined && actualResto?.permissions?.seat_assistance_enabled !== null) {
+        return isBoolTrue(actualResto.permissions.seat_assistance_enabled, !isCinema);
+      }
+      return !isCinema;
+    })(),
     gst_invoice_enabled: isBoolTrue(actualResto?.gst_invoice_enabled ?? perms?.gst_invoice_enabled, true),
     analytics_export_enabled: isComplimentary
       ? true
@@ -308,6 +352,10 @@ export function getFeatureState(featureKey, capabilities = {}, businessType = 'r
     if (!isHotel) {
       return FEATURE_STATES.UNSUPPORTED;
     }
+  }
+
+  if (featureKey === 'seat_assistance_enabled') {
+    return capabilities?.seat_assistance_enabled !== false ? FEATURE_STATES.AVAILABLE : FEATURE_STATES.LOCKED;
   }
 
   const isEnabled = Boolean(capabilities[featureKey]);

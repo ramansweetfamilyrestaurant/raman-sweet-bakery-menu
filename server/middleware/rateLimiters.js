@@ -455,3 +455,30 @@ export const aiReviewReplyRateLimiter = [
   enforceDistributedRateLimitGuard('ai_review_reply'),
   innerAiReviewReplyLimiter
 ];
+
+/**
+ * 12. Public Customer AI Review Draft Rate Limiter
+ * Protects server-side Gemini quota from public endpoint abuse
+ * Limit: 5 requests per IP per 1 hour (elevated in test mode)
+ */
+const innerPublicAiReviewDraftLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: process.env.NODE_ENV === 'test' ? 1000 : 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  passOnStoreError: true,
+  validate: { keyGeneratorIpFallback: false },
+  keyGenerator: (req) => {
+    const rawIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
+    const safeIp = typeof ipKeyGenerator === 'function' ? ipKeyGenerator(rawIp) : rawIp;
+    return `pub_ai_rev:${safeIp || 'anonymous'}`;
+  },
+  store: getRateLimitStore('pub_ai_rev:'),
+  message: { error: 'TOO_MANY_AI_REQUESTS', message: 'You have reached the hourly limit for AI review drafts. You can still write your review below.' },
+  handler: createRateLimitHandler({ error: 'TOO_MANY_AI_REQUESTS', message: 'You have reached the hourly limit for AI review drafts. You can still write your review below.' })
+});
+
+export const publicAiReviewDraftRateLimiter = [
+  enforceDistributedRateLimitGuard('pub_ai_rev'),
+  innerPublicAiReviewDraftLimiter
+];

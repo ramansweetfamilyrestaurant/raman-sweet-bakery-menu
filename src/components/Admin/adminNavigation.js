@@ -10,7 +10,8 @@ import {
   Bell,
   Settings,
   MoreHorizontal,
-  Receipt
+  Receipt,
+  Star
 } from 'lucide-react';
 import { getBusinessTerminology } from '../../utils/businessTaxonomy.js';
 
@@ -90,6 +91,16 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
     showInBottomNav: false,
     highlight: true,
     matchTabs: ['offers']
+  },
+  {
+    id: 'reviews',
+    label: 'Reviews & Feedback',
+    icon: Star,
+    showInDesktopSidebar: true,
+    showInMobileDrawer: true,
+    showInBottomNav: false,
+    highlight: true,
+    matchTabs: ['reviews']
   },
   {
     id: 'qr-generator',

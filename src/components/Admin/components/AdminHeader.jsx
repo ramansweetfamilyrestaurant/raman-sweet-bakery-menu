@@ -23,6 +23,7 @@ export default function AdminHeader({
   activeTab,
   setActiveTab,
   pendingOrdersCount = 0,
+  newFeedbackCount = 0,
   pendingCallsCount = 0,
   analyticsEnabled = true,
   ordersEnabled = true,
@@ -838,6 +839,18 @@ export default function AdminHeader({
                             borderRadius: '10px'
                           }}>
                             {pendingOrdersCount}
+                          </span>
+                        )}
+                        {item.id === 'reviews' && newFeedbackCount > 0 && (
+                          <span style={{
+                            background: '#D97706',
+                            color: '#FFFFFF',
+                            fontSize: '0.66rem',
+                            fontWeight: 900,
+                            padding: '1px 6px',
+                            borderRadius: '10px'
+                          }}>
+                            {newFeedbackCount}
                           </span>
                         )}
                       </button>

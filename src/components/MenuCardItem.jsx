@@ -3,8 +3,9 @@ import { getDishImageUrl } from '../utils/imageHelper';
 import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { getValidDishModifiers } from '../utils/billingHelper';
 import { triggerHaptic } from '../utils/haptics';
-import { isFlagEnabled } from '../utils/customerHelpers';
+import { isFlagEnabled, stripBadgeEmojis } from '../utils/customerHelpers';
 import { normalizeDishDietType } from '../utils/dietHelper';
+import DietBadgeIcon from './Common/DietBadgeIcon';
 
 const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onAddToCart, onUpdateCartQuantity, cartItems = [], dishCartItems = null, currencySymbol, filtersVisibility, modifiersEnabled = true }) {
   const symbol = getCurrencySymbol(currencySymbol);
@@ -54,14 +55,14 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
       style={{
         background: 'var(--theme-card-bg, var(--bg-card, #FFFFFF))',
         borderRadius: 'var(--radius-md)',
-        padding: '10px 12px',
+        padding: '12px 12px 16px',
         marginBottom: '10px',
         border: isAvailable ? '1.5px solid var(--theme-card-border, var(--gold-border))' : '1.5px dashed #FCA5A5',
         boxShadow: 'var(--theme-shadow, var(--shadow-md))',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: '8px',
+        gap: '12px',
         opacity: isAvailable ? 1 : 0.65,
         position: 'relative',
         transition: 'transform 0.08s ease',
@@ -78,178 +79,159 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
           onClick(dish, activePortion);
         }}
       >
-        {/* Dish Title with Veg Icon */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
-          {/* Dynamic FSSAI Dietary Symbol (Veg 🟢 / Non-Veg 🔴 / Egg 🟡) */}
-          {isNonVeg ? (
+        {/* Top Left Row: FSSAI Dietary Symbol + Offer/Bestseller Badge */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', flexWrap: 'wrap' }}>
+          <DietBadgeIcon dietType={dish.type} lang={lang} size={14} />
+
+          {/* Special Offer Badge (Full portion only) */}
+          {showFullOfferBadge && (
             <span style={{
-              width: '12px',
-              height: '12px',
-              border: '1.5px solid #DC2626',
+              background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
+              color: '#B45309',
+              border: '1px solid #F59E0B',
+              borderRadius: 'var(--radius-pill)',
+              padding: '1.5px 7px',
+              fontSize: '0.62rem',
+              fontWeight: 900,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
               display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: '2px',
-              flexShrink: 0,
-              background: 'var(--theme-card-bg, #FFFFFF)'
-            }} title={lang === 'hi' ? 'नॉन-वेज' : 'Non-Vegetarian'}>
-              <span style={{
-                width: '4px',
-                height: '4px',
-                borderRadius: '50%',
-                backgroundColor: '#DC2626'
-              }} />
-            </span>
-          ) : isEgg ? (
-            <span style={{
-              width: '12px',
-              height: '12px',
-              border: '1.5px solid #D97706',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: '2px',
-              flexShrink: 0,
-              background: 'var(--theme-card-bg, #FFFFFF)'
-            }} title={lang === 'hi' ? 'अंडा युक्त' : 'Contains Egg'}>
-              <span style={{
-                width: '4px',
-                height: '4px',
-                borderRadius: '50%',
-                backgroundColor: '#D97706'
-              }} />
-            </span>
-          ) : (
-            <span style={{
-              width: '12px',
-              height: '12px',
-              border: '1.5px solid var(--veg-green)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: '2px',
-              flexShrink: 0,
-              background: 'var(--theme-card-bg, #FFFFFF)'
-            }} title={lang === 'hi' ? '100% शुद्ध शाकाहारी' : '100% Pure Vegetarian'}>
-              <span style={{
-                width: '4px',
-                height: '4px',
-                borderRadius: '50%',
-                backgroundColor: 'var(--veg-green)'
-              }} />
+              gap: '2px'
+            }}>
+              {stripBadgeEmojis(dish.offer_badge || dish.offer?.offer_badge)}
             </span>
           )}
 
-          <h4 style={{
-            fontSize: '0.9rem',
-            fontWeight: 800,
-            color: 'var(--text-dark)',
-            margin: 0,
-            lineHeight: 1.25,
-            whiteSpace: 'normal',
-            wordBreak: 'break-word'
-          }}>
-            {displayName}
-          </h4>
-        </div>
+          {dish.badge && !showFullOfferBadge && (() => {
+            const lower = dish.badge.toLowerCase();
+            let bg = 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)';
+            let color = '#92400E';
+            let border = '1px solid #D97706';
+            
+            if (lower.includes('must') || lower.includes('try')) {
+              if (filtersVisibility?.must_try === false) return null;
+              bg = 'linear-gradient(135deg, #FEF2F2 0%, #FEE2E2 100%)';
+              color = '#991B1B';
+              border = '1px solid #DC2626';
+            } else if (lower.includes('best') || lower.includes('seller') || lower.includes('star')) {
+              bg = 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)';
+              color = '#78350F';
+              border = '1px solid #D97706';
+            } else if (lower.includes('chef') || lower.includes('special')) {
+              if (filtersVisibility?.special === false) return null;
+              bg = 'linear-gradient(135deg, #F0FDF4 0%, #DCFCE7 100%)';
+              color = '#14532D';
+              border = '1px solid #16A34A';
+            } else if (lower.includes('combo')) {
+              if (filtersVisibility?.combo === false) return null;
+              bg = 'linear-gradient(135deg, #F3E8FF 0%, #E9D5FF 100%)';
+              color = '#6B21A8';
+              border = '1px solid #A855F7';
+            } else if (lower.includes('100') || lower.includes('under')) {
+              if (filtersVisibility?.under100 === false) return null;
+              bg = 'linear-gradient(135deg, #F0FDF4 0%, #DCFCE7 100%)';
+              color = '#15803D';
+              border = '1px solid #22C55E';
+            } else if (lower.includes('sweet') || lower.includes('sugar') || lower.includes('mithai')) {
+              bg = 'linear-gradient(135deg, #FDF2F8 0%, #FCE7F3 100%)';
+              color = '#831843';
+              border = '1px solid #DB2777';
+            }
 
-        {/* Badge Pill & Sold Out Indicator Row */}
-        {(dish.badge || showFullOfferBadge || ((hasModifiers || hasHalfPrice) && filtersVisibility?.customizable !== false) || !isAvailable) && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
-            {/* Special Offer Badge (Full portion only) */}
-            {showFullOfferBadge && (
+            return (
               <span style={{
-                background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
-                color: '#B45309',
-                border: '1px solid #F59E0B',
+                background: bg,
+                color: color,
+                border: border,
                 borderRadius: 'var(--radius-pill)',
-                padding: '2px 7px',
+                padding: '1.5px 7px',
                 fontSize: '0.62rem',
                 fontWeight: 900,
                 boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
                 display: 'inline-flex',
-                alignItems: 'center',
-                gap: '2px'
+                alignItems: 'center'
               }}>
-                🔥 {dish.offer_badge || dish.offer?.offer_badge}
+                {stripBadgeEmojis(dish.badge)}
               </span>
-            )}
+            );
+          })()}
+        </div>
 
-            {dish.badge && !showFullOfferBadge && (() => {
-              const lower = dish.badge.toLowerCase();
-              let bg = 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)';
-              let color = '#92400E';
-              let border = '1px solid #D97706';
-              let icon = '🏷️';
-              
-              if (lower.includes('must') || lower.includes('try')) {
-                if (filtersVisibility?.must_try === false) return null;
-                bg = 'linear-gradient(135deg, #FEF2F2 0%, #FEE2E2 100%)';
-                color = '#991B1B';
-                border = '1px solid #DC2626';
-                icon = '🔥';
-              } else if (lower.includes('best') || lower.includes('seller') || lower.includes('star')) {
-                bg = 'linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)';
-                color = '#78350F';
-                border = '1px solid #D97706';
-                icon = '⭐';
-              } else if (lower.includes('chef') || lower.includes('special')) {
-                if (filtersVisibility?.special === false) return null;
-                bg = 'linear-gradient(135deg, #F0FDF4 0%, #DCFCE7 100%)';
-                color = '#14532D';
-                border = '1px solid #16A34A';
-                icon = '👨‍🍳';
-              } else if (lower.includes('combo')) {
-                if (filtersVisibility?.combo === false) return null;
-                bg = 'linear-gradient(135deg, #F3E8FF 0%, #E9D5FF 100%)';
-                color = '#6B21A8';
-                border = '1px solid #A855F7';
-                icon = '🍕';
-              } else if (lower.includes('100') || lower.includes('under')) {
-                if (filtersVisibility?.under100 === false) return null;
-                bg = 'linear-gradient(135deg, #F0FDF4 0%, #DCFCE7 100%)';
-                color = '#15803D';
-                border = '1px solid #22C55E';
-                icon = '⚡';
-              } else if (lower.includes('sweet') || lower.includes('sugar') || lower.includes('mithai')) {
-                bg = 'linear-gradient(135deg, #FDF2F8 0%, #FCE7F3 100%)';
-                color = '#831843';
-                border = '1px solid #DB2777';
-                icon = '🍬';
-              }
+        {/* Dish Title */}
+        <h4 style={{
+          fontSize: '0.92rem',
+          fontWeight: 800,
+          color: 'var(--text-dark)',
+          margin: 0,
+          lineHeight: 1.25,
+          whiteSpace: 'normal',
+          wordBreak: 'break-word'
+        }}>
+          {displayName}
+        </h4>
 
-              return (
+        {/* Price directly below Dish Title (Eye-tracking optimized weight < Title) */}
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginTop: '3px', flexWrap: 'wrap' }}>
+          {hasHalfPrice ? (
+            portionMode === 'full' && hasValidFullOffer ? (
+              <>
                 <span style={{
-                  background: bg,
-                  color: color,
-                  border: border,
-                  borderRadius: 'var(--radius-pill)',
-                  padding: '2px 7px',
-                  fontSize: '0.62rem',
-                  fontWeight: 900,
-                  boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '2px'
+                  fontSize: '0.86rem',
+                  fontWeight: 700,
+                  color: 'var(--theme-price-color, var(--primary-emerald, #059669))',
+                  lineHeight: 1.15
                 }}>
-                  {icon} {dish.badge}
+                  {symbol}{formatPriceNumber(dish.offer_price)}
                 </span>
-              );
-            })()}
-
-            {/* Subtle text cue for Customizable instead of heavy bordered pill */}
-            {(hasModifiers || hasHalfPrice) && filtersVisibility?.customizable !== false && (
+                <span style={{
+                  fontSize: '0.70rem',
+                  color: '#94A3B8',
+                  textDecoration: 'line-through',
+                  fontWeight: 500
+                }}>
+                  {symbol}{formatPriceNumber(fullPriceNum)}
+                </span>
+              </>
+            ) : (
               <span style={{
-                fontSize: '0.63rem',
+                fontSize: '0.86rem',
                 fontWeight: 700,
-                color: 'var(--text-muted, #64748B)',
-                whiteSpace: 'nowrap'
+                color: 'var(--theme-price-color, var(--text-dark))',
+                lineHeight: 1.15
               }}>
-                • {lang === 'hi' ? 'कस्टमाइज़ेबल' : 'Customizable'}
+                {symbol}{formatPriceNumber(portionMode === 'half' ? halfPriceNum : fullPriceNum)}
               </span>
-            )}
-          </div>
-        )}
+            )
+          ) : hasValidFullOffer ? (
+            <>
+              <span style={{
+                fontSize: '0.86rem',
+                fontWeight: 700,
+                color: 'var(--theme-price-color, var(--primary-emerald, #059669))',
+                lineHeight: 1.15
+              }}>
+                {symbol}{formatPriceNumber(dish.offer_price)}
+              </span>
+              <span style={{
+                fontSize: '0.70rem',
+                color: '#94A3B8',
+                textDecoration: 'line-through',
+                fontWeight: 500
+              }}>
+                {symbol}{formatPriceNumber(fullPriceNum)}
+              </span>
+            </>
+          ) : (
+            <span style={{
+              fontSize: '0.86rem',
+              fontWeight: 700,
+              color: 'var(--theme-price-color, var(--text-dark))',
+              lineHeight: 1.15
+            }}>
+              {symbol}{formatPriceNumber(fullPriceNum)}
+            </span>
+          )}
+        </div>
 
         {/* Short description */}
         {(dish.description || dish.description_hi) && (
@@ -314,148 +296,38 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
         )}
       </div>
 
-      {/* Right Pricing & Thumbnail (Price Pill LEFT of Thumbnail, Thumbnail + Add stacked RIGHT) */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-        {/* Clean Bold Price Left of Image */}
-        {hasHalfPrice ? (
-          portionMode === 'full' && hasValidFullOffer ? (
-            <div 
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'flex-end',
-                cursor: 'pointer',
-                paddingRight: '2px'
-              }}
-              onClick={() => {
-                triggerHaptic('light');
-                onClick(dish, activePortion);
-              }}
-            >
-              <div style={{
-                fontSize: '0.94rem',
-                fontWeight: 900,
-                color: 'var(--theme-price-color, var(--primary-emerald, #059669))',
-                lineHeight: 1.15,
-                whiteSpace: 'nowrap'
-              }}>
-                {symbol}{formatPriceNumber(dish.offer_price)}
-              </div>
-              <span style={{
-                fontSize: '0.68rem',
-                color: '#94A3B8',
-                textDecoration: 'line-through',
-                fontWeight: 600,
-                lineHeight: 1.1
-              }}>
-                {symbol}{formatPriceNumber(fullPriceNum)}
-              </span>
-            </div>
-          ) : (
-            <div 
-              style={{
-                fontSize: '0.94rem',
-                fontWeight: 900,
-                color: 'var(--theme-price-color, var(--text-dark))',
-                whiteSpace: 'nowrap',
-                lineHeight: 1.2,
-                cursor: 'pointer',
-                paddingRight: '2px'
-              }}
-              onClick={() => {
-                triggerHaptic('light');
-                onClick(dish, activePortion);
-              }}
-            >
-              {symbol}{formatPriceNumber(portionMode === 'half' ? halfPriceNum : fullPriceNum)}
-            </div>
-          )
-        ) : (
-          hasValidFullOffer ? (
-            <div 
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'flex-end',
-                cursor: 'pointer',
-                paddingRight: '2px'
-              }}
-              onClick={() => {
-                triggerHaptic('light');
-                onClick(dish, activePortion);
-              }}
-            >
-              <div style={{
-                fontSize: '0.94rem',
-                fontWeight: 900,
-                color: 'var(--theme-price-color, var(--primary-emerald, #059669))',
-                lineHeight: 1.15,
-                whiteSpace: 'nowrap'
-              }}>
-                {symbol}{formatPriceNumber(dish.offer_price)}
-              </div>
-              <span style={{
-                fontSize: '0.68rem',
-                color: '#94A3B8',
-                textDecoration: 'line-through',
-                fontWeight: 600,
-                lineHeight: 1.1
-              }}>
-                {symbol}{formatPriceNumber(fullPriceNum)}
-              </span>
-            </div>
-          ) : (
-            <div 
-              style={{
-                fontSize: '0.94rem',
-                fontWeight: 900,
-                color: 'var(--theme-price-color, var(--text-dark))',
-                whiteSpace: 'nowrap',
-                lineHeight: 1.2,
-                cursor: 'pointer',
-                paddingRight: '2px'
-              }}
-              onClick={() => {
-                triggerHaptic('light');
-                onClick(dish, activePortion);
-              }}
-            >
-              {symbol}{formatPriceNumber(fullPriceNum)}
-            </div>
-          )
-        )}
+      {/* Right Thumbnail + Overlapping + Add Button */}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0 }}>
+        <div
+          onClick={() => {
+            triggerHaptic('light');
+            onClick(dish, activePortion);
+          }}
+          style={{
+            width: '76px',
+            height: '76px',
+            minWidth: '76px',
+            flexShrink: 0,
+            borderRadius: '12px',
+            overflow: 'hidden',
+            border: '1px solid var(--theme-card-border, var(--gold-border))',
+            position: 'relative',
+            background: 'var(--bg-secondary)',
+            cursor: 'pointer',
+            boxShadow: 'var(--shadow-sm)'
+          }}
+        >
+          <img
+            src={imageSrc}
+            alt={displayName}
+            loading="lazy"
+            decoding="async"
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-dish.webp'; }}
+          />
+        </div>
 
-        {/* Dish Thumbnail & + Add Button */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
-          <div 
-            onClick={() => {
-              triggerHaptic('light');
-              onClick(dish, activePortion);
-            }}
-            style={{
-              width: '62px',
-              height: '62px',
-              minWidth: '62px',
-              flexShrink: 0,
-              borderRadius: '10px',
-              overflow: 'hidden',
-              border: '1px solid var(--theme-card-border, var(--gold-border))',
-              position: 'relative',
-              background: 'var(--bg-secondary)',
-              cursor: 'pointer',
-              boxShadow: 'var(--shadow-sm)'
-            }}
-          >
-            <img
-              src={imageSrc}
-              alt={displayName}
-              loading="lazy"
-              decoding="async"
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-dish.webp'; }}
-            />
-          </div>
-
+        <div style={{ marginTop: '-12px', position: 'relative', zIndex: 2, display: 'flex', justifyContent: 'center' }}>
           {onAddToCart && isAvailable && (
             inCartQty > 0 && onUpdateCartQuantity ? (
               <div
@@ -556,12 +428,12 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
                 style={{
                   background: 'var(--theme-btn-gradient, linear-gradient(135deg, var(--primary-emerald) 0%, var(--gold-primary) 100%))',
                   color: 'var(--theme-btn-text, #FFFFFF)',
-                  border: 'none',
-                  padding: '5px 12px',
-                  minHeight: '30px',
+                  border: '1.5px solid var(--theme-card-bg, #FFFFFF)',
+                  padding: '4px 12px',
+                  minHeight: '26px',
                   whiteSpace: 'nowrap',
                   borderRadius: 'var(--radius-pill)',
-                  fontSize: '0.72rem',
+                  fontSize: '0.70rem',
                   fontWeight: 900,
                   cursor: 'pointer',
                   boxShadow: 'var(--theme-shadow, 0 3px 10px rgba(0, 0, 0, 0.25))',
@@ -581,19 +453,30 @@ const MenuCardItem = React.memo(function MenuCardItem({ dish, lang, onClick, onA
               background: '#FEE2E2',
               color: '#DC2626',
               border: '1px solid #FCA5A5',
-              padding: '3px 8px',
+              padding: '3px 7px',
               borderRadius: 'var(--radius-pill)',
-              fontSize: '0.66rem',
+              fontSize: '0.60rem',
               fontWeight: 900,
               whiteSpace: 'nowrap',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '2px'
             }}>
-              🚫 {lang === 'hi' ? 'आज अनुपलब्ध' : 'Out of Stock'}
+              {lang === 'hi' ? 'आज अनुपलब्ध' : 'Out of Stock'}
             </span>
           )}
         </div>
+        {isAvailable && (hasModifiers || hasHalfPrice) && filtersVisibility?.customizable !== false && (
+          <span style={{
+            fontSize: '0.59rem',
+            fontWeight: 600,
+            color: 'var(--text-muted, #64748B)',
+            marginTop: '3px',
+            whiteSpace: 'nowrap'
+          }}>
+            {lang === 'hi' ? 'कस्टमाइज़ेबल' : 'Customizable'}
+          </span>
+        )}
       </div>
     </div>
   );

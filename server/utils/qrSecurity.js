@@ -385,8 +385,37 @@ export async function validateSpaceCapacity(resto, resolvedSpaceType, resolvedSp
 
   // 1. Cinema Seat Validation: Authoritative database check against configured screens & seats
   if (resolvedSpaceType === 'cinema_seat') {
+    if (planPermissions && !isComplimentary) {
+      if (!isEnabled(planPermissions.screens_enabled, true) || !isEnabled(planPermissions.seats_enabled, true)) {
+        return {
+          valid: false,
+          error: 'invalid_table_number',
+          message: 'Cinema screens or seat ordering is not enabled on the current plan.'
+        };
+      }
+    }
+
+    const isDbBoolActive = (val) => val !== false && val !== 0 && val !== '0' && String(val).toLowerCase() !== 'false' && String(val).toLowerCase() !== 'f';
     const cMatch = String(resolvedSpaceNum).match(/^S?(\d+)-([A-Za-z0-9]+)-(\d+)$/i);
     if (!cMatch) {
+      // Count-only Cinema fallback: allow numeric "Seat N" ONLY when no explicit screens/seats exist
+      if (/^\d+$/.test(String(resolvedSpaceNum).trim())) {
+        const seatOnlyNum = parseInt(String(resolvedSpaceNum).trim(), 10);
+        const totalSeatsCap = Math.max(0, Number(resto?.total_seats ?? 0) || 0);
+        if (seatOnlyNum > 0 && seatOnlyNum <= totalSeatsCap) {
+          try {
+            const cfgCounts = await query(`
+              SELECT
+                (SELECT COUNT(*) FROM restaurant_cinema_screens WHERE restaurant_id = $1) AS screen_count,
+                (SELECT COUNT(*) FROM restaurant_cinema_seats WHERE restaurant_id = $1) AS seat_count
+            `, [resto.id]);
+            const hasExplicitCfg = (Number(cfgCounts?.[0]?.screen_count || 0) > 0) || (Number(cfgCounts?.[0]?.seat_count || 0) > 0);
+            if (!hasExplicitCfg) {
+              return { valid: true };
+            }
+          } catch (_) { }
+        }
+      }
       return {
         valid: false,
         error: 'invalid_table_number',
@@ -399,13 +428,6 @@ export async function validateSpaceCapacity(resto, resolvedSpaceType, resolvedSp
     const dbSeatNum = parseInt(cMatch[3], 10);
 
     if (planPermissions && !isComplimentary) {
-      if (!isEnabled(planPermissions.screens_enabled, true) || !isEnabled(planPermissions.seats_enabled, true)) {
-        return {
-          valid: false,
-          error: 'invalid_table_number',
-          message: 'Cinema screens or seat ordering is not enabled on the current plan.'
-        };
-      }
       const maxPlanScreens = Number(planPermissions.max_screens);
       if (planPermissions.max_screens !== undefined && planPermissions.max_screens !== null && planPermissions.max_screens !== '' && Number.isFinite(maxPlanScreens) && maxPlanScreens >= 0 && dbScreenNum > maxPlanScreens) {
         return {
@@ -432,7 +454,7 @@ export async function validateSpaceCapacity(resto, resolvedSpaceType, resolvedSp
         };
       }
 
-      if (!seatCheck[0].active || !seatCheck[0].screen_active) {
+      if (!isDbBoolActive(seatCheck[0].active) || !isDbBoolActive(seatCheck[0].screen_active)) {
         return {
           valid: false,
           error: 'invalid_table_number',

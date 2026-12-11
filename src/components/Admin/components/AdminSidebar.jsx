@@ -14,6 +14,7 @@ export default function AdminSidebar({
   restaurantInfo = {},
   username = '',
   pendingOrdersCount = 0,
+  newFeedbackCount = 0,
   onLogout,
   onOpenHelp,
   onReturnToMenu,
@@ -182,7 +183,7 @@ export default function AdminSidebar({
                 iconColor = '#FB923C';
                 fontWeight = 800;
                 boxShadow = '0 2px 8px rgba(61, 39, 29, 0.4)';
-              } else if (['customers', 'offers', 'qr-generator', 'billing'].includes(item.id)) {
+              } else if (['customers', 'offers', 'reviews', 'qr-generator', 'billing'].includes(item.id)) {
                 border = '1px solid #1E293B';
                 background = '#0F172A';
                 color = '#FFFFFF';
@@ -260,6 +261,18 @@ export default function AdminSidebar({
                     borderRadius: '10px'
                   }}>
                     {pendingOrdersCount}
+                  </span>
+                )}
+                {item.id === 'reviews' && newFeedbackCount > 0 && (
+                  <span style={{
+                    background: '#D97706',
+                    color: '#FFFFFF',
+                    fontSize: '0.66rem',
+                    fontWeight: 900,
+                    padding: '1px 7px',
+                    borderRadius: '10px'
+                  }}>
+                    {newFeedbackCount}
                   </span>
                 )}
               </button>

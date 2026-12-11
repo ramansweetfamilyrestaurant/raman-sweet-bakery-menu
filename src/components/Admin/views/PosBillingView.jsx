@@ -44,6 +44,7 @@ export default function PosBillingView({
   modifiersEnabled = true,
   token,
   currencySymbol = '₹',
+  intervalRushEnabled = true,
   onPrintBill,
   onPrintKot,
   onOrderCreated,
@@ -58,6 +59,7 @@ export default function PosBillingView({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash'); // 'cash' | 'upi' | 'card'
+  const [deliverySlot, setDeliverySlot] = useState('now'); // 'now' | 'interval'
   const [cashTendered, setCashTendered] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successOrder, setSuccessOrder] = useState(null); // { order, token_display, change_to_return }
@@ -201,7 +203,7 @@ export default function PosBillingView({
 
   useEffect(() => {
     attemptIdempKeyRef.current = null;
-  }, [cart, orderType, tableNumber, paymentMethod, customerName, customerPhone]);
+  }, [cart, orderType, tableNumber, paymentMethod, deliverySlot, customerName, customerPhone]);
 
   // Active Counter Tokens Queue (orders currently being prepared or ready for customer pickup)
   const activeTokensQueue = useMemo(() => {
@@ -227,10 +229,13 @@ export default function PosBillingView({
 
   const [posCinemaScreens, setPosCinemaScreens] = useState([]);
   const [posCinemaSeats, setPosCinemaSeats] = useState([]);
+  const [loadingPosCinema, setLoadingPosCinema] = useState(false);
+  const [posCinemaScreenFilter, setPosCinemaScreenFilter] = useState('all');
 
   useEffect(() => {
     if (!isCinemaPos || !token) return;
     let active = true;
+    setLoadingPosCinema(true);
     Promise.all([
       fetchCinemaScreens(token).catch(() => null),
       fetchCinemaSeats(token).catch(() => null)
@@ -238,6 +243,8 @@ export default function PosBillingView({
       if (!active) return;
       if (scRes?.screens) setPosCinemaScreens(scRes.screens);
       if (stRes?.seats) setPosCinemaSeats(stRes.seats);
+    }).finally(() => {
+      if (active) setLoadingPosCinema(false);
     });
     return () => { active = false; };
   }, [isCinemaPos, token]);
@@ -251,11 +258,20 @@ export default function PosBillingView({
     const cabinCount = Number(merged.total_cabins ?? 0) || 0;
     const vipCount = Number(merged.total_vip ?? 0) || 0;
     const seatCount = Number(merged.total_seats ?? 0) || 0;
+    const pausedSet = new Set(
+      String(merged.inactive_spaces || '')
+        .split(',')
+        .map(s => s.trim().toLowerCase())
+        .filter(Boolean)
+    );
     const rawPrefix = String(merged.table_prefix || 'Table').trim() || 'Table';
     const tablePrefixLabel = rawPrefix.charAt(0).toUpperCase() + rawPrefix.slice(1);
     const hasOnlyTables = !isHotelPos && !isCinemaPos && tableCount > 0 && roomCount === 0 && cabinCount === 0 && vipCount === 0 && seatCount === 0;
 
     if (isCinemaPos) {
+      if (loadingPosCinema && posCinemaSeats.length === 0) {
+        return [];
+      }
       const activeScreenSet = new Set(
         (posCinemaScreens || [])
           .filter(sc => sc.active !== false && sc.active !== 0 && sc.active !== '0')
@@ -272,15 +288,18 @@ export default function PosBillingView({
           const rLabel = String(seat.row_label || 'A').trim().toUpperCase();
           const stNum = Number(seat.seat_number || 1);
           const code = `S${sNum}-${rLabel}-${stNum}`;
+          if (pausedSet.has(`cinema_seat:${code.toLowerCase()}`)) return;
+          if (posCinemaScreenFilter !== 'all' && String(sNum) !== String(posCinemaScreenFilter)) return;
           options.push({
             value: code,
             label: `Screen ${sNum} • Row ${rLabel} • Seat ${stNum}`,
+            screenNumber: sNum,
             space_type: 'cinema_seat'
           });
         });
-      } else {
-        const count = seatCount > 0 ? seatCount : 20;
-        for (let i = 1; i <= count; i++) {
+      } else if (seatCount > 0) {
+        for (let i = 1; i <= seatCount; i++) {
+          if (pausedSet.has(`cinema_seat:${i}`)) continue;
           options.push({ value: `Seat ${i}`, label: `Seat ${i}`, space_type: 'cinema_seat' });
         }
       }
@@ -321,13 +340,15 @@ export default function PosBillingView({
       }
     }
     return options;
-  }, [restaurantInfo, settingsForm, isHotelPos, isCinemaPos, posCinemaScreens, posCinemaSeats]);
+  }, [restaurantInfo, settingsForm, isHotelPos, isCinemaPos, posCinemaScreens, posCinemaSeats, loadingPosCinema, posCinemaScreenFilter]);
 
   useEffect(() => {
     if (dineInSpaceOptions.length > 0 && !dineInSpaceOptions.some(opt => opt.value === tableNumber)) {
       setTableNumber(dineInSpaceOptions[0].value);
+    } else if (isCinemaPos && !loadingPosCinema && dineInSpaceOptions.length === 0 && tableNumber) {
+      setTableNumber('');
     }
-  }, [dineInSpaceOptions, tableNumber]);
+  }, [dineInSpaceOptions, tableNumber, isCinemaPos, loadingPosCinema]);
 
   const formatSpaceDisplayLabel = (rawSpace) => {
     const str = String(rawSpace || '').trim();
@@ -670,7 +691,7 @@ export default function PosBillingView({
 
   // Handle Order Submit (Receive Payment & Print)
   const handleSubmitOrder = async () => {
-    if (cart.length === 0 || isSubmitting || submitLockRef.current) return;
+    if (cart.length === 0 || (orderType === 'dine_in' && !String(tableNumber || '').trim()) || isSubmitting || submitLockRef.current) return;
 
     submitLockRef.current = true;
     setIsSubmitting(true);
@@ -698,6 +719,7 @@ export default function PosBillingView({
         customer_name: customerName,
         customer_phone: customerPhone,
         payment_method: paymentMethod,
+        ...(isCinemaPos && orderType === 'dine_in' && intervalRushEnabled ? { delivery_slot: deliverySlot } : {}),
         idempotency_key: attemptIdempKeyRef.current
       };
 
@@ -718,6 +740,7 @@ export default function PosBillingView({
           change_to_return: changeToReturn,
           ...(hasPosPriceDrift ? { _priceAdjustedFrom: grandTotal, _authoritativeTotal: effectiveBillTotal } : {})
         });
+        setDeliverySlot('now');
         attemptIdempKeyRef.current = null;
 
         // Notify parent state
@@ -725,13 +748,13 @@ export default function PosBillingView({
           onOrderCreated(orderData);
         }
 
-        // Auto print KOT if enabled in settings
+        // Auto print KOT if enabled in settings (skip for unfired Interval Hold tickets)
         const shouldAutoKot = Boolean(
           settingsForm?.auto_print_kot === 1 ||
           settingsForm?.auto_print_kot === true ||
           restaurantInfo?.auto_print_kot === 1 ||
           restaurantInfo?.auto_print_kot === true
-        );
+        ) && !(String(orderData?.delivery_slot || '').toLowerCase() === 'interval' && Number(orderData?.interval_batch_fired) !== 1);
         if (shouldAutoKot && typeof onPrintKot === 'function') {
           try {
             await onPrintKot(orderData);
@@ -1899,9 +1922,36 @@ export default function PosBillingView({
           {orderType === 'dine_in' && (
             <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', background: '#F0FDF4', padding: '8px 12px', borderRadius: '8px', border: '1px solid #BBF7D0' }}>
               <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#166534', flexShrink: 0, whiteSpace: 'nowrap' }}>{isHotelPos ? 'Select Room:' : isCinemaPos ? 'Select Seat:' : 'Select Space:'}</span>
+              {isCinemaPos && posCinemaScreens.length > 1 && (
+                <select
+                  aria-label="Filter Screen"
+                  value={posCinemaScreenFilter}
+                  onChange={e => setPosCinemaScreenFilter(e.target.value)}
+                  style={{
+                    padding: '5px 8px',
+                    borderRadius: '6px',
+                    border: '1px solid #86EFAC',
+                    background: '#FFFFFF',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    color: '#14532D',
+                    outline: 'none'
+                  }}
+                >
+                  <option value="all">All Screens</option>
+                  {posCinemaScreens
+                    .filter(sc => sc.active !== false && sc.active !== 0 && sc.active !== '0')
+                    .map(sc => (
+                      <option key={sc.id || sc.screen_number} value={String(sc.screen_number)}>
+                        Screen {sc.screen_number}
+                      </option>
+                    ))}
+                </select>
+              )}
               <select
                 className="pos-compact-select"
-                value={tableNumber}
+                value={dineInSpaceOptions.length > 0 ? tableNumber : ''}
+                disabled={dineInSpaceOptions.length === 0}
                 onChange={e => setTableNumber(e.target.value)}
                 style={{
                   flex: '1 1 120px',
@@ -1916,10 +1966,52 @@ export default function PosBillingView({
                   outline: 'none'
                 }}
               >
-                {dineInSpaceOptions.map(opt => (
+                {loadingPosCinema && dineInSpaceOptions.length === 0 ? (
+                  <option value="">Loading cinema seats...</option>
+                ) : dineInSpaceOptions.length === 0 ? (
+                  <option value="">No active seats configured</option>
+                ) : dineInSpaceOptions.map(opt => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
               </select>
+              {isCinemaPos && intervalRushEnabled && (
+                <div style={{ display: 'flex', gap: '4px', width: '100%' }}>
+                  <button
+                    type="button"
+                    onClick={() => setDeliverySlot('now')}
+                    style={{
+                      flex: 1,
+                      padding: '5px 8px',
+                      borderRadius: '6px',
+                      border: deliverySlot === 'now' ? '1.5px solid #059669' : '1px solid #CBD5E1',
+                      background: deliverySlot === 'now' ? '#059669' : '#FFFFFF',
+                      color: deliverySlot === 'now' ? '#FFFFFF' : '#334155',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    ⚡ Serve Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeliverySlot('interval')}
+                    style={{
+                      flex: 1,
+                      padding: '5px 8px',
+                      borderRadius: '6px',
+                      border: deliverySlot === 'interval' ? '1.5px solid #D97706' : '1px solid #CBD5E1',
+                      background: deliverySlot === 'interval' ? '#FEF3C7' : '#FFFFFF',
+                      color: deliverySlot === 'interval' ? '#92400E' : '#334155',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    ⏸️ Hold for Interval
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

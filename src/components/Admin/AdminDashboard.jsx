@@ -40,6 +40,7 @@ const OffersView = lazy(() => import('./views/OffersView'));
 const CustomersView = lazy(() => import('./views/CustomersView'));
 const BillingView = lazy(() => import('./views/BillingView'));
 const PosBillingView = lazy(() => import('./views/PosBillingView'));
+const ReviewView = lazy(() => import('./views/ReviewView'));
 
 const escapeHtml = (val) => String(val ?? '')
   .replace(/&/g, '&amp;')
@@ -78,7 +79,7 @@ const safeParseModifiers = (rawModifiers) => {
 
 const VALID_ADMIN_TABS = new Set([
   'home', 'orders', 'floor-map', 'service-requests', 'kds', 'pos',
-  'dishes', 'categories', 'combos', 'analytics', 'customers', 'offers',
+  'dishes', 'categories', 'combos', 'analytics', 'customers', 'offers', 'reviews',
   'qr-generator', 'billing', 'subscription', 'notifications', 'support', 'settings'
 ]);
 
@@ -650,6 +651,8 @@ export default function AdminDashboard({
       return false;
     }
   });
+  const [incomingOrderAlert, setIncomingOrderAlert] = useState(null);
+  const incomingOrderTimerRef = useRef(null);
 
   useEffect(() => {
     // 🔔 1. Inspect Browser Push Notification Permission & register Service Worker
@@ -869,6 +872,7 @@ export default function AdminDashboard({
     orderAlarmEnabledRef.current = isAlarmSettingOn;
     if (!isAlarmSettingOn) return false;
     return Array.isArray(orders) && orders.some(o => {
+      if (String(o.payment_status || '').toLowerCase() === 'awaiting_pg') return false;
       const st = String(o.status || '').toLowerCase();
       return st === 'pending' || st === 'ordered' || st === 'placed' || st === 'new';
     });
@@ -981,10 +985,27 @@ export default function AdminDashboard({
   const lastServiceReqSigRef = useRef('');
   const ordersCacheTimerRef = useRef(null);
   const notifiedPreparedIdsRef = useRef(new Set());
+  const hasSyncedOrdersOnceRef = useRef(false);
+
+  const isAdminCounterOrder = (o) => {
+    if (!o) return false;
+    const tbl = String(o?.table_number || '').trim().toLowerCase();
+    const sp = String(o?.space_type || '').trim().toLowerCase();
+    const ot = String(o?.order_type || '').trim().toLowerCase();
+    if (ot === 'delivery' || /^delivery/i.test(tbl)) return false;
+    return Boolean(
+      tbl === 'counter' ||
+      tbl === 'counter:counter' ||
+      /^counter\s*#?\d*$/i.test(tbl) ||
+      sp === 'counter' ||
+      /^(takeaway|parcel|pickup)$/i.test(tbl) ||
+      (!tbl && (ot === 'takeaway' || o?.token_display || o?.token_number))
+    );
+  };
 
   const buildOrdersSignature = (list) => {
     if (!Array.isArray(list) || list.length === 0) return '0';
-    return `${list.length}:${list.map(o => `${o.id}|${o.order_number || ''}|${o.status}|${o.is_settled ?? 0}|${o.kitchen_prepared ?? 0}|${o.sent_to_kds ?? 0}|${o.round_number ?? 1}|${o.session_id || ''}|${o.parent_order_id || ''}|${o.subtotal_amount ?? 0}|${o.tax_amount ?? 0}|${o.total_amount ?? 0}|${o.token_display || ''}|${o.payment_method || ''}|${o.terminal_at || ''}`).join(';')}`;
+    return `${list.length}:${list.map(o => `${o.id}|${o.order_number || ''}|${o.status}|${o.is_settled ?? 0}|${o.kitchen_prepared ?? 0}|${o.sent_to_kds ?? 0}|${o.round_number ?? 1}|${o.session_id || ''}|${o.parent_order_id || ''}|${o.subtotal_amount ?? 0}|${o.tax_amount ?? 0}|${o.total_amount ?? 0}|${o.token_display || ''}|${o.payment_method || ''}|${o.payment_status || ''}|${o.payment_reference || ''}|${o.runner_name || ''}|${o.delivery_slot || ''}|${o.delivery_code || ''}|${o.interval_batch_fired ?? 0}|${o.terminal_at || ''}`).join(';')}`;
   };
 
   useEffect(() => {
@@ -1000,6 +1021,10 @@ export default function AdminDashboard({
       if (ordersCacheTimerRef.current) {
         clearTimeout(ordersCacheTimerRef.current);
         ordersCacheTimerRef.current = null;
+      }
+      if (incomingOrderTimerRef.current) {
+        clearTimeout(incomingOrderTimerRef.current);
+        incomingOrderTimerRef.current = null;
       }
     };
   }, []);
@@ -1027,19 +1052,68 @@ export default function AdminDashboard({
     }
     const safeData = (Array.isArray(data) ? data : []).filter(o => o.status !== 'rejected' && o.status !== 'cancelled');
 
-    // Total active live orders (pending/ordered + kitchen + accepted, strictly excluding already-settled orders)
+    // Total active live orders (includes active prepaid PG/UPI orders in progress, excludes abandoned awaiting_pg)
     const activeLiveOrders = safeData.filter(o => {
+      if (String(o.payment_status || '').toLowerCase() === 'awaiting_pg') return false;
       const isSettled = Boolean(o.is_settled === 1 || o.is_settled === '1' || o.is_settled === true);
+      const isPrepaidActive = isSettled && (
+        String(o.payment_status || '').toLowerCase() === 'paid' ||
+        ['phonepe_pg', 'cashfree_pg', 'upi_direct'].includes(String(o.payment_method || '').toLowerCase())
+      );
       const st = String(o.status || '').toLowerCase();
-      return !isSettled && ['pending', 'ordered', 'placed', 'new', 'kitchen', 'accepted', 'preparing'].includes(st);
+      return (!isSettled || isPrepaidActive) && ['pending', 'ordered', 'placed', 'new', 'kitchen', 'accepted', 'preparing', 'ready'].includes(st);
     });
     const activeOrderCount = activeLiveOrders.length;
     const nextActiveIds = new Set(activeLiveOrders.map(o => String(o.id)));
-    const hasNewIncomingOrder = seenActiveOrderIdsRef.current !== null &&
-      activeLiveOrders.some(o => !seenActiveOrderIdsRef.current.has(String(o.id)));
+    const newIncomingOrders = seenActiveOrderIdsRef.current !== null
+      ? activeLiveOrders.filter(o => !seenActiveOrderIdsRef.current.has(String(o.id)))
+      : [];
+    const customerIncomingOrders = newIncomingOrders.filter(o => String(o?.order_source || '').toLowerCase() !== 'pos');
+    const hasNewIncomingOrder = customerIncomingOrders.length > 0;
     if (hasNewIncomingOrder) {
       triggerBackgroundNotification(activeOrderCount);
       setLifetimeRetryTick(t => t + 1);
+
+      const latestOrd = customerIncomingOrders[0];
+      const hasAnyPendingIncoming = customerIncomingOrders.some(o =>
+        ['pending', 'ordered', 'placed', 'new'].includes(String(o?.status || '').toLowerCase())
+      );
+      if (!hasAnyPendingIncoming && orderAlarmEnabledRef.current) {
+        try {
+          playWaiterAlert();
+        } catch (soundErr) {
+          console.warn('[SOUND] New incoming order alert failed:', soundErr);
+        }
+      }
+
+      const locLabel = formatOrderLocation(latestOrd, restaurantInfo || settingsForm) || formatOrderLabel(latestOrd);
+      const ordNumLabel = formatOrderLabel(latestOrd);
+      const isPaidOrder = Boolean(
+        latestOrd?.is_settled === 1 ||
+        latestOrd?.is_settled === '1' ||
+        latestOrd?.is_settled === true ||
+        String(latestOrd?.payment_status || '').toLowerCase() === 'paid'
+      );
+      const currSym = getCurrencySymbol(
+        settingsForm?.currency_symbol !== undefined && settingsForm?.currency_symbol !== null
+          ? settingsForm.currency_symbol
+          : restaurantInfo?.currency_symbol || '₹'
+      );
+      const totalVal = formatPriceNumber(latestOrd?.grand_total_amount ?? latestOrd?.total_amount ?? 0);
+      setIncomingOrderAlert({
+        id: latestOrd.id,
+        count: customerIncomingOrders.length,
+        orderLabel: ordNumLabel,
+        locationLabel: locLabel,
+        totalText: `${currSym}${totalVal}`,
+        isPaid: isPaidOrder,
+        needsAudioUnlock: !isNotificationSoundReady() && orderAlarmEnabledRef.current
+      });
+      if (incomingOrderTimerRef.current) clearTimeout(incomingOrderTimerRef.current);
+      incomingOrderTimerRef.current = setTimeout(() => {
+        setIncomingOrderAlert(null);
+        incomingOrderTimerRef.current = null;
+      }, 12000);
     }
     seenActiveOrderIdsRef.current = nextActiveIds;
     prevPendingCountRef.current = activeOrderCount;
@@ -1056,7 +1130,16 @@ export default function AdminDashboard({
 
     // Compare authoritative server snapshots outside setOrders updater and collect every newly prepared order
     const prevOrders = lastAcceptedOrdersRef.current;
-    if (Array.isArray(prevOrders) && prevOrders.length > 0) {
+    // Clear recalled orders (kitchen_prepared returned to 0) so subsequent re-prep triggers alert again
+    safeData.forEach(newOrd => {
+      const isPrep = newOrd.kitchen_prepared === 1 || newOrd.kitchen_prepared === true || newOrd.kitchen_prepared === '1';
+      if (!isPrep) {
+        notifiedPreparedIdsRef.current.delete(String(newOrd.id));
+      }
+    });
+    const allowPreparedAlert = hasSyncedOrdersOnceRef.current;
+    hasSyncedOrdersOnceRef.current = true;
+    if (allowPreparedAlert && Array.isArray(prevOrders) && prevOrders.length > 0) {
       const prevPreparedMap = new Map(
         prevOrders.map(o => [String(o.id), o.kitchen_prepared === 1 || o.kitchen_prepared === true || o.kitchen_prepared === '1'])
       );
@@ -1388,6 +1471,7 @@ export default function AdminDashboard({
 
   const handleUpdateStatus = async (orderId, newStatus, extraParams = {}) => {
     const key = String(orderId);
+    const prevOrderBeforeOptimistic = (Array.isArray(ordersRef.current) ? ordersRef.current : orders).find(o => String(o.id) === key);
     const reqSeq = (statusUpdateSeqRef.current.get(key) || 0) + 1;
     statusUpdateSeqRef.current.set(key, reqSeq);
     const { skipAutoKot, silent, ...apiExtraParams } = extraParams || {};
@@ -1414,13 +1498,13 @@ export default function AdminDashboard({
           if (statusUpdateSeqRef.current.get(key) === reqSeq) {
             pendingUpdatesRef.current.delete(key);
           }
-        }, 3000);
+        }, 400);
       } else {
         return true;
       }
 
       const currentOrdersList = Array.isArray(ordersRef.current) ? ordersRef.current : orders;
-      const prevOrder = currentOrdersList.find(o => String(o.id) === key);
+      const prevOrder = prevOrderBeforeOptimistic || currentOrdersList.find(o => String(o.id) === key);
       const prevStatus = String(prevOrder?.status || '').toLowerCase();
       const wasAlreadyInKds = prevStatus === 'kitchen' || prevStatus === 'preparing' || Number(prevOrder?.sent_to_kds) === 1;
       const isMarkingPrepared =
@@ -1433,8 +1517,9 @@ export default function AdminDashboard({
         (newStatus === 'kitchen' || (newStatus === 'accepted' && apiExtraParams.sent_to_kds === 1)) &&
         apiExtraParams.sent_to_kds !== 0;
       if (isKotRouting && !skipAutoKot && !silent && isAutoPrintKotEnabled()) {
-        const acceptedOrder = prevOrder || currentOrdersList.find(o => String(o.id) === key);
-        if (acceptedOrder) {
+        const prevMatched = prevOrder || currentOrdersList.find(o => String(o.id) === key);
+        if (prevMatched) {
+          const acceptedOrder = { ...prevMatched, status: newStatus, ...apiExtraParams };
           handlePrintKOT(acceptedOrder);
         }
       }
@@ -1469,7 +1554,7 @@ export default function AdminDashboard({
       if (statusUpdateSeqRef.current.get(key) === reqSeq) {
         pendingUpdatesRef.current.delete(key);
         lastOrdersSignatureRef.current = '';
-        alert(err.message || 'Failed to update order status');
+        if (!silent) alert(err.message || 'Failed to update order status');
         loadOrders(); // rollback on failure
       }
       return false;
@@ -1531,6 +1616,10 @@ export default function AdminDashboard({
       }
       text += `Time: ${formatDateTimeString(order.created_at || Date.now())}\n`;
       text += `Location: ${spaceLoc}\n`;
+      if (isCinema) {
+        const slotTxt = String(order.delivery_slot || '').toLowerCase() === 'interval' ? 'AT INTERVAL' : 'DELIVER NOW';
+        text += `Slot: ${slotTxt}${order.delivery_code ? ` | Code: ${order.delivery_code}` : ''}\n`;
+      }
       text += `Guest: ${order.customer_name || (isHotel ? 'In-Room Guest' : isCinema ? 'Cinema Guest' : 'Dine-In Guest')}\n`;
       text += dashLine;
       text += 'QTY  ITEM NAME\n';
@@ -1925,6 +2014,7 @@ export default function AdminDashboard({
 
           <div class="meta">
             <div><strong>Location:</strong> ${escapeThermalHtml(spaceLoc)}</div>
+            ${isCinema ? `<div><strong>Delivery Slot:</strong> ${String(order.delivery_slot || '').toLowerCase() === 'interval' ? 'AT INTERVAL' : 'DELIVER NOW'}${order.delivery_code ? ` • <strong>Code:</strong> ${escapeThermalHtml(order.delivery_code)}` : ''}</div>` : ''}
             <div><strong>Date & Time:</strong> ${escapeThermalHtml(formatDateTimeString(order.created_at || Date.now()))}</div>
             <div><strong>Customer:</strong> ${escapeThermalHtml(order.customer_name || (isHotel ? 'In-Room Guest' : isCinema ? 'Cinema Guest' : 'Dine-In Guest'))}</div>
           </div>
@@ -2343,7 +2433,7 @@ export default function AdminDashboard({
         // 📱 Resolve Dynamic UPI Payment QR (Only for Unpaid Check Slips with amount > 0)
         const upiId = mergedRestaurantInfo?.upi_id;
         const payeeName = mergedRestaurantInfo?.upi_payee_name || mergedRestaurantInfo?.name;
-        const printUpiQr = mergedRestaurantInfo?.print_upi_qr !== 0;
+        const printUpiQr = mergedRestaurantInfo?.print_upi_qr !== 0 && String(mergedRestaurantInfo?.print_upi_qr) !== '0' && mergedRestaurantInfo?.print_upi_qr !== false;
         const cleanModeUpper = String(paymentMode || '').toUpperCase().trim();
         const isPaidMode = cleanModeUpper === 'CASH' || cleanModeUpper === 'CARD' || cleanModeUpper === 'UPI' || cleanModeUpper === 'UPI / QR' || cleanModeUpper === 'QR';
         const isUnsettledSlip = paymentMode === 'CHECK_SLIP' || (!order.is_settled && !isPaidMode);
@@ -2554,7 +2644,7 @@ export default function AdminDashboard({
     } else {
       const upiId = mergedRestaurantInfo?.upi_id;
       const payeeName = mergedRestaurantInfo?.upi_payee_name || mergedRestaurantInfo?.name;
-      const printUpiQr = mergedRestaurantInfo?.print_upi_qr !== 0;
+      const printUpiQr = mergedRestaurantInfo?.print_upi_qr !== 0 && String(mergedRestaurantInfo?.print_upi_qr) !== '0' && mergedRestaurantInfo?.print_upi_qr !== false;
       const cleanModeUpper = String(paymentMode || '').toUpperCase().trim();
       const isPaidMode = cleanModeUpper === 'CASH' || cleanModeUpper === 'CARD' || cleanModeUpper === 'UPI' || cleanModeUpper === 'UPI / QR' || cleanModeUpper === 'QR';
       const isUnsettledSlip = paymentMode === 'CHECK_SLIP' || (!order.is_settled && !isPaidMode);
@@ -2763,6 +2853,47 @@ export default function AdminDashboard({
       }, duration);
     }
   };
+
+  const [newFeedbackCount, setNewFeedbackCount] = useState(0);
+  const [feedbackRefreshSeq, setFeedbackRefreshSeq] = useState(0);
+  const prevFeedbackIdsRef = useRef(null);
+
+  const pollPrivateFeedback = useCallback(async () => {
+    if (!token || !isMountedRef.current) return;
+    try {
+      const res = await fetch('/api/admin/private-feedback', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !Array.isArray(data.items) || !isMountedRef.current) return;
+
+      const unread = data.items.filter((f) => f.status !== 'resolved');
+      setNewFeedbackCount(unread.length);
+
+      const currentIds = new Set(data.items.map((f) => f.id));
+      if (prevFeedbackIdsRef.current !== null) {
+        const arrived = data.items.filter((f) => f.status !== 'resolved' && !prevFeedbackIdsRef.current.has(f.id));
+        if (arrived.length > 0) {
+          showToast(`New private feedback received (${arrived[0].rating} / 5)`, 4500);
+          setFeedbackRefreshSeq((s) => s + 1);
+        }
+      }
+      prevFeedbackIdsRef.current = currentIds;
+    } catch {
+      // ignore transient network errors
+    }
+  }, [token, isAudioReady]);
+
+  useEffect(() => {
+    if (!token) {
+      prevFeedbackIdsRef.current = null;
+      setNewFeedbackCount(0);
+      return;
+    }
+    pollPrivateFeedback();
+    const timer = setInterval(pollPrivateFeedback, 12000);
+    return () => clearInterval(timer);
+  }, [token, pollPrivateFeedback]);
 
   const getSpaceField = (prefix) => {
     const t = String(prefix || settingsForm.table_prefix || 'table').toLowerCase();
@@ -3111,9 +3242,19 @@ export default function AdminDashboard({
       }
 
       if (infoData) {
-        setRestaurantInfo(infoData);
-        setSettingsForm(buildAdminSettingsForm(infoData, currentSlug));
-        if (currentSlug) localStorage.setItem(`admin_cache_${currentSlug}_info`, JSON.stringify(infoData));
+        const syncedInfoData = (
+          subStatusData?.permissions?.seat_assistance_enabled !== undefined &&
+          (infoData.seat_assistance_override === undefined || infoData.seat_assistance_override === null)
+        )
+          ? {
+            ...infoData,
+            seat_assistance_enabled: subStatusData.permissions.seat_assistance_enabled,
+            permissions: { ...(infoData.permissions || {}), seat_assistance_enabled: subStatusData.permissions.seat_assistance_enabled }
+          }
+          : infoData;
+        setRestaurantInfo(syncedInfoData);
+        setSettingsForm(buildAdminSettingsForm(syncedInfoData, currentSlug));
+        if (currentSlug) localStorage.setItem(`admin_cache_${currentSlug}_info`, JSON.stringify(syncedInfoData));
       } else {
         setRestaurantInfo(currentSlug ? getInitialAdminState('info', null) : null);
       }
@@ -3246,6 +3387,19 @@ export default function AdminDashboard({
         lifetimeRetryTimerRef.current = null;
       }
       notifiedPreparedIdsRef.current = new Set();
+      hasSyncedOrdersOnceRef.current = false;
+      pendingUpdatesRef.current.clear();
+      statusUpdateSeqRef.current.clear();
+      isSettlingOrderRef.current = false;
+      setAcceptRoutingModal(null);
+      setIsSettlingOrder(false);
+      setSettleModalError('');
+      setShowModalUpiQr(false);
+      setIncomingOrderAlert(null);
+      if (incomingOrderTimerRef.current) {
+        clearTimeout(incomingOrderTimerRef.current);
+        incomingOrderTimerRef.current = null;
+      }
       lastAcceptedOrdersRef.current = [];
       lastOrdersSignatureRef.current = '';
       lastServiceReqSigRef.current = '';
@@ -3348,6 +3502,12 @@ export default function AdminDashboard({
           hasLiveStream = false;
           return;
         }
+        const streamCt = String(res?.headers?.get?.('content-type') || '').toLowerCase();
+        if (res?.ok && streamCt && !streamCt.includes('text/event-stream')) {
+          disableStreamReconnect = true;
+          hasLiveStream = false;
+          return;
+        }
         if (!res?.ok || !res.body || typeof res.body.getReader !== 'function') {
           hasLiveStream = false;
           sseReconnectAttempt = Math.min(4, sseReconnectAttempt + 1);
@@ -3358,9 +3518,13 @@ export default function AdminDashboard({
         const reader = res.body.getReader();
         const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
         let buffer = '';
+        let hitEof = false;
         while (!cancelled) {
           const { done, value } = await reader.read();
-          if (done) break;
+          if (done) {
+            hitEof = true;
+            break;
+          }
           if (!decoder || !value) continue;
           buffer += decoder.decode(value, { stream: true });
           const frames = buffer.split(/\r?\n\r?\n/);
@@ -3378,6 +3542,9 @@ export default function AdminDashboard({
             }
           }
           if (disableStreamReconnect) break;
+        }
+        if (hitEof && !disableStreamReconnect) {
+          sseReconnectAttempt = Math.min(4, sseReconnectAttempt + 1);
         }
       } catch (_) {
         sseReconnectAttempt = Math.min(4, sseReconnectAttempt + 1);
@@ -4101,13 +4268,16 @@ export default function AdminDashboard({
           const stNum = seat.seat_number || '1';
           return { space_type: 'cinema_seat', space_number: `S${sNum}-${rLabel}-${stNum}` };
         });
-        const batchRes = await generateQrTokensApi(token, { spaces: batchSpaces });
-        if (batchRes?.items) {
-          batchRes.items.forEach(item => {
-            if (item.canonical_space_number && item.token) {
-              tokenLookup[item.canonical_space_number] = item.token;
-            }
-          });
+        for (let idx = 0; idx < batchSpaces.length; idx += 150) {
+          const chunk = batchSpaces.slice(idx, idx + 150);
+          const batchRes = await generateQrTokensApi(token, { spaces: chunk });
+          if (batchRes?.items) {
+            batchRes.items.forEach(item => {
+              if (item.canonical_space_number && item.token) {
+                tokenLookup[item.canonical_space_number] = item.token;
+              }
+            });
+          }
         }
       } catch (e) {
         console.warn('Batch cinema QR generation notice:', e.message);
@@ -4225,13 +4395,16 @@ export default function AdminDashboard({
     let tokenLookup = {};
     try {
       const batchSpaces = tableNumbers.map(tNum => ({ space_type: paramName, space_number: String(tNum) }));
-      const batchRes = await generateQrTokensApi(token, { spaces: batchSpaces });
-      if (batchRes?.items) {
-        batchRes.items.forEach(item => {
-          if (item.canonical_space_number && item.token) {
-            tokenLookup[String(item.canonical_space_number)] = item.token;
-          }
-        });
+      for (let idx = 0; idx < batchSpaces.length; idx += 150) {
+        const chunk = batchSpaces.slice(idx, idx + 150);
+        const batchRes = await generateQrTokensApi(token, { spaces: chunk });
+        if (batchRes?.items) {
+          batchRes.items.forEach(item => {
+            if (item.canonical_space_number && item.token) {
+              tokenLookup[String(item.canonical_space_number)] = item.token;
+            }
+          });
+        }
       }
     } catch (e) {
       console.warn('Batch QR generation notice:', e.message);
@@ -4905,6 +5078,7 @@ export default function AdminDashboard({
             restaurantInfo={restaurantInfo}
             username={username}
             pendingOrdersCount={orders.filter(o => o.status === 'pending' || o.status === 'ordered').length}
+            newFeedbackCount={newFeedbackCount}
             onLogout={handleDashboardLogout}
             onOpenHelp={() => setActiveTab('support')}
             onReturnToMenu={onReturnToMenu}
@@ -5258,6 +5432,7 @@ export default function AdminDashboard({
             activeTab={activeTab}
             setActiveTab={setActiveTab}
             pendingOrdersCount={orders.filter(o => o.status === 'pending' || o.status === 'ordered').length}
+            newFeedbackCount={newFeedbackCount}
             pendingCallsCount={serviceRequests.filter(r => r.status === 'pending').length}
             analyticsEnabled={isAnalyticsEnabled}
             ordersEnabled={isDirectOrderingEnabled}
@@ -5398,8 +5573,13 @@ export default function AdminDashboard({
                       setKotFilter={setKotFilter}
                       onUpdateStatus={handleUpdateStatus}
                       onOpenAcceptRouting={(order) => {
-                        const isKdsEnabled = settingsForm.kds_screen_enabled !== 0 && settingsForm.kds_screen_enabled !== false && restaurantInfo?.kds_screen_enabled !== 0 && restaurantInfo?.kds_screen_enabled !== false;
-                        const isCounter = (String(order?.table_number || '').trim().toLowerCase() === 'counter') || (String(order?.space_type || '').trim().toLowerCase() === 'counter');
+                        if (String(order?.delivery_slot || '').toLowerCase() === 'interval' && Number(order?.interval_batch_fired) !== 1) {
+                          handleUpdateStatus(order.id, 'accepted', { sent_to_kds: 0 });
+                          return;
+                        }
+                        const isKdsPlanAllowed = tenantCaps?.kds_enabled !== false;
+                        const isKdsEnabled = isKdsPlanAllowed && settingsForm.kds_screen_enabled !== 0 && settingsForm.kds_screen_enabled !== false && restaurantInfo?.kds_screen_enabled !== 0 && restaurantInfo?.kds_screen_enabled !== false;
+                        const isCounter = isAdminCounterOrder(order);
                         if (isCounter || isKdsEnabled) {
                           setAcceptRoutingModal(order);
                         } else {
@@ -5422,8 +5602,10 @@ export default function AdminDashboard({
                       capabilities={tenantCaps}
                       settingsForm={settingsForm}
                       token={token}
+                      onRefreshOrders={fetchOrdersOnly}
                       onNavigateToSetup={handleNavigateToSetup}
                       onOpenDayClosing={() => setShowDayClosingModal(true)}
+                      onToggleSpaceActive={handleToggleSpaceActive}
                       ordersEnabled={isDirectOrderingEnabled}
                     />
                   )}
@@ -5450,6 +5632,7 @@ export default function AdminDashboard({
                         restaurantInfo={mergedRestaurantInfo}
                         settingsForm={settingsForm}
                         modifiersEnabled={tenantCaps.modifiers_enabled !== false}
+                        intervalRushEnabled={tenantCaps.interval_rush_mode_enabled !== false && tenantCaps.direct_ordering_enabled !== false}
                         token={token}
                         currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
                         onPrintBill={(order, mode) => handlePrintCustomerBill(order, mode || 'CASH')}
@@ -5551,6 +5734,7 @@ export default function AdminDashboard({
                       onReturnToMenu={onReturnToMenu}
                       onBackToSetup={(drawer = null) => {
                         setInitialSetupDrawer(drawer);
+                        setActiveSubPage(drawer ? normalizeSetupSection(drawer) : null);
                         setActiveTab('settings');
                       }}
                       onUpgrade={() => {
@@ -5593,6 +5777,22 @@ export default function AdminDashboard({
                         setActiveTab('billing');
                       }}
                       onNavigate={(tab) => setActiveTab(tab)}
+                    />
+                  )}
+
+                  {/* REVIEWS & PRIVATE FEEDBACK VIEW */}
+                  {activeTab === 'reviews' && (
+                    <ReviewView
+                      settingsForm={settingsForm}
+                      setSettingsForm={setSettingsForm}
+                      handleSaveSettings={handleSaveSettings}
+                      token={token}
+                      restaurantInfo={mergedRestaurantInfo}
+                      capabilities={tenantCaps}
+                      onUpgrade={() => setActiveTab('billing')}
+                      onBackToSetup={() => setActiveTab('settings')}
+                      refreshTrigger={feedbackRefreshSeq}
+                      onFeedbackUpdated={pollPrivateFeedback}
                     />
                   )}
 
@@ -5721,7 +5921,7 @@ export default function AdminDashboard({
                   )}
 
                   {/* SAFE FALLBACK FOR UNRECOGNIZED / INVALID TABS */}
-                  {!['home', 'orders', 'floor-map', 'service-requests', 'kds', 'analytics', 'dishes', 'categories', 'combos', 'qr-generator', 'offers', 'customers', 'billing', 'subscription', 'notifications', 'support', 'settings', 'pos'].includes(activeTab) && (
+                  {!['home', 'orders', 'floor-map', 'service-requests', 'kds', 'analytics', 'dishes', 'categories', 'combos', 'qr-generator', 'offers', 'reviews', 'customers', 'billing', 'subscription', 'notifications', 'support', 'settings', 'pos'].includes(activeTab) && (
                     <HomeView
                       restaurantInfo={mergedRestaurantInfo}
                       analyticsData={lifetimeAnalyticsData || (!analyticsData?.selected_period || analyticsData.selected_period === 'all' ? analyticsData : null)}
@@ -5752,6 +5952,7 @@ export default function AdminDashboard({
             activeTab={activeTab}
             setActiveTab={setActiveTab}
             pendingOrdersCount={orders.filter(o => o.status === 'pending' || o.status === 'ordered').length}
+            newFeedbackCount={newFeedbackCount}
             analyticsEnabled={isAnalyticsEnabled}
             ordersEnabled={isDirectOrderingEnabled}
             restaurantInfo={restaurantInfo}
@@ -5902,7 +6103,7 @@ export default function AdminDashboard({
               <div style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--adm-primary)' }}>
                 {acceptRoutingModal.token_display
                   ? `⚡ Takeaway • Token ${acceptRoutingModal.token_display}`
-                  : (((String(acceptRoutingModal.table_number || '').trim().toLowerCase() === 'counter') || (String(acceptRoutingModal.space_type || '').trim().toLowerCase() === 'counter')) ? '⚡ Billing Counter' : (formatOrderLocation(acceptRoutingModal, mergedRestaurantInfo) || 'Takeaway'))
+                  : (isAdminCounterOrder(acceptRoutingModal) ? '⚡ Billing Counter' : (formatOrderLocation(acceptRoutingModal, mergedRestaurantInfo) || 'Takeaway'))
                 } • {formatOrderLabel(acceptRoutingModal)}
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--adm-muted)', marginTop: '2px' }}>
@@ -5910,7 +6111,7 @@ export default function AdminDashboard({
               </div>
             </div>
 
-            {acceptRoutingModal && ((String(acceptRoutingModal.table_number || '').trim().toLowerCase() === 'counter') || (String(acceptRoutingModal.space_type || '').trim().toLowerCase() === 'counter')) && (
+            {acceptRoutingModal && isAdminCounterOrder(acceptRoutingModal) && (
               <div style={{
                 background: '#FFFBEB',
                 border: '1.5px solid #F59E0B',
@@ -5937,101 +6138,105 @@ export default function AdminDashboard({
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <button
-                disabled={isRoutingSubmitting}
-                onClick={async () => {
-                  if (isRoutingSubmitting) return;
-                  setIsRoutingSubmitting(true);
-                  try {
-                    const targetId = acceptRoutingModal.id;
-                    const isCounter = (String(acceptRoutingModal.table_number || '').trim().toLowerCase() === 'counter') || (String(acceptRoutingModal.space_type || '').trim().toLowerCase() === 'counter');
-                    const extra = { sent_to_kds: 1 };
-                    if (isCounter) {
-                      extra.counter_acknowledgement = {
-                        confirmed: true,
-                        acknowledged_at: new Date().toISOString()
-                      };
-                    }
-                    await handleUpdateStatus(targetId, 'kitchen', extra);
-                    setAcceptRoutingModal(null);
-                  } finally {
-                    setIsRoutingSubmitting(false);
-                  }
-                }}
-                style={{
-                  padding: '14px',
-                  borderRadius: '12px',
-                  background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
-                  color: '#38BDF8',
-                  border: '1px solid #38BDF8',
-                  fontWeight: 900,
-                  fontSize: '0.92rem',
-                  cursor: isRoutingSubmitting ? 'not-allowed' : 'pointer',
-                  opacity: isRoutingSubmitting ? 0.7 : 1,
-                  textAlign: 'left',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px'
-                }}
-              >
-                <span style={{ fontSize: '1.4rem', flexShrink: 0 }}>🍳</span>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <strong style={{ display: 'block', color: '#F8FAFC' }}>
-                    {isAutoPrintKotEnabled() ? 'Send to Kitchen KDS + Print KOT' : 'Send to Kitchen KDS Screen'}
-                  </strong>
-                  <span style={{ fontSize: '0.74rem', color: '#94A3B8', fontWeight: 600 }}>
-                    {isAutoPrintKotEnabled()
-                      ? 'Hot food, freshly cooked dishes • Auto-prints Kitchen KOT'
-                      : 'Hot food, freshly cooked dishes for Chef Display'}
-                  </span>
-                </div>
-              </button>
-
-              {!isAutoPrintKotEnabled() && (
-                <button
-                  disabled={isRoutingSubmitting}
-                  onClick={async () => {
-                    if (isRoutingSubmitting) return;
-                    setIsRoutingSubmitting(true);
-                    try {
-                      const targetOrder = acceptRoutingModal;
-                      const isCounter = (String(targetOrder.table_number || '').trim().toLowerCase() === 'counter') || (String(targetOrder.space_type || '').trim().toLowerCase() === 'counter');
-                      const extra = { sent_to_kds: 1, skipAutoKot: true };
-                      if (isCounter) {
-                        extra.counter_acknowledgement = {
-                          confirmed: true,
-                          acknowledged_at: new Date().toISOString()
-                        };
+              {(tenantCaps?.kds_enabled !== false && settingsForm.kds_screen_enabled !== 0 && settingsForm.kds_screen_enabled !== false) && (
+                <>
+                  <button
+                    disabled={isRoutingSubmitting}
+                    onClick={async () => {
+                      if (isRoutingSubmitting) return;
+                      setIsRoutingSubmitting(true);
+                      try {
+                        const targetId = acceptRoutingModal.id;
+                        const isCounter = isAdminCounterOrder(acceptRoutingModal);
+                        const extra = { sent_to_kds: 1 };
+                        if (isCounter) {
+                          extra.counter_acknowledgement = {
+                            confirmed: true,
+                            acknowledged_at: new Date().toISOString()
+                          };
+                        }
+                        await handleUpdateStatus(targetId, 'kitchen', extra);
+                        setAcceptRoutingModal(null);
+                      } finally {
+                        setIsRoutingSubmitting(false);
                       }
-                      await handleUpdateStatus(targetOrder.id, 'kitchen', extra);
-                      handlePrintKOT(targetOrder);
-                      setAcceptRoutingModal(null);
-                    } finally {
-                      setIsRoutingSubmitting(false);
-                    }
-                  }}
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: '12px',
-                    background: '#F8FAFC',
-                    color: '#0F172A',
-                    border: '1px solid #CBD5E1',
-                    fontWeight: 800,
-                    fontSize: '0.86rem',
-                    cursor: isRoutingSubmitting ? 'not-allowed' : 'pointer',
-                    opacity: isRoutingSubmitting ? 0.7 : 1,
-                    textAlign: 'left',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px'
-                  }}
-                >
-                  <span style={{ fontSize: '1.25rem', flexShrink: 0 }}>🖨️</span>
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <strong style={{ display: 'block' }}>Send to Kitchen KDS + Print KOT</strong>
-                    <span style={{ fontSize: '0.72rem', color: '#64748B', fontWeight: 600 }}>Sends to Chef screen and prints paper KOT ticket</span>
-                  </div>
-                </button>
+                    }}
+                    style={{
+                      padding: '14px',
+                      borderRadius: '12px',
+                      background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+                      color: '#38BDF8',
+                      border: '1px solid #38BDF8',
+                      fontWeight: 900,
+                      fontSize: '0.92rem',
+                      cursor: isRoutingSubmitting ? 'not-allowed' : 'pointer',
+                      opacity: isRoutingSubmitting ? 0.7 : 1,
+                      textAlign: 'left',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px'
+                    }}
+                  >
+                    <span style={{ fontSize: '1.4rem', flexShrink: 0 }}>🍳</span>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <strong style={{ display: 'block', color: '#F8FAFC' }}>
+                        {isAutoPrintKotEnabled() ? 'Send to Kitchen KDS + Print KOT' : 'Send to Kitchen KDS Screen'}
+                      </strong>
+                      <span style={{ fontSize: '0.74rem', color: '#94A3B8', fontWeight: 600 }}>
+                        {isAutoPrintKotEnabled()
+                          ? 'Hot food, freshly cooked dishes • Auto-prints Kitchen KOT'
+                          : 'Hot food, freshly cooked dishes for Chef Display'}
+                      </span>
+                    </div>
+                  </button>
+
+                  {!isAutoPrintKotEnabled() && (
+                    <button
+                      disabled={isRoutingSubmitting}
+                      onClick={async () => {
+                        if (isRoutingSubmitting) return;
+                        setIsRoutingSubmitting(true);
+                        try {
+                          const targetOrder = acceptRoutingModal;
+                          const isCounter = isAdminCounterOrder(targetOrder);
+                          const extra = { sent_to_kds: 1, skipAutoKot: true };
+                          if (isCounter) {
+                            extra.counter_acknowledgement = {
+                              confirmed: true,
+                              acknowledged_at: new Date().toISOString()
+                            };
+                          }
+                          await handleUpdateStatus(targetOrder.id, 'kitchen', extra);
+                          handlePrintKOT(targetOrder);
+                          setAcceptRoutingModal(null);
+                        } finally {
+                          setIsRoutingSubmitting(false);
+                        }
+                      }}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        background: '#F8FAFC',
+                        color: '#0F172A',
+                        border: '1px solid #CBD5E1',
+                        fontWeight: 800,
+                        fontSize: '0.86rem',
+                        cursor: isRoutingSubmitting ? 'not-allowed' : 'pointer',
+                        opacity: isRoutingSubmitting ? 0.7 : 1,
+                        textAlign: 'left',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px'
+                      }}
+                    >
+                      <span style={{ fontSize: '1.25rem', flexShrink: 0 }}>🖨️</span>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <strong style={{ display: 'block' }}>Send to Kitchen KDS + Print KOT</strong>
+                        <span style={{ fontSize: '0.72rem', color: '#64748B', fontWeight: 600 }}>Sends to Chef screen and prints paper KOT ticket</span>
+                      </div>
+                    </button>
+                  )}
+                </>
               )}
 
               <button
@@ -6041,7 +6246,7 @@ export default function AdminDashboard({
                   setIsRoutingSubmitting(true);
                   try {
                     const targetId = acceptRoutingModal.id;
-                    const isCounter = (String(acceptRoutingModal.table_number || '').trim().toLowerCase() === 'counter') || (String(acceptRoutingModal.space_type || '').trim().toLowerCase() === 'counter');
+                    const isCounter = isAdminCounterOrder(acceptRoutingModal);
                     const extra = { sent_to_kds: 0, skipAutoKot: true };
                     if (isCounter) {
                       extra.counter_acknowledgement = {
@@ -6683,8 +6888,18 @@ export default function AdminDashboard({
                   restaurantInfo?.permissions?.dual_printer_enabled ||
                   resolveTenantCapabilities(restaurantInfo, settingsForm)?.dual_printer_enabled
                 ));
-                const sampleKOT = { id: 999, table_number: '1', customer_name: 'Sample Guest', total_amount: 280, items: [{ name: 'Paneer Butter Masala', quantity: 1, price: 220 }, { name: 'Butter Naan', quantity: 2, price: 30 }] };
-                const sampleBill = { id: 999, table_number: '1', customer_name: 'Sample Guest', total_amount: 280, items: [{ name: 'Paneer Butter Masala', quantity: 1, price: 220 }, { name: 'Butter Naan', quantity: 2, price: 30 }] };
+                const sampleProfile = resolveBusinessProfile({ ...(restaurantInfo || {}), ...(settingsForm || {}) });
+                const sampleSpaceLabel = sampleProfile.service_model === 'cinema'
+                  ? 'S1-A-1'
+                  : sampleProfile.service_model === 'hotel'
+                    ? 'Room 101'
+                    : '1';
+                const sampleItems = sampleProfile.service_model === 'cinema'
+                  ? [{ name: 'Caramel Popcorn (Large)', quantity: 1, price: 220 }, { name: 'Cold Beverage', quantity: 1, price: 110 }]
+                  : [{ name: 'Paneer Butter Masala', quantity: 1, price: 220 }, { name: 'Butter Naan', quantity: 2, price: 30 }];
+                const sampleTotal = sampleProfile.service_model === 'cinema' ? 330 : 280;
+                const sampleKOT = { id: 999, table_number: sampleSpaceLabel, ...(sampleProfile.service_model === 'cinema' ? { space_type: 'cinema_seat' } : sampleProfile.service_model === 'hotel' ? { space_type: 'room' } : {}), customer_name: 'Sample Guest', total_amount: sampleTotal, items: sampleItems };
+                const sampleBill = { id: 999, table_number: sampleSpaceLabel, ...(sampleProfile.service_model === 'cinema' ? { space_type: 'cinema_seat' } : sampleProfile.service_model === 'hotel' ? { space_type: 'room' } : {}), customer_name: 'Sample Guest', total_amount: sampleTotal, items: sampleItems };
 
                 return isDual ? (
                   <>
@@ -6813,6 +7028,116 @@ export default function AdminDashboard({
           boxShadow: '0 10px 30px rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', gap: '8px'
         }}>
           {toastMessage}
+        </div>
+      )}
+
+      {/* 🛎️ Live New Incoming Order Visual Banner (Cross-Tab) */}
+      {incomingOrderAlert && (
+        <div
+          role="status"
+          aria-live="assertive"
+          style={{
+            position: 'fixed',
+            top: 'max(14px, env(safe-area-inset-top, 14px))',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 12100,
+            background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+            color: '#FFFFFF',
+            padding: '10px 14px',
+            borderRadius: '14px',
+            boxShadow: '0 14px 32px rgba(15, 23, 42, 0.38)',
+            border: '1.5px solid #F59E0B',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            flexWrap: 'wrap',
+            maxWidth: '94vw',
+            width: 'max-content'
+          }}
+        >
+          <span style={{ fontSize: '1.15rem', lineHeight: 1 }}>🛎️</span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '0.84rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <span>
+                {incomingOrderAlert.count > 1
+                  ? `${incomingOrderAlert.count} New Orders Received`
+                  : `New Order ${incomingOrderAlert.orderLabel}`}
+              </span>
+              {incomingOrderAlert.isPaid && (
+                <span style={{ background: '#16A34A', color: '#FFFFFF', fontSize: '0.66rem', fontWeight: 900, padding: '2px 6px', borderRadius: '6px' }}>
+                  PAID
+                </span>
+              )}
+            </div>
+            <div style={{ fontSize: '0.76rem', color: '#CBD5E1', fontWeight: 600 }}>
+              {incomingOrderAlert.locationLabel} • {incomingOrderAlert.totalText}
+            </div>
+          </div>
+          {incomingOrderAlert.needsAudioUnlock && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await unlockNotificationSound();
+                  playWaiterAlert();
+                  setIsAudioReady(true);
+                  setIncomingOrderAlert(prev => prev ? { ...prev, needsAudioUnlock: false } : null);
+                } catch (_) { }
+              }}
+              style={{
+                background: 'rgba(245, 158, 11, 0.2)',
+                color: '#FDE68A',
+                border: '1px solid rgba(245, 158, 11, 0.5)',
+                padding: '6px 10px',
+                borderRadius: '8px',
+                fontSize: '0.74rem',
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              🔇 Enable Sound
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('orders');
+              setIncomingOrderAlert(null);
+            }}
+            style={{
+              background: '#F59E0B',
+              color: '#0F172A',
+              border: 'none',
+              padding: '6px 12px',
+              borderRadius: '8px',
+              fontSize: '0.76rem',
+              fontWeight: 900,
+              cursor: 'pointer'
+            }}
+          >
+            View Orders →
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss new order alert"
+            onClick={() => setIncomingOrderAlert(null)}
+            style={{
+              background: 'rgba(255,255,255,0.14)',
+              border: 'none',
+              color: '#FFFFFF',
+              borderRadius: '50%',
+              width: '24px',
+              height: '24px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0
+            }}
+          >
+            <X size={13} />
+          </button>
         </div>
       )}
 

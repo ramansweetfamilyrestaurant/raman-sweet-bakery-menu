@@ -287,18 +287,24 @@ const TYPE_KEY_ALIASES = {
   non_veg: 'biryani'
 };
 
+const PRIMARY_VENUE_VERTICALS = new Set(['cinema_theatre', 'hotel_resort', 'cloud_kitchen']);
+
 export function getEffectiveReviewType(type, businessType = null) {
   const cleanType = type ? String(type).trim().toLowerCase() : '';
   const cleanBiz = businessType ? String(businessType).trim().toLowerCase() : '';
-  
+
+  const resolvedBiz = cleanBiz
+    ? (TEMPLATE_MATRIX[cleanBiz] ? cleanBiz : (TYPE_KEY_ALIASES[cleanBiz] || ''))
+    : '';
+  // Dedicated venue verticals (Cinema, Hotel, Cloud Kitchen) take precedence over dietary resto_type (e.g. pure_veg)
+  if (resolvedBiz && PRIMARY_VENUE_VERTICALS.has(resolvedBiz)) {
+    return resolvedBiz;
+  }
+
   if (cleanType && (TEMPLATE_MATRIX[cleanType] || TYPE_KEY_ALIASES[cleanType])) {
     return TEMPLATE_MATRIX[cleanType] ? cleanType : TYPE_KEY_ALIASES[cleanType];
   }
-  const candidate = businessType || type;
-  if (!candidate) return 'multi_cuisine';
-  const clean = String(candidate).trim().toLowerCase();
-  if (TEMPLATE_MATRIX[clean]) return clean;
-  if (TYPE_KEY_ALIASES[clean]) return TYPE_KEY_ALIASES[clean];
+  if (resolvedBiz) return resolvedBiz;
   return 'multi_cuisine';
 }
 
@@ -308,6 +314,66 @@ export function getEffectiveReviewType(type, businessType = null) {
 function cleanChipLabel(label) {
   if (!label || typeof label !== 'string') return '';
   return label.replace(/^[\p{Emoji}\p{Extended_Pictographic}\s\-_•]+/gu, '').trim();
+}
+
+const CHIP_HI_BY_TEXT = {
+  'Fresh Sweets': 'ताज़ा मिठाइयाँ',
+  'Tasty Snacks': 'स्वादिष्ट स्नैक्स',
+  'Fast Service': 'तेज़ सेवा',
+  'Clean & Hygienic': 'साफ-सफाई और स्वच्छता',
+  'Polite Staff': 'विनम्र स्टाफ',
+  'Fresh Mithai': 'ताज़ा मिठाई',
+  'Pure Desi Ghee': 'शुद्ध देसी घी',
+  'Hot Samosa & Chaat': 'गरमागरम समोसा और चाट',
+  'Great Coffee': 'बेहतरीन कॉफी',
+  'Cozy Ambiance': 'आरामदायक माहौल',
+  'Delicious Bites': 'स्वादिष्ट स्नैक्स',
+  'Quick Service': 'तेज़ सेवा',
+  'Perfect Hangout': 'बढ़िया हैंगआउट स्पॉट',
+  'Crispy & Fresh': 'क्रिस्पी और ताज़ा',
+  'Awesome Shakes': 'लाजवाब शेक्स',
+  'Lightning Fast': 'बेहद तेज़ सेवा',
+  'Cool Vibe': 'शानदार वाइब',
+  'Reasonable Price': 'सही दाम',
+  'Authentic Desi Tadka': 'असली देसी तड़का',
+  'Hot Tandoori Roti': 'गरमागरम तंदूरी रोटी',
+  'Rich Dal Makhani': 'स्वादिष्ट दाल मखनी',
+  'Generous Quantity': 'भरपूर मात्रा',
+  '100% Pure Veg': '100% शुद्ध शाकाहारी',
+  'Delicious Dosa/Thali': 'स्वादिष्ट डोसा/थाली',
+  'Authentic Taste': 'असली स्वाद',
+  'Family Friendly': 'परिवार के अनुकूल',
+  'Flavorful Biryani': 'लाजवाब बिरयानी',
+  'Rich Spices': 'बेहतरीन मसाले',
+  'Tender Pieces': 'नरम और जूसी पीस',
+  'Delicious Food': 'स्वादिष्ट खाना',
+  'Family Ambiance': 'फैमिली माहौल',
+  'Great Hospitality': 'शानदार मेहमाननवाज़ी',
+  'Authentic Gravies': 'असली ग्रेवी',
+  'Comfortable Room': 'आरामदायक कमरा',
+  'Clean & Well Maintained': 'साफ-सुथरा रखरखाव',
+  'Food & Room Service': 'रूम सर्विस और खाना',
+  'Ambience & Facilities': 'माहौल और सुविधाएं',
+  'Great Movie Experience': 'शानदार मूवी अनुभव',
+  'Comfortable Seats': 'आरामदायक सीटें',
+  'Sound & Screen Quality': 'साउंड और स्क्रीन क्वालिटी',
+  'Food & Beverages': 'पॉपकॉर्न और स्नैक्स',
+  'Clean Theatre': 'साफ-सुथरा थिएटर',
+  'Hot & Fresh': 'गरमागरम और ताज़ा',
+  'Spill-proof Packing': 'सुरक्षित पैकिंग',
+  'Generous Portion': 'भरपूर मात्रा',
+  'Great Flavor': 'बेहतरीन स्वाद',
+  'Quick Turnaround': 'समय पर डिलीवरी'
+};
+
+export function getHighlightChipLabel(chip, lang = 'en') {
+  const raw = typeof chip === 'string' ? chip : (chip?.label || '');
+  if (!raw || !String(lang || '').toLowerCase().startsWith('hi')) return raw;
+  const cleaned = cleanChipLabel(raw);
+  const hiText = CHIP_HI_BY_TEXT[cleaned];
+  if (!hiText) return raw;
+  const emojiMatch = raw.match(/^([\p{Emoji}\p{Extended_Pictographic}]+)/u);
+  return emojiMatch ? `${emojiMatch[1]} ${hiText}` : hiText;
 }
 
 /**
@@ -513,7 +579,23 @@ export function generateSmartReview({
 
   let text = '';
   if (isHi) {
-    if (numRating >= 4) {
+    if (typeKey === 'cinema_theatre') {
+      if (numRating >= 4) {
+        text = `${restoName} में मूवी देखने का अनुभव शानदार रहा। स्क्रीन, साउंड क्वालिटी, आरामदायक सीटें और स्नैक्स की सेवा बेहतरीन थी।`;
+      } else if (numRating === 3) {
+        text = `${restoName} में मूवी का अनुभव ठीक रहा। साउंड, सीटिंग और स्नैक सर्विस में थोड़ा और सुधार हो सकता है।`;
+      } else {
+        text = `${restoName} में आज का अनुभव उम्मीद के अनुसार नहीं रहा। उम्मीद है प्रबंधन सीटिंग, साउंड और सेवा पर ध्यान देकर इसे बेहतर बनाएगा।`;
+      }
+    } else if (typeKey === 'hotel_resort') {
+      if (numRating >= 4) {
+        text = `${restoName} में रुकने का अनुभव बहुत अच्छा रहा। साफ-सुथरे कमरे, शांत माहौल और स्टाफ का व्यवहार बेहतरीन था।`;
+      } else if (numRating === 3) {
+        text = `${restoName} में स्टे ठीक रहा। कमरे और सेवा में कुछ सुधार की गुंजाइश है।`;
+      } else {
+        text = `${restoName} में आज का स्टे उम्मीद के अनुसार नहीं रहा। उम्मीद है प्रबंधन कमरे और सेवा को बेहतर बनाएगा।`;
+      }
+    } else if (numRating >= 4) {
       text = `${restoName} में बहुत अच्छा अनुभव रहा। स्वाद, साफ-सफाई और सेवा की गुणवत्ता बेहतरीन थी।`;
     } else if (numRating === 3) {
       text = `${restoName} में अनुभव ठीक रहा। सेवा और गुणवत्ता में कुछ सुधार की गुंजाइश है।`;
@@ -536,7 +618,8 @@ export function generateSmartReview({
     const cleanTags = selectedChips.map(cleanChipLabel).filter(Boolean);
     if (cleanTags.length > 0) {
       if (isHi) {
-        const joinedHi = cleanTags.join(', ');
+        const hiTags = cleanTags.map(t => CHIP_HI_BY_TEXT[t] || t);
+        const joinedHi = hiTags.join(', ');
         if (!text.endsWith('।') && !text.endsWith('.')) text += '।';
         text += ` खासतौर पर ${joinedHi} पसंद आया।`;
       } else {

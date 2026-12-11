@@ -1,11 +1,85 @@
 import React, { useEffect } from 'react';
-import LegalPageLayout from './LegalPageLayout';
+import LegalPageLayout, { useMerchantLegalInfo } from './LegalPageLayout';
 
 export default function PrivacyPolicy({ onOpenLogin, onStartTrial }) {
+  const { merchantInfo, loadingMerchant, merchantError, hasSlug } = useMerchantLegalInfo('Privacy Policy');
+
   useEffect(() => {
-    document.title = 'TouchQR - Privacy Policy';
+    if (!hasSlug && !merchantInfo) {
+      document.title = 'TouchQR - Privacy Policy';
+    }
     window.scrollTo(0, 0);
-  }, []);
+  }, [hasSlug, merchantInfo]);
+
+  if (hasSlug && (loadingMerchant || merchantError)) {
+    return (
+      <LegalPageLayout
+        title="Privacy Policy"
+        onOpenLogin={onOpenLogin}
+        onStartTrial={onStartTrial}
+        merchantInfo={merchantInfo}
+        loadingMerchant={loadingMerchant}
+        merchantError={merchantError}
+        hasSlug={hasSlug}
+      />
+    );
+  }
+
+  if (merchantInfo) {
+    const bizName = merchantInfo.name;
+    const merchantToc = [
+      { id: 'intro', title: 'Introduction' },
+      { id: 'info-collected', title: 'Information Collected' },
+      { id: 'payments', title: 'Online Payment Security' },
+      { id: 'data-use', title: 'How We Use Your Data' },
+      { id: 'merchant-contact', title: 'Grievance & Contact' }
+    ];
+    return (
+      <LegalPageLayout
+        title="Privacy Policy"
+        categoryBadge="CUSTOMER PRIVACY POLICY"
+        lastUpdated="December 2026"
+        tocItems={merchantToc}
+        onOpenLogin={onOpenLogin}
+        onStartTrial={onStartTrial}
+        merchantInfo={merchantInfo}
+      >
+        <section id="intro" className="km-legal-section">
+          <h2 className="km-legal-h2">1. Introduction</h2>
+          <p className="km-legal-p">
+            This Privacy Policy explains how <strong>{bizName}</strong> collects, uses, and protects your personal information when you browse our digital menu and place orders via our ordering portal.
+          </p>
+        </section>
+        <section id="info-collected" className="km-legal-section">
+          <h2 className="km-legal-h2">2. Information Collected</h2>
+          <ul className="km-legal-ul">
+            <li><strong>Order &amp; Contact Details:</strong> Name, optional mobile number, and seat/table/room identifier needed to deliver your order accurately.</li>
+            <li><strong>Order History:</strong> Items ordered, special preparation notes, and 4-digit delivery verification PIN.</li>
+          </ul>
+        </section>
+        <section id="payments" className="km-legal-section">
+          <h2 className="km-legal-h2">3. Online Payment Security</h2>
+          <p className="km-legal-p">
+            Online payments are processed securely through RBI-authorized payment gateways (such as PhonePe Payment Gateway). <strong>{bizName}</strong> does not store your UPI PIN, card CVV, or banking passwords.
+          </p>
+        </section>
+        <section id="data-use" className="km-legal-section">
+          <h2 className="km-legal-h2">4. How We Use Your Data</h2>
+          <p className="km-legal-p">
+            Your details are used strictly to prepare and deliver your order, provide live order status updates, process refunds when applicable, and comply with applicable Indian tax and DPDP Act, 2023 requirements.
+          </p>
+        </section>
+        <section id="merchant-contact" className="km-legal-section">
+          <h2 className="km-legal-h2">5. Grievance &amp; Contact</h2>
+          <p className="km-legal-p">
+            For any privacy or data requests, please contact <strong>{bizName}</strong>
+            {merchantInfo.phone ? ` at ${merchantInfo.phone}` : ''}
+            {merchantInfo.address ? ` (${merchantInfo.address})` : ''}.
+          </p>
+        </section>
+      </LegalPageLayout>
+    );
+  }
 
   const tocItems = [
     { id: 'intro', title: 'Introduction' },

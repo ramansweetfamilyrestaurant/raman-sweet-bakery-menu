@@ -46,6 +46,7 @@ const buildPlanPayload = (plan, overrideField = null, overrideVal = null) => {
     amenities_booking_enabled: toBoolInt(updated.amenities_booking_enabled),
     seat_runner_dispatch_enabled: toBoolInt(updated.seat_runner_dispatch_enabled),
     interval_rush_mode_enabled: toBoolInt(updated.interval_rush_mode_enabled),
+    seat_assistance_enabled: updated.seat_assistance_enabled !== undefined && updated.seat_assistance_enabled !== null ? toBoolInt(updated.seat_assistance_enabled) : (planInd === 'cinema' ? 0 : 1),
     allowed_verification_modes: updated.allowed_verification_modes || 'QR_ONLY,GPS_ONLY,GPS_WITH_STAFF_FALLBACK,STAFF_ONLY',
     theme_color: updated.theme_color || 'gold',
     allowed_themes: updated.allowed_themes || 'ALL'
@@ -124,7 +125,8 @@ const INITIAL_CREATE_FORM = {
   custom_domain_enabled: 1,
   amenities_booking_enabled: 1,
   seat_runner_dispatch_enabled: 1,
-  interval_rush_mode_enabled: 1
+  interval_rush_mode_enabled: 1,
+  seat_assistance_enabled: 1
 };
 
 export default function SaaSPlansView({ token, restaurants = [], initialPlans = [] }) {
@@ -159,8 +161,10 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
     if (!isSilent) setLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetch('/api/superadmin/plans', {
-        headers: { Authorization: `Bearer ${authToken}` }
+      const url = isSilent ? '/api/superadmin/plans?force=1' : '/api/superadmin/plans';
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${authToken}` },
+        cache: 'no-store'
       });
       const data = await res.json();
       if (Array.isArray(data)) {
@@ -348,6 +352,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         amenities_booking_enabled: toBoolInt(createForm.amenities_booking_enabled),
         seat_runner_dispatch_enabled: toBoolInt(createForm.seat_runner_dispatch_enabled),
         interval_rush_mode_enabled: toBoolInt(createForm.interval_rush_mode_enabled),
+        seat_assistance_enabled: createForm.seat_assistance_enabled !== undefined ? toBoolInt(createForm.seat_assistance_enabled) : (createForm.industry === 'cinema' ? 0 : 1),
         allowed_verification_modes: createForm.allowed_verification_modes || 'QR_ONLY,GPS_ONLY,GPS_WITH_STAFF_FALLBACK,STAFF_ONLY',
         theme_color: createForm.theme_color || 'gold',
         allowed_themes: createForm.allowed_themes || 'gold'
@@ -769,6 +774,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         { key: 'vip_enabled', label: '👑 Allow VIP Lounges (Premium Lounges)' },
         { key: 'counter_ordering_enabled', label: '⚡ Counter Quick POS & Instant Token Billing' },
         { key: 'direct_ordering_enabled', label: '📋 Customer Dining Table QR Ordering & Live Orders Page' },
+        { key: 'seat_assistance_enabled', label: '🛎️ Call Staff / Waiter Service Alerts' },
         { key: 'modifiers_enabled', label: '🌶️ Dish Modifiers & Half/Full Variants' },
         { key: 'whatsapp_ordering_enabled', label: '💬 WhatsApp Customer Food Ordering' },
         { key: 'kds_enabled', label: '🍳 Dedicated Kitchen Display System (KDS Chef Screen)' },
@@ -791,6 +797,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         { key: 'counter_ordering_enabled', label: '⚡ Front Desk / Counter Quick POS & Billing' },
         { key: 'direct_ordering_enabled', label: '🚪 Guest In-Room QR Food & Beverage Dining (Room Scan)' },
         { key: 'amenities_booking_enabled', label: '🛎️ Hotel Amenities & Guest Services Booking (Spa, Laundry, Towels, Cab)' },
+        { key: 'seat_assistance_enabled', label: '🛎️ Call Staff / Room Butler Service Alerts' },
         { key: 'whatsapp_ordering_enabled', label: '💬 WhatsApp Guest Concierge & Butler Chat' },
         { key: 'kds_enabled', label: '🍳 Room Service Pantry KDS Chef Screen' },
         { key: 'bluetooth_kot_enabled', label: '🖨️ Room Service Order Receipt & Kitchen Dispatch Printing' },
@@ -814,6 +821,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         { key: 'direct_ordering_enabled', label: '💺 In-Seat QR Delivery (Customer orders from Audi Seat)' },
         { key: 'interval_rush_mode_enabled', label: '⚡ Interval Express Rush Mode (15-min interval fast-pass order queue)' },
         { key: 'seat_runner_dispatch_enabled', label: '🏃 Seat Runner Dispatch Routing (Auto-tags Audi, Row & Seat #)' },
+        { key: 'seat_assistance_enabled', label: '🛎️ Call Staff / Seat Usher Assistance (Optional for Multiplexes)' },
         { key: 'whatsapp_ordering_enabled', label: '💬 WhatsApp Concessions Express Counter Pickup' },
         { key: 'kds_enabled', label: '🍿 Popcorn & Fast Food Concessions Kitchen Screen' },
         { key: 'bluetooth_kot_enabled', label: '🖨️ Concessions Runner Dispatch Ticket Printing' },
@@ -840,6 +848,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
       { key: 'amenities_booking_enabled', label: '🛎️ Hotel Amenities Booking (Hotels Only)' },
       { key: 'seat_runner_dispatch_enabled', label: '🏃 Cinema Seat Runner Dispatch (Cinemas Only)' },
       { key: 'interval_rush_mode_enabled', label: '⚡ Interval Express Rush Mode (Cinemas Only)' },
+      { key: 'seat_assistance_enabled', label: '🛎️ Call Staff / Seat Usher Assistance' },
       { key: 'modifiers_enabled', label: '🌶️ Modifiers & Half/Full Variants (Restaurants Only)' },
       { key: 'google_reviews_enabled', label: '⭐ Google & TripAdvisor Review Collector' },
       { key: 'ai_review_enabled', label: '🤖 AI Auto-Reply Assistant' },
@@ -873,9 +882,11 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
             <button
               type="button"
               onClick={() => {
+                const targetInd = selectedIndustry !== 'all' ? selectedIndustry : 'restaurant';
                 setCreateForm({
                   ...INITIAL_CREATE_FORM,
-                  industry: selectedIndustry !== 'all' ? selectedIndustry : 'restaurant'
+                  industry: targetInd,
+                  seat_assistance_enabled: targetInd === 'cinema' ? 0 : 1
                 });
                 setShowCreateModal(true);
               }}
@@ -1215,6 +1226,11 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                         {ind === 'cinema' && p.interval_rush_mode_enabled ? (
                           <span style={{ fontSize: '0.66rem', fontWeight: 800, background: '#F5F3FF', color: '#7E22CE', padding: '2px 6px', borderRadius: '4px' }}>
                             ⚡ Rush Pass
+                          </span>
+                        ) : null}
+                        {(p.seat_assistance_enabled === true || p.seat_assistance_enabled === 1 || p.seat_assistance_enabled === '1') ? (
+                          <span style={{ fontSize: '0.66rem', fontWeight: 800, background: '#F3E8FF', color: '#6D28D9', padding: '2px 6px', borderRadius: '4px' }}>
+                            🛎️ Call Staff
                           </span>
                         ) : null}
                         <span style={{ fontSize: '0.64rem', fontWeight: 800, background: themeBadge.bg, color: themeBadge.color, padding: '2px 6px', borderRadius: '4px', border: `1px solid ${themeBadge.border}` }}>
@@ -1737,6 +1753,16 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.80rem', fontWeight: 700 }}>
                   <input
                     type="checkbox"
+                    checked={editingPlan.seat_assistance_enabled !== 0 && editingPlan.seat_assistance_enabled !== false && editingPlan.seat_assistance_enabled !== '0' && editingPlan.seat_assistance_enabled !== 'false'}
+                    onChange={e => setEditingPlan({ ...editingPlan, seat_assistance_enabled: e.target.checked ? 1 : 0 })}
+                    style={{ accentColor: 'var(--sa-primary)' }}
+                  />
+                  <span>🛎️ Call Staff / Seat Usher Assistance Button</span>
+                </label>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.80rem', fontWeight: 700 }}>
+                  <input
+                    type="checkbox"
                     checked={editingPlan.whatsapp_enabled !== 0 && editingPlan.whatsapp_enabled !== false}
                     onChange={e => setEditingPlan({ ...editingPlan, whatsapp_enabled: e.target.checked ? 1 : 0, whatsapp_ordering_enabled: e.target.checked ? 1 : 0 })}
                     style={{ accentColor: 'var(--sa-primary)' }}
@@ -1831,7 +1857,14 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                 </label>
                 <select
                   value={createForm.industry}
-                  onChange={e => setCreateForm({ ...createForm, industry: e.target.value })}
+                  onChange={e => {
+                    const nextInd = e.target.value;
+                    setCreateForm({
+                      ...createForm,
+                      industry: nextInd,
+                      seat_assistance_enabled: nextInd === 'cinema' ? 0 : 1
+                    });
+                  }}
                   className="sa-input"
                   style={{ width: '100%', fontWeight: 700 }}
                 >
@@ -2091,6 +2124,16 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                     </label>
                   </>
                 )}
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.80rem', fontWeight: 700 }}>
+                  <input
+                    type="checkbox"
+                    checked={createForm.seat_assistance_enabled !== 0 && createForm.seat_assistance_enabled !== false && createForm.seat_assistance_enabled !== '0' && createForm.seat_assistance_enabled !== 'false'}
+                    onChange={e => setCreateForm({ ...createForm, seat_assistance_enabled: e.target.checked ? 1 : 0 })}
+                    style={{ accentColor: 'var(--sa-primary)' }}
+                  />
+                  <span>🛎️ Call Staff / Seat Usher Assistance Button</span>
+                </label>
 
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.80rem', fontWeight: 700 }}>
                   <input

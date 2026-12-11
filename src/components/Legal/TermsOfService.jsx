@@ -1,11 +1,84 @@
 import React, { useEffect } from 'react';
-import LegalPageLayout from './LegalPageLayout';
+import LegalPageLayout, { useMerchantLegalInfo } from './LegalPageLayout';
 
 export default function TermsOfService({ onOpenLogin, onStartTrial }) {
+  const { merchantInfo, loadingMerchant, merchantError, hasSlug } = useMerchantLegalInfo('Terms of Service');
+
   useEffect(() => {
-    document.title = 'TouchQR - Terms of Service';
+    if (!hasSlug && !merchantInfo) {
+      document.title = 'TouchQR - Terms of Service';
+    }
     window.scrollTo(0, 0);
-  }, []);
+  }, [hasSlug, merchantInfo]);
+
+  if (hasSlug && (loadingMerchant || merchantError)) {
+    return (
+      <LegalPageLayout
+        title="Terms of Service"
+        onOpenLogin={onOpenLogin}
+        onStartTrial={onStartTrial}
+        merchantInfo={merchantInfo}
+        loadingMerchant={loadingMerchant}
+        merchantError={merchantError}
+        hasSlug={hasSlug}
+      />
+    );
+  }
+
+  if (merchantInfo) {
+    const bizName = merchantInfo.name;
+    const merchantToc = [
+      { id: 'acceptance', title: 'Acceptance of Terms' },
+      { id: 'ordering', title: 'Ordering & Pricing' },
+      { id: 'payments', title: 'Payments & Verification' },
+      { id: 'delivery', title: 'Seat / Table / Room Delivery' },
+      { id: 'merchant-contact', title: 'Merchant Contact' }
+    ];
+    return (
+      <LegalPageLayout
+        title="Terms of Service"
+        categoryBadge="CUSTOMER ORDERING TERMS"
+        lastUpdated="December 2026"
+        tocItems={merchantToc}
+        onOpenLogin={onOpenLogin}
+        onStartTrial={onStartTrial}
+        merchantInfo={merchantInfo}
+      >
+        <section id="acceptance" className="km-legal-section">
+          <h2 className="km-legal-h2">1. Acceptance of Terms</h2>
+          <p className="km-legal-p">
+            By browsing the menu or placing an order with <strong>{bizName}</strong>, you agree to these Terms of Service governing food, beverage, and hospitality orders at this venue.
+          </p>
+        </section>
+        <section id="ordering" className="km-legal-section">
+          <h2 className="km-legal-h2">2. Ordering &amp; Pricing</h2>
+          <p className="km-legal-p">
+            All menu prices displayed by <strong>{bizName}</strong> are in INR and applicable GST/taxes are shown clearly before checkout. Menu availability may vary by showtime, stock, and service hours.
+          </p>
+        </section>
+        <section id="payments" className="km-legal-section">
+          <h2 className="km-legal-h2">3. Payments &amp; Verification</h2>
+          <p className="km-legal-p">
+            Prepaid online orders are confirmed only after successful payment authorization via the configured payment gateway. Refunds for eligible cancellations are governed by the venue’s Refund &amp; Cancellation Policy.
+          </p>
+        </section>
+        <section id="delivery" className="km-legal-section">
+          <h2 className="km-legal-h2">4. Seat / Table / Room Delivery</h2>
+          <p className="km-legal-p">
+            Customers must remain at the scanned seat, table, or room and present the 4-digit delivery verification code (where applicable) to receive their order.
+          </p>
+        </section>
+        <section id="merchant-contact" className="km-legal-section">
+          <h2 className="km-legal-h2">5. Merchant Contact</h2>
+          <p className="km-legal-p">
+            Service fulfillment is managed directly by <strong>{bizName}</strong>
+            {merchantInfo.phone ? ` (${merchantInfo.phone})` : ''}
+            {merchantInfo.address ? ` · ${merchantInfo.address}` : ''}.
+          </p>
+        </section>
+      </LegalPageLayout>
+    );
+  }
 
   const tocItems = [
     { id: 'acceptance', title: 'Acceptance of Terms' },

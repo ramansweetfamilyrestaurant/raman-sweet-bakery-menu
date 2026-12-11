@@ -13,12 +13,14 @@ import BottomDock from './components/BottomDock';
 import Footer from './components/Footer';
 import DishFormModal from './components/Admin/DishFormModal';
 import CategoryFormModal from './components/Admin/CategoryFormModal';
-import { fetchRestaurantInfo, fetchCategories, fetchDishes, toggleDishAvailability, deleteDish, createDirectOrder, trackOrderStatus, fetchActiveTableOrder, subscribeOrderLiveStream, fetchCombos } from './api/client';
+import { fetchRestaurantInfo, fetchCategories, fetchDishes, toggleDishAvailability, deleteDish, createDirectOrder, trackOrderStatus, fetchActiveTableOrder, subscribeOrderLiveStream, fetchCombos, verifyCustomerPgOrder } from './api/client';
 import { LayoutList, Grid, BookOpen, X, Sparkles, ShieldAlert, Phone, Plus, Edit3, Trash2, LogOut, Settings, Crown, CheckCircle, MessageSquare, XCircle } from 'lucide-react';
 import ServiceRequestModal from './components/ServiceRequestModal';
 import CustomerReviewModal from './components/CustomerReviewModal';
 import BillCompletedModal from './components/BillCompletedModal';
+import CinemaPrepaidModal from './components/CinemaPrepaidModal';
 import CategoryImage from './components/CategoryImage';
+import DietBadgeIcon from './components/Common/DietBadgeIcon';
 import { resolveImageUrl, getDishImageUrl, getComboImageUrl } from './utils/imageHelper';
 import { isValidQrTokenFormat, normalizeSpaceType, normalizeSpaceNumber } from './utils/qrSecurity';
 import { resolveTheme, DEFAULT_THEME } from './constants/themes';
@@ -45,7 +47,8 @@ import {
   isCustomerSpaceValid,
   buildScopedStorageKey,
   sanitizeHttpUrl,
-  openSafeExternalUrl
+  openSafeExternalUrl,
+  stripBadgeEmojis
 } from './utils/customerHelpers';
 import { formatOrderLabel, resolveBusinessOrderNumber } from './utils/orderNumberHelper';
 import { resolveComboMeta } from './utils/comboHelper';
@@ -94,6 +97,7 @@ const SecurityPolicy = lazyWithRetry(() => import('./components/Legal/SecurityPo
 const ContactSupport = lazyWithRetry(() => import('./components/Legal/ContactSupport'));
 const OwnerLoginModal = lazyWithRetry(() => import('./components/Landing/components/OwnerLoginModal'));
 const StandaloneKdsPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneKdsPage'));
+const StandaloneRunnerPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneRunnerPage'));
 const PresenceVerificationModal = lazyWithRetry(() => import('./components/PresenceVerificationModal'));
 
 // Pure URL helper functions declared at module level
@@ -146,6 +150,20 @@ export const isSlugKitchenPath = (rawPath) => {
     return !['admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support'].includes(slugCandidate);
   }
   if (parts.length === 3 && parts[0] === 'r' && parts[2] === 'kitchen') {
+    return true;
+  }
+  return false;
+};
+
+export const isSlugRunnerPath = (rawPath) => {
+  if (!rawPath) return false;
+  const cleanPath = String(rawPath).toLowerCase().replace(/\/$/, '');
+  const parts = cleanPath.split('/').filter(Boolean);
+  if (parts.length === 2 && parts[1] === 'runner') {
+    const slugCandidate = parts[0];
+    return !['admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support'].includes(slugCandidate);
+  }
+  if (parts.length === 3 && parts[0] === 'r' && parts[2] === 'runner') {
     return true;
   }
   return false;
@@ -318,26 +336,32 @@ export default function App() {
     return inactiveList.includes(key) || inactiveList.includes(targetNum.toLowerCase());
   }, [info?.inactive_spaces, currentSpaceType, initialSpaceInfo, effectiveTableNum, currentTableNum]);
 
-  // Direct Table Ordering is active ONLY when:
-  // 1. Not in view-only URL mode
-  // 2. An authenticated Table/Cabin/Room QR code is scanned with valid token (hasScannedSpace)
-  // 3. Restaurant has direct_ordering_enabled = 1
-  // 4. SaaS Plan permissions allow direct ordering
-  // 5. Scanned space is NOT paused by admin (!isCurrentSpacePaused)
+  const explicitScannedSpace = String(currentSpaceType || initialSpaceInfo?.type || info?.table_prefix || '').toLowerCase();
+  const isCounterSpace = Boolean(
+    explicitScannedSpace === 'counter' ||
+    String(currentTableNum || '').trim().toUpperCase() === 'COUNTER'
+  );
+
+  // Direct Table Ordering (or Counter QR Ordering) is active ONLY when:
+  // 1. Not in view-only URL mode / expired / paused
+  // 2. An authenticated space QR code is scanned with valid token (hasScannedSpace)
+  // 3. For counter: counter_ordering_enabled; for spaces: direct_ordering_enabled & plan permission
   const isDirectOrderingActive = Boolean(
     !isViewOnlyUrl &&
     !isPostBillViewOnly &&
     !isCurrentSpacePaused &&
     hasScannedSpace &&
-    info &&
-    isFlagEnabled(info.direct_ordering_enabled, false) &&
-    isFlagEnabled(info.permissions?.direct_ordering_enabled, true)
-  );
-
-  const explicitScannedSpace = String(currentSpaceType || initialSpaceInfo?.type || '').toLowerCase();
-  const isCounterSpace = Boolean(
-    explicitScannedSpace === 'counter' ||
-    String(currentTableNum || '').trim().toUpperCase() === 'COUNTER'
+    info && (
+      isCounterSpace
+        ? (
+          !(info.counter_ordering_enabled === false || info.counter_ordering_enabled === 0 || info.counter_ordering_enabled === '0' || info.counter_ordering_enabled === 'false') &&
+          (isFlagEnabled(info.counter_ordering_enabled, false) || Boolean(initialSpaceInfo.isValidTokenShape && info.resto_type !== 'cinema' && info.business_type !== 'cinema_theatre'))
+        )
+        : (
+          isFlagEnabled(info.direct_ordering_enabled, false) &&
+          isFlagEnabled(info.permissions?.direct_ordering_enabled, true)
+        )
+    )
   );
 
   const isCinemaVenue = Boolean(
@@ -468,7 +492,7 @@ export default function App() {
       return 'admin-login';
     }
     if (path === '' || path === '/') {
-      return isCustomDomainHost(window.location.hostname) ? 'menu' : 'landing';
+      return (isCustomDomainHost(window.location.hostname) || getSlugFromUrl()) ? 'menu' : 'landing';
     }
     return 'menu';
   };
@@ -695,6 +719,7 @@ export default function App() {
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [publicPlans, setPublicPlans] = useState([]);
   const [serviceToastMsg, setServiceToastMsg] = useState('');
+  const [cinQueueMeta, setCinQueueMeta] = useState({});
   const [loading, setLoading] = useState(true);
   const [restaurantStatus, setRestaurantStatus] = useState('active'); // 'active' | 'not_found' | 'suspended'
 
@@ -961,13 +986,37 @@ export default function App() {
     triggerHaptic('light');
     setCartItems([]);
     setOrderNotesInput('');
+    setShowCartNotes(false);
+    setDeliverySlotChoice('now');
+    setCinemaPaymentChoice('auto');
+    setUpiPrepaidRefInput('');
+    setUpiPrepaidConfirmed(false);
+    setUpiPrepaidQrUrl('');
   };
 
   const [orderTableInput, setOrderTableInput] = useState(initialTableNum || '1');
   const [customerNameInput, setCustomerNameInput] = useState('');
   const [customerPhoneInput, setCustomerPhoneInput] = useState('');
   const [orderNotesInput, setOrderNotesInput] = useState('');
+  const [showCartNotes, setShowCartNotes] = useState(false);
+  const [deliverySlotChoice, setDeliverySlotChoice] = useState('now'); // Cinema: 'now' | 'interval'
+  const [cinemaPaymentChoice, setCinemaPaymentChoice] = useState('auto'); // 'auto' | 'cashfree_pg' | 'upi_direct' | 'pay_at_seat'
+  const [upiPrepaidRefInput, setUpiPrepaidRefInput] = useState('');
+  const [upiPrepaidConfirmed, setUpiPrepaidConfirmed] = useState(false);
+  const [upiPrepaidQrUrl, setUpiPrepaidQrUrl] = useState('');
+  const [cinemaPrepaidOrder, setCinemaPrepaidOrder] = useState(null);
+  const [pgSuccessAnimating, setPgSuccessAnimating] = useState(false);
+  const pgSuccessTimerRef = useRef(null);
+  const [pgReturnNotice, setPgReturnNotice] = useState('');
   const [orderTypeChoice, setOrderTypeChoice] = useState(() => (currentSpaceType === 'counter' ? 'takeaway' : 'dine_in'));
+
+  useEffect(() => {
+    setDeliverySlotChoice('now');
+    setCinemaPaymentChoice('auto');
+    setUpiPrepaidRefInput('');
+    setUpiPrepaidConfirmed(false);
+    setUpiPrepaidQrUrl('');
+  }, [info?.slug]);
 
   useEffect(() => {
     if (isCinemaVenue || isHotelVenue) {
@@ -983,11 +1032,15 @@ export default function App() {
 
   // Lock background scroll & close bottom drawers / confirmation modal on Escape
   useEffect(() => {
-    if (!showCategoryDrawer && !showCartDrawer && !orderSuccessModal && !showRunningOrderModal) return undefined;
+    if (!showCategoryDrawer && !showCartDrawer && !orderSuccessModal && !showRunningOrderModal && !cinemaPrepaidOrder) return undefined;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const handleEsc = (e) => {
       if (e.key === 'Escape') {
+        if (cinemaPrepaidOrder) {
+          setCinemaPrepaidOrder(null);
+          return;
+        }
         setShowCategoryDrawer(false);
         setShowCartDrawer(false);
         setOrderSuccessModal(null);
@@ -999,15 +1052,23 @@ export default function App() {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleEsc);
     };
-  }, [showCategoryDrawer, showCartDrawer, orderSuccessModal, showRunningOrderModal]);
+  }, [showCategoryDrawer, showCartDrawer, orderSuccessModal, showRunningOrderModal, cinemaPrepaidOrder]);
 
   const handleSendWhatsAppOrder = () => {
     if (!info || cartItems.length === 0) return;
     if (nextOfferTransitionMsRef.current && Date.now() >= nextOfferTransitionMsRef.current) {
+      nextOfferTransitionMsRef.current = null;
       loadMenuData(info?.slug || '', true);
       alert(lang === 'hi'
         ? 'कुछ ऑफर का समय बदल गया है। कृपया ताज़ा कीमतें जांचकर दोबारा ऑर्डर भेजें।'
         : 'An offer schedule just updated. Menu prices have been refreshed—please review your cart and tap Send again.');
+      return;
+    }
+    const waPhoneDigits = String(customerPhoneInput || '').replace(/\D/g, '');
+    if (waPhoneDigits.length > 0 && waPhoneDigits.length < 10) {
+      alert(lang === 'hi'
+        ? 'कृपया पूरा 10-अंकीय मोबाइल नंबर दर्ज करें (या खाली छोड़ दें)।'
+        : 'Please enter all 10 digits of your mobile number or leave it blank.');
       return;
     }
     const rawPhone = info.whatsapp_number || info.phone || '';
@@ -1045,11 +1106,13 @@ export default function App() {
     }
     const isGst = isFlagEnabled(info?.gst_enabled, false);
     if (isGst) {
-      const cgst = Math.round(grandTotal * 0.025 * 100) / 100;
-      const sgst = Math.round(grandTotal * 0.025 * 100) / 100;
+      const gstRate = Number(info?.gst_rate) > 0 ? Number(info.gst_rate) : 5;
+      const halfRate = gstRate / 200;
+      const cgst = Math.round(grandTotal * halfRate * 100) / 100;
+      const sgst = Math.round(grandTotal * halfRate * 100) / 100;
       const finalWithGst = Math.round((grandTotal + cgst + sgst) * 100) / 100;
       msg += `\n*Subtotal:* ${sym}${formatPriceNumber(grandTotal)}`;
-      msg += `\n*GST (5%):* ${sym}${formatPriceNumber(cgst + sgst)}`;
+      msg += `\n*GST (${gstRate}%):* ${sym}${formatPriceNumber(cgst + sgst)}`;
       msg += `\n*Grand Total:* ${sym}${formatPriceNumber(finalWithGst)}`;
     } else {
       msg += `\n*Total Amount:* ${sym}${formatPriceNumber(grandTotal)}`;
@@ -1063,6 +1126,9 @@ export default function App() {
     const cleanWaNotes = String(orderNotesInput || '').trim().slice(0, 240);
     if (cleanWaNotes) {
       msg += `\n📝 *Cooking Note:* ${cleanWaNotes}`;
+    }
+    if (isCinemaVenue || currentSpaceType === 'cinema_seat') {
+      msg += `\n🎬 *Delivery Timing:* ${deliverySlotChoice === 'interval' ? 'At Movie Interval' : 'Deliver Now to Seat'}`;
     }
     msg += `\n\nThank you!`;
     const targetPhone = phone.length === 10 ? `91${phone}` : phone;
@@ -1133,6 +1199,9 @@ export default function App() {
   const [activeOrderId, setActiveOrderId] = useState(getInitialActiveOrderId);
   const [activeOrderTrack, setActiveOrderTrack] = useState(null);
   const trackingExpiredRef = useRef(false);
+  const tableAccessBlockedRef = useRef(false);
+  const scanTimeInitializedRef = useRef('');
+  const activeOrderAttemptKeyRef = useRef({ sig: '', key: '' });
   const restoredTenantOrderRef = useRef(getSlugFromUrl() || '');
   const restoredCompletedBillSlugRef = useRef('');
   const completedBillMetaRef = useRef(null);
@@ -1254,6 +1323,58 @@ export default function App() {
     };
   };
 
+  const readCinemaOrderQueueIds = (tableVal, spaceVal, slugOverride = null) => {
+    try {
+      const tSlug = String(slugOverride || getActiveStorageTenantSlug() || '').trim().toLowerCase();
+      const sType = spaceVal || currentSpaceType || initialSpaceInfo.type || 'table';
+      const tbl = tableVal || effectiveTableNum || currentTableNum;
+      if (!tSlug || !tbl) return [];
+      const cinQueueKey = buildScopedStorageKey('touchqr_cinema_orders', {
+        slug: tSlug,
+        spaceType: sType,
+        tableNumber: tbl
+      });
+      if (!cinQueueKey) return [];
+      const rawQ = JSON.parse(localStorage.getItem(cinQueueKey) || '[]');
+      return Array.isArray(rawQ) ? rawQ.map(String).filter(Boolean) : [];
+    } catch (_) {
+      return [];
+    }
+  };
+
+  const advanceCinemaOrderQueueOnEnd = (endedOrderId, tableVal, spaceVal, slugOverride = null) => {
+    try {
+      const tSlug = String(slugOverride || getActiveStorageTenantSlug() || '').trim().toLowerCase();
+      const sType = spaceVal || currentSpaceType || initialSpaceInfo.type || 'table';
+      const tbl = tableVal || effectiveTableNum || currentTableNum;
+      if (!tSlug || !tbl || (sType !== 'cinema_seat' && !isCinemaVenue)) return null;
+      const cinQueueKey = buildScopedStorageKey('touchqr_cinema_orders', {
+        slug: tSlug,
+        spaceType: sType,
+        tableNumber: tbl
+      });
+      if (!cinQueueKey) return null;
+      const rawQ = JSON.parse(localStorage.getItem(cinQueueKey) || '[]');
+      const remaining = Array.isArray(rawQ)
+        ? rawQ.map(String).filter(oid => oid && oid !== String(endedOrderId))
+        : [];
+      if (remaining.length > 0) {
+        localStorage.setItem(cinQueueKey, JSON.stringify(remaining));
+        const nextId = remaining[0];
+        const activeIdKey = buildScopedStorageKey('touchqr_active_order_id', {
+          slug: tSlug,
+          spaceType: sType,
+          tableNumber: tbl
+        });
+        if (activeIdKey) localStorage.setItem(activeIdKey, nextId);
+        lastActiveTableOrderIdRef.current = nextId;
+        return nextId;
+      }
+      localStorage.removeItem(cinQueueKey);
+    } catch (_) { }
+    return null;
+  };
+
   // Restore saved order & recent completed receipt once tenant slug resolves (path-slug & custom-domain URLs)
   useEffect(() => {
     const tenantSlug = getActiveStorageTenantSlug();
@@ -1279,16 +1400,27 @@ export default function App() {
       if (!restoredActiveOrder && !lastCompletedBill) {
         const { tenantSlug: ownerSlug, parsed: parsedCompleted, savedAtMs } = readStoredCompletedBillRecord(tenantSlug, { pruneInvalidOrExpired: true });
         if (parsedCompleted?.bill) {
-          completedBillMetaRef.current = {
-            tenantSlug: ownerSlug,
-            savedAt: savedAtMs,
-            orderId: getCompletedBillIdentity(parsedCompleted.bill)
-          };
-          setLastCompletedBill(parsedCompleted.bill);
-          if (parsedCompleted.reuseSnapshot) {
-            setCompletedSpaceSnapshot(parsedCompleted.reuseSnapshot);
-          } else if (isViewOnlyUrl) {
-            setIsPostBillViewOnly(true);
+          const billTableClean = normalizeSpaceNumber(parsedCompleted.bill.table_number || '');
+          const curTableClean = normalizeSpaceNumber(effectiveTableNum || currentTableNum || '');
+          const billBelongsToAnotherActiveTable = Boolean(
+            hasScannedSpace &&
+            !isViewOnlyUrl &&
+            curTableClean &&
+            billTableClean &&
+            billTableClean.toLowerCase() !== curTableClean.toLowerCase()
+          );
+          if (!billBelongsToAnotherActiveTable) {
+            completedBillMetaRef.current = {
+              tenantSlug: ownerSlug,
+              savedAt: savedAtMs,
+              orderId: getCompletedBillIdentity(parsedCompleted.bill)
+            };
+            setLastCompletedBill(parsedCompleted.bill);
+            if (parsedCompleted.reuseSnapshot) {
+              setCompletedSpaceSnapshot(parsedCompleted.reuseSnapshot);
+            } else if (isViewOnlyUrl) {
+              setIsPostBillViewOnly(true);
+            }
           }
         }
       }
@@ -1385,6 +1517,117 @@ export default function App() {
     };
   }, [lastCompletedBill, billCompletedModal, info?.slug]);
 
+  // Handle PhonePe customer order full-page return (?pp_cust_verify=1&order_id=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const params = new URLSearchParams(window.location.search || '');
+    if (params.get('pp_cust_verify') !== '1' && params.get('cf_cust_verify') !== '1') return undefined;
+    const retOrderId = params.get('order_id');
+    if (!retOrderId) return undefined;
+
+    const cleanSlug = getSlugFromUrl() || info?.slug || '';
+    if (!cleanSlug) return undefined;
+
+    let cancelled = false;
+    const trkTok =
+      sessionStorage.getItem(`tq_track_${retOrderId}`) ||
+      localStorage.getItem(`tq_track_${retOrderId}`) ||
+      sessionStorage.getItem(`tq_active_tracking_token_${cleanSlug}`) ||
+      sessionStorage.getItem('tq_active_tracking_token') ||
+      '';
+    const clearReturnParams = () => {
+      try {
+        const nextParams = new URLSearchParams(window.location.search || '');
+        nextParams.delete('pp_cust_verify');
+        nextParams.delete('cf_cust_verify');
+        nextParams.delete('order_id');
+        const nextSearch = nextParams.toString();
+        window.history.replaceState({}, '', `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash || ''}`);
+      } catch (_) { }
+    };
+
+    if (!trkTok) {
+      setActiveOrderId(String(retOrderId));
+      setShowRunningOrderModal(true);
+      setPgReturnNotice(lang === 'hi'
+        ? 'भुगतान की पुष्टि देखने के लिए कृपया नीचे अपना ऑर्डर ट्रैकर जांचें।'
+        : 'Returned from online checkout — checking your order payment status below.');
+      clearReturnParams();
+      return undefined;
+    }
+    verifyCustomerPgOrder(retOrderId, cleanSlug, trkTok)
+      .then((res) => {
+        if (cancelled) return;
+        setActiveOrderId(String(retOrderId));
+        lastActiveTableOrderIdRef.current = String(retOrderId);
+        setShowRunningOrderModal(true);
+        if (res?.verified) {
+          const retSlug = String(cleanSlug || getActiveStorageTenantSlug() || '').trim().toLowerCase();
+          const retSpaceType = currentSpaceType || initialSpaceInfo.type || 'table';
+          const retTable = effectiveTableNum || currentTableNum || '';
+          if (retSlug && retTable) {
+            const retStorageKey = buildScopedStorageKey('touchqr_active_order_id', {
+              slug: retSlug,
+              spaceType: retSpaceType,
+              tableNumber: retTable
+            });
+            if (retStorageKey) localStorage.setItem(retStorageKey, String(retOrderId));
+            if (retSpaceType === 'cinema_seat' || isCinemaVenue) {
+              const cinQKey = buildScopedStorageKey('touchqr_cinema_orders', {
+                slug: retSlug,
+                spaceType: retSpaceType,
+                tableNumber: retTable
+              });
+              if (cinQKey) {
+                let existingQ = [];
+                try {
+                  const parsedQ = JSON.parse(localStorage.getItem(cinQKey) || '[]');
+                  if (Array.isArray(parsedQ)) existingQ = parsedQ.map(String);
+                } catch { }
+                const nextQ = [String(retOrderId), ...existingQ.filter(oid => oid !== String(retOrderId))].slice(0, 5);
+                localStorage.setItem(cinQKey, JSON.stringify(nextQ));
+              }
+            }
+          }
+          setLastCompletedBill(null);
+          setBillCompletedModal(null);
+          setCompletedSpaceSnapshot(null);
+          setIsPostBillViewOnly(false);
+          persistLastCompletedBill(retSlug || getActiveStorageTenantSlug(), null);
+          setPgReturnNotice('');
+          setCartItems([]);
+          setShowCartDrawer(false);
+          setShowRunningOrderModal(false);
+          trackOrderStatus(retOrderId, cleanSlug, trkTok)
+            .then((freshOrd) => {
+              if (!cancelled && freshOrd && freshOrd.id) {
+                setActiveOrderTrack(freshOrd);
+              }
+            })
+            .catch(() => { });
+          setActiveOrderTrack((prev) => prev && String(prev.id) === String(retOrderId)
+            ? { ...prev, payment_status: 'paid', payment_method: 'phonepe_pg', is_settled: 1, payment_reference: res.payment_reference }
+            : prev);
+        } else {
+          setPgReturnNotice(res?.message || (lang === 'hi'
+            ? 'ऑनलाइन भुगतान अभी पूर्ण नहीं हुआ है। पूरा करने के लिए नीचे "Complete Online Payment" पर टैप करें।'
+            : 'Online payment is still pending confirmation. Tap "Complete Online Payment" to finish checkout.'));
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setActiveOrderId(String(retOrderId));
+        setShowRunningOrderModal(true);
+        setPgReturnNotice(err?.message || (lang === 'hi'
+          ? 'ऑनलाइन भुगतान सत्यापित नहीं हो सका। कृपया पुनः प्रयास करें।'
+          : 'Could not verify online payment yet. Please open payment drawer to retry.'));
+      })
+      .finally(() => {
+        clearReturnParams();
+      });
+    return () => { cancelled = true; };
+  }, [info?.slug]);
+
   useEffect(() => {
     if (activeOrderId) trackingExpiredRef.current = false;
   }, [activeOrderId]);
@@ -1398,56 +1641,30 @@ export default function App() {
 
     const trackStatus = String(activeOrderTrack.status || '').toLowerCase();
     const isCancelledOrRejected = trackStatus === 'cancelled' || trackStatus === 'rejected';
+    const resolvedTrackSpace = String(activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table').toLowerCase();
+    const isFulfillmentPrepaidSpace = isCinemaVenue || isCounterSpace || resolvedTrackSpace === 'cinema_seat' || resolvedTrackSpace === 'counter';
+    const isPrepaidFulfilling = !['completed', 'cancelled', 'rejected'].includes(trackStatus) && (
+      isFulfillmentPrepaidSpace ||
+      (trackStatus !== 'served' && (
+        ['phonepe_pg', 'cashfree_pg', 'upi_direct'].includes(String(activeOrderTrack.payment_method || '').toLowerCase()) ||
+        String(activeOrderTrack.payment_status || '').toLowerCase() === 'paid'
+      ))
+    );
     const isBillSettled = !isCancelledOrRejected && Boolean(
       trackStatus === 'completed' ||
-      activeOrderTrack.is_settled === 1 ||
-      activeOrderTrack.is_settled === '1' ||
-      activeOrderTrack.is_settled === true
+      (!isPrepaidFulfilling && (
+        activeOrderTrack.is_settled === 1 ||
+        activeOrderTrack.is_settled === '1' ||
+        activeOrderTrack.is_settled === true
+      ))
     );
 
     if (isBillSettled) {
+      setCinemaPrepaidOrder(null);
       const orderIdKey = String(activeOrderTrack.id || '');
       if (orderIdKey && handledSettledOrderIdsRef.current.has(orderIdKey)) {
         return;
       }
-      if (orderIdKey) {
-        handledSettledOrderIdsRef.current.add(orderIdKey);
-        localStorage.removeItem(`touchqr_order_completed_time_${orderIdKey}`);
-        try {
-          const tenantSlug = getActiveStorageTenantSlug();
-          const scopedObsKey = tenantSlug
-            ? buildScopedStorageKey('touchqr_observer_token', {
-              slug: tenantSlug,
-              spaceType: activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table',
-              tableNumber: activeOrderTrack.table_number || effectiveTableNum || currentTableNum
-            })
-            : null;
-          const scopedLastObsKey = tenantSlug && (activeOrderTrack.table_number || effectiveTableNum || currentTableNum)
-            ? buildScopedStorageKey('touchqr_last_observed_order_id', {
-              slug: tenantSlug,
-              spaceType: activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table',
-              tableNumber: activeOrderTrack.table_number || effectiveTableNum || currentTableNum
-            })
-            : null;
-          sessionStorage.removeItem(`tq_track_${orderIdKey}`);
-          localStorage.removeItem(`tq_track_${orderIdKey}`);
-          sessionStorage.removeItem(`tq_obs_${orderIdKey}`);
-          localStorage.removeItem(`tq_obs_${orderIdKey}`);
-          if (scopedObsKey) localStorage.removeItem(scopedObsKey);
-          if (scopedLastObsKey) {
-            sessionStorage.removeItem(scopedLastObsKey);
-            localStorage.removeItem(scopedLastObsKey);
-          }
-          if (tenantSlug) {
-            sessionStorage.removeItem(`tq_active_tracking_token_${tenantSlug}`);
-            sessionStorage.removeItem(`tq_active_observer_token_${tenantSlug}`);
-          }
-          sessionStorage.removeItem('tq_active_tracking_token');
-          sessionStorage.removeItem('tq_active_observer_token');
-        } catch (e) { }
-      }
-      lastActiveTableOrderIdRef.current = null;
-
       const resolvedType = activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table';
       const canReuseForOrderAgain = Boolean(
         resolvedType === 'counter' ||
@@ -1467,6 +1684,67 @@ export default function App() {
           token: tokenForReuse
         }
         : null;
+
+      // Check BEFORE clearing tenant fallback tokens whether Cinema seat still has another concurrent active order
+      const activeTenantSlug = getActiveStorageTenantSlug();
+      let remainingCinemaIds = [];
+      let cinemaQueueStorageKey = null;
+      if (isCinemaVenue && activeTenantSlug && numForReuse) {
+        cinemaQueueStorageKey = buildScopedStorageKey('touchqr_cinema_orders', {
+          slug: activeTenantSlug,
+          spaceType: resolvedType,
+          tableNumber: numForReuse
+        });
+        if (cinemaQueueStorageKey) {
+          try {
+            const rawQ = JSON.parse(localStorage.getItem(cinemaQueueStorageKey) || '[]');
+            if (Array.isArray(rawQ)) {
+              remainingCinemaIds = rawQ.map(String).filter((oid) => oid !== String(activeOrderTrack.id));
+            }
+          } catch { }
+        }
+      }
+
+      if (orderIdKey) {
+        handledSettledOrderIdsRef.current.add(orderIdKey);
+        localStorage.removeItem(`touchqr_order_completed_time_${orderIdKey}`);
+        try {
+          const tenantSlug = activeTenantSlug;
+          const scopedObsKey = tenantSlug
+            ? buildScopedStorageKey('touchqr_observer_token', {
+              slug: tenantSlug,
+              spaceType: activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table',
+              tableNumber: activeOrderTrack.table_number || effectiveTableNum || currentTableNum
+            })
+            : null;
+          const scopedLastObsKey = tenantSlug && (activeOrderTrack.table_number || effectiveTableNum || currentTableNum)
+            ? buildScopedStorageKey('touchqr_last_observed_order_id', {
+              slug: tenantSlug,
+              spaceType: activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table',
+              tableNumber: activeOrderTrack.table_number || effectiveTableNum || currentTableNum
+            })
+            : null;
+          sessionStorage.removeItem(`tq_track_${orderIdKey}`);
+          localStorage.removeItem(`tq_track_${orderIdKey}`);
+          sessionStorage.removeItem(`tq_obs_${orderIdKey}`);
+          localStorage.removeItem(`tq_obs_${orderIdKey}`);
+          if (remainingCinemaIds.length === 0) {
+            if (scopedObsKey) localStorage.removeItem(scopedObsKey);
+            if (scopedLastObsKey) {
+              sessionStorage.removeItem(scopedLastObsKey);
+              localStorage.removeItem(scopedLastObsKey);
+            }
+            if (tenantSlug) {
+              sessionStorage.removeItem(`tq_active_tracking_token_${tenantSlug}`);
+              sessionStorage.removeItem(`tq_active_observer_token_${tenantSlug}`);
+            }
+            sessionStorage.removeItem('tq_active_tracking_token');
+            sessionStorage.removeItem('tq_active_observer_token');
+          }
+        } catch (e) { }
+      }
+      lastActiveTableOrderIdRef.current = null;
+
       setCompletedSpaceSnapshot(reuseSnapshot);
 
       const billPayload = {
@@ -1477,12 +1755,28 @@ export default function App() {
       setBillCompletedModal(billPayload);
       setOrderSuccessModal(null);
       setShowRunningOrderModal(false);
-      persistLastCompletedBill(getActiveStorageTenantSlug(), billPayload, reuseSnapshot);
+      persistLastCompletedBill(activeTenantSlug, billPayload, reuseSnapshot);
+
+      if (cinemaQueueStorageKey) {
+        if (remainingCinemaIds.length > 0) {
+          localStorage.setItem(cinemaQueueStorageKey, JSON.stringify(remainingCinemaIds));
+          const nextOrderId = remainingCinemaIds[0];
+          const activeIdKey = getOrderStorageKey(activeOrderTrack.table_number, resolvedType);
+          if (activeIdKey) localStorage.setItem(activeIdKey, nextOrderId);
+          lastActiveTableOrderIdRef.current = nextOrderId;
+          setActiveOrderId(nextOrderId);
+          setActiveOrderTrack(null);
+          setBillCompletedModal(billPayload);
+          setOrderSuccessModal(null);
+          return;
+        }
+        localStorage.removeItem(cinemaQueueStorageKey);
+      }
+      const tenantSlug = activeTenantSlug;
 
       // Silently clean active table lock & cart so next guest stays isolated, and lock Dine-In page into View-Only mode
       const key = getOrderStorageKey(activeOrderTrack.table_number, resolvedType);
       if (key) localStorage.removeItem(key);
-      const tenantSlug = getActiveStorageTenantSlug();
       if (tenantSlug && numForReuse) {
         const scanKey = buildScopedStorageKey('touchqr_table_scan_time', {
           slug: tenantSlug,
@@ -1508,17 +1802,29 @@ export default function App() {
       }
       setActiveOrderId(null);
       setActiveOrderTrack(null);
-      setCurrentTableNum('');
-      setCurrentTableToken('');
-      setSessionExpired(false);
+      if (canReuseForOrderAgain && reuseSnapshot) {
+        setCurrentTableNum(reuseSnapshot.num);
+        setCurrentSpaceType(reuseSnapshot.type);
+        setCurrentTableToken(reuseSnapshot.token);
+      } else {
+        setCurrentTableNum('');
+        setCurrentTableToken('');
+      }
       setIsPostBillViewOnly(!canReuseForOrderAgain);
+      setSessionExpired(false);
       setAutoKillSeconds(null);
       setCartItems([]);
       setShowCartDrawer(false);
       const pathSlug = getSlugFromUrl();
-      const targetUrl = !canReuseForOrderAgain
-        ? buildViewOnlyUrl()
-        : (pathSlug ? `/${pathSlug}` : (window.location.pathname || '/'));
+      let targetUrl = buildViewOnlyUrl();
+      if (canReuseForOrderAgain && reuseSnapshot) {
+        const reuseParams = new URLSearchParams();
+        reuseParams.set('space_type', reuseSnapshot.type);
+        reuseParams.set('table_num', reuseSnapshot.num);
+        reuseParams.set('tkn', reuseSnapshot.token);
+        const basePath = pathSlug ? `/${pathSlug}` : (window.location.pathname || '/');
+        targetUrl = `${basePath}?${reuseParams.toString()}`;
+      }
       window.history.replaceState({}, '', targetUrl);
       return;
     }
@@ -1543,9 +1849,15 @@ export default function App() {
         ? summaryRounds.find(r => r && String(r.id) !== String(activeOrderTrack.id) && !['cancelled', 'rejected', 'expired'].includes(String(r.status || '').toLowerCase()))
         : null;
       if (fallbackActiveRound?.id) {
+        const spType = activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table';
+        const activeIdKey = getOrderStorageKey(effectiveTableNum, spType);
+        if (activeIdKey) localStorage.setItem(activeIdKey, String(fallbackActiveRound.id));
         setActiveOrderId(String(fallbackActiveRound.id));
         lastActiveTableOrderIdRef.current = String(fallbackActiveRound.id);
       } else {
+        const spType = activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table';
+        const activeIdKey = getOrderStorageKey(effectiveTableNum, spType);
+        if (activeIdKey) localStorage.removeItem(activeIdKey);
         setActiveOrderId(null);
       }
       return;
@@ -1565,12 +1877,16 @@ export default function App() {
 
       if (remainingSec <= 0) {
         // Auto-kill session cleanly after 5 seconds for cancelled/rejected orders
-        const key = getOrderStorageKey(activeOrderTrack.table_number, activeOrderTrack.space_type || currentSpaceType);
-        if (key) localStorage.removeItem(key);
         localStorage.removeItem(timeKey);
+        const tenantSlug = getActiveStorageTenantSlug();
+        const nextCinId = advanceCinemaOrderQueueOnEnd(
+          orderId,
+          activeOrderTrack.table_number || effectiveTableNum || currentTableNum,
+          activeOrderTrack.space_type || currentSpaceType,
+          tenantSlug
+        );
         try {
           const oid = String(activeOrderTrack.id || '');
-          const tenantSlug = getActiveStorageTenantSlug();
           const scopedObsKey = tenantSlug
             ? buildScopedStorageKey('touchqr_observer_token', {
               slug: tenantSlug,
@@ -1591,18 +1907,28 @@ export default function App() {
             sessionStorage.removeItem(`tq_obs_${oid}`);
             localStorage.removeItem(`tq_obs_${oid}`);
           }
-          if (scopedObsKey) localStorage.removeItem(scopedObsKey);
-          if (scopedLastObsKey) {
-            sessionStorage.removeItem(scopedLastObsKey);
-            localStorage.removeItem(scopedLastObsKey);
+          if (!nextCinId) {
+            if (scopedObsKey) localStorage.removeItem(scopedObsKey);
+            if (scopedLastObsKey) {
+              sessionStorage.removeItem(scopedLastObsKey);
+              localStorage.removeItem(scopedLastObsKey);
+            }
+            if (tenantSlug) {
+              sessionStorage.removeItem(`tq_active_tracking_token_${tenantSlug}`);
+              sessionStorage.removeItem(`tq_active_observer_token_${tenantSlug}`);
+            }
+            sessionStorage.removeItem('tq_active_tracking_token');
+            sessionStorage.removeItem('tq_active_observer_token');
           }
-          if (tenantSlug) {
-            sessionStorage.removeItem(`tq_active_tracking_token_${tenantSlug}`);
-            sessionStorage.removeItem(`tq_active_observer_token_${tenantSlug}`);
-          }
-          sessionStorage.removeItem('tq_active_tracking_token');
-          sessionStorage.removeItem('tq_active_observer_token');
         } catch (e) { }
+        if (nextCinId) {
+          setActiveOrderId(nextCinId);
+          setActiveOrderTrack(null);
+          setAutoKillSeconds(null);
+          return;
+        }
+        const key = getOrderStorageKey(activeOrderTrack.table_number, activeOrderTrack.space_type || currentSpaceType);
+        if (key) localStorage.removeItem(key);
         lastActiveTableOrderIdRef.current = null;
         setActiveOrderId(null);
         setActiveOrderTrack(null);
@@ -1631,7 +1957,18 @@ export default function App() {
       restoredTenantOrderRef.current === tenantSlug &&
       restoredOrderSlug === tenantSlug
     );
-    if (!isOrderRestorationComplete || isCounterSpace || cartItems.length > 0 || !effectiveTableNum || sessionExpired || isPostBillViewOnly || isViewOnlyUrl || activeOrderId || lastActiveTableOrderIdRef.current || (activeOrderTrack && ['pending', 'ordered', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(activeOrderTrack.status || '').toLowerCase()))) {
+    const scanTimeKey = (tenantSlug && effectiveTableNum)
+      ? buildScopedStorageKey('touchqr_table_scan_time', {
+        slug: tenantSlug,
+        spaceType: currentSpaceType || initialSpaceInfo.type || 'table',
+        tableNumber: effectiveTableNum
+      })
+      : null;
+
+    if (!isOrderRestorationComplete || isCounterSpace || isCinemaVenue || cartItems.length > 0 || !effectiveTableNum || sessionExpired || isPostBillViewOnly || isViewOnlyUrl || activeOrderId || lastActiveTableOrderIdRef.current || (activeOrderTrack && ['pending', 'ordered', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(activeOrderTrack.status || '').toLowerCase()))) {
+      if (cartItems.length > 0 && scanTimeKey) {
+        try { localStorage.removeItem(scanTimeKey); } catch { }
+      }
       return;
     }
 
@@ -1640,12 +1977,14 @@ export default function App() {
       return;
     }
 
-    const scanTimeKey = buildScopedStorageKey('touchqr_table_scan_time', {
-      slug: tenantSlug,
-      spaceType: currentSpaceType || initialSpaceInfo.type || 'table',
-      tableNumber: effectiveTableNum
-    });
     if (!scanTimeKey) return;
+    if (scanTimeInitializedRef.current !== scanTimeKey) {
+      scanTimeInitializedRef.current = scanTimeKey;
+      const existingScanTs = Number(localStorage.getItem(scanTimeKey));
+      if (!existingScanTs || isNaN(existingScanTs) || (Date.now() - existingScanTs >= 180000)) {
+        localStorage.setItem(scanTimeKey, String(Date.now()));
+      }
+    }
     let scanTime = Number(localStorage.getItem(scanTimeKey));
     if (!scanTime || isNaN(scanTime)) {
       scanTime = Date.now();
@@ -1772,7 +2111,10 @@ export default function App() {
         if (!isCurrentEffect) {
           return;
         }
-        if (trackingExpiredRef.current) {
+        if (activeOrderId && trackingExpiredRef.current) {
+          return;
+        }
+        if (tableAccessBlockedRef.current && !activeOrderId) {
           return;
         }
         let trackRequestFailed = false;
@@ -1781,10 +2123,12 @@ export default function App() {
           let trackingToken = '';
           let trackObserverToken = '';
           try {
-            trackingToken = typeof sessionStorage !== 'undefined'
-              ? (sessionStorage.getItem(`tq_track_${activeOrderId}`) || localStorage.getItem(`tq_track_${activeOrderId}`) || (storageSlug ? sessionStorage.getItem(`tq_active_tracking_token_${storageSlug}`) : '') || '')
-              : '';
             trackObserverToken = readStoredObserverToken(activeOrderId, currentSpaceType || initialSpaceInfo.type || 'table');
+            const activeTrkOrderId = storageSlug && typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`tq_active_tracking_order_${storageSlug}`) : '';
+            const canFallbackActiveTrk = !activeTrkOrderId || String(activeTrkOrderId) === String(activeOrderId) || !trackObserverToken;
+            trackingToken = typeof sessionStorage !== 'undefined'
+              ? (sessionStorage.getItem(`tq_track_${activeOrderId}`) || localStorage.getItem(`tq_track_${activeOrderId}`) || (storageSlug && canFallbackActiveTrk ? sessionStorage.getItem(`tq_active_tracking_token_${storageSlug}`) : '') || '')
+              : '';
             const data = await trackOrderStatus(activeOrderId, currentSlug, trackingToken, trackObserverToken);
             if (!isCurrentEffect) return;
             if (data) {
@@ -1804,14 +2148,19 @@ export default function App() {
                 hasActiveSibling ||
                 (dataRounds.length === 0 && (Number(data.round_number) > 1 || Boolean(data.parent_order_id)))
               );
+              const activeSpType = data.space_type || currentSpaceType || initialSpaceInfo.type || 'table';
               if (isCancelledAddon && effectiveTableNum && !isCounterSpace) {
                 const activeAlt = Array.isArray(dataRounds)
                   ? dataRounds.find(r => r && String(r.id) !== String(data.id) && !['cancelled', 'rejected', 'expired'].includes(String(r.status || '').toLowerCase()))
                   : null;
                 if (activeAlt?.id) {
+                  const spKey = getOrderStorageKey(effectiveTableNum || currentTableNum, activeSpType);
+                  if (spKey) localStorage.setItem(spKey, String(activeAlt.id));
                   setActiveOrderId(String(activeAlt.id));
                   lastActiveTableOrderIdRef.current = String(activeAlt.id);
                 } else {
+                  const spKey = getOrderStorageKey(effectiveTableNum || currentTableNum, activeSpType);
+                  if (spKey) localStorage.removeItem(spKey);
                   setActiveOrderId(null);
                 }
                 // Let table-level sync recover active Round 1
@@ -1820,15 +2169,77 @@ export default function App() {
                   lastActiveTableOrderIdRef.current = String(data.id || activeOrderId);
                 }
                 setActiveOrderTrack(data);
+                // Silently inspect background Cinema concurrent orders on the same seat so completed/cancelled items prune cleanly and switcher badges stay current
+                const activeSeatNum = data.table_number || effectiveTableNum || currentTableNum;
+                const otherCinIds = isCinemaVenue
+                  ? readCinemaOrderQueueIds(activeSeatNum, activeSpType).filter(qId => String(qId) !== String(data.id || activeOrderId))
+                  : [];
+                if (otherCinIds.length > 0 && storageSlug) {
+                  Promise.all(otherCinIds.map(async (qId) => {
+                    try {
+                      const qTok = sessionStorage.getItem(`tq_track_${qId}`) || localStorage.getItem(`tq_track_${qId}`) || '';
+                      if (!qTok) return { qId, remove: false, meta: null };
+                      const qData = await trackOrderStatus(qId, currentSlug, qTok, '');
+                      const qs = String(qData?.status || '').toLowerCase();
+                      const isDone = !qData || ['completed', 'cancelled', 'rejected', 'expired'].includes(qs);
+                      return {
+                        qId,
+                        remove: isDone,
+                        meta: isDone ? null : {
+                          delivery_slot: qData.delivery_slot,
+                          status: qs,
+                          order_number: qData.order_number || qId
+                        }
+                      };
+                    } catch (qErr) {
+                      return { qId, remove: qErr?.status === 410 || qErr?.status === 404, meta: null };
+                    }
+                  })).then((bgResults) => {
+                    if (!isCurrentEffect) return;
+                    const cinKey = buildScopedStorageKey('touchqr_cinema_orders', {
+                      slug: storageSlug,
+                      spaceType: activeSpType,
+                      tableNumber: activeSeatNum
+                    });
+                    const removeSet = new Set(bgResults.filter(r => r.remove).map(r => String(r.qId)));
+                    if (cinKey && removeSet.size > 0) {
+                      const remaining = readCinemaOrderQueueIds(activeSeatNum, activeSpType).filter(id => !removeSet.has(String(id)));
+                      if (remaining.length > 0) localStorage.setItem(cinKey, JSON.stringify(remaining));
+                      else localStorage.removeItem(cinKey);
+                      removeSet.forEach((rmId) => {
+                        try {
+                          sessionStorage.removeItem(`tq_track_${rmId}`);
+                          localStorage.removeItem(`tq_track_${rmId}`);
+                          sessionStorage.removeItem(`tq_obs_${rmId}`);
+                          localStorage.removeItem(`tq_obs_${rmId}`);
+                        } catch { }
+                      });
+                    }
+                    setCinQueueMeta(prev => {
+                      const next = { ...prev, [String(data.id || activeOrderId)]: { delivery_slot: data.delivery_slot, status: dStatus, order_number: data.order_number || data.id } };
+                      bgResults.forEach(r => {
+                        if (r.remove) delete next[String(r.qId)];
+                        else if (r.meta) next[String(r.qId)] = r.meta;
+                      });
+                      return next;
+                    });
+                  }).catch(() => { });
+                } else if (isCinemaVenue) {
+                  setCinQueueMeta(prev => ({
+                    ...prev,
+                    [String(data.id || activeOrderId)]: { delivery_slot: data.delivery_slot, status: dStatus, order_number: data.order_number || data.id }
+                  }));
+                }
                 return;
               }
             }
           } catch (trackErr) {
             if (!isCurrentEffect) return;
-            // Order tracking expired (410) -> purge all stored credentials, stop polling/SSE, and reset active order state
+            // Order tracking expired (410) -> purge all stored credentials, stop polling/SSE, and reset or advance queued cinema order
             if (trackErr?.status === 410 || trackErr?.message?.includes('expired') || trackErr?.error === 'tracking_expired') {
+              const spaceTypeKey = currentSpaceType || initialSpaceInfo.type || 'table';
+              const nextCin410 = advanceCinemaOrderQueueOnEnd(activeOrderId, effectiveTableNum || currentTableNum, spaceTypeKey, storageSlug);
               try {
-                const spaceTypeKey = currentSpaceType || initialSpaceInfo.type || 'table';
                 sessionStorage.removeItem(`tq_track_${activeOrderId}`);
                 localStorage.removeItem(`tq_track_${activeOrderId}`);
                 sessionStorage.removeItem(`tq_obs_${activeOrderId}`);
@@ -1837,51 +2248,74 @@ export default function App() {
                   if (sessionStorage.getItem(`tq_active_tracking_token_${storageSlug}`) === trackingToken) {
                     sessionStorage.removeItem(`tq_active_tracking_token_${storageSlug}`);
                   }
-                  sessionStorage.removeItem(`tq_active_observer_token_${storageSlug}`);
-                  const scopedObsKey = buildScopedStorageKey('touchqr_observer_token', {
-                    slug: storageSlug,
-                    spaceType: spaceTypeKey,
-                    tableNumber: effectiveTableNum || currentTableNum
-                  });
-                  if (scopedObsKey) localStorage.removeItem(scopedObsKey);
-                  const scopedLastObsKey = getObservedOrderStorageKey(spaceTypeKey);
-                  if (scopedLastObsKey) {
-                    sessionStorage.removeItem(scopedLastObsKey);
-                    localStorage.removeItem(scopedLastObsKey);
+                  if (!nextCin410) {
+                    sessionStorage.removeItem(`tq_active_observer_token_${storageSlug}`);
+                    const scopedObsKey = buildScopedStorageKey('touchqr_observer_token', {
+                      slug: storageSlug,
+                      spaceType: spaceTypeKey,
+                      tableNumber: effectiveTableNum || currentTableNum
+                    });
+                    if (scopedObsKey) localStorage.removeItem(scopedObsKey);
+                    const scopedLastObsKey = getObservedOrderStorageKey(spaceTypeKey);
+                    if (scopedLastObsKey) {
+                      sessionStorage.removeItem(scopedLastObsKey);
+                      localStorage.removeItem(scopedLastObsKey);
+                    }
                   }
                 }
-                const expiredKey = getOrderStorageKey(effectiveTableNum || currentTableNum, spaceTypeKey);
-                if (expiredKey) localStorage.removeItem(expiredKey);
+                if (!nextCin410) {
+                  const expiredKey = getOrderStorageKey(effectiveTableNum || currentTableNum, spaceTypeKey);
+                  if (expiredKey) localStorage.removeItem(expiredKey);
+                }
               } catch (e) { }
-              lastActiveTableOrderIdRef.current = null;
-              trackingExpiredRef.current = true;
               if (streamAbort) {
                 try { streamAbort.abort(); } catch { }
               }
+              if (nextCin410) {
+                setActiveOrderId(nextCin410);
+                setActiveOrderTrack(null);
+                return;
+              }
+              lastActiveTableOrderIdRef.current = null;
+              trackingExpiredRef.current = true;
               setActiveOrderId(null);
               setActiveOrderTrack(null);
               return;
             }
             if (trackErr?.status === 401 || trackErr?.status === 403) {
+              const spaceTypeKey = currentSpaceType || initialSpaceInfo.type || 'table';
+              const nextCin401 = advanceCinemaOrderQueueOnEnd(activeOrderId, effectiveTableNum || currentTableNum, spaceTypeKey, storageSlug);
               try {
-                const spaceTypeKey = currentSpaceType || initialSpaceInfo.type || 'table';
                 sessionStorage.removeItem(`tq_track_${activeOrderId}`);
                 localStorage.removeItem(`tq_track_${activeOrderId}`);
                 sessionStorage.removeItem(`tq_obs_${activeOrderId}`);
                 localStorage.removeItem(`tq_obs_${activeOrderId}`);
-                if (storageSlug) {
-                  sessionStorage.removeItem(`tq_active_tracking_token_${storageSlug}`);
-                  sessionStorage.removeItem(`tq_active_observer_token_${storageSlug}`);
-                  const scopedObsKey = buildScopedStorageKey('touchqr_observer_token', {
-                    slug: storageSlug,
-                    spaceType: spaceTypeKey,
-                    tableNumber: effectiveTableNum || currentTableNum
-                  });
-                  if (scopedObsKey) localStorage.removeItem(scopedObsKey);
+                if (storageSlug && !nextCin401) {
+                  if (!nextCin401) {
+                    sessionStorage.removeItem(`tq_active_observer_token_${storageSlug}`);
+                    const scopedObsKey = buildScopedStorageKey('touchqr_observer_token', {
+                      slug: storageSlug,
+                      spaceType: spaceTypeKey,
+                      tableNumber: effectiveTableNum || currentTableNum
+                    });
+                    if (scopedObsKey) localStorage.removeItem(scopedObsKey);
+                    const scopedLastObsKey = getObservedOrderStorageKey(spaceTypeKey);
+                    if (scopedLastObsKey) {
+                      sessionStorage.removeItem(scopedLastObsKey);
+                      localStorage.removeItem(scopedLastObsKey);
+                    }
+                  }
                 }
-                const staleKey = getOrderStorageKey(effectiveTableNum || currentTableNum, spaceTypeKey);
-                if (staleKey) localStorage.removeItem(staleKey);
+                if (!nextCin401) {
+                  const staleKey = getOrderStorageKey(effectiveTableNum || currentTableNum, spaceTypeKey);
+                  if (staleKey) localStorage.removeItem(staleKey);
+                }
               } catch (e) { }
+              if (nextCin401) {
+                setActiveOrderId(nextCin401);
+                setActiveOrderTrack(null);
+                return;
+              }
               lastActiveTableOrderIdRef.current = null;
               setActiveOrderId(null);
               setActiveOrderTrack(null);
@@ -1889,10 +2323,14 @@ export default function App() {
                 return;
               }
             } else if (trackErr?.message?.includes('not found') || trackErr?.status === 404 || String(trackErr).includes('404')) {
+              const prevRoundNum = Number(activeOrderTrack?.round_number) || 1;
+              const prevParentId = activeOrderTrack?.parent_order_id || null;
               setActiveOrderTrack({
                 id: activeOrderId,
                 status: 'cancelled',
-                table_number: effectiveTableNum
+                table_number: effectiveTableNum,
+                ...(prevRoundNum > 1 ? { round_number: prevRoundNum } : {}),
+                ...(prevParentId ? { parent_order_id: prevParentId } : {})
               });
               return;
             } else if (!trackErr?.status || trackErr.status >= 500 || trackErr.isTimeout) {
@@ -1900,7 +2338,7 @@ export default function App() {
             }
           }
         }
-        if (!isCurrentEffect) return;
+        if (!isCurrentEffect || tableAccessBlockedRef.current) return;
         // Multi-device table sync ONLY if table QR code was scanned
         if (effectiveTableNum && !sessionExpired && !isPostBillViewOnly && !isViewOnlyUrl) {
           const effectiveQrToken = currentTableToken || initialSpaceInfo.token || (new URLSearchParams(window.location.search).get('tkn') || '').trim();
@@ -1910,23 +2348,36 @@ export default function App() {
           let trackingToken = '';
           try {
             if (prevTrackedId) {
+              const activeTrkOrdId = storageSlug && typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`tq_active_tracking_order_${storageSlug}`) : '';
+              const canFallbackTrk = !activeTrkOrdId || String(activeTrkOrdId) === String(prevTrackedId) || !observerToken;
               trackingToken =
                 (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`tq_track_${prevTrackedId}`) : '') ||
                 (typeof localStorage !== 'undefined' ? localStorage.getItem(`tq_track_${prevTrackedId}`) : '') ||
-                (storageSlug && typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`tq_active_tracking_token_${storageSlug}`) : '') ||
+                (storageSlug && canFallbackTrk && typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(`tq_active_tracking_token_${storageSlug}`) : '') ||
                 '';
             }
           } catch (e) { }
           if (effectiveQrToken) {
-            const tableData = await fetchActiveTableOrder(
-              currentSlug,
-              effectiveTableNum,
-              effectiveQrToken,
-              targetSpaceType,
-              prevTrackedId,
-              { observerToken, trackingToken }
-            );
-            if (!isCurrentEffect) return;
+            let tableData = null;
+            try {
+              tableData = await fetchActiveTableOrder(
+                currentSlug,
+                effectiveTableNum,
+                effectiveQrToken,
+                targetSpaceType,
+                prevTrackedId,
+                { observerToken, trackingToken }
+              );
+              if (!isCurrentEffect) return;
+            } catch (tableErr) {
+              if (!isCurrentEffect) return;
+              const tableErrCode = String(tableErr?.error || '').toLowerCase();
+              if (tableErr?.status === 403 && ['unauthorized_table_access', 'legacy_qr_deprecated', 'space_inactive', 'restaurant_inactive', 'subscription_expired'].includes(tableErrCode)) {
+                tableAccessBlockedRef.current = true;
+                return;
+              }
+              throw tableErr;
+            }
             if (tableData) {
               if (tableData.session_observer_token) {
                 persistStoredObserverToken(
@@ -2087,8 +2538,9 @@ export default function App() {
 
     // Real-time SSE push stream for cross-device instant updates on Express/persistent hosts
     const startLiveStream = async () => {
-      if (!isCurrentEffect || trackingExpiredRef.current || sessionExpired || isPostBillViewOnly || isViewOnlyUrl) return;
+      if (!isCurrentEffect || (activeOrderId && trackingExpiredRef.current) || tableAccessBlockedRef.current || sessionExpired || isPostBillViewOnly || isViewOnlyUrl) return;
       if (!currentSlug || typeof AbortController === 'undefined') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 
       const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
       const streamQrToken = currentTableToken || initialSpaceInfo.token || (sp ? (sp.get('tkn') || sp.get('token') || sp.get('sig') || '').trim() : '');
@@ -2105,11 +2557,10 @@ export default function App() {
       }
       const streamObserverTok = readStoredObserverToken(trackedKey, streamSpaceType);
       const canAuthOrder = Boolean(activeOrderId && (streamTrackingTok || streamObserverTok));
-      const canAuthTable = Boolean(effectiveTableNum && streamQrToken && streamSpaceType !== 'counter');
+      const canAuthTable = Boolean(effectiveTableNum && streamQrToken && streamSpaceType !== 'counter' && streamSpaceType !== 'cinema_seat');
       if (!canAuthOrder && !canAuthTable) return;
 
       streamAbort = new AbortController();
-      hasLiveStream = true;
       const result = await subscribeOrderLiveStream({
         slug: currentSlug,
         orderId: canAuthOrder ? activeOrderId : '',
@@ -2119,6 +2570,9 @@ export default function App() {
         trackingToken: streamTrackingTok,
         observerToken: streamObserverTok,
         signal: streamAbort.signal,
+        onOpen: () => {
+          if (isCurrentEffect) hasLiveStream = true;
+        },
         onEvent: () => {
           if (isCurrentEffect) runStatusSync();
         }
@@ -2181,8 +2635,21 @@ export default function App() {
   const buildOptimisticOrderTrack = (prev, res, orderItems, fallbackMeta) => {
     const nextRoundItems = Array.isArray(orderItems) ? orderItems : [];
     const primaryId = res.primary_order_id || res.order_id;
-    if (res.is_addon && prev && String(prev.id) === String(primaryId)) {
-      const prevItems = Array.isArray(prev.items) ? prev.items : [];
+    const prevPrimaryId = prev?.session_summary?.rounds?.[0]?.id || prev?.parent_order_id || prev?.id;
+    const matchesPrevSession = Boolean(
+      prev && (
+        String(prev.id) === String(primaryId) ||
+        String(prevPrimaryId) === String(primaryId) ||
+        (prev.session_id && res.session_id && prev.session_id === res.session_id)
+      )
+    );
+    if (res.is_addon && matchesPrevSession) {
+      const prevItems = Array.isArray(prev.session_summary?.items)
+        ? prev.session_summary.items
+        : (Array.isArray(prev.items) ? prev.items : []);
+      const prevBaseSub = Number(prev.session_summary?.subtotal_amount ?? prev.subtotal_amount ?? 0) || 0;
+      const prevBaseTax = Number(prev.session_summary?.tax_amount ?? prev.tax_amount ?? 0) || 0;
+      const prevBaseGrand = Number(prev.session_summary?.grand_total_amount ?? prev.grand_total_amount ?? prev.total_amount ?? 0) || 0;
       const prevRounds = Array.isArray(prev.session_summary?.rounds)
         ? prev.session_summary.rounds
         : (Array.isArray(prev.rounds) ? prev.rounds : [{
@@ -2191,9 +2658,9 @@ export default function App() {
           status: prev.status,
           kitchen_prepared: Number(prev.kitchen_prepared) || 0,
           items: prevItems,
-          subtotal_amount: prev.subtotal_amount || 0,
-          tax_amount: prev.tax_amount || 0,
-          grand_total_amount: prev.grand_total_amount || prev.total_amount || 0
+          subtotal_amount: prevBaseSub,
+          tax_amount: prevBaseTax,
+          grand_total_amount: prevBaseGrand
         }]);
       if (prevRounds.some(r => String(r?.id) === String(res.order_id))) {
         return prev;
@@ -2211,9 +2678,9 @@ export default function App() {
         grand_total_amount: res.grand_total_amount || res.total_amount || 0
       };
       const mergedRounds = [...prevRounds, newRoundEntry];
-      const mergedGrand = (Number(prev.grand_total_amount ?? prev.total_amount ?? 0) || 0) + (Number(res.grand_total_amount ?? res.total_amount ?? 0) || 0);
-      const mergedSub = (Number(prev.subtotal_amount || 0) || 0) + (Number(res.subtotal_amount || 0) || 0);
-      const mergedTax = (Number(prev.tax_amount || 0) || 0) + (Number(res.tax_amount || 0) || 0);
+      const mergedGrand = prevBaseGrand + (Number(res.grand_total_amount ?? res.total_amount ?? 0) || 0);
+      const mergedSub = prevBaseSub + (Number(res.subtotal_amount || 0) || 0);
+      const mergedTax = prevBaseTax + (Number(res.tax_amount || 0) || 0);
       const mergedItems = [...prevItems, ...nextRoundItems];
       return {
         ...prev,
@@ -2253,6 +2720,15 @@ export default function App() {
       order_type: res.order_type || fallbackMeta.orderType,
       token_number: res.token_number || null,
       token_display: res.token_display || null,
+      delivery_slot: res.delivery_slot || 'now',
+      interval_batch_fired: Number(res.interval_batch_fired) === 1 ? 1 : 0,
+      delivery_code: res.delivery_code || null,
+      runner_name: res.runner_name || null,
+      runner_flag: res.runner_flag || null,
+      payment_method: res.payment_method || null,
+      payment_status: res.payment_status || null,
+      payment_reference: res.payment_reference || null,
+      upi_pay_meta: res.upi_pay_meta || prev?.upi_pay_meta || null,
       total_amount: res.total_amount,
       subtotal_amount: res.subtotal_amount,
       tax_amount: res.tax_amount,
@@ -2262,15 +2738,176 @@ export default function App() {
     };
   };
 
+  const hasPgOptGlobal = Boolean(info?.phonepe_pg_enabled);
+  const hasUpiOptGlobal = Boolean(info?.upi_available || (info?.upi_id && String(info.upi_id).trim()));
+  const isCinemaSeatPayCtx = Boolean(isCinemaVenue && !isCounterSpace);
+  const cinPolicyGlobal = String(info?.cinema_payment_mode || 'prepaid_only').toLowerCase();
+  const allowPayLaterGlobal = !isCinemaSeatPayCtx;
+  const resolvedCartPaymentChoice = (() => {
+    if (cinemaPaymentChoice === 'phonepe_pg' && hasPgOptGlobal) return 'phonepe_pg';
+    if (cinemaPaymentChoice === 'upi_direct' && hasUpiOptGlobal) return 'upi_direct';
+    if (cinemaPaymentChoice === 'pay_at_seat' && allowPayLaterGlobal) return 'pay_at_seat';
+    if (isCinemaSeatPayCtx) {
+      if (hasPgOptGlobal) return 'phonepe_pg';
+      if (hasUpiOptGlobal) return 'upi_direct';
+      return '';
+    }
+    return 'pay_at_seat';
+  })();
+  const cleanPrepaidUpiRef = String(upiPrepaidRefInput || '').trim().replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64);
+  const cartPaySubtotal = cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const cartPayIsGst = isFlagEnabled(info?.gst_enabled, false);
+  const cartPayGstRate = Number(info?.gst_rate) > 0 ? Number(info.gst_rate) : 5;
+  const cartPayHalfRate = cartPayGstRate / 200;
+  const cartPayGrandTotal = cartPayIsGst
+    ? Math.round((cartPaySubtotal + Math.round(cartPaySubtotal * cartPayHalfRate * 100) / 100 + Math.round(cartPaySubtotal * cartPayHalfRate * 100) / 100) * 100) / 100
+    : Math.round(cartPaySubtotal * 100) / 100;
+  const cartUpiId = String(info?.upi_id || '').trim();
+  const cartUpiDeepLink = (resolvedCartPaymentChoice === 'upi_direct' && cartUpiId && cartPayGrandTotal > 0)
+    ? `upi://pay?pa=${encodeURIComponent(cartUpiId).replace(/%40/g, '@')}&pn=${encodeURIComponent(String(info?.upi_payee_name || info?.name || 'Merchant').trim())}&am=${cartPayGrandTotal.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Order ${info?.name || ''}`.trim())}`
+    : '';
+
+  useEffect(() => {
+    let active = true;
+    if (!showCartDrawer || resolvedCartPaymentChoice !== 'upi_direct' || !cartUpiDeepLink) {
+      setUpiPrepaidQrUrl('');
+      return undefined;
+    }
+    import('qrcode')
+      .then((QRCode) => QRCode.toDataURL(cartUpiDeepLink, { width: 170, margin: 1 }))
+      .then((url) => { if (active) setUpiPrepaidQrUrl(url); })
+      .catch(() => { if (active) setUpiPrepaidQrUrl(''); });
+    return () => { active = false; };
+  }, [showCartDrawer, resolvedCartPaymentChoice, cartUpiDeepLink]);
+
+  useEffect(() => {
+    if (!showCartDrawer || !hasPgOptGlobal || typeof document === 'undefined' || typeof window === 'undefined') return;
+    if (typeof window.Cashfree === 'function') return;
+    if (document.querySelector('script[src*="sdk.cashfree.com/js/v3/cashfree.js"]')) return;
+    const s = document.createElement('script');
+    s.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+    s.async = true;
+    document.body.appendChild(s);
+  }, [showCartDrawer, hasPgOptGlobal]);
+
+  const finalizePrepaidOrderPlacement = (prepaidOrder, patch = {}) => {
+    if (!prepaidOrder?.order_id) return;
+    const mergedOrder = { ...prepaidOrder, ...patch };
+    const meta = prepaidOrder._spaceMeta || {};
+    const finSlug = String(meta.slug || getActiveStorageTenantSlug() || '').trim().toLowerCase();
+    const finSpaceType = meta.targetSpaceType || currentSpaceType || 'table';
+    const finTable = meta.targetTable || effectiveTableNum || '';
+    const finOrderType = meta.effectiveOrderType || 'dine_in';
+    const submittedItems = Array.isArray(prepaidOrder._submittedItems) ? prepaidOrder._submittedItems : [];
+
+    // When opened from RunningOrderModal or OrderSuccessModal (not Cart checkout), update active tracking in-place without opening Cart Drawer or wiping items
+    if (submittedItems.length === 0) {
+      setActiveOrderTrack(prev => prev && String(prev.id) === String(mergedOrder.order_id)
+        ? { ...prev, ...patch }
+        : prev);
+      setOrderSuccessModal(prev => prev && String(prev.order_id) === String(mergedOrder.order_id)
+        ? { ...prev, ...patch }
+        : prev);
+      setCinemaPrepaidOrder(null);
+      return;
+    }
+
+    if (finSlug) {
+      const storageKey = buildScopedStorageKey('touchqr_active_order_id', {
+        slug: finSlug,
+        spaceType: finSpaceType,
+        tableNumber: finTable
+      });
+      if (storageKey) localStorage.setItem(storageKey, String(mergedOrder.order_id));
+      if (finSpaceType === 'cinema_seat') {
+        const cinQueueKey = buildScopedStorageKey('touchqr_cinema_orders', {
+          slug: finSlug,
+          spaceType: finSpaceType,
+          tableNumber: finTable
+        });
+        if (cinQueueKey) {
+          let existingQueue = [];
+          try {
+            const parsedQ = JSON.parse(localStorage.getItem(cinQueueKey) || '[]');
+            if (Array.isArray(parsedQ)) existingQueue = parsedQ.map(String);
+          } catch { }
+          const nextQueue = [String(mergedOrder.order_id), ...existingQueue.filter(oid => oid !== String(mergedOrder.order_id))].slice(0, 5);
+          localStorage.setItem(cinQueueKey, JSON.stringify(nextQueue));
+        }
+      }
+      persistPlacedOrderObserverKeys(finSlug, finSpaceType, finTable, mergedOrder.order_id, mergedOrder.session_observer_token);
+      const scanKey = buildScopedStorageKey('touchqr_table_scan_time', {
+        slug: finSlug,
+        spaceType: finSpaceType,
+        tableNumber: finTable
+      });
+      if (scanKey) localStorage.removeItem(scanKey);
+    }
+
+    lastActiveTableOrderIdRef.current = String(mergedOrder.order_id);
+    setActiveOrderId(String(mergedOrder.order_id));
+    setActiveOrderTrack(prev => buildOptimisticOrderTrack(prev, mergedOrder, submittedItems, {
+      tableNumber: finTable,
+      spaceType: finSpaceType,
+      orderType: finOrderType
+    }));
+    setLastCompletedBill(null);
+    setBillCompletedModal(null);
+    setCompletedSpaceSnapshot(null);
+    setIsPostBillViewOnly(false);
+    persistLastCompletedBill(finSlug || getActiveStorageTenantSlug(), null);
+    setCinemaPrepaidOrder(null);
+    setOrderSuccessModal(null);
+    setShowRunningOrderModal(false);
+    setShowCartDrawer(true);
+    setPgSuccessAnimating(true);
+    setPlacingOrder(true);
+    setOrderConfirmed(true);
+    if (pgSuccessTimerRef.current) {
+      clearTimeout(pgSuccessTimerRef.current);
+      pgSuccessTimerRef.current = null;
+    }
+    pgSuccessTimerRef.current = setTimeout(() => {
+      pgSuccessTimerRef.current = null;
+      if (submittedItems.length > 0) {
+        setCartItems(prev => subtractSubmittedItems(prev, submittedItems));
+      }
+      setOrderNotesInput('');
+      setDeliverySlotChoice('now');
+      setUpiPrepaidRefInput('');
+      setUpiPrepaidConfirmed(false);
+      setUpiPrepaidQrUrl('');
+      setShowCartDrawer(false);
+      setPgSuccessAnimating(false);
+      setOrderConfirmed(false);
+      setPlacingOrder(false);
+    }, 2200);
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('touchqr_live_orders');
+        bc.postMessage({ type: 'order_created', slug: finSlug || (info && info.slug) || '', order_id: mergedOrder.order_id, ts: Date.now() });
+        bc.close();
+      }
+    } catch { }
+  };
+
   const handleSendDirectOrder = async () => {
     const slug = getSlugFromUrl() || (info && info.slug) || '';
     if (cartItems.length === 0) return;
     if (isPlacingOrderRef.current || placingOrder) return;
     if (nextOfferTransitionMsRef.current && Date.now() >= nextOfferTransitionMsRef.current) {
+      nextOfferTransitionMsRef.current = null;
       loadMenuData(slug, true);
       alert(lang === 'hi'
         ? 'एक सीमित-समय ऑफर अभी अपडेट हुआ है। कृपया कार्ट की जांच करके दोबारा ऑर्डर भेजें।'
         : 'A limited-time offer just updated. Menu refreshed — please review your cart and tap Send Order again.');
+      return;
+    }
+    const directPhoneDigits = String(customerPhoneInput || '').replace(/\D/g, '');
+    if (directPhoneDigits.length > 0 && directPhoneDigits.length < 10) {
+      alert(lang === 'hi'
+        ? 'कृपया पूरा 10-अंकीय मोबाइल नंबर दर्ज करें (या खाली छोड़ दें)।'
+        : 'Please enter all 10 digits of your mobile number or leave it blank.');
       return;
     }
     isPlacingOrderRef.current = true;
@@ -2324,9 +2961,39 @@ export default function App() {
       ...(item.isCombo ? { type: 'combo', includes: item.comboIncludes || '' } : {})
     }));
     const grandTotal = cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
-    const attemptIdempKey = `attempt_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
     const effectiveOrderType = isCounterSpace ? 'takeaway' : ((isCinemaVenue || isHotelVenue) ? 'dine_in' : orderTypeChoice);
     const trimmedNotes = String(orderNotesInput || '').trim().slice(0, 240);
+    const intervalRushAllowed = info?.interval_rush_mode_enabled !== false && info?.permissions?.interval_rush_mode_enabled !== false;
+    const effectiveDeliverySlot = (isCinemaVenue && !isCounterSpace && intervalRushAllowed && deliverySlotChoice === 'interval') ? 'interval' : 'now';
+
+    const resolvedCinemaPaymentIntent = resolvedCartPaymentChoice;
+    const isPrepaidIntentSelected = resolvedCinemaPaymentIntent === 'phonepe_pg' || resolvedCinemaPaymentIntent === 'upi_direct';
+    if (resolvedCinemaPaymentIntent === 'upi_direct' && !upiPrepaidConfirmed && cleanPrepaidUpiRef.length < 4) {
+      alert(lang === 'hi'
+        ? 'कृपया पहले ऊपर UPI से भुगतान करें और "मैंने भुगतान कर दिया है" या UTR नंबर कन्फर्म करें।'
+        : 'Please complete the UPI payment above and confirm or enter your UTR before placing the order.');
+      setPlacingOrder(false);
+      isPlacingOrderRef.current = false;
+      return;
+    }
+    const attemptPayloadSig = JSON.stringify({
+      slug,
+      targetTable,
+      targetSpaceType,
+      effectiveOrderType,
+      effectiveDeliverySlot,
+      resolvedCinemaPaymentIntent,
+      cleanPrepaidUpiRef,
+      trimmedNotes,
+      items: itemsPayload.map(i => [i.dish_id, i.portion_type, i.quantity, (i.modifiers || []).length])
+    });
+    if (activeOrderAttemptKeyRef.current?.sig !== attemptPayloadSig || !activeOrderAttemptKeyRef.current?.key) {
+      activeOrderAttemptKeyRef.current = {
+        sig: attemptPayloadSig,
+        key: `attempt_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`
+      };
+    }
+    const attemptIdempKey = activeOrderAttemptKeyRef.current.key;
 
     const orderPayload = {
       slug,
@@ -2339,6 +3006,9 @@ export default function App() {
       items: itemsPayload,
       total_amount: grandTotal,
       idempotency_key: attemptIdempKey,
+      ...(isCinemaVenue && !isCounterSpace ? { delivery_slot: effectiveDeliverySlot } : {}),
+      ...((isCinemaVenue && !isCounterSpace) || isPrepaidIntentSelected ? { payment_intent: resolvedCinemaPaymentIntent } : {}),
+      ...(resolvedCinemaPaymentIntent === 'upi_direct' && cleanPrepaidUpiRef.length >= 4 ? { payment_reference: cleanPrepaidUpiRef } : {}),
       ...(trimmedNotes ? { notes: trimmedNotes } : {}),
       ...(presenceTokenRef.current ? { presence_token: presenceTokenRef.current } : {})
     };
@@ -2357,6 +3027,9 @@ export default function App() {
         items: itemsPayload,
         total_amount: grandTotal,
         idempotency_key: attemptIdempKey,
+        ...(isCinemaVenue && !isCounterSpace ? { delivery_slot: effectiveDeliverySlot } : {}),
+        ...((isCinemaVenue && !isCounterSpace) || isPrepaidIntentSelected ? { payment_intent: resolvedCinemaPaymentIntent } : {}),
+        ...(resolvedCinemaPaymentIntent === 'upi_direct' && cleanPrepaidUpiRef.length >= 4 ? { payment_reference: cleanPrepaidUpiRef } : {}),
         ...(trimmedNotes ? { notes: trimmedNotes } : {})
       };
       const isLocInit = info?.gps_configured !== undefined ? Boolean(info.gps_configured) : isFlagEnabled(info?.location_initialized, false);
@@ -2393,6 +3066,7 @@ export default function App() {
       const res = await createDirectOrder(orderPayload);
       const storageSlug = String(slug || getActiveStorageTenantSlug() || '').trim().toLowerCase();
 
+      const isAwaitingPgLaunch = res?.payment_status === 'awaiting_pg';
       if (res && res.order_id) {
         if (res.tracking_token) {
           try {
@@ -2400,6 +3074,7 @@ export default function App() {
             localStorage.setItem(`tq_track_${res.order_id}`, res.tracking_token);
             if (storageSlug) {
               sessionStorage.setItem(`tq_active_tracking_token_${storageSlug}`, res.tracking_token);
+              sessionStorage.setItem(`tq_active_tracking_order_${storageSlug}`, String(res.order_id));
             }
           } catch (e) { }
         }
@@ -2416,28 +3091,58 @@ export default function App() {
             }
           } catch (e) { }
         }
-        if (storageSlug) {
-          const storageKey = buildScopedStorageKey('touchqr_active_order_id', {
-            slug: storageSlug,
+        if (!isAwaitingPgLaunch) {
+          if (storageSlug) {
+            const storageKey = buildScopedStorageKey('touchqr_active_order_id', {
+              slug: storageSlug,
+              spaceType: targetSpaceType,
+              tableNumber: targetTable
+            });
+            if (storageKey) localStorage.setItem(storageKey, String(res.order_id));
+            if (targetSpaceType === 'cinema_seat') {
+              const cinQueueKey = buildScopedStorageKey('touchqr_cinema_orders', {
+                slug: storageSlug,
+                spaceType: targetSpaceType,
+                tableNumber: targetTable
+              });
+              if (cinQueueKey) {
+                let existingQueue = [];
+                try {
+                  const parsedQ = JSON.parse(localStorage.getItem(cinQueueKey) || '[]');
+                  if (Array.isArray(parsedQ)) existingQueue = parsedQ.map(String);
+                } catch { }
+                const nextQueue = [String(res.order_id), ...existingQueue.filter(oid => oid !== String(res.order_id))].slice(0, 5);
+                localStorage.setItem(cinQueueKey, JSON.stringify(nextQueue));
+              }
+            }
+            persistPlacedOrderObserverKeys(storageSlug, targetSpaceType, targetTable, res.order_id, res.session_observer_token);
+            const scanKey = buildScopedStorageKey('touchqr_table_scan_time', {
+              slug: storageSlug,
+              spaceType: targetSpaceType,
+              tableNumber: targetTable
+            });
+            if (scanKey) localStorage.removeItem(scanKey);
+          }
+          lastActiveTableOrderIdRef.current = String(res.order_id);
+          setActiveOrderId(String(res.order_id));
+          setActiveOrderTrack(prev => buildOptimisticOrderTrack(prev, res, itemsPayload, {
+            tableNumber: targetTable,
             spaceType: targetSpaceType,
-            tableNumber: targetTable
-          });
-          if (storageKey) localStorage.setItem(storageKey, String(res.order_id));
-          persistPlacedOrderObserverKeys(storageSlug, targetSpaceType, targetTable, res.order_id, res.session_observer_token);
-          const scanKey = buildScopedStorageKey('touchqr_table_scan_time', {
-            slug: storageSlug,
-            spaceType: targetSpaceType,
-            tableNumber: targetTable
-          });
-          if (scanKey) localStorage.removeItem(scanKey);
+            orderType: effectiveOrderType
+          }));
         }
-        lastActiveTableOrderIdRef.current = String(res.order_id);
-        setActiveOrderId(String(res.order_id));
-        setActiveOrderTrack(prev => buildOptimisticOrderTrack(prev, res, itemsPayload, {
-          tableNumber: targetTable,
-          spaceType: targetSpaceType,
-          orderType: effectiveOrderType
-        }));
+      }
+
+      if (isAwaitingPgLaunch) {
+        pendingOrderPayloadRef.current = null;
+        activeOrderAttemptKeyRef.current = { sig: '', key: '' };
+        setCinemaPrepaidOrder({
+          ...res,
+          _autoLaunchPg: true,
+          _submittedItems: itemsPayload,
+          _spaceMeta: { slug, targetTable, targetSpaceType, effectiveOrderType, grandTotal }
+        });
+        return;
       }
 
       setOrderConfirmed(true);
@@ -2454,18 +3159,26 @@ export default function App() {
         }
       } catch { }
       pendingOrderPayloadRef.current = null;
+      activeOrderAttemptKeyRef.current = { sig: '', key: '' };
       await minAnimDelay;
-      if (res?.order_id && lastActiveTableOrderIdRef.current !== String(res.order_id)) {
-        return;
-      }
       const serverSub = Number(res?.subtotal_amount);
       const hasPriceDrift = Number.isFinite(serverSub) && Math.abs(serverSub - grandTotal) >= 0.01;
       if (hasPriceDrift) {
         loadMenuData(slug, true);
       }
-      setOrderSuccessModal(hasPriceDrift ? { ...res, _priceAdjustedFrom: grandTotal } : res);
+      if (!res?.order_id || lastActiveTableOrderIdRef.current === String(res.order_id)) {
+        if (res && res.payment_status === 'awaiting_verification' && !res.payment_reference) {
+          setCinemaPrepaidOrder(res);
+        } else {
+          setOrderSuccessModal(hasPriceDrift ? { ...res, _priceAdjustedFrom: grandTotal } : res);
+        }
+      }
       setCartItems(prev => subtractSubmittedItems(prev, itemsPayload));
       setOrderNotesInput('');
+      setDeliverySlotChoice('now');
+      setUpiPrepaidRefInput('');
+      setUpiPrepaidConfirmed(false);
+      setUpiPrepaidQrUrl('');
       setShowCartDrawer(false);
     } catch (err) {
       const errMsg = String(err.message || '');
@@ -2485,6 +3198,9 @@ export default function App() {
           items: itemsPayload,
           total_amount: grandTotal,
           idempotency_key: attemptIdempKey,
+          ...(isCinemaVenue && !isCounterSpace ? { delivery_slot: effectiveDeliverySlot } : {}),
+          ...((isCinemaVenue && !isCounterSpace) || isPrepaidIntentSelected ? { payment_intent: resolvedCinemaPaymentIntent } : {}),
+          ...(resolvedCinemaPaymentIntent === 'upi_direct' && cleanPrepaidUpiRef.length >= 4 ? { payment_reference: cleanPrepaidUpiRef } : {}),
           ...(trimmedNotes ? { notes: trimmedNotes } : {})
         };
         setPresenceToken(null);
@@ -2498,6 +3214,7 @@ export default function App() {
       if (errCode === 'invalid_presence') {
         setPresenceToken(null);
         presenceTokenRef.current = null;
+        if (err.data) setPresencePolicy(err.data);
         pendingOrderPayloadRef.current = {
           slug,
           table_number: targetTable,
@@ -2509,6 +3226,9 @@ export default function App() {
           items: itemsPayload,
           total_amount: grandTotal,
           idempotency_key: attemptIdempKey,
+          ...(isCinemaVenue && !isCounterSpace ? { delivery_slot: effectiveDeliverySlot } : {}),
+          ...((isCinemaVenue && !isCounterSpace) || isPrepaidIntentSelected ? { payment_intent: resolvedCinemaPaymentIntent } : {}),
+          ...(resolvedCinemaPaymentIntent === 'upi_direct' && cleanPrepaidUpiRef.length >= 4 ? { payment_reference: cleanPrepaidUpiRef } : {}),
           ...(trimmedNotes ? { notes: trimmedNotes } : {})
         };
         openedPresenceModal = true;
@@ -2564,9 +3284,8 @@ export default function App() {
   const executePendingOrderRetry = async (verifiedToken) => {
     const payload = pendingOrderPayloadRef.current;
     if (!payload) return;
-    pendingOrderPayloadRef.current = null;
-
     if (isPlacingOrderRef.current || placingOrder) return;
+    pendingOrderPayloadRef.current = null;
     isPlacingOrderRef.current = true;
     setOrderConfirmed(false);
     setPlacingOrder(true);
@@ -2581,6 +3300,8 @@ export default function App() {
       const res = await createDirectOrder(orderPayloadWithToken);
       const retrySlug = String(payload.slug || getActiveStorageTenantSlug() || '').trim().toLowerCase();
 
+      const isAwaitingPgRetryLaunch = res?.payment_status === 'awaiting_pg';
+      const retrySpaceType = payload.space_type || currentSpaceType || 'table';
       if (res && res.order_id) {
         if (res.tracking_token) {
           try {
@@ -2588,6 +3309,7 @@ export default function App() {
             localStorage.setItem(`tq_track_${res.order_id}`, res.tracking_token);
             if (retrySlug) {
               sessionStorage.setItem(`tq_active_tracking_token_${retrySlug}`, res.tracking_token);
+              sessionStorage.setItem(`tq_active_tracking_order_${retrySlug}`, String(res.order_id));
             }
           } catch (e) { }
         }
@@ -2604,29 +3326,63 @@ export default function App() {
             }
           } catch (e) { }
         }
-        const retrySpaceType = payload.space_type || currentSpaceType || 'table';
-        if (retrySlug) {
-          const storageKey = buildScopedStorageKey('touchqr_active_order_id', {
-            slug: retrySlug,
+        if (!isAwaitingPgRetryLaunch) {
+          if (retrySlug) {
+            const storageKey = buildScopedStorageKey('touchqr_active_order_id', {
+              slug: retrySlug,
+              spaceType: retrySpaceType,
+              tableNumber: payload.table_number
+            });
+            if (storageKey) localStorage.setItem(storageKey, String(res.order_id));
+            if (retrySpaceType === 'cinema_seat') {
+              const cinQueueKey = buildScopedStorageKey('touchqr_cinema_orders', {
+                slug: retrySlug,
+                spaceType: retrySpaceType,
+                tableNumber: payload.table_number
+              });
+              if (cinQueueKey) {
+                let existingQueue = [];
+                try {
+                  const parsedQ = JSON.parse(localStorage.getItem(cinQueueKey) || '[]');
+                  if (Array.isArray(parsedQ)) existingQueue = parsedQ.map(String);
+                } catch { }
+                const nextQueue = [String(res.order_id), ...existingQueue.filter(oid => oid !== String(res.order_id))].slice(0, 5);
+                localStorage.setItem(cinQueueKey, JSON.stringify(nextQueue));
+              }
+            }
+            persistPlacedOrderObserverKeys(retrySlug, retrySpaceType, payload.table_number, res.order_id, res.session_observer_token);
+            const scanKey = buildScopedStorageKey('touchqr_table_scan_time', {
+              slug: retrySlug,
+              spaceType: retrySpaceType,
+              tableNumber: payload.table_number
+            });
+            if (scanKey) localStorage.removeItem(scanKey);
+          }
+          lastActiveTableOrderIdRef.current = String(res.order_id);
+          setActiveOrderId(String(res.order_id));
+          setActiveOrderTrack(prev => buildOptimisticOrderTrack(prev, res, payload.items, {
+            tableNumber: payload.table_number,
             spaceType: retrySpaceType,
-            tableNumber: payload.table_number
-          });
-          if (storageKey) localStorage.setItem(storageKey, String(res.order_id));
-          persistPlacedOrderObserverKeys(retrySlug, retrySpaceType, payload.table_number, res.order_id, res.session_observer_token);
-          const scanKey = buildScopedStorageKey('touchqr_table_scan_time', {
-            slug: retrySlug,
-            spaceType: retrySpaceType,
-            tableNumber: payload.table_number
-          });
-          if (scanKey) localStorage.removeItem(scanKey);
+            orderType: payload.order_type
+          }));
         }
-        lastActiveTableOrderIdRef.current = String(res.order_id);
-        setActiveOrderId(String(res.order_id));
-        setActiveOrderTrack(prev => buildOptimisticOrderTrack(prev, res, payload.items, {
-          tableNumber: payload.table_number,
-          spaceType: retrySpaceType,
-          orderType: payload.order_type
-        }));
+      }
+
+      if (isAwaitingPgRetryLaunch) {
+        activeOrderAttemptKeyRef.current = { sig: '', key: '' };
+        setCinemaPrepaidOrder({
+          ...res,
+          _autoLaunchPg: true,
+          _submittedItems: payload.items,
+          _spaceMeta: {
+            slug: payload.slug,
+            targetTable: payload.table_number,
+            targetSpaceType: retrySpaceType,
+            effectiveOrderType: payload.order_type,
+            grandTotal: payload.total_amount
+          }
+        });
+        return;
       }
 
       setOrderConfirmed(true);
@@ -2642,19 +3398,27 @@ export default function App() {
           bc.close();
         }
       } catch { }
+      activeOrderAttemptKeyRef.current = { sig: '', key: '' };
       await minAnimDelay;
-      if (res?.order_id && lastActiveTableOrderIdRef.current !== String(res.order_id)) {
-        return;
-      }
       const cartSub = payload.items.reduce((sum, it) => sum + ((Number(it.price) || 0) * (Number(it.quantity) || 1)), 0);
       const serverSub = Number(res?.subtotal_amount);
       const hasPriceDrift = Number.isFinite(serverSub) && Math.abs(serverSub - cartSub) >= 0.01;
       if (hasPriceDrift) {
         loadMenuData(payload?.slug || '', true);
       }
-      setOrderSuccessModal(hasPriceDrift ? { ...res, _priceAdjustedFrom: cartSub } : res);
+      if (!res?.order_id || lastActiveTableOrderIdRef.current === String(res.order_id)) {
+        if (res && res.payment_status === 'awaiting_verification' && !res.payment_reference) {
+          setCinemaPrepaidOrder(res);
+        } else {
+          setOrderSuccessModal(hasPriceDrift ? { ...res, _priceAdjustedFrom: cartSub } : res);
+        }
+      }
       setCartItems(prev => subtractSubmittedItems(prev, payload.items));
       setOrderNotesInput('');
+      setDeliverySlotChoice('now');
+      setUpiPrepaidRefInput('');
+      setUpiPrepaidConfirmed(false);
+      setUpiPrepaidQrUrl('');
       setShowCartDrawer(false);
     } catch (err) {
       console.error('[PRESENCE RETRY ORDER ERROR]', err);
@@ -2663,8 +3427,9 @@ export default function App() {
       if (errCode === 'presence_expired' || errCode === 'invalid_presence') {
         setPresenceToken(null);
         presenceTokenRef.current = null;
-        pendingOrderPayloadRef.current = null;
-        alert(errMsg || `${isCinemaVenue ? 'Seat' : isHotelVenue ? 'Room' : 'Table'} presence verification expired or was invalid. Please tap Send Order to verify again.`);
+        if (err.data) setPresencePolicy(err.data);
+        pendingOrderPayloadRef.current = payload;
+        setPresenceModalOpen(true);
       } else {
         alert(errMsg || 'Failed to place order after verification. Please try again.');
       }
@@ -2770,7 +3535,7 @@ export default function App() {
           const scanParam = isNewScanSession ? '1' : '0';
           const spaceQuery = spaceTypeParam ? `&space_type=${encodeURIComponent(spaceTypeParam)}&table_num=${encodeURIComponent(tableNumParam)}` : '';
           const slugQuery = slug ? `slug=${encodeURIComponent(slug)}&` : '';
-          const bundleRes = await fetch(`/api/menu-bundle?${slugQuery}scan=${scanParam}${spaceQuery}`);
+          const bundleRes = await fetch(`/api/menu-bundle?${slugQuery}scan=${scanParam}${spaceQuery}`, { cache: 'no-store' });
           if (bundleRes.ok) {
             const bundle = await bundleRes.json();
             if (bundle && bundle.info) {
@@ -3049,6 +3814,7 @@ export default function App() {
 
       // Route: /:slug/kitchen → Dedicated KDS Screen (slug required)
       const isKitchen = isSlugKitchenPath(path);
+      const isRunner = isSlugRunnerPath(path);
 
       // Legal & Support Routes
       const isPrivacy = path === '/privacy-policy' || path === '/privacy';
@@ -3060,6 +3826,9 @@ export default function App() {
       if (isGenericKitchen || isKitchen) {
         setView('kitchen-kds');
         document.title = 'Kitchen KDS Display System';
+      } else if (isRunner) {
+        setView('cinema-runner');
+        document.title = 'Cinema Seat Runner Dispatch';
       } else if (isPrivacy) {
         setView('privacy-policy');
         document.title = 'TouchQR - Privacy Policy';
@@ -3166,7 +3935,7 @@ export default function App() {
           setView('admin-login');
         }
       } else if (isRootPath) {
-        if (isCustomDomainHost(window.location.hostname)) {
+        if (isCustomDomainHost(window.location.hostname) || getSlugFromUrl()) {
           setView('menu');
           if (info && info.name) {
             document.title = `${info.name} - Digital Menu & Ordering`;
@@ -3607,15 +4376,16 @@ export default function App() {
       const basePrice = Number(d.regular_price ?? d.price ?? d.portion_full_price ?? 0);
       return d.offer_price !== undefined && d.offer_price !== null && d.offer_price !== '' && Number(d.offer_price) >= 0 && Number(d.offer_price) < basePrice;
     });
-    const offerCombos = (combos || []).filter(c => {
+    const combosVisible = info?.filters_visibility?.combo !== false;
+    const offerCombos = combosVisible ? (combos || []).filter(c => {
       const meta = parsedCombosMetaMap.get(c.id);
       if (meta && !meta.isOrderable) return false;
       if (!isFlagEnabled(c.available, true)) return false;
       const basePrice = Number(c.regular_price ?? c.price ?? 0);
       return c.offer_price !== undefined && c.offer_price !== null && c.offer_price !== '' && Number(c.offer_price) >= 0 && Number(c.offer_price) < basePrice;
-    });
+    }) : [];
     return [...offerDishes.map(d => ({ ...d, _type: 'dish' })), ...offerCombos.map(c => ({ ...c, _type: 'combo' }))];
-  }, [dishes, combos, parsedCombosMetaMap]);
+  }, [dishes, combos, parsedCombosMetaMap, info?.filters_visibility?.combo]);
 
   const scrollToCategory = useCallback((catId) => {
     triggerHaptic('light');
@@ -3627,7 +4397,7 @@ export default function App() {
   }, [searchQuery, activeQuickFilter]);
 
   const handleRateUsClick = () => {
-    if (!Boolean(info?.google_reviews_enabled)) return;
+    if (!isFlagEnabled(info?.google_reviews_enabled, false)) return;
 
     const isAiReviewEnabled = info?.ai_review_enabled !== false && info?.ai_review_enabled !== 0 && info?.ai_review_enabled !== '0';
 
@@ -3641,6 +4411,16 @@ export default function App() {
       openSafeExternalUrl(targetUrl);
     }
   };
+
+  const reviewQueryHandledRef = useRef(false);
+  useEffect(() => {
+    if (reviewQueryHandledRef.current || !info || !isFlagEnabled(info?.google_reviews_enabled, false)) return;
+    const params = new URLSearchParams(window.location.search);
+    const wantsReview = params.get('review') === '1' || params.get('open_review') === '1';
+    if (!wantsReview) return;
+    reviewQueryHandledRef.current = true;
+    handleRateUsClick();
+  }, [info]);
 
   const handleLandingAdminLoginSubmit = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
@@ -4172,6 +4952,17 @@ export default function App() {
     );
   }
 
+  // Dedicated Cinema Seat Runner Dispatch View Render
+  if (view === 'cinema-runner') {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<div style={{ padding: '60px 20px', textAlign: 'center', background: '#0B1120', color: '#F8FAFC', minHeight: '100dvh', boxSizing: 'border-box', fontWeight: 800 }}>🏃 Loading Runner Dispatch...</div>}>
+          <StandaloneRunnerPage slug={getSlugFromUrl() || new URLSearchParams(window.location.search).get('slug') || ''} />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
   // Dedicated Auth Exchanging Screen (Prevents 1.5s flash of AdminLogin screen after registration / Cashfree redirect)
   if (view === 'auth-exchanging') {
     return (
@@ -4432,9 +5223,8 @@ export default function App() {
           triggerHaptic('light');
           setShowInfoModal(true);
         }}
-        onCallStaff={(info?.business_type === 'cinema_theatre' || info?.service_model === 'cinema' || info?.service_model === 'seat_service' || currentSpaceType === 'cinema_seat' || currentSpaceType === 'cinema' || String(info?.table_prefix || '').toLowerCase() === 'cinema_seat') ? null : () => setShowServiceModal(true)}
+        onCallStaff={!isCurrentSpacePaused && !(currentTableNum && info && !isTableValid) && isFlagEnabled(info?.permissions?.seat_assistance_enabled, true) && isFlagEnabled(info?.seat_assistance_enabled, true) ? () => setShowServiceModal(true) : null}
         onOpenReviewModal={handleRateUsClick}
-        onOpenAdmin={openAdminPortal}
       />
 
       {/* Inactive / Paused Space Customer Banner */}
@@ -4472,7 +5262,7 @@ export default function App() {
       )}
 
       {/* Live Customer Order Tracker Banner */}
-      {activeOrderTrack && (info?.direct_ordering_enabled !== false && info?.direct_ordering_enabled !== 0) && (() => {
+      {activeOrderTrack && (isCounterSpace || (info?.direct_ordering_enabled !== false && info?.direct_ordering_enabled !== 0)) && (() => {
         const statusRaw = String(activeOrderTrack.status || '').toLowerCase();
         const trackRoundsArr = Array.isArray(activeOrderTrack.session_summary?.rounds)
           ? activeOrderTrack.session_summary.rounds
@@ -4588,13 +5378,18 @@ export default function App() {
                       : isCounter ? (lang === 'hi' ? 'ऑर्डर तैयार है! काउंटर से लें ⚡' : 'Order Ready! Pickup at counter ⚡')
                         : (lang === 'hi' ? 'ऑर्डर तैयार है! टेबल पर आ रहा है 🛎️' : 'Order Ready! Staff bringing to table 🛎️'))
                   : isPreparing
-                    ? (lang === 'hi' ? 'ऑर्डर स्वीकार — तैयार हो रहा है 👨‍🍳' : 'Accepted — Preparing Now 👨‍🍳')
-                    : effectiveStatusRaw === 'pending'
-                      ? (lang === 'hi' ? 'स्वीकृति की प्रतीक्षा में 🟡' : 'Pending Acceptance 🟡')
-                      : (lang === 'hi' ? 'ऑर्डर प्राप्त हुआ 🟢' : 'Order Received 🟢');
+                    ? ((String(activeOrderTrack?.delivery_slot || '').toLowerCase() === 'interval' && Number(activeOrderTrack?.interval_batch_fired) !== 1 && Number(activeOrderTrack?.sent_to_kds) !== 1)
+                      ? (lang === 'hi' ? 'स्वीकृत — इंटरवल बैच के लिए होल्ड ⏸️' : 'Accepted — Held for Interval ⏸️')
+                      : (lang === 'hi' ? 'ऑर्डर स्वीकार — तैयार हो रहा है 👨‍🍳' : 'Accepted — Preparing Now 👨‍🍳'))
+                    : String(activeOrderTrack?.payment_status || '').toLowerCase() === 'awaiting_pg'
+                      ? (lang === 'hi' ? 'ऑनलाइन भुगतान लंबित — पूरा करें 💳' : 'Online Payment Pending 💳')
+                      : effectiveStatusRaw === 'pending'
+                        ? (lang === 'hi' ? 'स्वीकृति की प्रतीक्षा में 🟡' : 'Pending Acceptance 🟡')
+                        : (lang === 'hi' ? 'ऑर्डर प्राप्त हुआ 🟢' : 'Order Received 🟢');
 
         const handleEndTrackingSession = () => {
-          if (isActiveCooking) {
+          const isAwaitingPgOnly = String(activeOrderTrack?.payment_status || '').toLowerCase() === 'awaiting_pg';
+          if (isActiveCooking && !isAwaitingPgOnly) {
             const msg = lang === 'hi'
               ? 'आपका ऑर्डर अभी चल रहा है। क्या आप वाकई लाइव ट्रैकिंग बंद करना चाहते हैं?'
               : 'Your order is still active. Are you sure you want to end live tracking?';
@@ -4602,6 +5397,14 @@ export default function App() {
           }
           triggerHaptic('light');
           const currentSlug = String(getSlugFromUrl() || (info && info.slug) || '').trim().toLowerCase();
+          const nextCinId = activeOrderTrack?.id
+            ? advanceCinemaOrderQueueOnEnd(
+              activeOrderTrack.id,
+              activeOrderTrack.table_number || effectiveTableNum || currentTableNum,
+              activeOrderTrack.space_type || currentSpaceType,
+              currentSlug
+            )
+            : null;
           if (activeOrderTrack?.id) {
             localStorage.removeItem(`touchqr_order_completed_time_${activeOrderTrack.id}`);
             try {
@@ -4610,6 +5413,13 @@ export default function App() {
               sessionStorage.removeItem(`tq_obs_${activeOrderTrack.id}`);
               localStorage.removeItem(`tq_obs_${activeOrderTrack.id}`);
             } catch { }
+          }
+          if (nextCinId) {
+            setPgReturnNotice('');
+            setActiveOrderId(nextCinId);
+            setActiveOrderTrack(null);
+            setAutoKillSeconds(null);
+            return;
           }
           try {
             if (currentSlug) {
@@ -4621,14 +5431,18 @@ export default function App() {
           } catch { }
           const scopedKey = getOrderStorageKey(activeOrderTrack?.table_number, activeOrderTrack?.space_type || currentSpaceType);
           if (scopedKey) localStorage.removeItem(scopedKey);
+          setPgReturnNotice('');
           setActiveOrderId(null);
           setActiveOrderTrack(null);
+          setAutoKillSeconds(null);
+          setShowRunningOrderModal(false);
+          if (isAwaitingPgOnly) {
+            return;
+          }
           setCurrentTableNum('');
           setSessionExpired(true);
-          setAutoKillSeconds(null);
           setCartItems([]);
           setShowCartDrawer(false);
-          setShowRunningOrderModal(false);
           window.history.replaceState({}, '', buildCleanTenantUrl());
         };
 
@@ -4728,6 +5542,11 @@ export default function App() {
                       {activeOrderTrack.round_number && Number(activeOrderTrack.round_number) > 1 && (
                         <span style={{ fontSize: '0.68rem', background: 'rgba(255,255,255,0.16)', padding: '1px 7px', borderRadius: '9999px', fontWeight: 800 }}>
                           {lang === 'hi' ? `राउंड ${activeOrderTrack.round_number}` : `Round ${activeOrderTrack.round_number}`}
+                        </span>
+                      )}
+                      {(String(activeOrderTrack.payment_status || '').toLowerCase() === 'paid' || activeOrderTrack.is_settled === 1 || activeOrderTrack.is_settled === '1' || activeOrderTrack.is_settled === true) && (
+                        <span style={{ fontSize: '0.64rem', background: 'rgba(22, 163, 74, 0.85)', color: '#FFFFFF', padding: '1px 7px', borderRadius: '9999px', fontWeight: 900 }}>
+                          ✓ {lang === 'hi' ? 'भुगतान सफल' : 'PAID'}
                         </span>
                       )}
                     </strong>
@@ -4851,7 +5670,7 @@ export default function App() {
                     borderRadius: '22px',
                     width: '100%',
                     maxWidth: '430px',
-                    maxHeight: '85vh',
+                    maxHeight: '85dvh',
                     display: 'flex',
                     flexDirection: 'column',
                     overflow: 'hidden',
@@ -4909,26 +5728,205 @@ export default function App() {
                   </div>
 
                   <div style={{ padding: '16px 18px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {(() => {
+                      const cinQueueList = isCinema
+                        ? readCinemaOrderQueueIds(activeOrderTrack?.table_number || effectiveTableNum || currentTableNum, activeOrderTrack?.space_type || currentSpaceType)
+                        : [];
+                      if (cinQueueList.length <= 1) return null;
+                      return (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted, #475569)' }}>
+                            {lang === 'hi' ? 'आपके सीट ऑर्डर:' : 'Your Seat Orders:'}
+                          </span>
+                          {cinQueueList.map((qId, qIdx) => {
+                            const selectedId = String(activeOrderId || activeOrderTrack.id);
+                            const isCurrent = String(qId) === selectedId;
+                            const isLoadingTarget = isCurrent && String(activeOrderTrack.id) !== String(qId);
+                            const qMeta = isCurrent && !isLoadingTarget ? activeOrderTrack : cinQueueMeta[String(qId)];
+                            const slotBadge = qMeta?.delivery_slot === 'interval' ? '⏸️ Interval' : (qMeta ? '⚡ Now' : '');
+                            return (
+                              <button
+                                key={qId}
+                                type="button"
+                                onClick={() => {
+                                  setActiveOrderId(String(qId));
+                                }}
+                                style={{
+                                  padding: '3px 9px',
+                                  borderRadius: '9999px',
+                                  border: isCurrent ? '1px solid #D97706' : '1px solid var(--border-light, #CBD5E1)',
+                                  background: isCurrent ? '#FEF3C7' : 'var(--bg-secondary, #F8FAFC)',
+                                  color: isCurrent ? '#92400E' : 'var(--text-dark, #334155)',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 800,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {isLoadingTarget ? `#${qIdx + 1}…` : `#${qIdx + 1}${slotBadge ? ` · ${slotBadge}` : ''}`}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                    {pgReturnNotice && (
+                      <div style={{
+                        padding: '10px 12px',
+                        borderRadius: '12px',
+                        background: '#FEF3C7',
+                        border: '1px solid #F59E0B',
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        color: '#92400E',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px'
+                      }}>
+                        <span>{pgReturnNotice}</span>
+                        <button
+                          type="button"
+                          onClick={() => setPgReturnNotice('')}
+                          style={{ background: 'none', border: 'none', color: '#92400E', fontWeight: 900, cursor: 'pointer' }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    )}
                     <div style={{
                       padding: '10px 12px',
                       borderRadius: '12px',
-                      background: isCancelled ? '#FEF2F2' : '#F0FDF4',
-                      border: `1px solid ${isCancelled ? '#FECACA' : '#BBF7D0'}`,
+                      background: isCancelled ? 'var(--alert-error-bg, #FEF2F2)' : 'var(--alert-success-bg, #F0FDF4)',
+                      border: `1px solid ${isCancelled ? 'var(--alert-error-border, #FECACA)' : 'var(--alert-success-border, #BBF7D0)'}`,
                       fontSize: '0.80rem',
                       fontWeight: 800,
-                      color: isCancelled ? '#991B1B' : '#14532D'
+                      color: isCancelled ? 'var(--alert-error-text, #991B1B)' : 'var(--alert-success-text, #14532D)'
                     }}>
-                      {statusLabel}
+                      {isCinemaVenue && activeOrderId && activeOrderTrack && String(activeOrderTrack.id) !== String(activeOrderId)
+                        ? (lang === 'hi' ? 'चयनित ऑर्डर लोड हो रहा है...' : 'Loading selected order details...')
+                        : statusLabel}
                     </div>
+
+                    {!(isCinemaVenue && activeOrderId && activeOrderTrack && String(activeOrderTrack.id) !== String(activeOrderId)) && (activeOrderTrack?.delivery_slot === 'interval' || activeOrderTrack?.delivery_code || activeOrderTrack?.runner_name || activeOrderTrack?.runner_flag === 'not_at_seat' || activeOrderTrack?.payment_status === 'awaiting_pg' || activeOrderTrack?.payment_status === 'awaiting_verification' || activeOrderTrack?.payment_status === 'paid') && (
+                      <div style={{
+                        padding: '10px 12px',
+                        borderRadius: '12px',
+                        background: 'var(--callout-bg, rgba(245, 158, 11, 0.10))',
+                        border: '1px solid var(--callout-border, rgba(245, 158, 11, 0.35))',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        fontSize: '0.76rem'
+                      }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                          {activeOrderTrack?.delivery_slot === 'interval' && (
+                            <span style={{ fontWeight: 900, color: 'var(--callout-text, #B45309)' }}>
+                              {Number(activeOrderTrack?.interval_batch_fired) === 1
+                                ? (lang === 'hi' ? '🔥 इंटरवल बैच किचन में शुरू!' : '🔥 Interval Batch Fired in Kitchen!')
+                                : (lang === 'hi' ? '⏸️ इंटरवल डिलीवरी शेड्यूल्ड' : '⏸️ Scheduled for Interval Delivery')}
+                            </span>
+                          )}
+                          {activeOrderTrack?.runner_name && (
+                            <span style={{ fontWeight: 800, color: 'var(--text-dark, #1E293B)' }}>
+                              🏃 {isCinema ? (lang === 'hi' ? 'सीट रनर:' : 'Seat Runner:') : (lang === 'hi' ? 'स्टाफ:' : 'Assigned Staff:')} {activeOrderTrack.runner_name}
+                            </span>
+                          )}
+                          {activeOrderTrack?.runner_flag === 'not_at_seat' && (
+                            <span style={{
+                              display: 'inline-block',
+                              marginTop: '2px',
+                              padding: '4px 8px',
+                              borderRadius: '8px',
+                              background: '#FEF2F2',
+                              border: '1px solid #FECACA',
+                              color: '#B91C1C',
+                              fontSize: '0.72rem',
+                              fontWeight: 800
+                            }}>
+                              ⚠️ {lang === 'hi'
+                                ? 'रनर को आप सीट पर नहीं मिले — कृपया अपनी सीट पर रहें या काउंटर से संपर्क करें।'
+                                : 'Runner could not find you at your seat — please stay at your seat or check at the counter.'}
+                            </span>
+                          )}
+                          {activeOrderTrack?.payment_status === 'paid' && (
+                            <span style={{ fontWeight: 900, color: 'var(--alert-success-text, #059669)' }}>
+                              ✓ {lang === 'hi' ? 'ऑनलाइन / प्रीपेड भुगतान पूर्ण' : 'Prepaid Payment Verified'}
+                            </span>
+                          )}
+                          {(activeOrderTrack?.payment_status === 'awaiting_pg' || activeOrderTrack?.payment_status === 'awaiting_verification') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const curSlug = String(getSlugFromUrl() || info?.slug || '').trim().toLowerCase();
+                                const trkTok =
+                                  sessionStorage.getItem(`tq_track_${activeOrderTrack.id}`) ||
+                                  localStorage.getItem(`tq_track_${activeOrderTrack.id}`) ||
+                                  (curSlug ? sessionStorage.getItem(`tq_active_tracking_token_${curSlug}`) : '') ||
+                                  sessionStorage.getItem('tq_active_tracking_token') ||
+                                  '';
+                                setShowRunningOrderModal(false);
+                                setCinemaPrepaidOrder({
+                                  order_id: activeOrderTrack.id,
+                                  order_number: activeOrderTrack.order_number,
+                                  table_number: activeOrderTrack.table_number,
+                                  grand_total_amount: activeOrderTrack.grand_total_amount || activeOrderTrack.total_amount,
+                                  delivery_code: activeOrderTrack.delivery_code,
+                                  payment_method: activeOrderTrack.payment_method,
+                                  payment_status: activeOrderTrack.payment_status,
+                                  payment_reference: activeOrderTrack.payment_reference || '',
+                                  upi_pay_meta: activeOrderTrack.upi_pay_meta || (info?.upi_id ? {
+                                    upi_id: info.upi_id,
+                                    upi_payee_name: info.upi_payee_name || info.name || ''
+                                  } : null),
+                                  tracking_token: trkTok
+                                });
+                              }}
+                              style={{
+                                marginTop: '3px',
+                                alignSelf: 'flex-start',
+                                padding: '5px 10px',
+                                borderRadius: '8px',
+                                border: 'none',
+                                background: '#F59E0B',
+                                color: '#090B10',
+                                fontWeight: 900,
+                                fontSize: '0.72rem',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {(activeOrderTrack?.payment_method === 'phonepe_pg' || activeOrderTrack?.payment_method === 'cashfree_pg')
+                                ? (lang === 'hi' ? '💳 भुगतान पूरा करें' : '💳 Complete Online Payment')
+                                : (lang === 'hi' ? '📲 UPI QR / UTR दर्ज करें' : '📲 View UPI QR / Submit UTR')}
+                            </button>
+                          )}
+                        </div>
+                        {activeOrderTrack?.delivery_code && (
+                          <div style={{
+                            padding: '4px 10px',
+                            borderRadius: '10px',
+                            background: '#0F172A',
+                            color: '#FBBF24',
+                            border: '1px solid rgba(251, 191, 36, 0.4)',
+                            fontWeight: 900,
+                            letterSpacing: '1.5px',
+                            fontSize: '0.82rem'
+                          }}>
+                            🔑 CODE {activeOrderTrack.delivery_code}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {trackNotes && (
                       <div style={{
                         padding: '10px 12px',
                         borderRadius: '12px',
-                        background: '#FFFBEB',
-                        border: '1px solid #FDE68A',
+                        background: 'var(--callout-bg, #FFFBEB)',
+                        border: '1px solid var(--callout-border, #FDE68A)',
                         fontSize: '0.78rem',
-                        color: '#92400E',
+                        color: 'var(--callout-text, #92400E)',
                         fontWeight: 700
                       }}>
                         📝 {lang === 'hi' ? 'किचन नोट:' : 'Kitchen Note:'} {trackNotes}
@@ -4950,7 +5948,7 @@ export default function App() {
                               flexDirection: 'column',
                               gap: '6px'
                             }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '0.72rem', fontWeight: 900, color: '#1D4ED8' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '0.72rem', fontWeight: 900, color: 'var(--accent-round-title, #1D4ED8)' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                                   <span>{lang === 'hi' ? `राउंड ${rMeta.roundNum}` : `Round ${rMeta.roundNum}`}</span>
                                   <span style={{
@@ -4969,7 +5967,7 @@ export default function App() {
                                 <span style={{ color: 'var(--text-muted, #475569)', fontWeight: 700 }}>{trackCurrency}{formatPriceNumber(rnd.grand_total_amount || 0)}</span>
                               </div>
                               {rnd.notes && String(rnd.notes).trim() && (
-                                <div style={{ fontSize: '0.72rem', color: '#92400E', fontWeight: 700 }}>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--callout-text, #92400E)', fontWeight: 700 }}>
                                   📝 {String(rnd.notes).trim()}
                                 </div>
                               )}
@@ -5008,7 +6006,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div style={{ padding: '14px 18px', borderTop: '1px solid var(--border-light, #E2E8F0)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ padding: '14px 18px calc(14px + env(safe-area-inset-bottom, 0px))', borderTop: '1px solid var(--border-light, #E2E8F0)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <button
                       type="button"
                       className="tq-tap"
@@ -5036,7 +6034,7 @@ export default function App() {
                         borderRadius: 'var(--radius-pill)',
                         border: 'none',
                         background: 'transparent',
-                        color: '#DC2626',
+                        color: 'var(--danger-text, #DC2626)',
                         fontSize: '0.76rem',
                         fontWeight: 800,
                         cursor: 'pointer'
@@ -5087,7 +6085,9 @@ export default function App() {
             }}>
               <div style={{ minWidth: 0, flex: '1 1 200px' }}>
                 <strong style={{ fontSize: '0.84rem', display: 'block', lineHeight: 1.3 }}>
-                  🙏 {lang === 'hi' ? 'बिल भुगतान पूर्ण — पधारने के लिए धन्यवाद!' : 'Visit Completed — Thanks for dining with us!'}
+                  {isCinemaVenue
+                    ? (lang === 'hi' ? '🎬 ऑर्डर पूर्ण — मूवी का आनंद लें!' : '🎬 Order Completed — Enjoy the show!')
+                    : (lang === 'hi' ? '🙏 बिल भुगतान पूर्ण — पधारने के लिए धन्यवाद!' : '🙏 Visit Completed — Thanks for dining with us!')}
                 </strong>
                 <span style={{ fontSize: '0.73rem', color: '#D1FAE5', fontWeight: 700, display: 'block', marginTop: '1px' }}>
                   {spaceTxt ? `${spaceTxt} • ` : ''}{lang === 'hi' ? 'भुगतान:' : 'Paid'} {sym}{formatPriceNumber(totalPaid)}
@@ -5100,6 +6100,45 @@ export default function App() {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0, flexWrap: 'wrap' }}>
+                {completedSpaceSnapshot && (
+                  <button
+                    type="button"
+                    className="tq-tap"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      const { num, type, token } = completedSpaceSnapshot;
+                      setCurrentTableNum(num);
+                      setCurrentSpaceType(type);
+                      setCurrentTableToken(token);
+                      setSessionExpired(false);
+                      setIsPostBillViewOnly(false);
+                      setLastCompletedBill(null);
+                      setCompletedSpaceSnapshot(null);
+                      persistLastCompletedBill(getActiveStorageTenantSlug(), null);
+                      try {
+                        const reuseParams = new URLSearchParams();
+                        if (type) reuseParams.set('space_type', type);
+                        if (num) reuseParams.set('table_num', num);
+                        if (token) reuseParams.set('tkn', token);
+                        const slugPart = getSlugFromUrl() || getActiveStorageTenantSlug();
+                        const basePath = slugPart ? `/${slugPart}` : (window.location.pathname || '/');
+                        window.history.replaceState({}, '', `${basePath}?${reuseParams.toString()}`);
+                      } catch { }
+                    }}
+                    style={{
+                      background: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
+                      color: '#090B10',
+                      border: 'none',
+                      borderRadius: '9999px',
+                      padding: '5px 11px',
+                      fontSize: '0.73rem',
+                      fontWeight: 900,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {isCinemaVenue ? (lang === 'hi' ? 'और ऑर्डर करें 🍿' : 'Order More 🍿') : (lang === 'hi' ? 'फिर ऑर्डर करें ⚡' : 'Order Again ⚡')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="tq-tap"
@@ -5117,7 +6156,7 @@ export default function App() {
                 >
                   🧾 {lang === 'hi' ? 'बिल देखें' : 'View Receipt'}
                 </button>
-                {Boolean(info?.google_reviews_enabled) && (
+                {isFlagEnabled(info?.google_reviews_enabled, false) && (
                   <button
                     type="button"
                     className="tq-tap"
@@ -5168,10 +6207,10 @@ export default function App() {
       {/* Quiet Post-Settle View-Only Indicator (remains active if completed banner is dismissed) */}
       {!activeOrderTrack && !sessionExpired && !lastCompletedBill && isPostBillViewOnly && (
         <div style={{
-          background: '#F8FAFC',
-          color: '#475569',
+          background: 'var(--theme-card-bg, #F8FAFC)',
+          color: 'var(--theme-text-muted, #475569)',
           padding: '8px 14px',
-          borderBottom: '1px solid #E2E8F0',
+          borderBottom: '1px solid var(--theme-card-border, #E2E8F0)',
           textAlign: 'center',
           fontSize: '0.76rem',
           fontWeight: 700
@@ -5240,10 +6279,18 @@ export default function App() {
                 : isCounter
                   ? (lang === 'hi' ? 'अमान्य काउंटर QR:' : 'Invalid Counter QR:')
                   : (lang === 'hi' ? 'अमान्य टेबल QR:' : 'Invalid Table QR:'),
-            body: !initialSpaceInfo.isValidTokenShape
+            body: !(currentTableToken ? isValidQrTokenFormat(currentTableToken) : initialSpaceInfo.isValidTokenShape)
               ? (lang === 'hi' ? `यह QR कोड अधूरा या बदला हुआ है। ${scanPrompt} (मेनू केवल देखने के लिए है)।` : `This QR code is incomplete or modified. ${scanPrompt} (Menu in View-Only mode).`)
               : (lang === 'hi' ? `${locationDisplay} पंजीकृत नहीं है। ${scanPrompt} (मेनू केवल देखने के लिए है)।` : `${locationDisplay} is not registered. ${scanPrompt} (Menu in View-Only mode).`),
-            onDismiss: () => setCurrentTableNum('')
+            onDismiss: () => {
+              setCurrentTableNum('');
+              setCurrentTableToken('');
+              try {
+                if (typeof buildCleanTenantUrl === 'function') {
+                  window.history.replaceState({}, '', buildCleanTenantUrl());
+                }
+              } catch { }
+            }
           });
         }
 
@@ -5310,6 +6357,7 @@ export default function App() {
         totalResultsCount={totalMatchingDishesCount}
         filtersVisibility={info?.filters_visibility}
         businessType={info?.business_type}
+        serviceModel={info?.service_model}
         restoType={info?.resto_type}
         foodType={info?.food_type}
         isPureVeg={isPureVegResto}
@@ -5329,6 +6377,7 @@ export default function App() {
         }}
         hasCombos={combos.length > 0 && info?.filters_visibility?.combo !== false}
         businessType={info?.business_type}
+        serviceModel={info?.service_model}
         restoType={info?.resto_type}
       />
 
@@ -5591,6 +6640,11 @@ export default function App() {
                     {allOfferItems.slice(0, 10).map((item, idx) => {
                       const regularPrice = item._type === 'combo' ? (item.regular_price || item.price) : (item.regular_price || item.price || item.portion_full_price);
                       const offerPrice = item.offer_price;
+                      const offerDietType = isPureVegResto
+                        ? 'veg'
+                        : (item._type === 'combo'
+                          ? ((parsedCombosMetaMap.get(item.id) || resolveComboMeta(item, dishMapById))?.dietType || 'veg')
+                          : normalizeDishDietType(item.type));
                       return (
                         <div
                           key={`offer-${item._type}-${item.id}-${idx}`}
@@ -5620,7 +6674,7 @@ export default function App() {
                                 maxWidth: 'calc(100% - 12px)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                                 zIndex: 2
                               }}>
-                                {item.offer_badge}
+                                {stripBadgeEmojis(item.offer_badge)}
                               </span>
                             )}
                             {item.image ? (
@@ -5642,20 +6696,23 @@ export default function App() {
                                 {item._type === 'combo' ? '🍱' : '🍽️'}
                               </div>
                             )}
-                            <p style={{
-                              margin: '0 0 4px 0', fontSize: '0.74rem', fontWeight: 700,
-                              color: 'var(--text-dark)', lineHeight: 1.2,
-                              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
-                            }}>
-                              {item.name}
-                            </p>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', margin: '0 0 4px 0', minWidth: 0 }}>
+                              <DietBadgeIcon dietType={offerDietType} lang={lang} size={14} />
+                              <p style={{
+                                margin: 0, fontSize: '0.80rem', fontWeight: 800,
+                                color: 'var(--text-dark)', lineHeight: 1.2,
+                                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0
+                              }}>
+                                {item.name}
+                              </p>
+                            </div>
                           </div>
 
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginTop: '6px', gap: '6px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
                               <span style={{
-                                fontSize: '0.92rem',
-                                fontWeight: 900,
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
                                 color: 'var(--theme-price-color, var(--primary-emerald, #059669))',
                                 whiteSpace: 'nowrap',
                                 lineHeight: 1.15
@@ -5893,7 +6950,6 @@ export default function App() {
                   marginBottom: '6px', paddingBottom: '2px'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontSize: '1rem' }}>{comboTerms.icon}</span>
                     <h2 style={{ margin: 0, fontSize: '0.88rem', fontWeight: 800, color: 'var(--text-dark)' }}>
                       {lang === 'hi' ? comboTerms.sectionHi : comboTerms.sectionEn}
                     </h2>
@@ -5905,7 +6961,7 @@ export default function App() {
                   </div>
                   {selectedCategory !== 'combos-section' && (
                     <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#059669' }}>
-                      Swipe 👉
+                      Swipe →
                     </span>
                   )}
                 </div>
@@ -5935,10 +6991,6 @@ export default function App() {
                     const comparePrice = originalTotal > effectivePrice ? originalTotal : regularPrice;
 
                     const comboDietType = isPureVegResto ? 'veg' : (comboMeta?.dietType || 'veg');
-                    const isVeg = comboDietType === 'veg';
-                    const isEgg = comboDietType === 'egg';
-                    const comboDotColor = isVeg ? '#16A34A' : (isEgg ? '#D97706' : '#DC2626');
-                    const comboDotTitle = isVeg ? 'Veg' : (isEgg ? 'Contains Egg' : 'Non-Veg');
 
                     {/* Combo Card Container */ }
                     return (
@@ -5946,8 +6998,8 @@ export default function App() {
                         key={combo.id}
                         onClick={() => setSelectedComboModal(combo)}
                         style={{
-                          minWidth: selectedCategory === 'combos-section' ? 'min(280px, 100%)' : 'min(230px, 76vw)',
-                          maxWidth: selectedCategory === 'combos-section' ? '100%' : '250px',
+                          minWidth: selectedCategory === 'combos-section' ? 'min(280px, 100%)' : 'min(268px, 82vw)',
+                          maxWidth: selectedCategory === 'combos-section' ? '100%' : '295px',
                           flex: selectedCategory === 'combos-section' ? '1 1 260px' : '0 0 auto',
                           scrollSnapAlign: 'start',
                           background: 'var(--theme-card-bg, var(--bg-card, #FFFFFF))',
@@ -5982,30 +7034,10 @@ export default function App() {
                           </div>
 
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                              <span
-                                title={comboDotTitle}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  width: '11px',
-                                  height: '11px',
-                                  border: `1.5px solid ${comboDotColor}`,
-                                  borderRadius: '2.5px',
-                                  padding: '1px',
-                                  flexShrink: 0
-                                }}
-                              >
-                                <span style={{
-                                  width: '4px',
-                                  height: '4px',
-                                  borderRadius: '50%',
-                                  background: comboDotColor
-                                }} />
-                              </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <DietBadgeIcon dietType={comboDietType} lang={lang} size={14} />
                               <h4 style={{
-                                margin: 0, fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-dark)',
+                                margin: 0, fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-dark)',
                                 whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
                               }}>
                                 {combo.name}
@@ -6020,8 +7052,8 @@ export default function App() {
                             </p>
                             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginTop: '3px' }}>
                               <span style={{
-                                fontSize: '0.92rem',
-                                fontWeight: 900,
+                                fontSize: '0.82rem',
+                                fontWeight: 700,
                                 color: 'var(--theme-price-color, var(--primary-emerald, #059669))',
                                 whiteSpace: 'nowrap',
                                 lineHeight: 1.15
@@ -6051,7 +7083,7 @@ export default function App() {
                                   lineHeight: 1.1,
                                   letterSpacing: '0.02em'
                                 }}>
-                                  {combo.offer_badge || `${Math.round(((comparePrice - effectivePrice) / comparePrice) * 100)}% OFF`}
+                                  {stripBadgeEmojis(combo.offer_badge) || `${Math.round(((comparePrice - effectivePrice) / comparePrice) * 100)}% OFF`}
                                 </span>
                               )}
                             </div>
@@ -6251,8 +7283,8 @@ export default function App() {
                 ) : (
                   <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, 100%), 1fr))',
-                    gap: '12px'
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(min(155px, 100%), 1fr))',
+                    gap: '10px'
                   }}>
                     {group.items.map((dish) => (
                       <DishCard
@@ -6288,7 +7320,8 @@ export default function App() {
           maxWidth: '440px'
         }}>
           {(() => {
-            const isAddon = !isCounterSpace && Boolean((activeOrderId || lastActiveTableOrderIdRef.current) && activeOrderTrack && ['pending', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(activeOrderTrack.status || '').toLowerCase()));
+            const isCinemaSeatCart = isCinemaVenue && !isCounterSpace && (currentSpaceType === 'cinema_seat' || currentSpaceType === 'cinema');
+            const isAddon = !isCounterSpace && !isCinemaSeatCart && Boolean((activeOrderId || lastActiveTableOrderIdRef.current) && activeOrderTrack && ['pending', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(activeOrderTrack.status || '').toLowerCase()));
             const nextRound = (Number(activeOrderTrack?.current_round) || Number(activeOrderTrack?.round_number) || 1) + 1;
             return (
               <button
@@ -6325,8 +7358,10 @@ export default function App() {
                         const sym = getCurrencySymbol(info?.currency_symbol);
                         const subtotal = cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
                         const isGst = isFlagEnabled(info?.gst_enabled, false);
-                        const cgst = isGst ? Math.round(subtotal * 0.025 * 100) / 100 : 0;
-                        const sgst = isGst ? Math.round(subtotal * 0.025 * 100) / 100 : 0;
+                        const gstRateNum = Number(info?.gst_rate) > 0 ? Number(info.gst_rate) : 5;
+                        const halfRate = gstRateNum / 200;
+                        const cgst = isGst ? Math.round(subtotal * halfRate * 100) / 100 : 0;
+                        const sgst = isGst ? Math.round(subtotal * halfRate * 100) / 100 : 0;
                         const grandTotal = isGst ? Math.round((subtotal + cgst + sgst) * 100) / 100 : subtotal;
                         return `${sym}${formatPriceNumber(grandTotal)}`;
                       })()}
@@ -6358,7 +7393,7 @@ export default function App() {
       )}
 
       {/* 🛎️ Service Request Modal & Toast */}
-      {showServiceModal && !isCounterSpace && !(info?.show_waiter_call === false || info?.show_waiter_call === 0 || info?.show_waiter_call === '0') && !(info?.business_type === 'cinema_theatre' || info?.service_model === 'cinema' || info?.service_model === 'seat_service' || currentSpaceType === 'cinema_seat' || currentSpaceType === 'cinema' || String(info?.table_prefix || '').toLowerCase() === 'cinema_seat') && (() => {
+      {showServiceModal && !isCounterSpace && !(info?.permissions?.seat_assistance_enabled === false || info?.permissions?.seat_assistance_enabled === 0 || info?.permissions?.seat_assistance_enabled === '0' || String(info?.permissions?.seat_assistance_enabled).toLowerCase() === 'false') && !(info?.seat_assistance_enabled === false || info?.seat_assistance_enabled === 0 || info?.seat_assistance_enabled === '0' || String(info?.seat_assistance_enabled).toLowerCase() === 'false') && !(info?.show_waiter_call === false || info?.show_waiter_call === 0 || info?.show_waiter_call === '0') && (() => {
         const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
         const resolvedCallToken = currentTableToken || initialSpaceInfo.token || (sp ? (sp.get('tkn') || sp.get('token') || sp.get('sig') || '').trim() : '');
         return (
@@ -6416,16 +7451,42 @@ export default function App() {
             const basePath = pathSlug ? `/${pathSlug}` : (window.location.pathname || '/');
             window.history.replaceState({}, '', `${basePath}?${params.toString()}`);
           }}
-          onOpenReview={Boolean(info?.google_reviews_enabled) ? handleRateUsClick : undefined}
+          onOpenReview={isFlagEnabled(info?.google_reviews_enabled, false) ? handleRateUsClick : undefined}
           onClose={() => setBillCompletedModal(null)}
         />
       )}
 
       {/* 🌟 Smart AI Google Review Booster Modal */}
-      {showReviewModal && Boolean(info?.google_reviews_enabled) && (
+      {showReviewModal && isFlagEnabled(info?.google_reviews_enabled, false) && (
         <CustomerReviewModal
           info={info}
           lang={lang}
+          spaceLabel={(() => {
+            if (effectiveTableNum) {
+              return `${getDynamicSpaceLabel()} ${effectiveTableNum}`.trim();
+            }
+            const snap = completedSpaceSnapshot;
+            const bill = billCompletedModal || lastCompletedBill;
+            const billTs = bill?.completed_at ? new Date(bill.completed_at).getTime()
+              : (bill?.created_at ? new Date(bill.created_at).getTime() : Date.now());
+            const isRecent = Number.isFinite(billTs) && (Date.now() - billTs) <= 2 * 60 * 60 * 1000;
+            if (snap?.tableNum && isRecent) {
+              return `${snap.spaceLabel || getDynamicSpaceLabel()} ${snap.tableNum}`.trim();
+            }
+            return '';
+          })()}
+          orderedItems={(() => {
+            const bill = billCompletedModal || lastCompletedBill;
+            const rounds = Array.isArray(bill?.rounds) ? bill.rounds : [];
+            const names = [];
+            rounds.forEach((r) => {
+              (r?.items || []).forEach((it) => {
+                const n = String(it?.name || it?.dish_name || '').trim();
+                if (n && !names.includes(n)) names.push(n);
+              });
+            });
+            return names.slice(0, 5);
+          })()}
           onClose={() => setShowReviewModal(false)}
         />
       )}
@@ -6497,14 +7558,17 @@ export default function App() {
           }}
         >
           {(() => {
-            const isAddon = !isCounterSpace && Boolean((activeOrderId || lastActiveTableOrderIdRef.current) && activeOrderTrack && ['pending', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(activeOrderTrack.status || '').toLowerCase()));
+            const isCinemaSeatCart = isCinemaVenue && !isCounterSpace && (currentSpaceType === 'cinema_seat' || currentSpaceType === 'cinema');
+            const isAddon = !isCounterSpace && !isCinemaSeatCart && Boolean((activeOrderId || lastActiveTableOrderIdRef.current) && activeOrderTrack && ['pending', 'accepted', 'kitchen', 'preparing', 'ready', 'served'].includes(String(activeOrderTrack.status || '').toLowerCase()));
             const nextRound = (Number(activeOrderTrack?.current_round) || Number(activeOrderTrack?.round_number) || 1) + 1;
             const sym = getCurrencySymbol(info?.currency_symbol);
             const cartTotal = cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
             const subtotal = cartTotal;
             const isGst = isFlagEnabled(info?.gst_enabled, false);
-            const cgst = isGst ? Math.round(subtotal * 0.025 * 100) / 100 : 0;
-            const sgst = isGst ? Math.round(subtotal * 0.025 * 100) / 100 : 0;
+            const gstRate = Number(info?.gst_rate) > 0 ? Number(info.gst_rate) : 5;
+            const halfRate = gstRate / 200;
+            const cgst = isGst ? Math.round(subtotal * halfRate * 100) / 100 : 0;
+            const sgst = isGst ? Math.round(subtotal * halfRate * 100) / 100 : 0;
             const grandTotal = isGst ? Math.round((subtotal + cgst + sgst) * 100) / 100 : subtotal;
             const totalItemCount = cartItems.reduce((acc, i) => acc + i.quantity, 0);
 
@@ -6549,9 +7613,10 @@ export default function App() {
                           ? (lang === 'hi' ? `🛒 राउंड ${nextRound} (अतिरिक्त आइटम)` : `🛒 Round ${nextRound} (Add-on Items)`)
                           : (lang === 'hi' ? `🛒 मेरे ऑर्डर आइटम (${totalItemCount})` : `🛒 My Order Items (${totalItemCount})`)}
                       </strong>
-                      {isAddon && (
-                        <span style={{ fontSize: '0.74rem', color: '#059669', fontWeight: 800 }}>
-                          {lang === 'hi' ? 'सक्रिय सत्र:' : 'Active Session:'} {getDynamicSpaceLabel() || (isHotelVenue ? `${lang === 'hi' ? 'रूम' : 'Room'} ${effectiveTableNum || '101'}` : isCinemaVenue ? `${lang === 'hi' ? 'सीट' : 'Seat'} ${effectiveTableNum || '1'}` : isCounterSpace ? (lang === 'hi' ? 'काउंटर' : 'Counter') : `${lang === 'hi' ? 'टेबल' : 'Table'} ${effectiveTableNum || '1'}`)}
+                      {(isAddon || effectiveTableNum) && (
+                        <span style={{ fontSize: '0.72rem', color: isAddon ? '#059669' : 'var(--text-muted, #64748B)', fontWeight: 800 }}>
+                          {isAddon ? (lang === 'hi' ? 'सक्रिय सत्र: ' : 'Active Session: ') : ''}
+                          {getDynamicSpaceLabel() || (isHotelVenue ? `${lang === 'hi' ? 'रूम' : 'Room'} ${effectiveTableNum || '101'}` : isCinemaVenue ? `${lang === 'hi' ? 'सीट' : 'Seat'} ${effectiveTableNum || '1'}` : isCounterSpace ? (lang === 'hi' ? 'काउंटर' : 'Counter') : `${lang === 'hi' ? 'टेबल' : 'Table'} ${effectiveTableNum || '1'}`)}
                         </span>
                       )}
                     </div>
@@ -6563,7 +7628,7 @@ export default function App() {
                           aria-label={lang === 'hi' ? 'कार्ट खाली करें' : 'Clear cart'}
                           style={{
                             background: 'var(--bg-secondary, #F1F5F9)',
-                            color: '#DC2626',
+                            color: 'var(--danger-text, #DC2626)',
                             border: '1px solid var(--border-light, #E2E8F0)',
                             borderRadius: '9999px',
                             padding: '5px 10px',
@@ -6783,51 +7848,51 @@ export default function App() {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                           {isCounterSpace ? (
                             <div style={{
-                              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.18) 100%)',
-                              border: '1.5px solid #059669',
-                              borderRadius: '12px',
-                              padding: '8px 12px',
+                              background: 'rgba(16, 185, 129, 0.10)',
+                              border: '1px solid rgba(5, 150, 105, 0.4)',
+                              borderRadius: '10px',
+                              padding: '6px 10px',
                               display: 'flex',
                               alignItems: 'center',
-                              gap: '10px'
+                              gap: '8px',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              color: 'var(--text-dark, #0F172A)'
                             }}>
-                              <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>⚡</span>
-                              <div style={{ flex: 1 }}>
-                                <strong style={{ fontSize: '0.82rem', color: 'var(--text-dark, #0F172A)', display: 'block' }}>{lang === 'hi' ? 'टेकअवे काउंटर पिकअप' : 'Takeaway Counter Pickup'}</strong>
-                                <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 600 }}>{lang === 'hi' ? 'खाना पैक किया जाएगा और आपको पिकअप टोकन मिलेगा।' : 'Food will be packed. A Pickup Token will be assigned.'}</span>
-                              </div>
+                              <span>⚡</span>
+                              <span>{lang === 'hi' ? 'काउंटर पिकअप — पैकिंग के बाद पिकअप टोकन मिलेगा' : 'Counter Pickup — Pickup token assigned after packing'}</span>
                             </div>
                           ) : isCinemaVenue ? (
                             <div style={{
-                              background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.12) 0%, rgba(14, 165, 233, 0.18) 100%)',
-                              border: '1.5px solid #0284C7',
-                              borderRadius: '12px',
-                              padding: '8px 12px',
+                              background: 'var(--callout-bg, rgba(56, 189, 248, 0.10))',
+                              border: '1px solid var(--callout-border, rgba(2, 132, 199, 0.35))',
+                              borderRadius: '10px',
+                              padding: '6px 10px',
                               display: 'flex',
                               alignItems: 'center',
-                              gap: '10px'
+                              gap: '8px',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              color: 'var(--callout-text, #0369A1)'
                             }}>
-                              <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>🎬</span>
-                              <div style={{ flex: 1 }}>
-                                <strong style={{ fontSize: '0.82rem', color: 'var(--text-dark, #0F172A)', display: 'block' }}>{lang === 'hi' ? 'सीट पर फूड डिलीवरी' : 'In-Seat Food Delivery'}</strong>
-                                <span style={{ fontSize: '0.72rem', color: '#0284C7', fontWeight: 600 }}>{lang === 'hi' ? 'खाना सीधे आपकी सिनेमा सीट पर पहुंचाया जाएगा' : 'Food will be delivered directly to your cinema seat'}</span>
-                              </div>
+                              <span>🎬</span>
+                              <span>{lang === 'hi' ? 'सीट डिलीवरी — ऑर्डर सीधे आपकी सिनेमा सीट पर आएगा' : 'In-Seat Delivery — Delivered straight to your cinema seat'}</span>
                             </div>
                           ) : isHotelVenue ? (
                             <div style={{
-                              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(217, 119, 6, 0.18) 100%)',
-                              border: '1.5px solid #D97706',
-                              borderRadius: '12px',
-                              padding: '8px 12px',
+                              background: 'var(--callout-bg, rgba(245, 158, 11, 0.10))',
+                              border: '1px solid var(--callout-border, rgba(217, 119, 6, 0.35))',
+                              borderRadius: '10px',
+                              padding: '6px 10px',
                               display: 'flex',
                               alignItems: 'center',
-                              gap: '10px'
+                              gap: '8px',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              color: 'var(--callout-text, #B45309)'
                             }}>
-                              <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>🏨</span>
-                              <div style={{ flex: 1 }}>
-                                <strong style={{ fontSize: '0.82rem', color: 'var(--text-dark, #0F172A)', display: 'block' }}>{lang === 'hi' ? 'इन-रूम डाइनिंग सेवा' : 'In-Room Dining Service'}</strong>
-                                <span style={{ fontSize: '0.72rem', color: '#B45309', fontWeight: 600 }}>{lang === 'hi' ? 'खाना सीधे आपके गेस्ट रूम तक पहुंचाया जाएगा' : 'Food will be delivered directly to your guest room'}</span>
-                              </div>
+                              <span>🏨</span>
+                              <span>{lang === 'hi' ? 'इन-रूम डाइनिंग — सीधे आपके रूम के दरवाज़े तक' : 'In-Room Dining — Delivered straight to your room door'}</span>
                             </div>
                           ) : (
                             <>
@@ -6892,12 +7957,12 @@ export default function App() {
 
                               {orderTypeChoice === 'takeaway' && (
                                 <div style={{
-                                  background: '#FFFBEB',
-                                  border: '1px solid #FDE68A',
+                                  background: 'var(--callout-bg, #FFFBEB)',
+                                  border: '1px solid var(--callout-border, #FDE68A)',
                                   borderRadius: '10px',
                                   padding: '6px 10px',
                                   fontSize: '0.74rem',
-                                  color: '#92400E',
+                                  color: 'var(--callout-text, #92400E)',
                                   display: 'flex',
                                   alignItems: 'center',
                                   gap: '6px'
@@ -6910,260 +7975,501 @@ export default function App() {
                           )}
                         </div>
 
-                        {/* Customer Information (Table, Name, Mobile) - Locked for Add-on Rounds */}
+                        {/* Customer Information (Name, Mobile, and Space input only if not scanned) - Locked for Add-on Rounds */}
                         {!isAddon && (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                              <div style={{ flex: '1 1 130px', minWidth: 0 }}>
-                                <label style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            {!effectiveTableNum && (
+                              <div>
+                                <label style={{ fontSize: '0.70rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>
                                   {(() => {
                                     const activeType = (currentSpaceType || String(info?.table_prefix || 'table')).toLowerCase();
-                                    const isCounter = activeType === 'counter' || String(effectiveTableNum || '').toLowerCase().includes('counter');
-                                    const isCin = activeType === 'cinema_seat' || activeType === 'cinema' || String(effectiveTableNum || '').toLowerCase().includes('screen') || String(effectiveTableNum || '').toLowerCase().includes('seat');
-                                    const isRoom = activeType === 'room' || String(effectiveTableNum || '').toLowerCase().includes('room');
-                                    const isCabin = activeType === 'cabin' || String(effectiveTableNum || '').toLowerCase().includes('cabin');
-                                    const isVip = activeType === 'vip' || String(effectiveTableNum || '').toLowerCase().includes('vip');
-                                    if (isCounter) {
-                                      return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन किया गया काउंटर 🔒' : 'SCANNED COUNTER 🔒') : (lang === 'hi' ? 'काउंटर' : 'COUNTER');
-                                    }
-                                    if (isCin) {
-                                      return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन की गई सीट 🔒' : 'SCANNED SEAT 🔒') : (lang === 'hi' ? 'सीट' : 'SEAT');
-                                    }
-                                    if (isRoom) {
-                                      return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन किया गया रूम 🔒' : 'SCANNED ROOM 🔒') : (lang === 'hi' ? 'रूम' : 'ROOM');
-                                    }
-                                    if (isCabin) {
-                                      return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन किया गया केबिन 🔒' : 'SCANNED CABIN 🔒') : (lang === 'hi' ? 'केबिन' : 'CABIN');
-                                    }
-                                    if (isVip) {
-                                      return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन किया गया VIP लाउंज 🔒' : 'SCANNED VIP LOUNGE 🔒') : 'VIP';
-                                    }
-                                    return getDynamicSpaceLabel() ? (lang === 'hi' ? 'स्कैन की गई टेबल 🔒' : 'SCANNED TABLE 🔒') : (lang === 'hi' ? 'टेबल' : 'TABLE');
+                                    const isCounter = isCounterSpace || activeType === 'counter';
+                                    const isCin = isCinemaVenue && !isCounter;
+                                    const isRoom = !isCin && !isCounter && (isHotelVenue || activeType === 'room');
+                                    const isCabin = activeType === 'cabin';
+                                    const isVip = activeType === 'vip';
+                                    if (isCounter) return lang === 'hi' ? 'काउंटर' : 'COUNTER';
+                                    if (isCin) return lang === 'hi' ? 'सीट' : 'SEAT';
+                                    if (isRoom) return lang === 'hi' ? 'रूम' : 'ROOM';
+                                    if (isCabin) return lang === 'hi' ? 'केबिन' : 'CABIN';
+                                    if (isVip) return 'VIP';
+                                    return lang === 'hi' ? 'टेबल' : 'TABLE';
                                   })()}
                                 </label>
                                 <input
                                   type="text"
-                                  value={getDynamicSpaceLabel() || orderTableInput}
-                                  onChange={(e) => {
-                                    if (!effectiveTableNum) {
-                                      setOrderTableInput(e.target.value);
-                                    }
-                                  }}
-                                  readOnly={Boolean(effectiveTableNum)}
+                                  value={orderTableInput}
+                                  onChange={(e) => setOrderTableInput(e.target.value)}
                                   placeholder="e.g. 1"
                                   style={{
                                     width: '100%',
-                                    padding: '8px 12px',
+                                    padding: '7px 10px',
                                     borderRadius: '10px',
                                     border: '1.5px solid var(--border-light, #CBD5E1)',
                                     fontSize: '0.82rem',
                                     boxSizing: 'border-box',
                                     fontWeight: 800,
-                                    background: effectiveTableNum ? 'var(--bg-secondary, #F1F5F9)' : 'var(--theme-input-bg, #FFFFFF)',
-                                    color: 'var(--text-dark, #0F172A)',
-                                    cursor: effectiveTableNum ? 'not-allowed' : 'text'
+                                    background: 'var(--theme-input-bg, #FFFFFF)',
+                                    color: 'var(--text-dark, #0F172A)'
                                   }}
                                 />
                               </div>
-                              <div style={{ flex: '1.2 1 150px', minWidth: 0 }}>
-                                <label style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>YOUR NAME (OPTIONAL)</label>
+                            )}
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                              <div style={{ minWidth: 0 }}>
+                                <label style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>
+                                  {lang === 'hi' ? 'नाम (वैकल्पिक)' : 'NAME (OPTIONAL)'}
+                                </label>
                                 <input
                                   type="text"
                                   value={customerNameInput}
                                   onChange={(e) => setCustomerNameInput(e.target.value)}
                                   placeholder="e.g. Rahul"
-                                  style={{ width: '100%', padding: '8px 12px', borderRadius: '10px', border: '1.5px solid var(--border-light, #CBD5E1)', fontSize: '0.86rem', boxSizing: 'border-box', background: 'var(--theme-input-bg, #FFFFFF)', color: 'var(--text-dark, #0F172A)' }}
+                                  style={{ width: '100%', padding: '7px 10px', borderRadius: '10px', border: '1.5px solid var(--border-light, #CBD5E1)', fontSize: '0.82rem', boxSizing: 'border-box', background: 'var(--theme-input-bg, #FFFFFF)', color: 'var(--text-dark, #0F172A)' }}
+                                />
+                              </div>
+                              <div style={{ minWidth: 0 }}>
+                                <label style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>
+                                  📞 {lang === 'hi' ? 'मोबाइल (वैकल्पिक)' : 'MOBILE (OPTIONAL)'}
+                                </label>
+                                <input
+                                  type="tel"
+                                  maxLength="10"
+                                  value={customerPhoneInput}
+                                  onChange={(e) => setCustomerPhoneInput(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                  placeholder="9876543210"
+                                  style={{ width: '100%', padding: '7px 10px', borderRadius: '10px', border: customerPhoneInput && customerPhoneInput.length < 10 ? '1.5px solid #F59E0B' : '1.5px solid var(--border-light, #CBD5E1)', fontSize: '0.82rem', boxSizing: 'border-box', background: 'var(--theme-input-bg, #FFFFFF)', color: 'var(--text-dark, #0F172A)' }}
                                 />
                               </div>
                             </div>
-
-                            {/* 📞 Customer Mobile Number Input Field */}
-                            <div>
-                              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>
-                                📞 MOBILE NUMBER (OPTIONAL)
-                              </label>
-                              <input
-                                type="tel"
-                                maxLength="10"
-                                value={customerPhoneInput}
-                                onChange={(e) => setCustomerPhoneInput(e.target.value.replace(/\D/g, ''))}
-                                placeholder="e.g. 9876543210"
-                                style={{ width: '100%', padding: '8px 12px', borderRadius: '10px', border: '1.5px solid var(--border-light, #CBD5E1)', fontSize: '0.86rem', boxSizing: 'border-box', background: 'var(--theme-input-bg, #FFFFFF)', color: 'var(--text-dark, #0F172A)' }}
-                              />
-                            </div>
+                            {customerPhoneInput && customerPhoneInput.length > 0 && customerPhoneInput.length < 10 && (
+                              <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#D97706' }}>
+                                {lang === 'hi' ? 'कृपया पूरा 10-अंकीय मोबाइल नंबर दर्ज करें (या खाली छोड़ दें)' : 'Enter all 10 digits or leave blank'}
+                              </div>
+                            )}
                           </div>
                         )}
 
-                        {/* 📝 Cooking / Kitchen Instructions (Available on all rounds) */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <label style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)' }}>
-                              📝 {lang === 'hi' ? 'किचन / पैकिंग निर्देश (वैकल्पिक)' : 'COOKING / KITCHEN NOTES (OPTIONAL)'}
-                            </label>
-                            {orderNotesInput.length > 0 && (
-                              <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 700 }}>
-                                {orderNotesInput.length}/240
-                              </span>
-                            )}
-                          </div>
+                        {/* 🎬 Cinema Delivery Timing (Now vs Interval Rush Batch) */}
+                        {isCinemaVenue && !isCounterSpace && (info?.interval_rush_mode_enabled !== false && info?.permissions?.interval_rush_mode_enabled !== false) && (() => {
+                          const scrMatch = String(effectiveTableNum || currentTableNum || '').match(/^(?:S|Screen\s*)(\d+)/i);
+                          const scrNum = scrMatch ? Number(scrMatch[1]) : null;
+                          const activeShow = Array.isArray(info?.cinema_roster?.shows)
+                            ? info.cinema_roster.shows.find(s => !scrNum || Number(s.screen_number) === scrNum)
+                            : null;
+                          return (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)' }}>
+                                🎬 {lang === 'hi' ? 'डिलीवरी का समय चुनें' : 'WHEN DO YOU WANT IT AT YOUR SEAT?'}
+                              </label>
+                              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                                {[
+                                  {
+                                    id: 'now',
+                                    title: lang === 'hi' ? '⚡ अभी डिलीवर करें' : '⚡ Deliver Now',
+                                    sub: lang === 'hi' ? 'तुरंत सीट पर लाएं' : 'Prepare immediately'
+                                  },
+                                  {
+                                    id: 'interval',
+                                    title: lang === 'hi' ? '⏸️ इंटरवल में लाएं' : '⏸️ At Interval',
+                                    sub: activeShow
+                                      ? `🎬 ${activeShow.movie_title} · ${activeShow.interval_at}`
+                                      : (lang === 'hi' ? 'गरम इंटरवल बैच में' : 'Fresh during intermission')
+                                  }
+                                ].map((opt) => {
+                                  const active = deliverySlotChoice === opt.id;
+                                  return (
+                                    <button
+                                      key={opt.id}
+                                      type="button"
+                                      className="tq-tap"
+                                      onClick={() => { triggerHaptic('light'); setDeliverySlotChoice(opt.id); }}
+                                      style={{
+                                        padding: '8px 10px',
+                                        borderRadius: '11px',
+                                        border: active ? '1.5px solid var(--theme-primary, #F59E0B)' : '1px solid var(--border-light, #CBD5E1)',
+                                        background: active ? 'var(--theme-nav-active, #064E3B)' : 'var(--bg-secondary, #F8FAFC)',
+                                        color: active ? 'var(--theme-nav-active-text, #FFFFFF)' : 'var(--text-dark, #0F172A)',
+                                        textAlign: 'left',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: '2px'
+                                      }}
+                                    >
+                                      <span style={{ fontSize: '0.76rem', fontWeight: 900 }}>{opt.title}</span>
+                                      <span style={{ fontSize: '0.66rem', opacity: active ? 0.9 : 0.72, fontWeight: 600 }}>{opt.sub}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })()}
 
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                            {(() => {
-                              const biz = String(info?.business_type || info?.resto_type || '').toLowerCase();
-                              const isBakeryOrSweet = ['bakery_confectionery', 'sweet_shop', 'mithai'].includes(biz);
-                              const isBeverageOrCafe = ['cafe_coffee', 'juice_beverage', 'ice_cream', 'tea_stall'].includes(biz);
-                              const presetList = lang === 'hi'
-                                ? (isBakeryOrSweet
-                                  ? ['गिफ्ट पैकिंग', 'कम मीठा', 'नैपकिन/चम्मच दें', 'ताज़ा पैक करें']
-                                  : isBeverageOrCafe
-                                    ? ['कम चीनी', 'कम बर्फ', 'बिना चीनी', 'अलग से पैक करें']
-                                    : ['कम तीखा', 'बिना प्याज-लहसुन', 'अतिरिक्त चटनी', 'चम्मच/कटलरी दें'])
-                                : (isBakeryOrSweet
-                                  ? ['Gift Packing', 'Less Sweet', 'Add Cutlery/Napkins', 'Pack Fresh']
-                                  : isBeverageOrCafe
-                                    ? ['Less Sugar', 'Less Ice', 'No Sugar', 'Pack Separately']
-                                    : ['Less Spicy', 'No Onion/Garlic', 'Extra Chutney', 'Send Cutlery']);
+                        {/* 💳 Payment Options (All Spaces: Online PG / Merchant UPI / Pay Later) */}
+                        {isDirectOrderingActive && (hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx) && (() => {
+                          const payLaterTitle = isCinemaSeatPayCtx
+                            ? (lang === 'hi' ? '🪑 सीट पर भुगतान' : '🪑 Pay at Seat')
+                            : isCounterSpace
+                              ? (lang === 'hi' ? '🏪 काउंटर पर भुगतान' : '🏪 Pay at Counter')
+                              : (lang === 'hi' ? '💵 बाद में / कैश' : '💵 Pay Later / Cash');
+                          const payLaterSub = isCinemaSeatPayCtx
+                            ? (lang === 'hi' ? 'डिलीवरी पर कैश/कार्ड' : 'Pay runner on delivery')
+                            : isCounterSpace
+                              ? (lang === 'hi' ? 'काउंटर पर भुगतान करें' : 'Cash or QR at counter')
+                              : (lang === 'hi' ? 'बिल पर भुगतान करें' : 'Pay on final bill');
+                          const opts = [];
+                          if (hasPgOptGlobal) {
+                            opts.push({
+                              id: 'phonepe_pg',
+                              title: lang === 'hi' ? '💳 PhonePe / ऑनलाइन पे' : '💳 Pay via PhonePe',
+                              sub: lang === 'hi' ? 'UPI, कार्ड, वॉलेट (PhonePe)' : 'UPI, Cards, Wallets'
+                            });
+                          }
+                          if (hasUpiOptGlobal && !isCinemaSeatPayCtx) {
+                            opts.push({
+                              id: 'upi_direct',
+                              title: lang === 'hi' ? '📲 UPI से पे करें' : '📲 Pay via UPI',
+                              sub: lang === 'hi' ? 'GPay / PhonePe / QR' : 'Scan QR or open UPI app'
+                            });
+                          }
+                          if (allowPayLaterGlobal) {
+                            opts.push({
+                              id: 'pay_at_seat',
+                              title: payLaterTitle,
+                              sub: payLaterSub
+                            });
+                          }
+                          if (opts.length === 0) {
+                            if (!isCinemaSeatPayCtx) return null;
+                            return (
+                              <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'var(--callout-bg, #FEF3C7)', border: '1px solid var(--callout-border, #F59E0B)', color: 'var(--callout-text, #92400E)', fontSize: '0.76rem', fontWeight: 700 }}>
+                                {lang === 'hi'
+                                  ? '⚠️ इस सिनेमा में अभी ऑनलाइन / UPI पेमेंट सेट नहीं है। कृपया काउंटर से ऑर्डर करें।'
+                                  : '⚠️ Online / UPI payment is not configured for this cinema yet. Please order at the concession counter.'}
+                              </div>
+                            );
+                          }
 
-                              return presetList.map((chip) => {
-                                const currentParts = orderNotesInput
-                                  .split(',')
-                                  .map((s) => s.trim())
-                                  .filter(Boolean);
-                                const isSelected = currentParts.some((p) => p.toLowerCase() === chip.toLowerCase());
-                                return (
+                          return (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)' }}>
+                                💳 {lang === 'hi' ? 'भुगतान विकल्प चुनें' : 'PAYMENT METHOD'}
+                              </label>
+                              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(opts.length, 3)}, 1fr)`, gap: '6px' }}>
+                                {opts.map((opt) => {
+                                  const selected = resolvedCartPaymentChoice === opt.id;
+                                  return (
+                                    <button
+                                      key={opt.id}
+                                      type="button"
+                                      className="tq-tap"
+                                      onClick={() => {
+                                        triggerHaptic('light');
+                                        setCinemaPaymentChoice(opt.id);
+                                        if (opt.id !== 'upi_direct') {
+                                          setUpiPrepaidConfirmed(false);
+                                        }
+                                      }}
+                                      style={{
+                                        padding: '8px 8px',
+                                        borderRadius: '10px',
+                                        border: selected ? '1.5px solid var(--theme-primary, #F59E0B)' : '1px solid var(--border-light, #CBD5E1)',
+                                        background: selected ? 'var(--theme-nav-active, #064E3B)' : 'var(--bg-secondary, #F8FAFC)',
+                                        color: selected ? 'var(--theme-nav-active-text, #FFFFFF)' : 'var(--text-dark, #0F172A)',
+                                        textAlign: 'left',
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: '2px'
+                                      }}
+                                    >
+                                      <span style={{ fontSize: '0.74rem', fontWeight: 900 }}>{opt.title}</span>
+                                      <span style={{ fontSize: '0.64rem', opacity: selected ? 0.9 : 0.72, fontWeight: 600 }}>{opt.sub}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              {resolvedCartPaymentChoice === 'upi_direct' && (
+                                <div style={{
+                                  background: 'var(--callout-bg, #FFFBEB)',
+                                  border: '1.5px solid var(--callout-border, #FDE68A)',
+                                  borderRadius: '12px',
+                                  padding: '10px 12px',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '8px'
+                                }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                                    {upiPrepaidQrUrl && (
+                                      <img
+                                        src={upiPrepaidQrUrl}
+                                        alt="Merchant UPI QR"
+                                        style={{ width: '88px', height: '88px', borderRadius: '8px', background: '#FFFFFF', padding: '4px', border: '1px solid #E2E8F0', flexShrink: 0 }}
+                                      />
+                                    )}
+                                    <div style={{ flex: 1, minWidth: '160px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                      <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--callout-text, #92400E)' }}>
+                                        {lang === 'hi'
+                                          ? `पहले ${sym}${formatPriceNumber(cartPayGrandTotal)} UPI से पे करें, फिर नीचे ऑर्डर कन्फर्म करें:`
+                                          : `Pay ${sym}${formatPriceNumber(cartPayGrandTotal)} via UPI first, then confirm below:`}
+                                      </div>
+                                      {cartUpiId && (
+                                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted, #64748B)', fontWeight: 700, wordBreak: 'break-all' }}>
+                                          UPI ID: {cartUpiId}
+                                        </div>
+                                      )}
+                                      {cartUpiDeepLink && (
+                                        <a
+                                          href={cartUpiDeepLink}
+                                          style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: '6px',
+                                            padding: '7px 10px',
+                                            borderRadius: '8px',
+                                            background: '#0F172A',
+                                            color: '#FFFFFF',
+                                            fontSize: '0.74rem',
+                                            fontWeight: 800,
+                                            textDecoration: 'none',
+                                            width: 'fit-content'
+                                          }}
+                                        >
+                                          📲 {lang === 'hi' ? 'UPI ऐप खोलें' : 'Open UPI App'}
+                                        </a>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <input
+                                    type="text"
+                                    maxLength={64}
+                                    value={upiPrepaidRefInput}
+                                    onChange={(e) => setUpiPrepaidRefInput(e.target.value)}
+                                    placeholder={lang === 'hi' ? 'UTR / ट्रांजैक्शन रेफरेंस (जैसे 412345678901)' : 'Enter UTR / Transaction ID (4+ chars)'}
+                                    style={{
+                                      width: '100%',
+                                      padding: '8px 10px',
+                                      borderRadius: '8px',
+                                      border: '1px solid var(--border-light, #CBD5E1)',
+                                      fontSize: '0.84rem',
+                                      boxSizing: 'border-box',
+                                      background: 'var(--theme-input-bg, #FFFFFF)',
+                                      color: 'var(--text-dark, #0F172A)'
+                                    }}
+                                  />
+
                                   <button
-                                    key={chip}
                                     type="button"
-                                    className="tq-tap"
                                     onClick={() => {
                                       triggerHaptic('light');
-                                      if (isSelected) {
-                                        setOrderNotesInput(currentParts.filter((p) => p.toLowerCase() !== chip.toLowerCase()).join(', '));
-                                      } else {
-                                        const next = [...currentParts, chip].join(', ').slice(0, 240);
-                                        setOrderNotesInput(next);
-                                      }
+                                      setUpiPrepaidConfirmed(prev => !prev);
                                     }}
                                     style={{
-                                      padding: '4px 9px',
-                                      borderRadius: '9999px',
-                                      border: isSelected
-                                        ? '1.5px solid var(--theme-primary, #10B981)'
-                                        : '1px solid var(--border-light, #CBD5E1)',
-                                      background: isSelected
-                                        ? 'var(--theme-nav-active, #064E3B)'
-                                        : 'var(--bg-secondary, #F8FAFC)',
-                                      color: isSelected
-                                        ? 'var(--theme-nav-active-text, #FFFFFF)'
-                                        : 'var(--text-dark, #334155)',
-                                      fontSize: '0.70rem',
-                                      fontWeight: 700,
+                                      width: '100%',
+                                      padding: '8px 10px',
+                                      borderRadius: '8px',
+                                      border: upiPrepaidConfirmed ? '1.5px solid var(--alert-success-border, #16A34A)' : '1px solid var(--border-light, #CBD5E1)',
+                                      background: upiPrepaidConfirmed ? 'var(--alert-success-bg, #DCFCE7)' : 'var(--theme-input-bg, #FFFFFF)',
+                                      color: upiPrepaidConfirmed ? 'var(--alert-success-text, #166534)' : 'var(--text-dark, #334155)',
+                                      fontSize: '0.76rem',
+                                      fontWeight: 800,
                                       cursor: 'pointer',
-                                      lineHeight: 1.3
+                                      textAlign: 'left',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '8px'
                                     }}
                                   >
-                                    {isSelected ? '✓ ' : '+ '}{chip}
+                                    <span>{upiPrepaidConfirmed ? '✅' : '⬜'}</span>
+                                    <span>
+                                      {lang === 'hi'
+                                        ? `मैंने ${sym}${formatPriceNumber(cartPayGrandTotal)} का UPI पेमेंट पूरा कर दिया है`
+                                        : `I have completed ${sym}${formatPriceNumber(cartPayGrandTotal)} UPI payment`}
+                                    </span>
                                   </button>
-                                );
-                              });
-                            })()}
-                          </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
 
-                          <textarea
-                            rows={2}
-                            maxLength={240}
-                            value={orderNotesInput}
-                            onChange={(e) => setOrderNotesInput(e.target.value)}
-                            placeholder={lang === 'hi'
-                              ? 'जैसे: कम नमक/चीनी, बच्चों के लिए हल्का, या पैकिंग निर्देश...'
-                              : 'e.g. Less oil/sugar, mild for kids, or packing request...'}
+                        {/* 📝 Cooking / Kitchen Instructions (Collapsible to keep Cart sleek) */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          <button
+                            type="button"
+                            onClick={() => { triggerHaptic('light'); setShowCartNotes(prev => !prev); }}
                             style={{
                               width: '100%',
-                              padding: '8px 12px',
+                              padding: '7px 10px',
                               borderRadius: '10px',
-                              border: '1.5px solid var(--border-light, #CBD5E1)',
-                              fontSize: '1rem',
-                              lineHeight: 1.35,
-                              resize: 'none',
-                              fontFamily: 'inherit',
-                              boxSizing: 'border-box',
-                              background: 'var(--theme-input-bg, #FFFFFF)',
-                              color: 'var(--text-dark, #0F172A)'
+                              border: '1px dashed var(--border-light, #CBD5E1)',
+                              background: 'var(--bg-secondary, #F8FAFC)',
+                              color: 'var(--text-dark, #334155)',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '6px'
                             }}
-                          />
+                          >
+                            <span>📝 {lang === 'hi' ? 'किचन / पैकिंग निर्देश जोड़ें (वैकल्पिक)' : 'Add cooking / packing note (optional)'}</span>
+                            <span style={{ fontSize: '0.70rem', color: 'var(--text-muted)' }}>
+                              {orderNotesInput.length > 0 ? `${orderNotesInput.length}/240 ` : ''}{(showCartNotes || orderNotesInput.trim().length > 0) ? '▲' : '＋'}
+                            </span>
+                          </button>
+
+                          {(showCartNotes || orderNotesInput.trim().length > 0) && (
+                            <>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                {(() => {
+                                  const biz = String(info?.business_type || info?.resto_type || '').toLowerCase();
+                                  const isBakeryOrSweet = ['bakery_confectionery', 'sweet_shop', 'mithai'].includes(biz);
+                                  const isBeverageOrCafe = ['cafe_coffee', 'juice_beverage', 'ice_cream', 'tea_stall'].includes(biz);
+                                  const presetList = lang === 'hi'
+                                    ? (isCinemaVenue
+                                      ? ['एक्स्ट्रा बटर', 'चीज़ डिप', 'पेरी-पेरी', 'बिना बर्फ', 'गरम रखें']
+                                      : isBakeryOrSweet
+                                        ? ['गिफ्ट पैकिंग', 'कम मीठा', 'नैपकिन/चम्मच दें', 'ताज़ा पैक करें']
+                                        : isBeverageOrCafe
+                                          ? ['कम चीनी', 'कम बर्फ', 'बिना चीनी', 'अलग से पैक करें']
+                                          : ['कम तीखा', 'बिना प्याज-लहसुन', 'अतिरिक्त चटनी', 'चम्मच/कटलरी दें'])
+                                    : (isCinemaVenue
+                                      ? ['Extra Butter', 'Cheese Dip', 'Peri-Peri', 'No Ice', 'Keep Hot']
+                                      : isBakeryOrSweet
+                                        ? ['Gift Packing', 'Less Sweet', 'Add Cutlery/Napkins', 'Pack Fresh']
+                                        : isBeverageOrCafe
+                                          ? ['Less Sugar', 'Less Ice', 'No Sugar', 'Pack Separately']
+                                          : ['Less Spicy', 'No Onion/Garlic', 'Extra Chutney', 'Send Cutlery']);
+
+                                  return presetList.map((chip) => {
+                                    const currentParts = orderNotesInput
+                                      .split(',')
+                                      .map((s) => s.trim())
+                                      .filter(Boolean);
+                                    const isSelected = currentParts.some((p) => p.toLowerCase() === chip.toLowerCase());
+                                    return (
+                                      <button
+                                        key={chip}
+                                        type="button"
+                                        className="tq-tap"
+                                        onClick={() => {
+                                          triggerHaptic('light');
+                                          if (isSelected) {
+                                            setOrderNotesInput(currentParts.filter((p) => p.toLowerCase() !== chip.toLowerCase()).join(', '));
+                                          } else {
+                                            const next = [...currentParts, chip].join(', ').slice(0, 240);
+                                            setOrderNotesInput(next);
+                                          }
+                                        }}
+                                        style={{
+                                          padding: '4px 9px',
+                                          borderRadius: '9999px',
+                                          border: isSelected
+                                            ? '1.5px solid var(--theme-primary, #10B981)'
+                                            : '1px solid var(--border-light, #CBD5E1)',
+                                          background: isSelected
+                                            ? 'var(--theme-nav-active, #064E3B)'
+                                            : 'var(--bg-secondary, #F8FAFC)',
+                                          color: isSelected
+                                            ? 'var(--theme-nav-active-text, #FFFFFF)'
+                                            : 'var(--text-dark, #334155)',
+                                          fontSize: '0.70rem',
+                                          fontWeight: 700,
+                                          cursor: 'pointer',
+                                          lineHeight: 1.3
+                                        }}
+                                      >
+                                        {isSelected ? '✓ ' : '+ '}{chip}
+                                      </button>
+                                    );
+                                  });
+                                })()}
+                              </div>
+
+                              <textarea
+                                rows={2}
+                                maxLength={240}
+                                value={orderNotesInput}
+                                onChange={(e) => setOrderNotesInput(e.target.value)}
+                                placeholder={lang === 'hi'
+                                  ? 'जैसे: कम नमक/चीनी, बच्चों के लिए हल्का, या पैकिंग निर्देश...'
+                                  : 'e.g. Less oil/sugar, mild for kids, or packing request...'}
+                                style={{
+                                  width: '100%',
+                                  padding: '8px 12px',
+                                  borderRadius: '10px',
+                                  border: '1.5px solid var(--border-light, #CBD5E1)',
+                                  fontSize: '1rem',
+                                  lineHeight: 1.35,
+                                  resize: 'none',
+                                  fontFamily: 'inherit',
+                                  boxSizing: 'border-box',
+                                  background: 'var(--theme-input-bg, #FFFFFF)',
+                                  color: 'var(--text-dark, #0F172A)'
+                                }}
+                              />
+                            </>
+                          )}
                         </div>
 
-                        {/* 🏷️ Authoritative Bill & GST Summary */}
-                        {isGst && (
-                          <div style={{
-                            background: 'var(--bg-card-soft, #F8FAFC)',
-                            borderRadius: '12px',
-                            padding: '10px 14px',
-                            border: '1.5px solid var(--border-light, #E2E8F0)',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '4px',
-                            fontSize: '0.8rem'
-                          }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #64748B)' }}>
-                              <span>{lang === 'hi' ? 'आइटम्स उप-योग' : 'Items Subtotal'}</span>
-                              <span>{sym}{formatPriceNumber(subtotal)}</span>
-                            </div>
-                            {(() => {
-                              const totalSavings = cartItems.reduce((sum, item) => sum + ((item.discount_amount || 0) * (item.quantity || 1)), 0);
-                              return totalSavings > 0 ? (
+                        {/* 🏷️ Authoritative Bill & Offer Savings Summary */}
+                        {(() => {
+                          const totalSavings = cartItems.reduce((sum, item) => sum + ((item.discount_amount || 0) * (item.quantity || 1)), 0);
+                          if (!isGst && totalSavings <= 0) return null;
+                          return (
+                            <div style={{
+                              background: 'var(--bg-card-soft, #F8FAFC)',
+                              borderRadius: '12px',
+                              padding: '10px 14px',
+                              border: '1.5px solid var(--border-light, #E2E8F0)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '4px',
+                              fontSize: '0.8rem'
+                            }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #64748B)' }}>
+                                <span>{lang === 'hi' ? 'आइटम्स उप-योग' : 'Items Subtotal'}</span>
+                                <span>{sym}{formatPriceNumber(subtotal)}</span>
+                              </div>
+                              {totalSavings > 0 && (
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669', fontWeight: 600 }}>
                                   <span>{lang === 'hi' ? '🎉 ऑफर बचत' : '🎉 Offer Savings'}</span>
                                   <span>-{sym}{formatPriceNumber(totalSavings)}</span>
                                 </div>
-                              ) : null;
-                            })()}
-                            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #64748B)' }}>
-                              <span>CGST (2.5%)</span>
-                              <span>{sym}{formatPriceNumber(cgst)}</span>
+                              )}
+                              {isGst && (
+                                <>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #64748B)' }}>
+                                    <span>CGST ({gstRate / 2}%)</span>
+                                    <span>{sym}{formatPriceNumber(cgst)}</span>
+                                  </div>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #64748B)' }}>
+                                    <span>SGST ({gstRate / 2}%)</span>
+                                    <span>{sym}{formatPriceNumber(sgst)}</span>
+                                  </div>
+                                  <div style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    fontWeight: 800,
+                                    color: 'var(--text-dark, #0F172A)',
+                                    borderTop: '1px dashed var(--border-light, #CBD5E1)',
+                                    paddingTop: '4px',
+                                    marginTop: '2px'
+                                  }}>
+                                    <span>{lang === 'hi' ? `कुल योग (${gstRate}% GST सहित)` : `Grand Total (Inc. ${gstRate}% GST)`}</span>
+                                    <span>{sym}{formatPriceNumber(grandTotal)}</span>
+                                  </div>
+                                </>
+                              )}
                             </div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #64748B)' }}>
-                              <span>SGST (2.5%)</span>
-                              <span>{sym}{formatPriceNumber(sgst)}</span>
-                            </div>
-                            <div style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              fontWeight: 800,
-                              color: 'var(--text-dark, #0F172A)',
-                              borderTop: '1px dashed var(--border-light, #CBD5E1)',
-                              paddingTop: '4px',
-                              marginTop: '2px'
-                            }}>
-                              <span>{lang === 'hi' ? 'कुल योग (5% GST सहित)' : 'Grand Total (Inc. 5% GST)'}</span>
-                              <span>{sym}{formatPriceNumber(grandTotal)}</span>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Vertical-specific Reassurance Callout */}
-                        {(() => {
-                          const activeType = (currentSpaceType || String(info?.table_prefix || 'table')).toLowerCase();
-                          const isCin = activeType === 'cinema_seat' || activeType === 'cinema' || String(effectiveTableNum || '').toLowerCase().includes('screen') || String(effectiveTableNum || '').toLowerCase().includes('seat');
-                          const isRoom = activeType === 'room' || String(effectiveTableNum || '').toLowerCase().includes('room');
-
-                          if (isCin) {
-                            return (
-                              <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '10px', padding: '8px 12px', fontSize: '0.76rem', color: '#B45309', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span>🍿</span>
-                                <span>{lang === 'hi' ? <><strong>सिनेमा सीट एक्सप्रेस:</strong> गरम पॉपकॉर्न व ड्रिंक्स सीधे आपकी सीट पर पहुंचाए जाएंगे।</> : <><strong>Cinema Seat Express:</strong> Hot popcorn & drinks will be delivered right to your seat.</>}</span>
-                              </div>
-                            );
-                          }
-                          if (isRoom) {
-                            return (
-                              <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '10px', padding: '8px 12px', fontSize: '0.76rem', color: '#1E40AF', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span>🛎️</span>
-                                <span>{lang === 'hi' ? <><strong>इन-रूम डाइनिंग:</strong> ताज़ा तैयार खाना सीधे आपके रूम के दरवाज़े तक पहुंचाया जाएगा।</> : <><strong>In-Room Dining:</strong> Freshly prepared and delivered straight to your room door.</>}</span>
-                              </div>
-                            );
-                          }
-                          return null;
+                          );
                         })()}
                       </div>
                     </div>
@@ -7178,140 +8484,180 @@ export default function App() {
                       gap: '8px',
                       flexShrink: 0
                     }}>
-                      {isDirectOrderingActive && (
-                        <button
-                          type="button"
-                          className="tq-tap"
-                          onClick={handleSendDirectOrder}
-                          disabled={placingOrder}
-                          style={{
-                            width: '100%',
-                            minHeight: '50px',
-                            background: 'var(--theme-btn-gradient, linear-gradient(135deg, #10B981 0%, #059669 100%))',
-                            color: 'var(--theme-btn-text, #FFFFFF)',
-                            padding: placingOrder ? '7px 18px' : '14px 18px',
-                            borderRadius: 'var(--radius-pill)',
-                            fontWeight: 900,
-                            fontSize: '0.96rem',
-                            border: 'none',
-                            cursor: placingOrder ? 'not-allowed' : 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '8px',
-                            boxShadow: 'var(--theme-shadow, 0 6px 20px rgba(0, 0, 0, 0.3))',
-                            position: 'relative',
-                            overflow: 'hidden',
-                            opacity: 1
-                          }}
-                        >
-                          {placingOrder ? (
-                            <span className="tq-truck-stage" aria-live="polite">
-                              <span className="tq-truck-road" />
-                              <span className="tq-truck-mover">
-                                <svg
-                                  className="tq-parcel-box"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  aria-hidden="true"
-                                >
-                                  <rect x="2" y="4" width="20" height="17" rx="3" fill="#D97706" stroke="#78350F" strokeWidth="1.4" />
-                                  <path d="M2 9.5H22" stroke="#92400E" strokeWidth="1.4" />
-                                  <rect x="9.5" y="4" width="5" height="6.5" rx="0.8" fill="#FDE68A" />
-                                  <path d="M7 15H13" stroke="#FEF3C7" strokeWidth="1.5" strokeLinecap="round" />
-                                </svg>
-                                <svg
-                                  className="tq-truck-svg"
-                                  viewBox="0 0 68 34"
-                                  fill="none"
-                                  aria-hidden="true"
-                                >
-                                  {/* Cargo body */}
-                                  <rect x="4" y="4" width="38" height="21" rx="4" fill="#FFFFFF" />
-                                  <rect x="4" y="18" width="38" height="7" rx="2" fill="#F1F5F9" />
-                                  {/* Brand accent stripe */}
-                                  <rect x="7" y="9" width="30" height="4.5" rx="2.2" fill="#F59E0B" />
-                                  <rect x="7" y="15.5" width="16" height="2" rx="1" fill="#CBD5E1" />
-                                  {/* Reverse tail-light */}
-                                  <rect className="tq-truck-taillight" x="2.5" y="18.5" width="3" height="4.5" rx="1.2" fill="#EF4444" />
-                                  {/* Cab */}
-                                  <path d="M42 9H54.5C57.5 9 59.8 11 61 13.8L63.4 19.2C63.8 20.1 64 21 64 22V23.5C64 24.6 63.1 25.5 62 25.5H42V9Z" fill="#F8FAFC" />
-                                  {/* Windshield */}
-                                  <path d="M46 11.5H54.2C56.1 11.5 57.7 12.7 58.4 14.5L59.8 17.8H46V11.5Z" fill="#0F172A" fillOpacity="0.85" />
-                                  {/* Headlight */}
-                                  <rect x="61.5" y="20" width="3" height="3" rx="1.2" fill="#FDE047" />
-                                  {/* Chassis bar */}
-                                  <rect x="5" y="24" width="57" height="2.5" rx="1.2" fill="#334155" />
-                                  {/* Rear wheel */}
-                                  <circle cx="17" cy="27" r="5" fill="#0F172A" />
-                                  <circle cx="17" cy="27" r="2.2" fill="#E2E8F0" />
-                                  {/* Front wheel */}
-                                  <circle cx="52" cy="27" r="5" fill="#0F172A" />
-                                  <circle cx="52" cy="27" r="2.2" fill="#E2E8F0" />
-                                </svg>
+                      {isDirectOrderingActive && (() => {
+                        const isUpiGatedWait = resolvedCartPaymentChoice === 'upi_direct' && !upiPrepaidConfirmed && cleanPrepaidUpiRef.length < 4;
+                        const isCinemaMissingPrepaid = Boolean(isCinemaSeatPayCtx && !hasPgOptGlobal && !hasUpiOptGlobal);
+                        const isPgLaunchingNow = Boolean(!pgSuccessAnimating && ((placingOrder && resolvedCartPaymentChoice === 'phonepe_pg') || (cinemaPrepaidOrder && cinemaPrepaidOrder._autoLaunchPg && cinemaPrepaidOrder.payment_status === 'awaiting_pg')));
+                        const isCheckoutDisabled = placingOrder || pgSuccessAnimating || isPgLaunchingNow || isUpiGatedWait || isCinemaMissingPrepaid;
+                        return (
+                          <button
+                            type="button"
+                            className="tq-tap"
+                            onClick={handleSendDirectOrder}
+                            disabled={isCheckoutDisabled}
+                            style={{
+                              width: '100%',
+                              minHeight: '50px',
+                              background: 'var(--theme-btn-gradient, linear-gradient(135deg, #10B981 0%, #059669 100%))',
+                              color: 'var(--theme-btn-text, #FFFFFF)',
+                              padding: (placingOrder && !isPgLaunchingNow) ? '7px 18px' : '14px 18px',
+                              borderRadius: 'var(--radius-pill)',
+                              fontWeight: 900,
+                              fontSize: '0.96rem',
+                              border: 'none',
+                              cursor: isCheckoutDisabled ? 'not-allowed' : 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '8px',
+                              boxShadow: 'var(--theme-shadow, 0 6px 20px rgba(0, 0, 0, 0.3))',
+                              position: 'relative',
+                              overflow: 'hidden',
+                              opacity: (isUpiGatedWait || isCinemaMissingPrepaid) ? 0.6 : 1
+                            }}
+                          >
+                            {isPgLaunchingNow ? (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }} aria-live="polite">
+                                <span
+                                  style={{
+                                    width: '16px',
+                                    height: '16px',
+                                    borderRadius: '50%',
+                                    border: '2px solid rgba(255, 255, 255, 0.35)',
+                                    borderTopColor: '#FFFFFF',
+                                    animation: 'spin 0.75s linear infinite',
+                                    flexShrink: 0
+                                  }}
+                                />
+                                <span>{lang === 'hi' ? 'पेमेंट गेटवे खुल रहा है...' : 'Opening Secure Payment Gateway...'}</span>
                               </span>
-                              <span className="tq-order-done">
-                                {orderConfirmed ? (
-                                  <>
-                                    <svg
-                                      className="tq-order-done-check"
-                                      width="20"
-                                      height="20"
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      aria-hidden="true"
-                                    >
-                                      <circle cx="12" cy="12" r="10.5" fill="rgba(255,255,255,0.22)" stroke="#FFFFFF" strokeWidth="1.8" />
-                                      <path
-                                        d="M7.5 12.5L10.5 15.5L16.8 9"
-                                        stroke="#FFFFFF"
-                                        strokeWidth="2.4"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        pathLength="1"
+                            ) : placingOrder ? (
+                              <span className="tq-truck-stage" aria-live="polite">
+                                <span className="tq-truck-road" />
+                                <span className="tq-truck-mover">
+                                  <svg
+                                    className="tq-parcel-box"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    aria-hidden="true"
+                                  >
+                                    <rect x="2" y="4" width="20" height="17" rx="3" fill="#D97706" stroke="#78350F" strokeWidth="1.4" />
+                                    <path d="M2 9.5H22" stroke="#92400E" strokeWidth="1.4" />
+                                    <rect x="9.5" y="4" width="5" height="6.5" rx="0.8" fill="#FDE68A" />
+                                    <path d="M7 15H13" stroke="#FEF3C7" strokeWidth="1.5" strokeLinecap="round" />
+                                  </svg>
+                                  <svg
+                                    className="tq-truck-svg"
+                                    viewBox="0 0 68 34"
+                                    fill="none"
+                                    aria-hidden="true"
+                                  >
+                                    {/* Cargo body */}
+                                    <rect x="4" y="4" width="38" height="21" rx="4" fill="#FFFFFF" />
+                                    <rect x="4" y="18" width="38" height="7" rx="2" fill="#F1F5F9" />
+                                    {/* Brand accent stripe */}
+                                    <rect x="7" y="9" width="30" height="4.5" rx="2.2" fill="#F59E0B" />
+                                    <rect x="7" y="15.5" width="16" height="2" rx="1" fill="#CBD5E1" />
+                                    {/* Reverse tail-light */}
+                                    <rect className="tq-truck-taillight" x="2.5" y="18.5" width="3" height="4.5" rx="1.2" fill="#EF4444" />
+                                    {/* Cab */}
+                                    <path d="M42 9H54.5C57.5 9 59.8 11 61 13.8L63.4 19.2C63.8 20.1 64 21 64 22V23.5C64 24.6 63.1 25.5 62 25.5H42V9Z" fill="#F8FAFC" />
+                                    {/* Windshield */}
+                                    <path d="M46 11.5H54.2C56.1 11.5 57.7 12.7 58.4 14.5L59.8 17.8H46V11.5Z" fill="#0F172A" fillOpacity="0.85" />
+                                    {/* Headlight */}
+                                    <rect x="61.5" y="20" width="3" height="3" rx="1.2" fill="#FDE047" />
+                                    {/* Chassis bar */}
+                                    <rect x="5" y="24" width="57" height="2.5" rx="1.2" fill="#334155" />
+                                    {/* Rear wheel */}
+                                    <circle cx="17" cy="27" r="5" fill="#0F172A" />
+                                    <circle cx="17" cy="27" r="2.2" fill="#E2E8F0" />
+                                    {/* Front wheel */}
+                                    <circle cx="52" cy="27" r="5" fill="#0F172A" />
+                                    <circle cx="52" cy="27" r="2.2" fill="#E2E8F0" />
+                                  </svg>
+                                </span>
+                                <span className="tq-order-done">
+                                  {orderConfirmed ? (
+                                    <>
+                                      <svg
+                                        className="tq-order-done-check"
+                                        width="20"
+                                        height="20"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        aria-hidden="true"
+                                      >
+                                        <circle cx="12" cy="12" r="10.5" fill="rgba(255,255,255,0.22)" stroke="#FFFFFF" strokeWidth="1.8" />
+                                        <path
+                                          d="M7.5 12.5L10.5 15.5L16.8 9"
+                                          stroke="#FFFFFF"
+                                          strokeWidth="2.4"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          pathLength="1"
+                                        />
+                                      </svg>
+                                      <span>{lang === 'hi' ? 'ऑर्डर हो गया!' : 'Order Placed!'}</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span
+                                        style={{
+                                          width: '15px',
+                                          height: '15px',
+                                          borderRadius: '50%',
+                                          border: '2px solid rgba(255, 255, 255, 0.35)',
+                                          borderTopColor: '#FFFFFF',
+                                          animation: 'spin 0.75s linear infinite',
+                                          flexShrink: 0
+                                        }}
                                       />
-                                    </svg>
-                                    <span>{lang === 'hi' ? 'ऑर्डर हो गया!' : 'Order Placed!'}</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <span
-                                      style={{
-                                        width: '15px',
-                                        height: '15px',
-                                        borderRadius: '50%',
-                                        border: '2px solid rgba(255, 255, 255, 0.35)',
-                                        borderTopColor: '#FFFFFF',
-                                        animation: 'spin 0.75s linear infinite',
-                                        flexShrink: 0
-                                      }}
-                                    />
-                                    <span>{lang === 'hi' ? 'किचन में भेजा जा रहा है...' : 'Confirming Order...'}</span>
-                                  </>
-                                )}
+                                      <span>
+                                        {resolvedCartPaymentChoice === 'phonepe_pg'
+                                          ? (lang === 'hi' ? 'PhonePe गेटवे खुल रहा है...' : 'Opening PhonePe Checkout...')
+                                          : (lang === 'hi' ? 'किचन में भेजा जा रहा है...' : 'Confirming Order...')}
+                                      </span>
+                                    </>
+                                  )}
+                                </span>
                               </span>
-                            </span>
-                          ) : (
-                            <>
-                              <Sparkles size={18} color="#FDE047" />
-                              <span>
-                                {isAddon
-                                  ? (orderTypeChoice === 'takeaway'
-                                    ? (lang === 'hi' ? `📦 राउंड ${nextRound} पार्सल ऑर्डर दें (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `📦 Place Round ${nextRound} Parcel Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`)
-                                    : (lang === 'hi' ? `⚡ राउंड ${nextRound} ऑर्डर कन्फर्म करें (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `⚡ Confirm & Place Round ${nextRound} Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`))
-                                  : (() => {
-                                    const activeType = (currentSpaceType || String(info?.table_prefix || 'table')).toLowerCase();
-                                    const isCin = activeType === 'cinema_seat' || activeType === 'cinema' || String(effectiveTableNum || '').toLowerCase().includes('screen') || String(effectiveTableNum || '').toLowerCase().includes('seat');
-                                    const isRoom = activeType === 'room' || String(effectiveTableNum || '').toLowerCase().includes('room');
-                                    if (isCin) return lang === 'hi' ? `🍿 सीट पर ऑर्डर मंगवाएं (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `🍿 Deliver to Seat Now (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`;
-                                    if (isRoom) return lang === 'hi' ? `🛎️ रूम में ऑर्डर मंगवाएं (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `🛎️ Place In-Room Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`;
-                                    return lang === 'hi' ? `⚡ ऑर्डर कन्फर्म करें (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `⚡ Confirm & Place Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`;
-                                  })()}
-                              </span>
-                            </>
-                          )}
-                        </button>
-                      )}
+                            ) : (
+                              <>
+                                <Sparkles size={18} color="var(--theme-btn-text, #FDE047)" />
+                                <span>
+                                  {isAddon
+                                    ? (orderTypeChoice === 'takeaway'
+                                      ? (lang === 'hi' ? `📦 राउंड ${nextRound} पार्सल ऑर्डर दें (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `📦 Place Round ${nextRound} Parcel Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`)
+                                      : (lang === 'hi' ? `⚡ राउंड ${nextRound} ऑर्डर कन्फर्म करें (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `⚡ Confirm & Place Round ${nextRound} Order (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`))
+                                    : (() => {
+                                      const activeType = (currentSpaceType || String(info?.table_prefix || 'table')).toLowerCase();
+                                      const isCin = isCinemaVenue && !isCounterSpace;
+                                      const isRoom = !isCin && !isCounterSpace && (isHotelVenue || activeType === 'room' || String(effectiveTableNum || '').toLowerCase().includes('room'));
+                                      const amtLabel = `${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)}`;
+                                      if (resolvedCartPaymentChoice === 'upi_direct') {
+                                        if (!upiPrepaidConfirmed && cleanPrepaidUpiRef.length < 4) {
+                                          return lang === 'hi' ? `📲 पहले ऊपर UPI पेमेंट कन्फर्म करें` : `📲 Complete & Confirm UPI Payment First`;
+                                        }
+                                        return lang === 'hi' ? `✓ पेमेंट कन्फर्म — ऑर्डर दें (${amtLabel})` : `✓ Payment Confirmed — Place Order (${amtLabel})`;
+                                      }
+                                      if (resolvedCartPaymentChoice === 'phonepe_pg') {
+                                        return lang === 'hi' ? `💳 PhonePe से पे करें (${amtLabel})` : `💳 Pay via PhonePe (${amtLabel})`;
+                                      }
+                                      if (isCin) {
+                                        if (deliverySlotChoice === 'interval') {
+                                          return lang === 'hi' ? `⏸️ इंटरवल के लिए शेड्यूल करें (${amtLabel})` : `⏸️ Schedule for Interval (${amtLabel})`;
+                                        }
+                                        return lang === 'hi' ? `🍿 सीट पर ऑर्डर मंगवाएं (${amtLabel})` : `🍿 Deliver to Seat Now (${amtLabel})`;
+                                      }
+                                      if (isRoom) return lang === 'hi' ? `🛎️ रूम में ऑर्डर मंगवाएं (${amtLabel})` : `🛎️ Place In-Room Order (${amtLabel})`;
+                                      return lang === 'hi' ? `⚡ ऑर्डर कन्फर्म करें (${amtLabel})` : `⚡ Confirm & Place Order (${amtLabel})`;
+                                    })()}
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        );
+                      })()}
 
                       {info && isFlagEnabled(info.whatsapp_enabled, true) && (
                         <button
@@ -7338,6 +8684,23 @@ export default function App() {
                           <span>{lang === 'hi' ? `व्हाट्सएप से ऑर्डर करें (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `Order via WhatsApp (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`}</span>
                         </button>
                       )}
+
+                      {!isDirectOrderingActive && !(info && isFlagEnabled(info.whatsapp_enabled, true)) && (
+                        <div style={{
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          background: 'var(--bg-secondary, #F8FAFC)',
+                          border: '1px solid var(--border-light, #E2E8F0)',
+                          color: 'var(--text-muted, #64748B)',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          textAlign: 'center'
+                        }}>
+                          {lang === 'hi'
+                            ? 'ऑर्डरिंग अभी उपलब्ध नहीं है। मेनू केवल देखने के लिए है।'
+                            : 'Ordering is currently unavailable. Menu is in View-Only mode.'}
+                        </div>
+                      )}
                     </div>
                   </>
                 )}
@@ -7356,7 +8719,7 @@ export default function App() {
         const activeSpace = (orderSuccessModal?.space_type || currentSpaceType || String(info?.table_prefix || 'table')).toLowerCase();
         const isCounter = activeSpace === 'counter' || String(orderSuccessModal.table_number).toLowerCase().includes('counter');
         const isTakeaway = orderSuccessModal?.order_type === 'takeaway' || isCounter || hasToken;
-        const isCin = activeSpace === 'cinema_seat' || activeSpace === 'cinema' || String(orderSuccessModal.table_number).toLowerCase().includes('screen') || String(orderSuccessModal.table_number).toLowerCase().includes('seat');
+        const isCin = !isCounter && !isTakeaway && (isCinemaVenue || activeSpace === 'cinema_seat' || activeSpace === 'cinema' || String(orderSuccessModal.table_number).toLowerCase().includes('screen') || String(orderSuccessModal.table_number).toLowerCase().includes('seat'));
         const isRoom = activeSpace === 'room' || String(orderSuccessModal.table_number).toLowerCase().includes('room');
         const isCabin = activeSpace === 'cabin' || String(orderSuccessModal.table_number).toLowerCase().includes('cabin');
 
@@ -7409,15 +8772,19 @@ export default function App() {
             liveModalStatus === 'ready'
           );
         const modalStatusLabel = liveModalStatus === 'served'
-          ? (isHotelVenue
-            ? (lang === 'hi' ? 'रूम में डिलीवर हो चुका है 🏨' : 'Delivered to Room 🏨')
-            : isCinemaVenue
-              ? (lang === 'hi' ? 'सीट पर डिलीवर हो चुका है 🎬' : 'Delivered to Seat 🎬')
-              : (lang === 'hi' ? 'सर्व हो चुका है 🍽️' : 'Served to Table 🍽️'))
+          ? (isTakeaway
+            ? (lang === 'hi' ? 'काउंटर पर ऑर्डर दिया गया 🧾' : 'Picked Up / Handed Over 🧾')
+            : isRoom
+              ? (lang === 'hi' ? 'रूम में डिलीवर हो चुका है 🏨' : 'Delivered to Room 🏨')
+              : isCin
+                ? (lang === 'hi' ? 'सीट पर डिलीवर हो चुका है 🎬' : 'Delivered to Seat 🎬')
+                : (lang === 'hi' ? 'सर्व हो चुका है 🍽️' : 'Served to Table 🍽️'))
           : isLiveModalPrepared
             ? (lang === 'hi' ? 'ऑर्डर तैयार है! अभी आ रहा है 🛎️' : 'Order Ready! Coming Shortly 🛎️')
             : ['accepted', 'kitchen', 'preparing'].includes(liveModalStatus)
-              ? (lang === 'hi' ? 'स्वीकृत — किचन में बन रहा है 👨‍🍳' : 'Accepted — Preparing Now 👨‍🍳')
+              ? ((String((liveMatchTrack?.delivery_slot || orderSuccessModal?.delivery_slot) || '').toLowerCase() === 'interval' && Number(liveMatchTrack?.interval_batch_fired ?? orderSuccessModal?.interval_batch_fired) !== 1 && Number(liveMatchTrack?.sent_to_kds ?? orderSuccessModal?.sent_to_kds) !== 1)
+                ? (lang === 'hi' ? 'स्वीकृत — इंटरवल बैच के लिए होल्ड ⏸️' : 'Accepted — Held for Interval ⏸️')
+                : (lang === 'hi' ? 'स्वीकृत — किचन में बन रहा है 👨‍🍳' : 'Accepted — Preparing Now 👨‍🍳'))
               : (isAddonRound
                 ? (lang === 'hi' ? 'रनिंग बिल में जुड़ा 🟢' : 'Added to Active Order 🟢')
                 : (lang === 'hi' ? 'स्वीकृति की प्रतीक्षा में 🟡' : 'Pending Acceptance 🟡'));
@@ -7589,6 +8956,50 @@ export default function App() {
                     {modalStatusLabel}
                   </strong>
                 </div>
+
+                {(isCin || orderSuccessModal.delivery_code || orderSuccessModal.delivery_slot === 'interval') && (
+                  <div style={{
+                    marginTop: '10px',
+                    paddingTop: '10px',
+                    borderTop: '1px dashed rgba(255, 255, 255, 0.2)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}>
+                    {orderSuccessModal.delivery_slot === 'interval' && (
+                      <span style={{
+                        fontSize: '0.74rem',
+                        fontWeight: 900,
+                        padding: '3px 10px',
+                        borderRadius: '9999px',
+                        background: 'rgba(245, 158, 11, 0.25)',
+                        border: '1px solid rgba(251, 191, 36, 0.55)',
+                        color: '#FDE68A'
+                      }}>
+                        {lang === 'hi' ? '⏸️ इंटरवल डिलीवरी के लिए शेड्यूल्ड' : '⏸️ Scheduled for Interval Delivery'}
+                      </span>
+                    )}
+                    {orderSuccessModal.delivery_code && (
+                      <div style={{
+                        background: 'rgba(0, 0, 0, 0.35)',
+                        border: '1.5px solid #FBBF24',
+                        borderRadius: '10px',
+                        padding: '6px 14px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '8px'
+                      }}>
+                        <span style={{ fontSize: '0.70rem', color: '#FDE68A', fontWeight: 800, textTransform: 'uppercase' }}>
+                          {lang === 'hi' ? 'सीट कोड:' : 'Seat Code:'}
+                        </span>
+                        <span style={{ fontSize: '1.2rem', fontWeight: 900, color: '#FFFFFF', letterSpacing: '2px' }}>
+                          {orderSuccessModal.delivery_code}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {orderSuccessModal._priceAdjustedFrom !== undefined && orderSuccessModal.subtotal_amount !== undefined && (
@@ -7619,6 +9030,30 @@ export default function App() {
                 {destinationMsg}
               </p>
 
+              {(orderSuccessModal.payment_status === 'awaiting_pg' || orderSuccessModal.payment_status === 'awaiting_verification') && (
+                <button
+                  type="button"
+                  className="tq-tap"
+                  onClick={() => { triggerHaptic('light'); setCinemaPrepaidOrder(orderSuccessModal); }}
+                  style={{
+                    width: '100%',
+                    background: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
+                    color: '#090B10',
+                    padding: '11px',
+                    borderRadius: 'var(--radius-pill)',
+                    fontWeight: 900,
+                    fontSize: '0.88rem',
+                    border: 'none',
+                    cursor: 'pointer',
+                    marginBottom: '8px'
+                  }}
+                >
+                  {(orderSuccessModal.payment_method === 'phonepe_pg' || orderSuccessModal.payment_method === 'cashfree_pg')
+                    ? (lang === 'hi' ? '💳 ऑनलाइन भुगतान पूरा करें' : '💳 Complete Online Payment')
+                    : (lang === 'hi' ? '📲 UPI QR / रेफरेंस खोलें' : '📲 Open UPI Pay / Submit Ref')}
+                </button>
+              )}
+
               <button
                 type="button"
                 className="tq-tap"
@@ -7645,6 +9080,65 @@ export default function App() {
       })()}
 
       {/* Floating Bottom Navigation Dock */}
+      {cinemaPrepaidOrder && (
+        <CinemaPrepaidModal
+          key={cinemaPrepaidOrder.order_id}
+          orderData={cinemaPrepaidOrder}
+          info={info}
+          slug={getSlugFromUrl() || info?.slug || ''}
+          lang={lang}
+          onClose={() => {
+            const closingOrder = cinemaPrepaidOrder;
+            setCinemaPrepaidOrder(null);
+            if (closingOrder?.order_id && Array.isArray(closingOrder._submittedItems) && closingOrder._submittedItems.length > 0) {
+              const cMeta = closingOrder._spaceMeta || {};
+              const cSlug = String(cMeta.slug || getActiveStorageTenantSlug() || '').trim().toLowerCase();
+              const cSpaceType = cMeta.targetSpaceType || currentSpaceType || 'table';
+              const cTable = cMeta.targetTable || effectiveTableNum || '';
+              if (cSlug && cTable) {
+                const cKey = buildScopedStorageKey('touchqr_active_order_id', { slug: cSlug, spaceType: cSpaceType, tableNumber: cTable });
+                if (cKey) localStorage.setItem(cKey, String(closingOrder.order_id));
+                if (cSpaceType === 'cinema_seat') {
+                  const cinQKey = buildScopedStorageKey('touchqr_cinema_orders', { slug: cSlug, spaceType: cSpaceType, tableNumber: cTable });
+                  if (cinQKey) {
+                    let existingQ = [];
+                    try {
+                      const parsedQ = JSON.parse(localStorage.getItem(cinQKey) || '[]');
+                      if (Array.isArray(parsedQ)) existingQ = parsedQ.map(String);
+                    } catch { }
+                    const nextQ = [String(closingOrder.order_id), ...existingQ.filter(oid => oid !== String(closingOrder.order_id))].slice(0, 5);
+                    localStorage.setItem(cinQKey, JSON.stringify(nextQ));
+                  }
+                }
+                persistPlacedOrderObserverKeys(cSlug, cSpaceType, cTable, closingOrder.order_id, closingOrder.session_observer_token);
+              }
+              lastActiveTableOrderIdRef.current = String(closingOrder.order_id);
+              setActiveOrderId(String(closingOrder.order_id));
+              setActiveOrderTrack(prev => buildOptimisticOrderTrack(prev, closingOrder, closingOrder._submittedItems, {
+                tableNumber: cTable,
+                spaceType: cSpaceType,
+                orderType: cMeta.effectiveOrderType || 'dine_in'
+              }));
+              setCartItems(prev => subtractSubmittedItems(prev, closingOrder._submittedItems));
+              setOrderNotesInput('');
+              setDeliverySlotChoice('now');
+              setShowCartDrawer(false);
+              setShowRunningOrderModal(true);
+            }
+          }}
+          onPaymentUpdated={(patch) => {
+            const prevPrepaid = cinemaPrepaidOrder;
+            if (patch && (patch.payment_status === 'paid' || patch.is_settled === 1 || patch.payment_status === 'awaiting_verification')) {
+              finalizePrepaidOrderPlacement(prevPrepaid, patch);
+              return;
+            }
+            setCinemaPrepaidOrder((prev) => prev ? { ...prev, ...patch } : prev);
+            setOrderSuccessModal((prev) => prev && String(prev.order_id) === String(prevPrepaid?.order_id) ? { ...prev, ...patch } : prev);
+            setActiveOrderTrack((prev) => prev && String(prev.id) === String(prevPrepaid?.order_id) ? { ...prev, ...patch } : prev);
+          }}
+        />
+      )}
+
       <BottomDock
         categoriesCount={categories.length}
         lang={lang}
@@ -7737,172 +9231,246 @@ export default function App() {
             </div>
 
             {/* Category List Buttons */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-              <button
-                type="button"
-                onClick={() => scrollToCategory('all')}
-                style={{
-                  padding: '10px 13px',
-                  borderRadius: '12px',
-                  textAlign: 'left',
-                  fontSize: '0.88rem',
-                  fontWeight: 700,
-                  background: selectedCategory === 'all' ? 'var(--theme-nav-active, var(--primary-emerald))' : 'var(--bg-secondary, #F8FAFC)',
-                  color: selectedCategory === 'all' ? 'var(--theme-nav-active-text, #FFFFFF)' : 'var(--text-dark)',
-                  border: selectedCategory === 'all' ? '1px solid var(--theme-primary, var(--primary-emerald))' : '1px solid var(--border-light, #E2E8F0)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  cursor: 'pointer'
-                }}
-              >
-                <span>❖ {lang === 'hi' ? 'सभी श्रेणियां' : 'All Categories'}</span>
-                <span style={{
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  background: selectedCategory === 'all' ? 'rgba(255,255,255,0.2)' : 'var(--theme-card-bg, #FFFFFF)',
-                  padding: '2px 8px',
-                  borderRadius: '9999px'
-                }}>
-                  {dishes.length}
-                </span>
-              </button>
+            {(() => {
+              const activeCatIdSet = new Set((categories || []).filter(c => c && c.id).map(c => String(c.id)));
+              const categoryCountMap = new Map();
+              let uncategorizedCount = 0;
+              (dishes || []).forEach(d => {
+                if (!d) return;
+                const cid = (d.category_id !== null && d.category_id !== undefined) ? String(d.category_id) : '';
+                if (cid && activeCatIdSet.has(cid)) {
+                  categoryCountMap.set(cid, (categoryCountMap.get(cid) || 0) + 1);
+                } else {
+                  uncategorizedCount += 1;
+                }
+              });
+              const visibleCombosCount = (combos || []).filter(c => {
+                if (!c) return false;
+                if (isPureVegResto) {
+                  const meta = parsedCombosMetaMap.get(c.id);
+                  if (meta?.dietType && meta.dietType !== 'veg') return false;
+                }
+                return true;
+              }).length;
 
-              {combos.length > 0 && info?.filters_visibility?.combo !== false && (
-                <button
-                  type="button"
-                  onClick={() => scrollToCategory('combos-section')}
-                  style={{
-                    padding: '10px 13px',
-                    borderRadius: '12px',
-                    textAlign: 'left',
-                    fontSize: '0.88rem',
-                    fontWeight: 700,
-                    background: selectedCategory === 'combos-section' ? 'var(--theme-nav-active, var(--primary-emerald))' : 'var(--bg-secondary, #F8FAFC)',
-                    color: selectedCategory === 'combos-section' ? 'var(--theme-nav-active-text, #FFFFFF)' : 'var(--text-dark)',
-                    border: selectedCategory === 'combos-section' ? '1px solid var(--theme-primary, var(--primary-emerald))' : '1px solid var(--border-light, #E2E8F0)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>{comboTerms.icon} {lang === 'hi' ? comboTerms.navHi : comboTerms.navEn}</span>
-                  <span style={{
-                    fontSize: '0.74rem',
-                    fontWeight: 800,
-                    background: selectedCategory === 'combos-section' ? 'rgba(255,255,255,0.2)' : 'var(--theme-card-bg, #FFFFFF)',
-                    padding: '2px 8px',
-                    borderRadius: '9999px'
-                  }}>
-                    {combos.length}
-                  </span>
-                </button>
-              )}
-
-              {populatedCategories.map((cat, catIdx) => {
-                const isSelected = String(selectedCategory) === String(cat.id);
-                const catDisplayName = (lang === 'hi' && cat.name_hi) ? cat.name_hi : cat.name;
-                const itemCount = cat.id === 'uncategorized'
-                  ? dishes.filter(d => !d?.category_id || !categories.some(c => String(c.id) === String(d.category_id))).length
-                  : dishes.filter(d => String(d.category_id) === String(cat.id)).length;
-
-                return (
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
                   <button
-                    key={cat.id}
                     type="button"
                     className="tq-pill-smooth"
-                    onClick={() => scrollToCategory(cat.id)}
+                    onClick={() => scrollToCategory('all')}
                     style={{
                       padding: '10px 13px',
                       borderRadius: '12px',
                       textAlign: 'left',
                       fontSize: '0.88rem',
                       fontWeight: 700,
-                      background: isSelected ? 'var(--theme-nav-active, var(--primary-emerald))' : 'var(--bg-secondary, #F8FAFC)',
-                      color: isSelected ? 'var(--theme-nav-active-text, #FFFFFF)' : 'var(--text-dark)',
-                      border: isSelected ? '1px solid var(--theme-primary, var(--primary-emerald))' : '1px solid var(--border-light, #E2E8F0)',
+                      background: selectedCategory === 'all' ? 'var(--theme-nav-active, var(--primary-emerald))' : 'var(--bg-secondary, #F8FAFC)',
+                      color: selectedCategory === 'all' ? 'var(--theme-nav-active-text, #FFFFFF)' : 'var(--text-dark)',
+                      border: selectedCategory === 'all' ? '1px solid var(--theme-primary, var(--primary-emerald))' : '1px solid var(--border-light, #E2E8F0)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      animation: 'tqCardIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both',
-                      animationDelay: `${Math.min(catIdx * 24, 160)}ms`,
+                      gap: '10px',
                       cursor: 'pointer'
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                      <CategoryImage
-                        image={cat.image}
-                        name={cat.name}
-                        size={26}
-                        isSelected={isSelected}
-                      />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{catDisplayName}</span>
+                      <span style={{
+                        width: '26px',
+                        height: '26px',
+                        minWidth: '26px',
+                        borderRadius: '50%',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: selectedCategory === 'all' ? 'rgba(255,255,255,0.18)' : 'var(--theme-card-bg, #FFFFFF)',
+                        border: selectedCategory === 'all' ? '1.5px solid rgba(255,255,255,0.65)' : '1px solid rgba(0,0,0,0.08)',
+                        color: selectedCategory === 'all' ? '#FFFFFF' : 'var(--primary-emerald)'
+                      }}>
+                        <Grid size={13} />
+                      </span>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {lang === 'hi' ? 'सभी श्रेणियां' : 'All Categories'}
+                      </span>
                     </div>
-
                     <span style={{
                       fontSize: '0.74rem',
                       fontWeight: 800,
-                      background: isSelected ? 'rgba(255,255,255,0.2)' : 'var(--theme-card-bg, #FFFFFF)',
+                      background: selectedCategory === 'all' ? 'rgba(255,255,255,0.2)' : 'var(--theme-card-bg, #FFFFFF)',
                       padding: '2px 8px',
                       borderRadius: 'var(--radius-pill)',
                       flexShrink: 0
                     }}>
-                      {itemCount}
+                      {dishes.length + (info?.filters_visibility?.combo !== false ? visibleCombosCount : 0)}
                     </span>
                   </button>
-                );
-              })}
-            </div>
+
+                  {visibleCombosCount > 0 && info?.filters_visibility?.combo !== false && (
+                    <button
+                      type="button"
+                      className="tq-pill-smooth"
+                      onClick={() => scrollToCategory('combos-section')}
+                      style={{
+                        padding: '10px 13px',
+                        borderRadius: '12px',
+                        textAlign: 'left',
+                        fontSize: '0.88rem',
+                        fontWeight: 700,
+                        background: selectedCategory === 'combos-section' ? 'var(--theme-nav-active, var(--primary-emerald))' : 'var(--bg-secondary, #F8FAFC)',
+                        color: selectedCategory === 'combos-section' ? 'var(--theme-nav-active-text, #FFFFFF)' : 'var(--text-dark)',
+                        border: selectedCategory === 'combos-section' ? '1px solid var(--theme-primary, var(--primary-emerald))' : '1px solid var(--border-light, #E2E8F0)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                        <span style={{
+                          width: '26px',
+                          height: '26px',
+                          minWidth: '26px',
+                          borderRadius: '50%',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          background: selectedCategory === 'combos-section' ? 'rgba(255,255,255,0.18)' : 'var(--theme-card-bg, #FFFFFF)',
+                          border: selectedCategory === 'combos-section' ? '1.5px solid rgba(255,255,255,0.65)' : '1px solid rgba(0,0,0,0.08)',
+                          color: selectedCategory === 'combos-section' ? '#FFFFFF' : 'var(--gold-bright, #D97706)'
+                        }}>
+                          <Sparkles size={13} />
+                        </span>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {lang === 'hi' ? comboTerms.navHi : comboTerms.navEn}
+                        </span>
+                      </div>
+                      <span style={{
+                        fontSize: '0.74rem',
+                        fontWeight: 800,
+                        background: selectedCategory === 'combos-section' ? 'rgba(255,255,255,0.2)' : 'var(--theme-card-bg, #FFFFFF)',
+                        padding: '2px 8px',
+                        borderRadius: 'var(--radius-pill)',
+                        flexShrink: 0
+                      }}>
+                        {visibleCombosCount}
+                      </span>
+                    </button>
+                  )}
+
+                  {populatedCategories.map((cat, catIdx) => {
+                    const isSelected = String(selectedCategory) === String(cat.id);
+                    const catDisplayName = (lang === 'hi' && cat.name_hi) ? cat.name_hi : cat.name;
+                    const itemCount = cat.id === 'uncategorized'
+                      ? uncategorizedCount
+                      : (categoryCountMap.get(String(cat.id)) || 0);
+
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        className="tq-pill-smooth"
+                        onClick={() => scrollToCategory(cat.id)}
+                        style={{
+                          padding: '10px 13px',
+                          borderRadius: '12px',
+                          textAlign: 'left',
+                          fontSize: '0.88rem',
+                          fontWeight: 700,
+                          background: isSelected ? 'var(--theme-nav-active, var(--primary-emerald))' : 'var(--bg-secondary, #F8FAFC)',
+                          color: isSelected ? 'var(--theme-nav-active-text, #FFFFFF)' : 'var(--text-dark)',
+                          border: isSelected ? '1px solid var(--theme-primary, var(--primary-emerald))' : '1px solid var(--border-light, #E2E8F0)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          animation: 'tqCardIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both',
+                          animationDelay: `${Math.min(catIdx * 24, 160)}ms`,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                          <CategoryImage
+                            image={cat.image}
+                            name={cat.name}
+                            size={26}
+                            isSelected={isSelected}
+                          />
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{catDisplayName}</span>
+                        </div>
+
+                        <span style={{
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          background: isSelected ? 'rgba(255,255,255,0.2)' : 'var(--theme-card-bg, #FFFFFF)',
+                          padding: '2px 8px',
+                          borderRadius: 'var(--radius-pill)',
+                          flexShrink: 0
+                        }}>
+                          {itemCount}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
 
       {/* Customer Dish Detail / Add-on Customization Modal */}
-      {selectedDishModal && (
-        <DishModal
-          key={`${selectedDishModal.id}_${selectedDishModalMode}_${selectedDishInitialPortion || 'default'}`}
-          dish={selectedDishModal}
-          lang={lang}
-          currencySymbol={getCurrencySymbol(info?.currency_symbol)}
-          initialPortion={selectedDishInitialPortion}
-          modifiersEnabled={isFlagEnabled(info?.modifiers_enabled, true)}
-          addonOnly={selectedDishModalMode === 'addon'}
-          onAddToCart={isDirectOrderingActive ? handleAddToCart : undefined}
-          onClose={() => {
-            setSelectedDishModal(null);
-            setSelectedDishInitialPortion(null);
-            setSelectedDishModalMode('detail');
-          }}
-        />
-      )}
+      {selectedDishModal && (() => {
+        const liveDish = (dishes || []).find(d => String(d.id) === String(selectedDishModal.id)) || selectedDishModal;
+        return (
+          <DishModal
+            key={`${liveDish.id}_${selectedDishModalMode}_${selectedDishInitialPortion || 'default'}`}
+            dish={liveDish}
+            lang={lang}
+            currencySymbol={getCurrencySymbol(info?.currency_symbol)}
+            initialPortion={selectedDishInitialPortion}
+            modifiersEnabled={isFlagEnabled(info?.modifiers_enabled, true)}
+            addonOnly={selectedDishModalMode === 'addon'}
+            onAddToCart={isDirectOrderingActive ? handleAddToCart : undefined}
+            onClose={() => {
+              setSelectedDishModal(null);
+              setSelectedDishInitialPortion(null);
+              setSelectedDishModalMode('detail');
+            }}
+          />
+        );
+      })()}
 
       {/* Customer Thali / Combo Detail Modal */}
-      {selectedComboModal && (
-        <ComboModal
-          combo={selectedComboModal}
-          onClose={() => setSelectedComboModal(null)}
-          onAddToCart={isDirectOrderingActive ? handleAddComboToCart : undefined}
-          onUpdateQuantity={isDirectOrderingActive ? handleUpdateCartQuantity : undefined}
-          onOpenCart={() => {
-            setSelectedComboModal(null);
-            setShowCartDrawer(true);
-          }}
-          cartQuantity={(() => {
-            const inCart = cartItems.find(i => (i.key || i.dish?.id) === `combo_${selectedComboModal.id}`);
-            return inCart ? inCart.quantity : 0;
-          })()}
-          cartKey={`combo_${selectedComboModal.id}`}
-          dishes={dishes}
-          canOrder={isDirectOrderingActive}
-          currencySymbol={getCurrencySymbol(info?.currency_symbol)}
-          lang={lang}
-          businessType={info?.business_type}
-          restoType={info?.resto_type}
-          foodType={info?.food_type}
-          isPureVeg={isPureVegResto}
-        />
-      )}
+      {selectedComboModal && (() => {
+        const liveCombo = (combos || []).find(c => String(c.id) === String(selectedComboModal.id)) || selectedComboModal;
+        return (
+          <ComboModal
+            combo={liveCombo}
+            onClose={() => setSelectedComboModal(null)}
+            onAddToCart={isDirectOrderingActive ? handleAddComboToCart : undefined}
+            onUpdateQuantity={isDirectOrderingActive ? handleUpdateCartQuantity : undefined}
+            onOpenCart={() => {
+              setSelectedComboModal(null);
+              setShowCartDrawer(true);
+            }}
+            cartQuantity={(() => {
+              const inCart = cartItems.find(i => (i.key || i.dish?.id) === `combo_${liveCombo.id}`);
+              return inCart ? inCart.quantity : 0;
+            })()}
+            cartKey={`combo_${liveCombo.id}`}
+            dishes={dishes}
+            canOrder={isDirectOrderingActive}
+            currencySymbol={getCurrencySymbol(info?.currency_symbol)}
+            lang={lang}
+            businessType={info?.business_type}
+            restoType={info?.resto_type}
+            foodType={info?.food_type}
+            isPureVeg={isPureVegResto}
+          />
+        );
+      })()}
 
       {/* Restaurant Information Modal */}
       {showInfoModal && (
@@ -7943,7 +9511,6 @@ export default function App() {
         info={info}
         lang={lang}
         onOpenReviewModal={handleRateUsClick}
-        onOpenAdmin={openAdminPortal}
       />
     </div>
   );

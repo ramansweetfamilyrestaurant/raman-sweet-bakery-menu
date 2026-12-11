@@ -22,6 +22,10 @@ export function publishOrderLiveEvent(restaurantId, payload = {}) {
     kitchen_prepared: payload.kitchen_prepared ?? null,
     sent_to_kds: payload.sent_to_kds ?? null,
     is_settled: payload.is_settled ?? null,
+    interval_batch_fired: payload.interval_batch_fired ?? null,
+    runner_name: payload.runner_name ?? null,
+    payment_status: payload.payment_status ?? null,
+    payment_reference: payload.payment_reference ?? null,
     ts: Date.now()
   });
 }

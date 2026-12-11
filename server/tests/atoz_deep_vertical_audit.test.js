@@ -301,6 +301,14 @@ function assert(condition, message) {
         notes: `Test order for ${v.industry} vertical`
       };
 
+      if (v.industry === 'cinema') {
+        await fetch(`${baseUrl}/api/admin/settings`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tenantToken}` },
+          body: JSON.stringify({ cinema_payment_mode: 'prepaid_preferred' })
+        });
+      }
+
       const orderRes = await fetch(`${baseUrl}/api/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -316,17 +324,37 @@ function assert(condition, message) {
 
       // 8. Service / Staff Assistance Request
       console.log(`\n[STEP 8: Customer Service / Amenities Request]`);
+      const reqPayload = {
+        slug: v.slug,
+        table_number: v.space.number,
+        space_type: v.space.type,
+        table_token: validQrToken,
+        request_type: v.serviceRequest,
+        note: `Guest assistance needed at ${v.space.type} ${v.space.number}`
+      };
+      if (v.industry === 'cinema') {
+        const lockedRes = await fetch(`${baseUrl}/api/service-requests`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(reqPayload)
+        });
+        const lockedData = await lockedRes.json();
+        assert(lockedRes.status === 403 && lockedData.error === 'feature_not_in_plan', `Cinema defaults '${v.serviceRequest}' to OFF (403 feature_not_in_plan)`);
+
+        const unlockRes = await fetch(`${baseUrl}/api/superadmin/restaurants/${tenantId}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${superAdminToken}`
+          },
+          body: JSON.stringify({ seat_assistance_enabled: 1 })
+        });
+        assert(unlockRes.status === 200, `SuperAdmin enables seat_assistance_enabled override for Cinema tenant`);
+      }
       const serviceRes = await fetch(`${baseUrl}/api/service-requests`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          slug: v.slug,
-          table_number: v.space.number,
-          space_type: v.space.type,
-          table_token: validQrToken,
-          request_type: v.serviceRequest,
-          note: `Guest assistance needed at ${v.space.type} ${v.space.number}`
-        })
+        body: JSON.stringify(reqPayload)
       });
       const serviceData = await serviceRes.json();
       assert((serviceRes.status === 200 || serviceRes.status === 201) && serviceData.success, `Service request '${v.serviceRequest}' submitted successfully`);

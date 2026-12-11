@@ -5,12 +5,16 @@ import bcrypt from 'bcryptjs';
 import { query, withTransaction } from '../db.js';
 import { authenticateToken, requireAdminRole, clearSubStatusCache } from '../middleware/auth.js';
 import { createCashfreeSubscriptionSession, fetchCashfreeSubscriptionStatus, getCashfreeConfig, getCashfreeConfigAsync, verifyCashfreeWebhookSignature, verifyCashfreeWebhookSignatureAsync } from '../services/cashfree.js';
+import { getPhonePeConfigForRestaurant, createPhonePePayment, fetchPhonePeOrderStatus, verifyPhonePeWebhookAuth } from '../services/phonepe.js';
 import { createOneTimeAuthCode } from '../services/authCodeService.js';
 import { JWT_SECRET } from '../config/jwt.js';
-import { registrationRateLimiter } from '../middleware/rateLimiters.js';
+import { registrationRateLimiter, publicTrackingRateLimiter } from '../middleware/rateLimiters.js';
+import { ensureOrderColumns } from './api.js';
 import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
 import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
+import { publishOrderLiveEvent } from '../utils/orderLiveBus.js';
+import { dispatchRestaurantPushSafe } from '../services/pushService.js';
 
 const router = express.Router();
 
@@ -61,7 +65,8 @@ async function isAllowedClientReturnUrl(rawUrl, req) {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
     const host = parsed.hostname.toLowerCase();
     const baseHost = new URL(getAppBaseUrl(req)).hostname.toLowerCase();
-    if (host === baseHost || host === 'localhost' || host === '127.0.0.1' || host === 'touchqr.in' || host.endsWith('.touchqr.in') || host.endsWith('.vercel.app')) {
+    const envVercelHost = String(process.env.VERCEL_URL || '').trim().toLowerCase().split(':')[0];
+    if (host === baseHost || host === 'localhost' || host === '127.0.0.1' || host === 'touchqr.in' || host.endsWith('.touchqr.in') || (envVercelHost && host === envVercelHost)) {
       return true;
     }
     const cleanHost = host.replace(/^www\./, '');
@@ -512,10 +517,14 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
     const qrSecret = generateRestaurantQrSecret();
     const cfCustomerId = cfStatus.customer_details?.customer_id || regData.customer_id || null;
 
+    const defaultVerifMode = (regCategory === 'cinema' || effectiveBiz === 'cinema_theatre')
+      ? 'QR_ONLY'
+      : 'GPS_WITH_STAFF_FALLBACK';
+
     const restoRes = await txQuery(`
       INSERT INTO restaurants (
-        name, slug, tagline, logo, phone, address, opening_hours, plan_tier, plan_price, plan_expires_at, trial_started_at, trial_ends_at, whatsapp_number, theme_color, business_type, service_model, business_category, active, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats, mandate_status, mandate_id, auto_debit_enabled, onboarding_completed, location_initialized, owner_name, owner_email, gstin_number, subscription_type, qr_secret
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34) RETURNING id
+        name, slug, tagline, logo, phone, address, opening_hours, plan_tier, plan_price, plan_expires_at, trial_started_at, trial_ends_at, whatsapp_number, theme_color, business_type, service_model, business_category, active, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats, mandate_status, mandate_id, auto_debit_enabled, onboarding_completed, location_initialized, owner_name, owner_email, gstin_number, subscription_type, qr_secret, table_verification_mode
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35) RETURNING id
     `, [
       regData.name, cleanSlug, regData.tagline || '100% Fresh & Authentic Food',
       '/images/default-logo.webp',
@@ -535,7 +544,8 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
       regData.owner_email || null,
       regData.gstin_number ? String(regData.gstin_number).trim().toUpperCase() : null,
       subType,
-      qrSecret
+      qrSecret,
+      defaultVerifMode
     ]);
 
     const newRestoId = restoRes[0]?.id || restoRes.lastInsertRowid;
@@ -1155,7 +1165,9 @@ export const handleCashfreeWebhook = async (req, res) => {
   const data = payload.data || payload;
 
   const subscriptionId = data.subscription_details?.subscription_id || data.subscription_id || data.order_tags?.subscription_id || null;
-  const rawPaymentId = data.payment_details?.payment_id || data.payment_id || data.cf_payment_id || null;
+  const gatewayOrderId = data.order?.order_id || data.order_id || null;
+  const isCustomerOrderWebhook = Boolean(gatewayOrderId && String(gatewayOrderId).startsWith('tq_cust_'));
+  const rawPaymentId = data.payment_details?.payment_id || data.payment_id || data.cf_payment_id || data.payment?.cf_payment_id || null;
   const paymentId = normalizeGatewayPaymentId(rawPaymentId);
 
   // Stable event ID resolution without non-deterministic Date.now() fallbacks (Fix F-03)
@@ -1164,8 +1176,8 @@ export const handleCashfreeWebhook = async (req, res) => {
     ? rawEventId.trim()
     : null;
 
-  if (!eventId && subscriptionId && paymentId) {
-    eventId = `${eventType}_${subscriptionId}_${paymentId}`;
+  if (!eventId && (subscriptionId || gatewayOrderId) && paymentId) {
+    eventId = `${eventType}_${subscriptionId || gatewayOrderId}_${paymentId}`;
   } else if (!eventId) {
     // Deterministic payload fingerprint fallback using SHA-256 of verified raw request body
     // Limitations: Distinguishes distinct webhook payloads deterministically; identical replays share fingerprint.
@@ -1174,6 +1186,9 @@ export const handleCashfreeWebhook = async (req, res) => {
   }
 
   try {
+    if (isCustomerOrderWebhook) {
+      await ensureOrderColumns().catch(() => { });
+    }
     // 2. Atomic Database Transaction with Webhook Idempotency Check
     const result = await withTransaction(async (txQuery) => {
       // Check idempotency in `webhook_events` table
@@ -1199,10 +1214,98 @@ export const handleCashfreeWebhook = async (req, res) => {
         throw dupErr;
       }
 
-      // Resolve tenant restaurant EXCLUSIVELY by subscription_id mapping in database
       let restoId = null;
+      let postCommitCustomerOrderEvent = null;
+
+      // Handle Customer Food/Concession Cashfree PG Webhooks (tq_cust_*)
+      if (isCustomerOrderWebhook) {
+        const cfIdMatch = String(gatewayOrderId || '').match(/^tq_cust_\d+_(\d+)_/);
+        const extractedOrderId = cfIdMatch ? parseInt(cfIdMatch[1], 10) : null;
+        const custOrderRows = extractedOrderId
+          ? await txQuery(
+            `SELECT id, restaurant_id, order_number, table_number, parent_order_id, session_id, status,
+                    order_type, delivery_slot, sent_to_kds, total_amount, grand_total_amount, is_settled, payment_status
+             FROM orders WHERE cf_order_id = $1 OR id = $2 LIMIT 1 FOR UPDATE`,
+            [String(gatewayOrderId), extractedOrderId]
+          )
+          : await txQuery(
+            `SELECT id, restaurant_id, order_number, table_number, parent_order_id, session_id, status,
+                    order_type, delivery_slot, sent_to_kds, total_amount, grand_total_amount, is_settled, payment_status
+             FROM orders WHERE cf_order_id = $1 LIMIT 1 FOR UPDATE`,
+            [String(gatewayOrderId)]
+          );
+        const custOrder = custOrderRows?.[0] || null;
+        if (custOrder) {
+          restoId = custOrder.restaurant_id;
+          const webhookPayStatus = String(data.payment?.payment_status || data.order?.order_status || '').toUpperCase();
+          const isSuccessOrderWebhook =
+            eventType === 'PAYMENT_SUCCESS_WEBHOOK' ||
+            eventType === 'PAYMENT_SUCCESS' ||
+            webhookPayStatus === 'SUCCESS' ||
+            webhookPayStatus === 'PAID';
+          const expectedOrdAmt = Math.round((Number(custOrder.grand_total_amount || custOrder.total_amount || 0)) * 100) / 100;
+          const webhookPaidAmt = Number(data.payment?.payment_amount ?? data.order?.order_amount ?? expectedOrdAmt);
+
+          if (
+            isSuccessOrderWebhook &&
+            (custOrder.is_settled === 0 || custOrder.is_settled === null || custOrder.is_settled === false) &&
+            !['cancelled', 'rejected'].includes(String(custOrder.status || '').toLowerCase()) &&
+            Number.isFinite(webhookPaidAmt) && webhookPaidAmt >= expectedOrdAmt - 0.5
+          ) {
+            const isIntervalOrderHold = String(custOrder.delivery_slot || '').toLowerCase() === 'interval';
+            const nextStatusWebhook = String(custOrder.status || 'pending').toLowerCase() === 'pending'
+              ? (isIntervalOrderHold ? 'accepted' : 'kitchen')
+              : custOrder.status;
+            const nextKdsWebhook = isIntervalOrderHold ? (Number(custOrder.sent_to_kds) || 0) : 1;
+
+            await txQuery(
+              `UPDATE orders
+               SET is_settled = 1,
+                   payment_status = 'paid',
+                   payment_method = 'cashfree_pg',
+                   payment_reference = COALESCE($1, payment_reference),
+                   status = CASE WHEN status = 'pending' THEN $2 ELSE status END,
+                   sent_to_kds = CASE WHEN $3 = 1 THEN 1 ELSE sent_to_kds END,
+                   updated_at = CURRENT_TIMESTAMP
+               WHERE id = $4 AND restaurant_id = $5 AND (is_settled = 0 OR is_settled IS NULL) AND status NOT IN ('cancelled', 'rejected')`,
+              [paymentId || String(gatewayOrderId), nextStatusWebhook, nextKdsWebhook, custOrder.id, custOrder.restaurant_id]
+            );
+            const tblStr = String(custOrder.table_number || '').trim();
+            const whSpaceType = String(custOrder.order_type || '').toLowerCase() === 'takeaway' || tblStr.toLowerCase() === 'counter'
+              ? 'counter'
+              : (/^(?:screen|seat|audi)\b|^s?\d+-[a-z0-9]+-\d+/i.test(tblStr) || String(custOrder.order_type || '').toLowerCase() === 'seat_service')
+                ? 'cinema_seat'
+                : /^room\b/i.test(tblStr) || String(custOrder.order_type || '').toLowerCase() === 'room_service'
+                  ? 'room'
+                  : 'table';
+            postCommitCustomerOrderEvent = {
+              restaurantId: custOrder.restaurant_id,
+              orderNumber: custOrder.order_number || custOrder.id,
+              tableNumber: custOrder.table_number || null,
+              amount: expectedOrdAmt,
+              payload: {
+                orderId: custOrder.id,
+                primaryOrderId: custOrder.parent_order_id || custOrder.id,
+                sessionId: custOrder.session_id || null,
+                tableNumber: custOrder.table_number || null,
+                spaceType: whSpaceType,
+                status: nextStatusWebhook,
+                sent_to_kds: nextKdsWebhook,
+                is_settled: 1,
+                payment_method: 'cashfree_pg',
+                payment_status: 'paid',
+                ...(paymentId ? { payment_reference: paymentId } : {})
+              }
+            };
+          } else if (['PAYMENT_FAILED_WEBHOOK', 'PAYMENT_USER_DROPPED_WEBHOOK', 'ORDER_EXPIRED_WEBHOOK'].includes(eventType)) {
+            await logPaymentAudit(custOrder.restaurant_id, `CUSTOMER_ORDER_${eventType}`, { order_id: custOrder.id, cf_order_id: gatewayOrderId, webhook_status: webhookPayStatus }, txQuery);
+          }
+        }
+      }
+
+      // Resolve tenant restaurant EXCLUSIVELY by subscription_id mapping in database
       let subDbRecord = null;
-      if (subscriptionId) {
+      if (!isCustomerOrderWebhook && subscriptionId) {
         const subRows = await txQuery('SELECT * FROM subscriptions WHERE gateway_subscription_id = $1 LIMIT 1 FOR UPDATE', [subscriptionId]);
         subDbRecord = subRows[0] || null;
         restoId = subDbRecord?.restaurant_id || null;
@@ -1226,7 +1329,7 @@ export const handleCashfreeWebhook = async (req, res) => {
               subDbRecord = refreshedSubRows[0] || null;
             }
           } catch (finErr) {
-            await txQuery('ROLLBACK TO SAVEPOINT sp_finalize_reg').catch(() => {});
+            await txQuery('ROLLBACK TO SAVEPOINT sp_finalize_reg').catch(() => { });
             console.warn('[WEBHOOK] Pending registration finalization notice:', finErr.message);
           }
         }
@@ -1517,10 +1620,24 @@ export const handleCashfreeWebhook = async (req, res) => {
         clearSubStatusCache(restoId);
       }
 
-      return { status: 'PROCESSED', event_type: eventType, event_id: eventId };
+      return { status: 'PROCESSED', event_type: eventType, event_id: eventId, _postCommitCustomerOrderEvent: postCommitCustomerOrderEvent };
     });
 
-    res.status(200).json({ success: true, ...result });
+    if (result?._postCommitCustomerOrderEvent) {
+      const ev = result._postCommitCustomerOrderEvent;
+      publishOrderLiveEvent(ev.restaurantId, ev.payload);
+      dispatchRestaurantPushSafe(ev.restaurantId, {
+        title: `💳 Paid Order #${ev.orderNumber || ev.payload?.orderId}`,
+        body: `${ev.tableNumber || 'Seat Guest'} paid online via Cashfree (${ev.amount ? `₹${ev.amount}` : 'Prepaid'})`,
+        tab: 'orders',
+        type: 'order_alert',
+        orderId: ev.payload?.orderId,
+        spaceType: ev.payload?.spaceType,
+        spaceNumber: ev.tableNumber || null
+      });
+    }
+    const { _postCommitCustomerOrderEvent, ...publicResult } = result || {};
+    res.status(200).json({ success: true, ...publicResult });
   } catch (err) {
     console.error('Webhook processing error:', err);
     res.status(500).json({ error: 'WEBHOOK_PROCESSING_FAILED' });
@@ -2021,6 +2138,430 @@ router.post('/change-plan', authenticateToken, requireAdminRole, async (req, res
   } catch (err) {
     console.error('Change plan error:', err);
     res.status(500).json({ error: 'Failed to change plan' });
+  }
+});
+
+function verifyCustomerOrderToken(order, providedToken) {
+  if (!order?.tracking_token_hash || !providedToken || typeof providedToken !== 'string') return false;
+  const clean = providedToken.trim();
+  if (!clean) return false;
+  try {
+    const provHash = crypto.createHash('sha256').update(clean).digest('hex');
+    const expBuf = Buffer.from(String(order.tracking_token_hash), 'hex');
+    const provBuf = Buffer.from(provHash, 'hex');
+    return expBuf.length > 0 && expBuf.length === provBuf.length && crypto.timingSafeEqual(expBuf, provBuf);
+  } catch {
+    return false;
+  }
+}
+
+const customerPgCreateLocks = new Map();
+
+// POST /api/payment/customer-order/create - Initiate PhonePe PG Standard Checkout v2 session for a placed customer order
+router.post('/customer-order/create', publicTrackingRateLimiter, async (req, res) => {
+  const rawOrdIdForLock = parseInt(req.body?.order_id, 10);
+  const lockKey = rawOrdIdForLock > 0 ? String(rawOrdIdForLock) : null;
+  let releasePgLock = null;
+  if (lockKey) {
+    while (customerPgCreateLocks.has(lockKey)) {
+      try { await customerPgCreateLocks.get(lockKey); } catch { }
+    }
+    const lockPromise = new Promise((resolve) => { releasePgLock = resolve; });
+    customerPgCreateLocks.set(lockKey, lockPromise);
+  }
+  try {
+    await ensureOrderColumns();
+    const orderId = rawOrdIdForLock;
+    const trackingToken = req.headers['x-order-tracking-token'] || req.body?.tracking_token;
+    if (!orderId || orderId <= 0) {
+      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid order ID required.' });
+    }
+    if (!trackingToken) {
+      return res.status(401).json({ error: 'missing_tracking_token', message: 'Order tracking token required.' });
+    }
+
+    const orderRows = await query(
+      `SELECT o.id, o.restaurant_id, o.order_number, o.table_number, o.customer_name, o.customer_phone,
+              o.parent_order_id, o.session_id, o.order_type, o.delivery_slot, o.sent_to_kds, o.cf_order_id,
+              o.total_amount, o.grand_total_amount, o.is_settled, o.payment_status, o.status,
+              o.tracking_token_hash, r.slug, r.name AS restaurant_name, r.phone AS restaurant_phone
+       FROM orders o
+       JOIN restaurants r ON r.id = o.restaurant_id
+       WHERE o.id = $1`,
+      [orderId]
+    );
+    if (!orderRows || orderRows.length === 0) {
+      return res.status(404).json({ error: 'order_not_found', message: 'Order not found.' });
+    }
+    const order = orderRows[0];
+    if (!verifyCustomerOrderToken(order, trackingToken)) {
+      return res.status(403).json({ error: 'invalid_tracking_token', message: 'Invalid tracking token.' });
+    }
+    if (order.is_settled === 1 || order.is_settled === '1' || order.is_settled === true || String(order.payment_status || '').toLowerCase() === 'paid') {
+      return res.status(400).json({ error: 'already_paid', message: 'Order is already paid.' });
+    }
+    if (['cancelled', 'rejected', 'completed'].includes(String(order.status || '').toLowerCase())) {
+      return res.status(400).json({ error: 'order_closed', message: 'Order was closed or cancelled.' });
+    }
+
+    const ppConfig = await getPhonePeConfigForRestaurant(order.restaurant_id);
+    if (!ppConfig || !ppConfig.isConfigured) {
+      return res.status(503).json({ error: 'pg_not_configured', message: 'PhonePe payment gateway is not configured.' });
+    }
+
+    const authoritativeAmount = Math.round((Number(order.grand_total_amount || order.total_amount || 0)) * 100) / 100;
+    if (!Number.isFinite(authoritativeAmount) || authoritativeAmount <= 0) {
+      return res.status(400).json({ error: 'invalid_amount', message: 'Order payable amount must be greater than zero.' });
+    }
+
+    // Prevent double charging: if a prior PhonePe merchantOrderId exists and already completed on PhonePe, verify & settle immediately
+    if (order.cf_order_id) {
+      try {
+        const prevStatus = await fetchPhonePeOrderStatus(order.cf_order_id, ppConfig);
+        const expectedPaise = Math.round(authoritativeAmount * 100);
+        if (prevStatus.state === 'COMPLETED' && prevStatus.amount >= expectedPaise - 50) {
+          const ppTxnRef = prevStatus.paymentDetails?.[0]?.transactionId || order.cf_order_id;
+          const isPrevInterval = String(order.delivery_slot || '').toLowerCase() === 'interval';
+          const prevNextStatus = String(order.status || 'pending').toLowerCase() === 'pending' ? (isPrevInterval ? 'accepted' : 'kitchen') : order.status;
+          const prevNextKds = isPrevInterval ? (Number(order.sent_to_kds) || 0) : 1;
+          const prevUpdatedRows = await query(
+            `UPDATE orders
+             SET is_settled = 1,
+                 payment_status = 'paid',
+                 payment_method = 'phonepe_pg',
+                 payment_reference = $1,
+                 status = CASE WHEN status = 'pending' THEN $4 ELSE status END,
+                 sent_to_kds = CASE WHEN $5 = 1 THEN 1 ELSE sent_to_kds END,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE id = $2 AND restaurant_id = $3 AND (is_settled = 0 OR is_settled IS NULL) AND status NOT IN ('cancelled', 'rejected')
+             RETURNING id`,
+            [ppTxnRef, order.id, order.restaurant_id, prevNextStatus, prevNextKds]
+          );
+          if (prevUpdatedRows && prevUpdatedRows.length > 0) {
+            const rawT = String(order.table_number || '').trim();
+            const prevSpType = String(order.order_type || '').toLowerCase() === 'takeaway' || rawT.toLowerCase() === 'counter'
+              ? 'counter'
+              : (/^(?:screen|seat|audi)\b|^s?\d+-[a-z0-9]+-\d+/i.test(rawT) || String(order.order_type || '').toLowerCase() === 'seat_service')
+                ? 'cinema_seat'
+                : /^room\b/i.test(rawT) || String(order.order_type || '').toLowerCase() === 'room_service'
+                  ? 'room'
+                  : 'table';
+            publishOrderLiveEvent(order.restaurant_id, {
+              orderId: order.id,
+              primaryOrderId: order.parent_order_id || order.id,
+              sessionId: order.session_id || null,
+              tableNumber: order.table_number || null,
+              spaceType: prevSpType,
+              status: prevNextStatus,
+              sent_to_kds: prevNextKds,
+              is_settled: 1,
+              payment_method: 'phonepe_pg',
+              payment_status: 'paid'
+            });
+            dispatchRestaurantPushSafe(order.restaurant_id, {
+              title: `💳 Paid Order #${order.order_number || order.id}`,
+              body: `${order.table_number || 'Seat Guest'} paid online via PhonePe (₹${authoritativeAmount})`,
+              tab: 'orders',
+              type: 'order_alert',
+              orderId: order.id,
+              spaceType: prevSpType,
+              spaceNumber: order.table_number || null
+            });
+          }
+          return res.json({
+            success: true,
+            already_paid: true,
+            verified: true,
+            gateway: 'phonepe',
+            merchant_order_id: order.cf_order_id,
+            cf_order_id: order.cf_order_id,
+            payment_status: 'paid',
+            is_settled: 1,
+            status: prevNextStatus
+          });
+        }
+      } catch (_) { }
+    }
+
+    const cleanSlug = order.slug || String(req.body?.slug || '').trim().toLowerCase();
+    const baseUrl = getAppBaseUrl(req);
+    const requestedReturnUrl = req.body?.return_url;
+    const isSafeReturn = await isAllowedClientReturnUrl(requestedReturnUrl, req);
+    const defaultReturn = `${baseUrl}/${cleanSlug}?pp_cust_verify=1&order_id=${order.id}`;
+    const safeReturnUrl = isSafeReturn ? requestedReturnUrl : defaultReturn;
+
+    const ppMerchantOrderId = `tq_pp_${order.restaurant_id}_${order.id}_${Date.now()}`;
+    let ppSession = null;
+    try {
+      ppSession = await createPhonePePayment({
+        merchantOrderId: ppMerchantOrderId,
+        amountPaise: Math.round(authoritativeAmount * 100),
+        redirectUrl: safeReturnUrl,
+        metaInfo: {
+          udf1: String(order.id),
+          udf2: String(order.restaurant_id),
+          udf3: String(order.table_number || '')
+        },
+        configOverride: ppConfig
+      });
+    } catch (ppErr) {
+      return res.status(502).json({
+        error: 'gateway_session_failed',
+        message: ppErr?.message || 'Unable to create PhonePe payment session.'
+      });
+    }
+
+    await query(
+      `UPDATE orders
+       SET cf_order_id = $1,
+           payment_method = 'phonepe_pg',
+           payment_status = CASE WHEN LOWER(COALESCE(payment_status, 'unpaid')) IN ('unpaid', 'pay_at_seat', 'awaiting_verification', 'awaiting_pg') THEN 'awaiting_pg' ELSE payment_status END,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2 AND restaurant_id = $3 AND (is_settled = 0 OR is_settled IS NULL) AND status NOT IN ('cancelled', 'rejected', 'completed')`,
+      [ppMerchantOrderId, order.id, order.restaurant_id]
+    );
+
+    res.json({
+      success: true,
+      gateway: 'phonepe',
+      merchant_order_id: ppMerchantOrderId,
+      cf_order_id: ppMerchantOrderId,
+      redirect_url: ppSession.redirectUrl,
+      token_url: ppSession.redirectUrl,
+      amount: authoritativeAmount,
+      environment: ppConfig.environment,
+      is_sandbox: Boolean(ppConfig.isSandbox)
+    });
+  } catch (err) {
+    console.error('Create customer PG order error:', err);
+    res.status(500).json({ error: 'Failed to create online payment session' });
+  } finally {
+    if (lockKey) {
+      customerPgCreateLocks.delete(lockKey);
+      if (releasePgLock) releasePgLock();
+    }
+  }
+});
+
+// POST /api/payment/customer-order/verify - Authoritatively verify Cashfree PG status before marking settled
+router.post('/customer-order/verify', publicTrackingRateLimiter, async (req, res) => {
+  try {
+    await ensureOrderColumns();
+    const orderId = parseInt(req.body?.order_id, 10);
+    const trackingToken = req.headers['x-order-tracking-token'] || req.body?.tracking_token;
+    if (!orderId || orderId <= 0) {
+      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid order ID required.' });
+    }
+    if (!trackingToken) {
+      return res.status(401).json({ error: 'missing_tracking_token', message: 'Order tracking token required.' });
+    }
+
+    const orderRows = await query(
+      `SELECT id, order_number, restaurant_id, table_number, parent_order_id, session_id, status,
+              order_type, delivery_slot, sent_to_kds,
+              total_amount, grand_total_amount, is_settled, payment_status, payment_reference,
+              cf_order_id, tracking_token_hash
+       FROM orders WHERE id = $1`,
+      [orderId]
+    );
+    if (!orderRows || orderRows.length === 0) {
+      return res.status(404).json({ error: 'order_not_found', message: 'Order not found.' });
+    }
+    const order = orderRows[0];
+    if (!verifyCustomerOrderToken(order, trackingToken)) {
+      return res.status(403).json({ error: 'invalid_tracking_token', message: 'Invalid tracking token.' });
+    }
+    if (['cancelled', 'rejected'].includes(String(order.status || '').toLowerCase())) {
+      return res.status(400).json({ error: 'order_closed', message: 'Cannot verify payment for a cancelled or rejected order.' });
+    }
+    if ((order.is_settled === 1 || order.is_settled === '1' || order.is_settled === true) && String(order.payment_status || '').toLowerCase() === 'paid') {
+      return res.json({
+        success: true,
+        verified: true,
+        already_verified: true,
+        payment_status: 'paid',
+        is_settled: 1,
+        payment_reference: order.payment_reference || order.cf_order_id
+      });
+    }
+    if (!order.cf_order_id) {
+      return res.status(400).json({ error: 'missing_pg_order', message: 'No online payment session exists for this order.' });
+    }
+
+    const ppConfig = await getPhonePeConfigForRestaurant(order.restaurant_id);
+    if (!ppConfig || !ppConfig.isConfigured) {
+      return res.status(503).json({ error: 'pg_not_configured', message: 'PhonePe payment gateway is not configured.' });
+    }
+
+    const ppStatus = await fetchPhonePeOrderStatus(order.cf_order_id, ppConfig);
+    const expectedAmt = Math.round((Number(order.grand_total_amount || order.total_amount || 0)) * 100) / 100;
+    const expectedPaise = Math.round(expectedAmt * 100);
+    const paidAmt = Math.round((Number(ppStatus?.amount || 0) / 100) * 100) / 100;
+    const isPaidStatus = ppStatus.state === 'COMPLETED' && ppStatus.amount >= expectedPaise - 50;
+
+    if (!isPaidStatus) {
+      return res.status(402).json({
+        success: false,
+        verified: false,
+        order_status: ppStatus?.state || 'PENDING',
+        message: 'Payment is not yet completed with PhonePe.'
+      });
+    }
+
+    const ppTxnRef = ppStatus.paymentDetails?.[0]?.transactionId || order.cf_order_id;
+    const isIntervalHold = String(order.delivery_slot || '').toLowerCase() === 'interval';
+    const nextStatusOnVerify = String(order.status || 'pending').toLowerCase() === 'pending'
+      ? (isIntervalHold ? 'accepted' : 'kitchen')
+      : order.status;
+    const nextSentToKdsOnVerify = isIntervalHold ? (Number(order.sent_to_kds) || 0) : 1;
+
+    const updatedPaidRows = await query(
+      `UPDATE orders
+       SET is_settled = 1,
+           payment_status = 'paid',
+           payment_method = 'phonepe_pg',
+           payment_reference = $1,
+           status = CASE WHEN status = 'pending' THEN $4 ELSE status END,
+           sent_to_kds = CASE WHEN $5 = 1 THEN 1 ELSE sent_to_kds END,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2
+         AND restaurant_id = $3
+         AND (is_settled = 0 OR is_settled IS NULL)
+         AND status NOT IN ('cancelled', 'rejected')
+       RETURNING id, status, sent_to_kds`,
+      [ppTxnRef, order.id, order.restaurant_id, nextStatusOnVerify, nextSentToKdsOnVerify]
+    );
+    if (!updatedPaidRows || updatedPaidRows.length === 0) {
+      return res.status(409).json({ error: 'order_state_changed', message: 'Order was closed or already settled.' });
+    }
+    const verifiedStatus = updatedPaidRows[0].status || nextStatusOnVerify;
+    const verifiedSentToKds = Number(updatedPaidRows[0].sent_to_kds ?? nextSentToKdsOnVerify) || 0;
+
+    await logPaymentAudit(order.restaurant_id, 'CUSTOMER_ORDER_PG_VERIFIED', {
+      order_id: order.id,
+      gateway: 'phonepe',
+      cf_order_id: order.cf_order_id,
+      payment_reference: ppTxnRef,
+      amount: paidAmt
+    });
+
+    const rawTbl = String(order.table_number || '').trim();
+    const pgSpaceType = String(order.order_type || '').toLowerCase() === 'takeaway' || rawTbl.toLowerCase() === 'counter'
+      ? 'counter'
+      : (/^(?:screen|seat|audi)\b|^s?\d+-[a-z0-9]+-\d+/i.test(rawTbl) || String(order.order_type || '').toLowerCase() === 'seat_service')
+        ? 'cinema_seat'
+        : /^room\b/i.test(rawTbl) || String(order.order_type || '').toLowerCase() === 'room_service'
+          ? 'room'
+          : 'table';
+
+    publishOrderLiveEvent(order.restaurant_id, {
+      orderId: order.id,
+      primaryOrderId: order.parent_order_id || order.id,
+      sessionId: order.session_id || null,
+      tableNumber: order.table_number || null,
+      spaceType: pgSpaceType,
+      status: verifiedStatus,
+      sent_to_kds: verifiedSentToKds,
+      is_settled: 1,
+      payment_method: 'phonepe_pg',
+      payment_status: 'paid'
+    });
+    dispatchRestaurantPushSafe(order.restaurant_id, {
+      title: `💳 Paid Order #${order.order_number || order.id}`,
+      body: `${order.table_number || 'Seat Guest'} paid online via PhonePe (₹${paidAmt})`,
+      tab: 'orders',
+      type: 'order_alert',
+      orderId: order.id,
+      spaceType: pgSpaceType,
+      spaceNumber: order.table_number || null
+    });
+
+    res.json({
+      success: true,
+      verified: true,
+      gateway: 'phonepe',
+      payment_status: 'paid',
+      is_settled: 1,
+      payment_reference: ppTxnRef
+    });
+  } catch (err) {
+    console.error('Verify customer PG order error:', err);
+    res.status(500).json({ error: 'Failed to verify online payment' });
+  }
+});
+
+// POST /api/payment/phonepe-webhook - PhonePe Standard Checkout v2 webhook callback for customer orders
+router.post('/phonepe-webhook', async (req, res) => {
+  try {
+    const eventName = String(req.body?.event || req.body?.type || '').trim();
+    const payload = req.body?.payload || req.body?.data || {};
+    const merchantOrderId = String(payload.merchantOrderId || payload.orderId || '').trim();
+    const state = String(payload.state || '').toUpperCase();
+    if (!merchantOrderId) {
+      return res.status(200).json({ status: 'ignored' });
+    }
+
+    const orderIdMatch = merchantOrderId.match(/^tq_pp_(\d+)_(\d+)_/);
+    const parsedRestoId = orderIdMatch ? parseInt(orderIdMatch[1], 10) : null;
+    const parsedOrderId = orderIdMatch ? parseInt(orderIdMatch[2], 10) : null;
+
+    let targetRestoId = parsedRestoId;
+    if (!targetRestoId) {
+      const lookupRows = await query('SELECT restaurant_id FROM orders WHERE cf_order_id = $1 LIMIT 1', [merchantOrderId]).catch(() => []);
+      targetRestoId = lookupRows?.[0]?.restaurant_id || null;
+    }
+
+    const ppConfig = await getPhonePeConfigForRestaurant(targetRestoId);
+    if (ppConfig.webhookUsername && ppConfig.webhookPassword) {
+      const authOk = verifyPhonePeWebhookAuth(req.headers.authorization, ppConfig);
+      if (!authOk) {
+        return res.status(401).json({ error: 'unauthorized_webhook' });
+      }
+    }
+
+    if (eventName === 'checkout.order.completed' || state === 'COMPLETED') {
+      await withTransaction(async (txQuery) => {
+        const rows = parsedOrderId
+          ? await txQuery('SELECT * FROM orders WHERE cf_order_id = $1 OR id = $2 LIMIT 1', [merchantOrderId, parsedOrderId])
+          : await txQuery('SELECT * FROM orders WHERE cf_order_id = $1 LIMIT 1', [merchantOrderId]);
+        if (!rows || rows.length === 0) return;
+        const custOrder = rows[0];
+        if (custOrder.is_settled === 1 || custOrder.is_settled === true || ['cancelled', 'rejected'].includes(String(custOrder.status || '').toLowerCase())) {
+          return;
+        }
+        const ppTxnRef = payload.paymentDetails?.[0]?.transactionId || merchantOrderId;
+        const isInterval = String(custOrder.delivery_slot || '').toLowerCase() === 'interval';
+        const nextStatus = String(custOrder.status || 'pending').toLowerCase() === 'pending' ? (isInterval ? 'accepted' : 'kitchen') : custOrder.status;
+        const nextKds = isInterval ? (Number(custOrder.sent_to_kds) || 0) : 1;
+        await txQuery(
+          `UPDATE orders
+           SET is_settled = 1,
+               payment_status = 'paid',
+               payment_method = 'phonepe_pg',
+               payment_reference = $1,
+               status = CASE WHEN status = 'pending' THEN $3 ELSE status END,
+               sent_to_kds = CASE WHEN $4 = 1 THEN 1 ELSE sent_to_kds END,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $2 AND (is_settled = 0 OR is_settled IS NULL)`,
+          [ppTxnRef, custOrder.id, nextStatus, nextKds]
+        );
+        publishOrderLiveEvent(custOrder.restaurant_id, {
+          orderId: custOrder.id,
+          primaryOrderId: custOrder.parent_order_id || custOrder.id,
+          sessionId: custOrder.session_id || null,
+          tableNumber: custOrder.table_number || null,
+          status: nextStatus,
+          sent_to_kds: nextKds,
+          is_settled: 1,
+          payment_method: 'phonepe_pg',
+          payment_status: 'paid'
+        });
+      });
+    }
+    return res.status(200).json({ status: 'ok' });
+  } catch (err) {
+    console.error('PhonePe webhook error:', err);
+    return res.status(200).json({ status: 'ok' });
   }
 });
 

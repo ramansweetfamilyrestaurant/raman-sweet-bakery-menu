@@ -3,9 +3,10 @@ import { X } from 'lucide-react';
 import { getDishImageUrl } from '../utils/imageHelper';
 import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { getValidDishModifiers } from '../utils/billingHelper';
-import { isFlagEnabled } from '../utils/customerHelpers';
+import { isFlagEnabled, stripBadgeEmojis } from '../utils/customerHelpers';
 import { triggerHaptic } from '../utils/haptics';
 import { normalizeDishDietType } from '../utils/dietHelper';
+import DietBadgeIcon from './Common/DietBadgeIcon';
 
 export default function DishModal({ dish, onClose, onAddToCart, currencySymbol = '₹', lang = 'en', initialPortion = null, modifiersEnabled = true, addonOnly = false }) {
   const hasHalfPrice = dish?.price_half !== null && dish?.price_half !== undefined && dish?.price_half !== '' && Number(dish.price_half) > 0;
@@ -95,6 +96,7 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
       role="dialog"
       aria-modal="true"
       aria-label={displayName}
+      className={addonOnly ? undefined : 'tq-dish-modal-backdrop'}
       style={{
         position: 'fixed',
         inset: 0,
@@ -109,7 +111,22 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
       }}
       onClick={onClose}
     >
+      <style>{`
+        @media (max-width: 640px) {
+          .tq-dish-modal-backdrop {
+            align-items: flex-end !important;
+            padding: 0 !important;
+          }
+          .tq-dish-modal-sheet {
+            border-radius: 22px 22px 0 0 !important;
+            max-height: 88dvh !important;
+            border-bottom: none !important;
+            animation: sheetSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+          }
+        }
+      `}</style>
       <div
+        className={addonOnly ? undefined : 'tq-dish-modal-sheet'}
         onClick={(e) => e.stopPropagation()}
         style={{
           background: 'var(--theme-modal-bg, #FFFFFF)',
@@ -161,27 +178,12 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
                 />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{
-                      width: '10px',
-                      height: '10px',
-                      border: isNonVeg ? '1.5px solid #DC2626' : isEgg ? '1.5px solid #D97706' : '1.5px solid var(--veg-green)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      borderRadius: '2px',
-                      flexShrink: 0
-                    }}>
-                      <span style={{
-                        width: '4px',
-                        height: '4px',
-                        borderRadius: '50%',
-                        backgroundColor: isNonVeg ? '#DC2626' : isEgg ? '#D97706' : 'var(--veg-green)'
-                      }} />
-                    </span>
+                    <DietBadgeIcon dietType={dish.type} lang={lang} size={14} />
                     <h3 style={{
                       margin: 0,
                       fontSize: '0.96rem',
                       fontWeight: 800,
+                      textTransform: 'capitalize',
                       color: 'var(--text-dark)',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
@@ -209,7 +211,7 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
                         fontSize: '0.6rem',
                         fontWeight: 900
                       }}>
-                        🔥 {dish.offer_badge || dish.offer?.offer_badge}
+                        {stripBadgeEmojis(dish.offer_badge || dish.offer?.offer_badge)}
                       </span>
                     )}
                   </div>
@@ -308,22 +310,7 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
                 gap: '5px',
                 boxShadow: '0 2px 10px rgba(0,0,0,0.18)'
               }}>
-                <span style={{
-                  width: '10px',
-                  height: '10px',
-                  border: isNonVeg ? '1.5px solid #DC2626' : isEgg ? '1.5px solid #D97706' : '1.5px solid var(--veg-green)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: '2px'
-                }}>
-                  <span style={{
-                    width: '4px',
-                    height: '4px',
-                    borderRadius: '50%',
-                    backgroundColor: isNonVeg ? '#DC2626' : isEgg ? '#D97706' : 'var(--veg-green)'
-                  }} />
-                </span>
+                <DietBadgeIcon dietType={dish.type} lang={lang} size={14} />
                 <span style={{ fontSize: '0.70rem', fontWeight: 800, color: 'var(--text-dark)' }}>
                   {isNonVeg
                     ? (lang === 'hi' ? 'नॉन-वेज' : 'Non-Veg')
@@ -360,7 +347,7 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
                     textTransform: 'uppercase',
                     letterSpacing: '1px'
                   }}>
-                    {dish.category_name || (lang === 'hi' ? 'शेफ स्पेशल' : 'Chef Specialty')}
+                    {dish.category_name || (lang === 'hi' ? 'मेनू आइटम' : 'Menu Item')}
                   </span>
                   {showFullOfferBadge && (
                     <span style={{
@@ -375,7 +362,7 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
                       alignItems: 'center',
                       gap: '2px'
                     }}>
-                      🔥 {dish.offer_badge || dish.offer?.offer_badge}
+                      {stripBadgeEmojis(dish.offer_badge || dish.offer?.offer_badge)}
                     </span>
                   )}
                 </div>
@@ -384,6 +371,7 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
                   fontFamily: 'var(--font-heading)',
                   fontSize: '1.25rem',
                   fontWeight: 700,
+                  textTransform: 'capitalize',
                   color: 'var(--primary-emerald)',
                   lineHeight: 1.25,
                   display: 'flex',
@@ -396,7 +384,7 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
 
                 {hasValidFullOffer && selectedPortion !== 'half' && (dish.offer?.ends_at || dish.offer_ends_at) && !isNaN(new Date(dish.offer?.ends_at || dish.offer_ends_at).getTime()) && (
                   <span style={{ fontSize: '0.65rem', color: 'var(--theme-price-color, var(--primary-emerald, #059669))', fontWeight: 700, marginTop: '2px', display: 'block' }}>
-                    ⏳ {lang === 'hi' ? 'ऑफर समाप्ति:' : 'Offer valid till:'} {new Date(dish.offer?.ends_at || dish.offer_ends_at).toLocaleDateString()}
+                    {lang === 'hi' ? 'ऑफर समाप्ति:' : 'Offer valid till:'} {new Date(dish.offer?.ends_at || dish.offer_ends_at).toLocaleDateString()}
                   </span>
                 )}
               </div>
@@ -759,7 +747,6 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
                 transition: 'transform 0.15s ease'
               }}
             >
-              <span>➕</span>
               <span>
                 {lang === 'hi'
                   ? `कार्ट में जोड़ें • ${symbol}${formatPriceNumber(totalPrice)}`
@@ -786,7 +773,6 @@ export default function DishModal({ dish, onClose, onAddToCart, currencySymbol =
                 gap: '6px'
               }}
             >
-              <span>📖</span>
               <span>{lang === 'hi' ? 'विवरण बंद करें (View Only)' : 'Close Details (View Only)'}</span>
             </button>
           )}

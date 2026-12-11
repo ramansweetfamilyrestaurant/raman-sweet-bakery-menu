@@ -14,6 +14,8 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
   const submittingRef = useRef(false);
   const isMountedRef = useRef(true);
   const closeBtnRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const isHi = lang === 'hi';
   const normalizedSpaceType = String(spaceType || '').toLowerCase();
@@ -42,20 +44,33 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
   );
   const resolvedSpaceType = normalizedSpaceType || (isCounter ? 'counter' : isCinema ? 'cinema_seat' : isHotel ? 'room' : 'table');
 
+  useEffect(() => {
+    if (isCinema && selectedType === 'water') {
+      setSelectedType('usher');
+    }
+  }, [isCinema]);
+
   const cleanNum = String(tableNum || '1').trim();
-  const cleanSpaceLabel = isHotel
-    ? (/room/i.test(cleanNum) ? cleanNum : `${isHi ? 'रूम' : 'Room'} ${cleanNum}`)
-    : isVip
-      ? (/vip/i.test(cleanNum) ? cleanNum : `VIP ${cleanNum}`)
-      : isCabin
-        ? (/cabin/i.test(cleanNum) ? cleanNum : `${isHi ? 'केबिन' : 'Cabin'} ${cleanNum}`)
-        : (/table/i.test(cleanNum) ? cleanNum : `${isHi ? 'टेबल' : 'Table'} ${cleanNum}`);
+  const seatMatch = isCinema
+    ? cleanNum.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:,]([a-zA-Z0-9]+)[\-_:,](\d+))/i)
+    : null;
+  const cleanSpaceLabel = isCinema
+    ? (seatMatch
+      ? `Screen ${seatMatch[1] || seatMatch[4]} • Row ${(seatMatch[2] || seatMatch[5]).toUpperCase()} • Seat ${seatMatch[3] || seatMatch[6]}`
+      : (/screen|seat/i.test(cleanNum) ? cleanNum : `${isHi ? 'सीट' : 'Seat'} ${cleanNum}`))
+    : isHotel
+      ? (/room/i.test(cleanNum) ? cleanNum : `${isHi ? 'रूम' : 'Room'} ${cleanNum}`)
+      : isVip
+        ? (/vip/i.test(cleanNum) ? cleanNum : `VIP ${cleanNum}`)
+        : isCabin
+          ? (/cabin/i.test(cleanNum) ? cleanNum : `${isHi ? 'केबिन' : 'Cabin'} ${cleanNum}`)
+          : (/table/i.test(cleanNum) ? cleanNum : `${isHi ? 'टेबल' : 'Table'} ${cleanNum}`);
 
   useEffect(() => {
     isMountedRef.current = true;
     const prevFocus = typeof document !== 'undefined' ? document.activeElement : null;
-    if (isCinema || isCounter) {
-      if (onClose) onClose();
+    if (isCounter) {
+      if (onCloseRef.current) onCloseRef.current();
       return () => { isMountedRef.current = false; };
     }
     const prevOverflow = typeof document !== 'undefined' ? document.body.style.overflow : '';
@@ -66,7 +81,7 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
       try { closeBtnRef.current.focus(); } catch {}
     }
     const handleEsc = (e) => {
-      if (e.key === 'Escape' && !submittingRef.current && onClose) onClose();
+      if (e.key === 'Escape' && !submittingRef.current && onCloseRef.current) onCloseRef.current();
     };
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', handleEsc);
@@ -83,14 +98,41 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
         try { prevFocus.focus(); } catch {}
       }
     };
-  }, [onClose, isCinema, isCounter]);
+  }, [isCounter]);
 
-  // Cinema & Counter are self-service ordering flows with NO customer staff-call modal
-  if (isCinema || isCounter) {
+  // Pure Counter takeaway is self-service only with no seat/table call modal
+  if (isCounter) {
     return null;
   }
 
-  const requestOptions = [
+  const requestOptions = isCinema
+    ? [
+        {
+          id: 'usher',
+          label: isHi ? 'सीट अशर / स्टाफ बुलाएं 🛎️' : 'Call Seat Usher / Attendant 🛎️',
+          icon: <UserCheck size={20} color="#7C3AED" />,
+          desc: isHi ? 'आपकी सीट पर तुरंत सहायता के लिए स्टाफ भेजें' : 'Send theatre attendant to assist at your seat'
+        },
+        {
+          id: 'water',
+          label: isHi ? 'पीने का पानी / बोतल 💧' : 'Drinking Water / Bottle 💧',
+          icon: <Droplets size={20} color="#0284C7" />,
+          desc: isHi ? 'आपकी सीट पर पानी की आवश्यकता है' : 'Request drinking water at your seat'
+        },
+        {
+          id: 'clean',
+          label: isHi ? 'टिश्यू / सीट सफ़ाई 🧹' : 'Napkins / Seat Cleanup 🧹',
+          icon: <Sparkles size={20} color="#059669" />,
+          desc: isHi ? 'अतिरिक्त नैपकिन या सफ़ाई के लिए अनुरोध' : 'Extra tissues, napkins, or spill cleanup'
+        },
+        {
+          id: 'support',
+          label: isHi ? 'AC / साउंड / सीट सहायता 🎬' : 'AC / Sound / Seat Help 🎬',
+          icon: <Bell size={20} color="#D97706" />,
+          desc: isHi ? 'ऑडिटोरियम तापमान, सीट या स्क्रीन सहायता' : 'Report auditorium AC, audio, or seat issue'
+        }
+      ]
+    : [
     {
       id: 'water',
       label: isHi ? 'पीने का पानी 💧' : 'Drinking Water 💧',
@@ -229,7 +271,7 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
             </div>
             <div style={{ minWidth: 0 }}>
               <strong id="service-modal-title" style={{ fontSize: '1.05rem', color: 'var(--text-dark, #0A2315)', display: 'block', overflowWrap: 'break-word' }}>
-                {isHotel ? (isHi ? 'रूम सर्विस एवं सहायता' : 'Room Service & Assistance') : (isHi ? 'स्टाफ / सहायता बुलाएं' : 'Call Staff / Attendant')}
+                {isHotel ? (isHi ? 'रूम सर्विस एवं सहायता' : 'Room Service & Assistance') : isCinema ? (isHi ? 'सीट अशर / सहायता' : 'Help & Seat Usher') : (isHi ? 'स्टाफ / सहायता बुलाएं' : 'Call Staff / Attendant')}
               </strong>
               <span style={{ fontSize: '0.74rem', color: 'var(--theme-price-color, var(--primary-emerald, #059669))', fontWeight: 800 }}>
                 {cleanSpaceLabel}
@@ -357,7 +399,9 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
           >
             {submitting
               ? (isHi ? 'स्टाफ को सूचित किया जा रहा है...' : 'Notifying Staff...')
-              : (isHi ? '🛎️ अभी स्टाफ बुलाएं' : '🛎️ Call Staff Now')}
+              : isCinema
+                ? (isHi ? '🛎️ अभी अशर बुलाएं' : '🛎️ Call Seat Usher')
+                : (isHi ? '🛎️ अभी स्टाफ बुलाएं' : '🛎️ Call Staff Now')}
           </button>
         </form>
       </div>

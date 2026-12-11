@@ -1,5 +1,12 @@
 import { isValidQrTokenFormat, normalizeSpaceType, normalizeSpaceNumber } from './qrSecurity.js';
 
+export function stripBadgeEmojis(text) {
+  return String(text || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F\u200D]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function isFlagEnabled(val, fallback = true) {
   if (val === undefined || val === null || val === '') return fallback;
   if (typeof val === 'boolean') return val;
@@ -40,7 +47,8 @@ export function parseCustomerSpaceFromLocation(searchStr = '', pathnameStr = '')
   let type = '';
   let num = '';
 
-  const explicitSpaceType = urlParams.get('space_type') ? normalizeSpaceType(urlParams.get('space_type')) : '';
+  const rawSpaceTypeParam = urlParams.get('space_type') || urlParams.get('type') || '';
+  const explicitSpaceType = rawSpaceTypeParam ? normalizeSpaceType(rawSpaceTypeParam) : '';
   const explicitTableNum = (urlParams.get('table_num') || '').trim();
 
   if (urlParams.get('screen') && urlParams.get('row')) {
@@ -72,9 +80,10 @@ export function parseCustomerSpaceFromLocation(searchStr = '', pathnameStr = '')
     num = normalizeSpaceNumber(explicitTableNum);
   } else {
     const parts = String(pathnameStr || '').split('/').filter(Boolean);
+    const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
     if (parts.length >= 2) {
-      const lastPart = parts[parts.length - 1];
-      const prevPart = parts[parts.length - 2].toLowerCase();
+      const lastPart = safeDecode(parts[parts.length - 1]);
+      const prevPart = safeDecode(parts[parts.length - 2]).toLowerCase();
       if (prevPart === 'cinema' || prevPart === 'seat' || prevPart === 'cinema_seat') {
         type = 'cinema_seat';
         num = normalizeSpaceNumber(lastPart);
@@ -120,12 +129,58 @@ export function isCustomerSpaceValid({ currentTableNum, currentSpaceType, hasVal
   }
 
   if (activeType === 'cinema_seat') {
-    const cMatch = String(currentTableNum).match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:,]([a-zA-Z0-9]+)[\-_:,](\d+))/i);
+    if (info?.permissions?.seats_enabled === false || info?.permissions?.screens_enabled === false) {
+      return false;
+    }
+    const maxSeats = Number(info?.total_seats);
+    const planMaxSeats = Number(info?.permissions?.max_seats || info?.max_seats);
+    const effectiveMaxSeats = (Number.isFinite(maxSeats) && maxSeats > 0 && Number.isFinite(planMaxSeats) && planMaxSeats > 0)
+      ? Math.min(maxSeats, planMaxSeats)
+      : (Number.isFinite(maxSeats) && maxSeats > 0 ? maxSeats : planMaxSeats);
+    const trimmedSeat = String(currentTableNum).trim();
+    if (/^\d+$/.test(trimmedSeat)) {
+      const seatNumOnly = parseInt(trimmedSeat, 10);
+      const maxScreens = Number(info?.total_screens);
+      if (seatNumOnly > 0 && !(Number.isFinite(maxScreens) && maxScreens > 0) && (!info || (Number.isFinite(effectiveMaxSeats) && effectiveMaxSeats > 0 && seatNumOnly <= effectiveMaxSeats))) {
+        return true;
+      }
+      return false;
+    }
+    const cMatch = trimmedSeat.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:,]([a-zA-Z0-9]+)[\-_:,](\d+))/i);
     if (!cMatch) return false;
     const screenNum = parseInt(cMatch[1] || cMatch[4], 10);
+    const rowLabelUpper = String(cMatch[2] || cMatch[5] || '').toUpperCase();
+    const seatNum = parseInt(cMatch[3] || cMatch[6], 10);
     if (!Number.isInteger(screenNum) || screenNum <= 0) return false;
+
+    const roster = info?.cinema_roster;
+    if (roster && roster.configured_screens) {
+      const activeScreens = Array.isArray(roster.active_screen_numbers) ? roster.active_screen_numbers.map(Number) : [];
+      if (!activeScreens.includes(screenNum)) {
+        return false;
+      }
+      if (roster.has_seats && Array.isArray(roster.active_seat_codes)) {
+        const canonCode = `S${screenNum}-${rowLabelUpper}-${seatNum}`.toUpperCase();
+        if (!roster.active_seat_codes.includes(canonCode)) {
+          return false;
+        }
+      }
+      const planMaxSeats = Number(info?.permissions?.max_seats || info?.max_seats);
+      if (Number.isFinite(planMaxSeats) && planMaxSeats > 0 && Number.isFinite(seatNum) && seatNum > planMaxSeats) {
+        return false;
+      }
+      return true;
+    }
+
     const maxScreens = Number(info?.total_screens);
     if (Number.isFinite(maxScreens) && maxScreens > 0 && screenNum > maxScreens) {
+      return false;
+    }
+    const planMaxScreens = Number(info?.permissions?.max_screens || info?.max_screens);
+    if (Number.isFinite(planMaxScreens) && planMaxScreens > 0 && screenNum > planMaxScreens) {
+      return false;
+    }
+    if (Number.isFinite(effectiveMaxSeats) && effectiveMaxSeats > 0 && Number.isFinite(seatNum) && seatNum > effectiveMaxSeats) {
       return false;
     }
     return true;

@@ -3,9 +3,10 @@ import { Flame } from 'lucide-react';
 import { getDishImageUrl } from '../utils/imageHelper';
 import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { getValidDishModifiers } from '../utils/billingHelper';
-import { isFlagEnabled } from '../utils/customerHelpers';
+import { isFlagEnabled, stripBadgeEmojis } from '../utils/customerHelpers';
 import { triggerHaptic } from '../utils/haptics';
 import { normalizeDishDietType } from '../utils/dietHelper';
+import DietBadgeIcon from './Common/DietBadgeIcon';
 
 export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddToCart, onUpdateCartQuantity, cartItems = [], modifiersEnabled = true, currencySymbol = '₹', lang = 'en' }) {
   const symbol = getCurrencySymbol(currencySymbol);
@@ -46,7 +47,7 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
             letterSpacing: '-0.02em',
             margin: 0
           }}>
-            {isHi ? '🔥 हमारे सबसे प्रसिद्ध व्यंजन (Must Try)' : '🔥 Must Try & Bestsellers'}
+            {isHi ? 'हमारे सबसे प्रसिद्ध व्यंजन (Must Try)' : 'Must Try & Bestsellers'}
           </h3>
         </div>
         <span style={{ fontSize: '0.78rem', color: 'var(--gold-bright)', fontWeight: 700, flexShrink: 0, whiteSpace: 'nowrap' }}>
@@ -143,7 +144,7 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
                   overflow: 'hidden',
                   textOverflow: 'ellipsis'
                 }}>
-                  {dish.badge || (isHi ? '🔥 बेस्टसेलर' : '🔥 Bestseller')}
+                  {stripBadgeEmojis(dish.badge) || (isHi ? 'बेस्टसेलर' : 'Bestseller')}
                 </div>
 
                 {(dish.offer_badge || dish.offer?.offer_badge) && hasValidOffer && (
@@ -164,7 +165,7 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
                     textOverflow: 'ellipsis',
                     boxShadow: '0 2px 6px rgba(0,0,0,0.18)'
                   }}>
-                    🔥 {dish.offer_badge || dish.offer?.offer_badge}
+                    {stripBadgeEmojis(dish.offer_badge || dish.offer?.offer_badge)}
                   </div>
                 )}
               </div>
@@ -172,22 +173,7 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
               {/* Content */}
               <div style={{ padding: '14px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', minWidth: 0 }}>
-                  <span
-                    aria-label={isNonVeg ? (isHi ? 'मांसाहारी' : 'Non-Vegetarian') : isEgg ? (isHi ? 'अंडा युक्त' : 'Egg') : (isHi ? 'शुद्ध शाकाहारी' : 'Vegetarian')}
-                    style={{
-                      width: '12px',
-                      height: '12px',
-                      border: `1.5px solid ${dietColor}`,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      borderRadius: '2px',
-                      flexShrink: 0,
-                      background: 'var(--theme-card-bg, #FFFFFF)'
-                    }}
-                  >
-                    <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: dietColor }} />
-                  </span>
+                  <DietBadgeIcon dietType={dish.type} lang={lang} size={14} />
                   <h3 style={{
                     fontFamily: 'var(--font-heading)',
                     fontSize: '1rem',

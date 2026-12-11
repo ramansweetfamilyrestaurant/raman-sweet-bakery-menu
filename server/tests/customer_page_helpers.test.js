@@ -495,6 +495,119 @@ async function runTests() {
     }
   });
 
+  await testAsync('Counter QR access, kitchen_prepared counter fulfillment, Round 3+ session summary merge, and billingHelper counter isolation', async () => {
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/App.jsx'), 'utf8');
+    assert.ok(
+      appSrc.includes('isFlagEnabled(info.counter_ordering_enabled, false)') &&
+      appSrc.includes('const isCounterSpace ='),
+      'App.jsx enables direct ordering on Counter QR when counter_ordering_enabled is active'
+    );
+    assert.ok(
+      appSrc.includes('const prevPrimaryId = prev?.session_summary?.rounds?.[0]?.id || prev?.parent_order_id || prev?.id;'),
+      'App.jsx buildOptimisticOrderTrack preserves primary_order_id and session_summary rounds across Round 3+'
+    );
+
+    const ordersViewSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/Admin/views/OrdersView.jsx'), 'utf8');
+    assert.ok(
+      ordersViewSrc.includes("(o?.status === 'ready' || isKitchenPreparedFlag(o)) && isCounterOrderSpace(o)"),
+      'OrdersView isServedStageOrder recognizes kitchen_prepared counter orders for Settle/Handover'
+    );
+
+    const { calculateBillDetails } = await import('../../src/utils/billingHelper.js');
+    const c1 = {
+      id: 501,
+      table_number: 'Counter',
+      space_type: 'counter',
+      order_type: 'takeaway',
+      session_id: 'shared_counter_sess',
+      status: 'kitchen',
+      is_settled: 0,
+      total_amount: 100,
+      items: [{ name: 'Tea', price: 100, quantity: 1 }]
+    };
+    const c2 = {
+      id: 502,
+      table_number: 'Counter',
+      space_type: 'counter',
+      order_type: 'takeaway',
+      session_id: 'shared_counter_sess',
+      status: 'kitchen',
+      is_settled: 0,
+      total_amount: 250,
+      items: [{ name: 'Burger', price: 250, quantity: 1 }]
+    };
+    const billDetails = calculateBillDetails(c1, [c1, c2], {});
+    assert.equal(billDetails.sessionOrders.length, 1, 'Counter orders must never merge sibling orders by session_id during settlement');
+    assert.equal(billDetails.totalRoundsCount, 1);
+    assert.equal(billDetails.isMultiRound, false);
+    assert.equal(billDetails.grandTotal, 100);
+
+    assert.ok(
+      appSrc.includes('isDirectOrderingActive && (hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx)') &&
+      appSrc.includes('isUpiGatedWait') &&
+      appSrc.includes('_autoLaunchPg: true') &&
+      appSrc.includes('finalizePrepaidOrderPlacement(') &&
+      appSrc.includes('(isCounterSpace || (info?.direct_ordering_enabled !== false && info?.direct_ordering_enabled !== 0))') &&
+      appSrc.includes('tracking_token: trkTok') &&
+      appSrc.includes("resolvedCinemaPaymentIntent === 'upi_direct' && cleanPrepaidUpiRef.length >= 4 ? { payment_reference: cleanPrepaidUpiRef }"),
+      'App.jsx provides pre-place payment selection across all spaces, shows Counter status banner, forwards tracking_token to prepaid retry, and gates UPI placement'
+    );
+    const prepaidModalSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/CinemaPrepaidModal.jsx'), 'utf8');
+    assert.ok(
+      prepaidModalSrc.includes('orderData?._autoLaunchPg') &&
+      prepaidModalSrc.includes('void handleLaunchPg()') &&
+      prepaidModalSrc.includes('pgCheckoutActive') &&
+      prepaidModalSrc.includes('mercury.phonepe.com/web/checkout/v1/checkout.js') &&
+      prepaidModalSrc.includes('PhonePeCheckout.transact'),
+      'CinemaPrepaidModal auto-launches PhonePe Standard Checkout v2 and hides its backdrop while checkout is active'
+    );
+  });
+
+  test('Customer audit regressions: specialOfferItems combo visibility, non-GST savings, takeaway served label, modal stability & receipt qty', () => {
+    const appSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/App.jsx'), 'utf8');
+    assert.ok(
+      appSrc.includes('info?.filters_visibility?.combo === false') &&
+      appSrc.includes('!isGst && totalSavings <= 0') &&
+      appSrc.includes('Picked Up / Handed Over'),
+      'App.jsx enforces combo filter visibility, non-GST Offer Savings summary, and takeaway served label'
+    );
+
+    const srModalSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/ServiceRequestModal.jsx'), 'utf8');
+    assert.ok(
+      srModalSrc.includes('onCloseRef') && srModalSrc.includes('onCloseRef.current'),
+      'ServiceRequestModal uses onCloseRef to avoid focus yanking on background poll re-renders'
+    );
+
+    const pvModalSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/PresenceVerificationModal.jsx'), 'utf8');
+    assert.ok(
+      pvModalSrc.includes("allowedMethods.includes('GPS') || allowedMethods.includes('QR')") &&
+      pvModalSrc.includes('gpsWatchdogRef.current') &&
+      pvModalSrc.includes('tryTier2HighAccuracy()'),
+      'PresenceVerificationModal enforces GPS/QR allowedMethods and restarts gpsWatchdogRef before Tier 2 GPS'
+    );
+
+    const billModalSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/BillCompletedModal.jsx'), 'utf8');
+    assert.ok(
+      billModalSrc.includes('item.qty ?? item.quantity ?? 1') &&
+      billModalSrc.includes('summary.gst_enabled'),
+      'BillCompletedModal normalizes item.qty ?? item.quantity and summary.gst_enabled'
+    );
+
+    const activeSpDeclIdx = appSrc.indexOf('const activeSpType = data.space_type || currentSpaceType');
+    const cancelledAddonIdx = appSrc.indexOf('if (isCancelledAddon && effectiveTableNum && !isCounterSpace)');
+    assert.ok(
+      activeSpDeclIdx !== -1 && cancelledAddonIdx !== -1 && activeSpDeclIdx < cancelledAddonIdx,
+      'App.jsx declares activeSpType before isCancelledAddon branch to prevent TDZ ReferenceError'
+    );
+    assert.ok(
+      appSrc.includes('if (submittedItems.length === 0)') &&
+      appSrc.includes('const closingOrder = cinemaPrepaidOrder;') &&
+      appSrc.includes('(hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx)') &&
+      appSrc.includes('isCinemaMissingPrepaid'),
+      'App.jsx guards CinemaPrepaidModal onClose, in-place finalizePrepaidOrderPlacement, and missing-prepaid Cart notice'
+    );
+  });
+
   console.log(`\nAll ${passed} Customer Page helper/regression tests passed.`);
 }
 

@@ -200,8 +200,12 @@ test('Realtime Alerts, Push, SSE LiveBus, Home & Notification Center Deep Audit 
       abortCtrl.abort();
       await reader.cancel().catch(() => {});
 
-      assert.ok(!received.includes('9001'), 'Room 1 event leaked to Table 1 SSE subscriber');
-      assert.ok(received.includes('9002'), 'Table 1 subscriber must receive Table 1 order_update');
+      const parsedOrderIds = received
+        .split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => JSON.parse(line.slice(5).trim()).order_id);
+      assert.ok(!parsedOrderIds.includes(9001), 'Room 1 event leaked to Table 1 SSE subscriber');
+      assert.ok(parsedOrderIds.includes(9002), 'Table 1 subscriber must receive Table 1 order_update');
     });
 
     await t.test('4. Service requests validate IDs, block resolving presence checks, and emit live bus events', async () => {

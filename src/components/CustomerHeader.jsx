@@ -1,203 +1,176 @@
 import React from 'react';
-import { ShieldCheck, Globe, Star, Info, Clock, Phone, MapPin } from 'lucide-react';
+import { ShieldCheck, Globe } from 'lucide-react';
 import { getRestaurantLogoUrl } from '../utils/imageHelper';
 import { getBusinessTerminology } from '../utils/businessTaxonomy';
+import { isFlagEnabled } from '../utils/customerHelpers';
 
-export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceLabel, onToggleLang, onOpenInfoModal, onOpenAdmin, onCallStaff, onOpenReviewModal, locationVerified, onOpenLocationModal }) {
+export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceLabel, onToggleLang, onOpenInfoModal, onCallStaff, onOpenReviewModal }) {
   const terminology = getBusinessTerminology(info || {});
   const isHi = lang === 'hi';
   const normalizedSpace = String(spaceType || info?.table_prefix || '').trim().toLowerCase();
   const isCounterSpace = normalizedSpace === 'counter' || String(tableNum || '').trim().toLowerCase() === 'counter';
-  const isCinemaSpace = !isCounterSpace && (
-    info?.business_type === 'cinema_theatre' ||
-    info?.service_model === 'cinema' ||
-    info?.service_model === 'seat_service' ||
-    normalizedSpace === 'cinema_seat' ||
-    normalizedSpace === 'cinema' ||
-    String(tableNum || '').toLowerCase().includes('screen') ||
-    String(tableNum || '').toLowerCase().includes('seat')
-  );
+  const isExplicitDiningOrHotelSpace = ['table', 'cabin', 'vip', 'room'].includes(normalizedSpace);
 
   const getDisplayBadge = () => {
     if (!tableNum) return '';
-    if (spaceLabel) return spaceLabel;
+    if (spaceLabel) {
+      const compactCinema = String(spaceLabel).match(/Screen\s*(\d+)\s*[•\-|,]\s*Row\s*([A-Za-z0-9]+)\s*[•\-|,]\s*Seat\s*(\d+)/i);
+      if (compactCinema) {
+        return `Scr ${compactCinema[1]} • ${compactCinema[2].toUpperCase()}-${compactCinema[3]}`;
+      }
+      return String(spaceLabel).replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F\s]+/u, '').trim();
+    }
     const str = String(tableNum).trim();
     if (isCounterSpace) {
-      return isHi ? '⚡ टेकअवे काउंटर' : '⚡ Counter';
+      return isHi ? 'टेकअवे काउंटर' : 'Counter';
     }
     const cMatch = str.match(/^S?(\d+)[- •,_:]+(?:Row[- ]*)?([A-Za-z0-9]+)[- •,_:]+(?:Seat[- ]*)?(\d+)$/i) ||
                    str.match(/Screen\s*(\d+)\s*[-•,|]\s*Row\s*([A-Za-z0-9]+)\s*[-•,|]\s*Seat\s*(\d+)/i);
     if (cMatch) {
-      return `🎬 Screen ${cMatch[1]} • Row ${cMatch[2].toUpperCase()} • Seat ${cMatch[3]}`;
+      return `Scr ${cMatch[1]} • ${cMatch[2].toUpperCase()}-${cMatch[3]}`;
     }
     const prefix = String(info?.table_prefix || '').toLowerCase();
     const bizType = String(info?.business_type || '').toLowerCase();
     const serviceModel = String(info?.service_model || '').toLowerCase();
 
     // 2. Cinema Seats
-    if (bizType === 'cinema_theatre' || serviceModel === 'cinema' || serviceModel === 'seat_service' || prefix === 'cinema_seat' || prefix === 'cinema' || prefix === 'seat' || normalizedSpace === 'cinema_seat' || normalizedSpace === 'cinema') {
-      return str.toLowerCase().startsWith('screen') ? `🎬 ${str}` : `🎬 Seat ${str.replace(/^seat\s*#?/i, '')}`;
+    if (!isExplicitDiningOrHotelSpace && (bizType === 'cinema_theatre' || serviceModel === 'cinema' || serviceModel === 'seat_service' || prefix === 'cinema_seat' || prefix === 'cinema' || prefix === 'seat' || normalizedSpace === 'cinema_seat' || normalizedSpace === 'cinema')) {
+      return str.toLowerCase().startsWith('screen') ? str : `Seat ${str.replace(/^seat\s*#?/i, '')}`;
     }
 
     // 3. Hotel Rooms
     if (normalizedSpace !== 'table' && normalizedSpace !== 'cabin' && normalizedSpace !== 'vip' && (bizType === 'hotel_resort' || serviceModel === 'hotel' || serviceModel === 'in_room_dining' || prefix === 'room' || normalizedSpace === 'room' || /^room\s*#?\d+/i.test(str))) {
-      return `🏨 Room ${str.replace(/^room\s*#?/i, '')}`;
+      return `Room ${str.replace(/^room\s*#?/i, '')}`;
     }
 
     // 4. Cabins & VIP Lounges
-    if (prefix === 'cabin' || /^cabin\s*#?\d+/i.test(str)) {
-      return `🛋️ ${str.toLowerCase().startsWith('cabin') ? str : `Cabin ${str}`}`;
+    if (normalizedSpace === 'cabin' || prefix === 'cabin' || /^cabin\s*#?\d+/i.test(str)) {
+      return str.toLowerCase().startsWith('cabin') ? str : `Cabin ${str}`;
     }
-    if (prefix === 'vip' || /^vip\s*#?\d+/i.test(str)) {
-      return `👑 ${str.toUpperCase()}`;
+    if (normalizedSpace === 'vip' || prefix === 'vip' || /^vip\s*#?\d+/i.test(str)) {
+      return /^vip/i.test(str) ? str.toUpperCase() : `VIP ${str.toUpperCase()}`;
     }
 
     // 5. Default Dining Table
-    return `🍽️ Table ${str.replace(/^table\s*#?/i, '')}`;
+    return `Table ${str.replace(/^table\s*#?/i, '')}`;
   };
+  const showCallStaff = Boolean(
+    tableNum &&
+    onCallStaff &&
+    !isCounterSpace &&
+    isFlagEnabled(info?.permissions?.seat_assistance_enabled, true) &&
+    isFlagEnabled(info?.seat_assistance_enabled, true) &&
+    isFlagEnabled(info?.show_waiter_call, true)
+  );
+  const showLangToggle = isFlagEnabled(info?.multi_language_enabled, true);
+  const badgeText = getDisplayBadge();
+  const hasTopBarContent = Boolean(showLangToggle || (tableNum && badgeText) || showCallStaff || !tableNum);
+
+  const subtleGlassPillStyle = {
+    fontSize: '0.66rem',
+    fontWeight: 700,
+    color: '#FFFFFF',
+    background: 'rgba(255, 255, 255, 0.12)',
+    border: '1px solid rgba(255, 255, 255, 0.24)',
+    padding: '3px 10px',
+    borderRadius: 'var(--radius-pill)',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '4px',
+    cursor: 'pointer',
+    flexShrink: 0,
+    whiteSpace: 'nowrap',
+    height: '24px',
+    boxSizing: 'border-box'
+  };
+
   return (
     <header style={{
       background: 'var(--header-gradient, linear-gradient(180deg, rgba(10, 35, 21, 0.94) 0%, rgba(18, 55, 34, 0.94) 100%))',
       backdropFilter: 'blur(12px)',
       WebkitBackdropFilter: 'blur(12px)',
       color: '#FFFFFF',
-      padding: 'max(9px, env(safe-area-inset-top, 0px)) 14px 10px',
+      padding: 'max(8px, env(safe-area-inset-top, 0px)) 14px 10px',
       borderBottom: '1px solid var(--border-light, rgba(212, 175, 55, 0.35))',
       position: 'relative',
       zIndex: 100,
       boxShadow: '0 4px 16px rgba(0,0,0,0.14)'
     }}>
-      {/* Top Mobile Bar: Language Pill + Table Indicator + Call Staff + Google Review Button */}
+      <div style={{ maxWidth: '800px', margin: '0 auto' }}>
+      {/* Top Responsive Utility Bar (Max 3 clean items: Seat Pill Left, Lang + Help Right) */}
+      {hasTopBarContent && (
       <div style={{
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: '7px',
+        marginBottom: '8px',
         flexWrap: 'wrap',
-        gap: '5px'
+        gap: '6px'
       }}>
-        {/* Language Switcher (Gated by Plan matrix: multi_language_enabled) */}
-        {(info?.multi_language_enabled !== false && info?.multi_language_enabled !== 0) ? (
-          <button
-            type="button"
-            onClick={onToggleLang}
-            aria-label={isHi ? 'भाषा बदलें (English / हिंदी)' : 'Switch language (EN / हिंदी)'}
-            style={{
-              fontSize: '0.68rem',
-              fontWeight: 800,
-              color: '#FFFFFF',
-              background: 'rgba(255, 255, 255, 0.14)',
-              border: '1px solid var(--border-light, rgba(212, 175, 55, 0.5))',
-              padding: '4px 10px',
-              borderRadius: 'var(--radius-pill)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              cursor: 'pointer',
-              flexShrink: 0
-            }}
-          >
-            <Globe size={12} color="var(--gold-bright, #D4AF37)" />
-            {isHi ? 'हिंदी' : 'EN / हिंदी'}
-          </button>
-        ) : <div />}
-
-        {/* Right Action Group: Rate Us + Table Indicator + Call Staff */}
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '6px', maxWidth: '100%', minWidth: 0 }}>
-          {onOpenReviewModal && Boolean(info?.google_reviews_enabled) && (
-            <button
-              type="button"
-              onClick={onOpenReviewModal}
+        {/* Left Group: Active Seat/Table/Room/Counter Pill or View-Only */}
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', minWidth: 0, maxWidth: '100%' }}>
+          {tableNum && badgeText ? (
+            <span
               style={{
-                fontSize: '0.68rem',
+                fontSize: '0.66rem',
                 fontWeight: 800,
-                color: 'var(--dock-btn-text, #0A2315)',
-                background: 'var(--gold-gradient, linear-gradient(135deg, var(--gold-bright, #FFD700) 0%, var(--gold-primary, #DFBA67) 100%))',
-                border: '1px solid var(--border-light, rgba(255, 255, 255, 0.5))',
-                padding: '4px 10px',
+                color: '#FFFFFF',
+                background: 'rgba(0, 0, 0, 0.28)',
+                border: '1px solid rgba(255, 255, 255, 0.28)',
+                padding: '3px 9px',
                 borderRadius: 'var(--radius-pill)',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '3px',
-                boxShadow: 'var(--theme-shadow, 0 2px 6px rgba(0, 0, 0, 0.2))',
-                cursor: 'pointer',
-                flexShrink: 0
+                gap: '5px',
+                minWidth: 0,
+                maxWidth: '100%',
+                height: '24px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                boxSizing: 'border-box'
               }}
-              title={isHi ? 'गूगल पर रेट और रिव्यू दें' : 'Rate & Review on Google'}
             >
-              <Star size={11} fill="currentColor" color="currentColor" /> {isHi ? 'रेट करें' : 'Rate Us'}
-            </button>
-          )}
-
-          {/* Table Indicator / View-Only Badge */}
-          {tableNum ? (
-            <>
-              <span
-                style={{
-                  fontSize: '0.7rem',
-                  fontWeight: 800,
-                  color: '#86EFAC',
-                  background: 'rgba(5, 20, 12, 0.55)',
-                  border: '1px solid rgba(74, 222, 128, 0.45)',
-                  padding: '4px 10px',
-                  borderRadius: 'var(--radius-pill)',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  maxWidth: '100%',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  boxSizing: 'border-box'
-                }}
-              >
-                <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#4ADE80', flexShrink: 0 }} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{getDisplayBadge()}</span>
-              </span>
-
-              {onCallStaff && !isCounterSpace && !isCinemaSpace && (info?.show_waiter_call !== false && info?.show_waiter_call !== 0 && info?.show_waiter_call !== '0') && (
-                <button
-                  type="button"
-                  onClick={onCallStaff}
-                  style={{
-                    fontSize: '0.68rem',
-                    fontWeight: 800,
-                    color: '#FFFFFF',
-                    background: 'linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%)',
-                    border: '1px solid #C4B5FD',
-                    padding: '4px 10px',
-                    borderRadius: 'var(--radius-pill)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '3px',
-                    boxShadow: '0 2px 8px rgba(124, 58, 237, 0.3)',
-                    cursor: 'pointer',
-                    flexShrink: 0
-                  }}
-                >
-                  <span style={{ fontSize: '0.74rem' }}>🛎️</span> {isHi ? 'स्टाफ बुलाएं' : (terminology.callStaffLabel || 'Call Staff')}
-                </button>
-              )}
-            </>
+              <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#4ADE80', flexShrink: 0 }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{badgeText}</span>
+            </span>
           ) : (
             <span style={{
-              fontSize: '0.68rem',
-              fontWeight: 800,
-              color: '#F1F5F9',
-              background: 'rgba(15, 23, 42, 0.42)',
-              border: '1px solid rgba(255, 255, 255, 0.28)',
-              padding: '4px 10px',
-              borderRadius: 'var(--radius-pill)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              boxSizing: 'border-box'
+              ...subtleGlassPillStyle,
+              cursor: 'default',
+              background: 'rgba(0, 0, 0, 0.24)'
             }}>
-              📖 {isHi ? 'केवल देखने के लिए मेनू' : 'View Only Menu'}
+              {isHi ? 'केवल देखने के लिए मेनू' : 'View Only Menu'}
             </span>
           )}
         </div>
+
+        {/* Right Utility Group: Language + Help (uniform subtle glass pills) */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '6px', flexShrink: 0, marginLeft: 'auto' }}>
+          {showLangToggle && (
+            <button
+              type="button"
+              onClick={onToggleLang}
+              aria-label={isHi ? 'भाषा बदलें (English / हिंदी)' : 'Switch language (EN / हिंदी)'}
+              style={subtleGlassPillStyle}
+            >
+              <Globe size={11} color="rgba(255, 255, 255, 0.85)" />
+              {isHi ? 'हिंदी' : 'EN / हिंदी'}
+            </button>
+          )}
+
+          {showCallStaff && (
+            <button
+              type="button"
+              onClick={onCallStaff}
+              style={subtleGlassPillStyle}
+            >
+              {isHi ? 'मदद' : (terminology.callStaffLabel || 'Help')}
+            </button>
+          )}
+        </div>
       </div>
+      )}
 
       {/* Main Restaurant Brand Row */}
       <div style={{
@@ -213,7 +186,8 @@ export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceL
           borderRadius: '50%',
           border: '2px solid var(--gold-bright, #D4AF37)',
           padding: '1px',
-          background: 'rgba(10, 25, 18, 0.45)',
+          background: 'rgba(0, 0, 0, 0.22)',
+          overflow: 'hidden',
           flexShrink: 0
         }}>
           <img 
@@ -227,10 +201,12 @@ export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceL
         {/* Titles */}
         <div style={{ flexGrow: 1, minWidth: 0 }}>
           <h1 style={{
+            margin: 0,
             fontSize: '1rem',
             fontWeight: 800,
             color: '#FFFFFF',
             lineHeight: 1.2,
+            textTransform: 'capitalize',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             display: '-webkit-box',
@@ -244,12 +220,12 @@ export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceL
             <span style={{
               fontSize: '0.72rem',
               fontWeight: 700,
-              color: '#4ADE80',
+              color: 'var(--gold-bright, #FDE68A)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '4px'
             }}>
-              <ShieldCheck size={13} color="#4ADE80" style={{ flexShrink: 0 }} />
+              <ShieldCheck size={13} color="var(--gold-bright, #FDE68A)" style={{ flexShrink: 0 }} />
               {info?.badge || (lang === 'hi' ? 'डिजिटल मेन्यू' : 'Digital Menu')}
             </span>
 
@@ -259,19 +235,21 @@ export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceL
               type="button"
               onClick={onOpenInfoModal}
               style={{
+                background: 'transparent',
+                border: 'none',
                 fontSize: '0.72rem',
                 fontWeight: 600,
-                color: '#FEFCE8',
-                textDecoration: 'underline',
+                color: 'rgba(255, 255, 255, 0.88)',
                 padding: '2px 0',
                 cursor: 'pointer',
                 flexShrink: 0
               }}
             >
-              {isHi ? 'जानकारी' : 'Info & Timings'}
+              {isHi ? 'जानकारी ›' : 'Info & Timings ›'}
             </button>
           </div>
         </div>
+      </div>
       </div>
     </header>
   );

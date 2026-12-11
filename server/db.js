@@ -996,6 +996,8 @@ async function createTables(options = {}) {
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS amenities_booking_enabled INT DEFAULT 1;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seat_runner_dispatch_enabled INT DEFAULT 1;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS interval_rush_mode_enabled INT DEFAULT 1;`,
+      `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seat_assistance_enabled INT DEFAULT 1;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS seat_assistance_enabled INT DEFAULT NULL;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS tables_enabled INT DEFAULT 1;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS cabins_enabled INT DEFAULT 0;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS max_cabins INT DEFAULT 0;`,
@@ -1034,6 +1036,18 @@ async function createTables(options = {}) {
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS token_number INT DEFAULT NULL;`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS token_display VARCHAR(50) DEFAULT NULL;`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_number INT DEFAULT NULL;`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_slot VARCHAR(20) DEFAULT 'now';`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS interval_batch_fired INT DEFAULT 0;`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS runner_name VARCHAR(80) DEFAULT NULL;`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_code VARCHAR(8) DEFAULT NULL;`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status VARCHAR(30) DEFAULT 'unpaid';`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(120) DEFAULT NULL;`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS cf_order_id VARCHAR(120) DEFAULT NULL;`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_id VARCHAR(120) DEFAULT NULL;`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_amount DECIMAL(10, 2) DEFAULT 0;`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_status VARCHAR(40) DEFAULT NULL;`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_reason TEXT DEFAULT NULL;`,
+      `ALTER TABLE orders ADD COLUMN IF NOT EXISTS refunded_at TEXT DEFAULT NULL;`,
       `CREATE INDEX IF NOT EXISTS idx_orders_resto_session ON orders(restaurant_id, session_id);`,
       `CREATE INDEX IF NOT EXISTS idx_orders_resto_parent ON orders(restaurant_id, parent_order_id);`,
       `CREATE INDEX IF NOT EXISTS idx_orders_resto_number ON orders(restaurant_id, order_number);`,
@@ -1054,6 +1068,12 @@ async function createTables(options = {}) {
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS upi_id VARCHAR(100) DEFAULT NULL;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS upi_payee_name VARCHAR(150) DEFAULT NULL;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS print_upi_qr INT DEFAULT 1;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS phonepe_client_id VARCHAR(255) DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS phonepe_client_secret VARCHAR(255) DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS phonepe_client_version VARCHAR(20) DEFAULT '1';`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS phonepe_env VARCHAR(30) DEFAULT 'sandbox';`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS phonepe_webhook_username VARCHAR(255) DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS phonepe_webhook_password VARCHAR(255) DEFAULT NULL;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS kds_screen_enabled INT DEFAULT 1;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS order_alarm_enabled INT DEFAULT 1;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS menu_preferences TEXT DEFAULT NULL;`,
@@ -1152,6 +1172,19 @@ async function createTables(options = {}) {
       );`,
       `CREATE INDEX IF NOT EXISTS idx_cinema_seats_resto ON restaurant_cinema_seats(restaurant_id);`,
       `CREATE INDEX IF NOT EXISTS idx_cinema_seats_screen ON restaurant_cinema_seats(screen_id);`,
+      `CREATE TABLE IF NOT EXISTS restaurant_cinema_shows (
+        id SERIAL PRIMARY KEY,
+        restaurant_id INT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+        screen_number INT NOT NULL,
+        movie_title VARCHAR(160) NOT NULL,
+        show_time VARCHAR(20) NOT NULL,
+        interval_at VARCHAR(40) NOT NULL,
+        auto_fire_minutes_before INT DEFAULT 5,
+        last_auto_fired_at TEXT DEFAULT NULL,
+        active BOOLEAN DEFAULT true,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_cinema_shows_resto ON restaurant_cinema_shows(restaurant_id);`,
       `CREATE INDEX IF NOT EXISTS idx_support_tickets_resto_created ON support_tickets(restaurant_id, created_at DESC);`,
       `CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets(status);`,
       `CREATE INDEX IF NOT EXISTS idx_support_tickets_priority ON support_tickets(priority);`,
@@ -1172,6 +1205,36 @@ async function createTables(options = {}) {
       );`,
       `CREATE INDEX IF NOT EXISTS idx_push_subs_resto ON push_subscriptions(restaurant_id);`,
       `CREATE INDEX IF NOT EXISTS idx_push_subs_endpoint ON push_subscriptions(endpoint);`,
+      `CREATE TABLE IF NOT EXISTS private_feedback (
+        id SERIAL PRIMARY KEY,
+        restaurant_id INT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+        rating INT NOT NULL,
+        feedback_text TEXT NOT NULL,
+        customer_name VARCHAR(100) DEFAULT '',
+        customer_phone VARCHAR(40) DEFAULT '',
+        space_label VARCHAR(100) DEFAULT '',
+        ordered_items TEXT DEFAULT '',
+        status VARCHAR(30) DEFAULT 'new',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );`,
+      `ALTER TABLE private_feedback ADD COLUMN IF NOT EXISTS customer_name VARCHAR(100) DEFAULT '';`,
+      `ALTER TABLE private_feedback ADD COLUMN IF NOT EXISTS customer_phone VARCHAR(40) DEFAULT '';`,
+      `CREATE INDEX IF NOT EXISTS idx_private_feedback_resto ON private_feedback(restaurant_id, created_at DESC);`,
+      `CREATE TABLE IF NOT EXISTS cinema_runners (
+        id SERIAL PRIMARY KEY,
+        restaurant_id INT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+        name VARCHAR(100) NOT NULL,
+        pin_hash VARCHAR(255) NOT NULL,
+        assigned_screens VARCHAR(120) DEFAULT 'all',
+        is_active INT DEFAULT 1,
+        auth_version INT DEFAULT 1,
+        active_device_id VARCHAR(120) DEFAULT '',
+        failed_attempts INT DEFAULT 0,
+        locked_until TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        last_seen_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_cinema_runners_resto ON cinema_runners(restaurant_id, is_active);`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS phone VARCHAR(40);`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS restaurant_name VARCHAR(200);`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS status VARCHAR(40) DEFAULT 'new';`,
@@ -1940,6 +2003,18 @@ async function createTables(options = {}) {
       if (!orderCols.some(c => c.name === 'token_number')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN token_number INTEGER DEFAULT NULL");
       if (!orderCols.some(c => c.name === 'token_display')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN token_display TEXT DEFAULT NULL");
       if (!orderCols.some(c => c.name === 'order_number')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN order_number INTEGER DEFAULT NULL");
+      if (!orderCols.some(c => c.name === 'delivery_slot')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN delivery_slot TEXT DEFAULT 'now'");
+      if (!orderCols.some(c => c.name === 'interval_batch_fired')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN interval_batch_fired INTEGER DEFAULT 0");
+      if (!orderCols.some(c => c.name === 'runner_name')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN runner_name TEXT DEFAULT NULL");
+      if (!orderCols.some(c => c.name === 'delivery_code')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN delivery_code TEXT DEFAULT NULL");
+      if (!orderCols.some(c => c.name === 'payment_status')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT 'unpaid'");
+      if (!orderCols.some(c => c.name === 'payment_reference')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN payment_reference TEXT DEFAULT NULL");
+      if (!orderCols.some(c => c.name === 'cf_order_id')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN cf_order_id TEXT DEFAULT NULL");
+      if (!orderCols.some(c => c.name === 'refund_id')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN refund_id TEXT DEFAULT NULL");
+      if (!orderCols.some(c => c.name === 'refund_amount')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN refund_amount REAL DEFAULT 0");
+      if (!orderCols.some(c => c.name === 'refund_status')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN refund_status TEXT DEFAULT NULL");
+      if (!orderCols.some(c => c.name === 'refund_reason')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN refund_reason TEXT DEFAULT NULL");
+      if (!orderCols.some(c => c.name === 'refunded_at')) sqliteDb.exec("ALTER TABLE orders ADD COLUMN refunded_at TEXT DEFAULT NULL");
       if (!orderCols.some(c => c.name === 'updated_at')) {
         sqliteDb.exec("ALTER TABLE orders ADD COLUMN updated_at TEXT DEFAULT NULL");
         sqliteDb.exec("UPDATE orders SET updated_at = created_at WHERE updated_at IS NULL");
@@ -1985,12 +2060,19 @@ async function createTables(options = {}) {
       if (!restoCols.some(c => c.name === 'upi_id')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN upi_id TEXT DEFAULT NULL");
       if (!restoCols.some(c => c.name === 'upi_payee_name')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN upi_payee_name TEXT DEFAULT NULL");
       if (!restoCols.some(c => c.name === 'print_upi_qr')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN print_upi_qr INTEGER DEFAULT 1");
+      if (!restoCols.some(c => c.name === 'phonepe_client_id')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN phonepe_client_id TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'phonepe_client_secret')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN phonepe_client_secret TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'phonepe_client_version')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN phonepe_client_version TEXT DEFAULT '1'");
+      if (!restoCols.some(c => c.name === 'phonepe_env')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN phonepe_env TEXT DEFAULT 'sandbox'");
+      if (!restoCols.some(c => c.name === 'phonepe_webhook_username')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN phonepe_webhook_username TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'phonepe_webhook_password')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN phonepe_webhook_password TEXT DEFAULT NULL");
       if (!restoCols.some(c => c.name === 'kds_screen_enabled')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN kds_screen_enabled INTEGER DEFAULT 1");
       if (!restoCols.some(c => c.name === 'kds_pin_hash')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN kds_pin_hash TEXT DEFAULT NULL");
       if (!restoCols.some(c => c.name === 'kds_auth_version')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN kds_auth_version INTEGER DEFAULT 1");
       if (!restoCols.some(c => c.name === 'table_verification_mode')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN table_verification_mode TEXT DEFAULT 'GPS_WITH_STAFF_FALLBACK'");
       if (!restoCols.some(c => c.name === 'staff_verification_timeout_seconds')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN staff_verification_timeout_seconds INTEGER DEFAULT 120");
       if (!restoCols.some(c => c.name === 'inactive_spaces')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN inactive_spaces TEXT DEFAULT ''");
+      if (!restoCols.some(c => c.name === 'seat_assistance_enabled')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN seat_assistance_enabled INTEGER DEFAULT NULL");
       // Retain per-restaurant counter_ordering_enabled as NULL (inherit from SaaS plan) or explicit 0/1 overrides
 
       if (!planCols.some(c => c.name === 'presence_verification_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN presence_verification_enabled INTEGER DEFAULT 1");
@@ -2004,6 +2086,7 @@ async function createTables(options = {}) {
       if (!planCols.some(c => c.name === 'amenities_booking_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN amenities_booking_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'seat_runner_dispatch_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN seat_runner_dispatch_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'interval_rush_mode_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN interval_rush_mode_enabled INTEGER DEFAULT 1");
+      if (!planCols.some(c => c.name === 'seat_assistance_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN seat_assistance_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'tables_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN tables_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'cabins_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN cabins_enabled INTEGER DEFAULT 0");
       if (!planCols.some(c => c.name === 'max_cabins')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN max_cabins INTEGER DEFAULT 0");
@@ -2125,6 +2208,21 @@ async function createTables(options = {}) {
         );
       `);
 
+      sqliteDb.exec(`
+        CREATE TABLE IF NOT EXISTS restaurant_cinema_shows (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+          screen_number INTEGER NOT NULL,
+          movie_title TEXT NOT NULL,
+          show_time TEXT NOT NULL,
+          interval_at TEXT NOT NULL,
+          auto_fire_minutes_before INTEGER DEFAULT 5,
+          last_auto_fired_at TEXT DEFAULT NULL,
+          active INTEGER DEFAULT 1,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_presence_lookup ON table_location_verifications(restaurant_id, space_type, space_number, status)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_presence_token ON table_location_verifications(verification_token)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_presence_session ON table_location_verifications(session_id)");
@@ -2148,6 +2246,43 @@ async function createTables(options = {}) {
       `);
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_push_subs_resto ON push_subscriptions(restaurant_id)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_push_subs_endpoint ON push_subscriptions(endpoint)");
+      sqliteDb.exec(`
+        CREATE TABLE IF NOT EXISTS private_feedback (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+          rating INTEGER NOT NULL,
+          feedback_text TEXT NOT NULL,
+          customer_name TEXT DEFAULT '',
+          customer_phone TEXT DEFAULT '',
+          space_label TEXT DEFAULT '',
+          ordered_items TEXT DEFAULT '',
+          status TEXT DEFAULT 'new',
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      try {
+        const pfCols = sqliteDb.prepare("PRAGMA table_info(private_feedback)").all();
+        if (!pfCols.some(c => c.name === 'customer_name')) sqliteDb.exec("ALTER TABLE private_feedback ADD COLUMN customer_name TEXT DEFAULT ''");
+        if (!pfCols.some(c => c.name === 'customer_phone')) sqliteDb.exec("ALTER TABLE private_feedback ADD COLUMN customer_phone TEXT DEFAULT ''");
+      } catch (e) {}
+      sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_private_feedback_resto ON private_feedback(restaurant_id, created_at DESC)");
+      sqliteDb.exec(`
+        CREATE TABLE IF NOT EXISTS cinema_runners (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          pin_hash TEXT NOT NULL,
+          assigned_screens TEXT DEFAULT 'all',
+          is_active INTEGER DEFAULT 1,
+          auth_version INTEGER DEFAULT 1,
+          active_device_id TEXT DEFAULT '',
+          failed_attempts INTEGER DEFAULT 0,
+          locked_until TEXT DEFAULT NULL,
+          last_seen_at TEXT DEFAULT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_cinema_runners_resto ON cinema_runners(restaurant_id, is_active)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_restaurant ON subscriptions(restaurant_id)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions(status)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_next_billing ON subscriptions(next_billing_at)");
@@ -2489,32 +2624,38 @@ async function seedData(options = {}) {
         `);
       }
 
-      // Seed Cinema Plans
+      // Seed Cinema Plans (Call Staff / Seat Assistance defaults to 0/OFF for all Cinema tiers until enabled by SuperAdmin)
       if (!existingPlanKeys.includes('cinema_basic')) {
         await query(`
-          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, gst_invoice_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, watermark_removal_enabled)
-          VALUES ('cinema_basic', 'Cinema Basic (Digital Canteen)', 1499, 2499, '🎬 BASIC', 'Digital Concessions Menu Board & QR Viewing', 'cinema', 1, 200, 50, 10, 5, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0)
+          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, gst_invoice_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled, watermark_removal_enabled)
+          VALUES ('cinema_basic', 'Cinema Basic (Digital Canteen)', 1499, 2499, '🎬 BASIC', 'Digital Concessions Menu Board & QR Viewing', 'cinema', 1, 200, 50, 10, 5, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
         `);
       }
       if (!existingPlanKeys.includes('cinema_pro')) {
         await query(`
-          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, watermark_removal_enabled)
-          VALUES ('cinema_pro', 'Cinema Pro (In-Seat Ordering)', 2999, 4999, '👑 PRO', 'In-Seat QR Ordering + Concessions Runner Dispatch', 'cinema', 3, 800, 500, 50, 20, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0)
+          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, max_dishes, max_categories, max_combos, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled, watermark_removal_enabled)
+          VALUES ('cinema_pro', 'Cinema Pro (In-Seat Ordering)', 2999, 4999, '👑 PRO', 'In-Seat QR Ordering + Concessions Runner Dispatch', 'cinema', 3, 800, 500, 50, 20, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0)
         `);
       }
       if (!existingPlanKeys.includes('cinema_enterprise')) {
         await query(`
-          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, max_dishes, max_categories, max_combos, watermark_removal_enabled)
-          VALUES ('cinema_enterprise', 'Cinema Enterprise (Multiplex)', 4999, 7999, '🚀 ENTERPRISE', 'Unlimited Screens & Multiplex Scale Concessions Delivery', 'cinema', 9999, 9999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 9999, 9999, 9999, 0)
+          INSERT INTO saas_plans (key, name, price, original_price, badge, description, industry, max_screens, max_seats, direct_ordering_enabled, whatsapp_enabled, whatsapp_ordering_enabled, google_reviews_enabled, ai_review_enabled, kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, custom_domain_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled, max_dishes, max_categories, max_combos, watermark_removal_enabled)
+          VALUES ('cinema_enterprise', 'Cinema Enterprise (Multiplex)', 4999, 7999, '🚀 ENTERPRISE', 'Unlimited Screens & Multiplex Scale Concessions Delivery', 'cinema', 9999, 9999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 9999, 9999, 9999, 0)
         `);
+      }
+
+      const saMigRows = await query("SELECT value FROM system_settings WHERE key = 'migration_cinema_seat_assistance_default_0_v1' LIMIT 1").catch(() => []);
+      if (!saMigRows || saMigRows.length === 0) {
+        await query("UPDATE saas_plans SET seat_assistance_enabled = 0 WHERE industry = 'cinema' OR LOWER(key) LIKE 'cinema_%'").catch(() => { });
+        await query("INSERT INTO system_settings (key, value) VALUES ('migration_cinema_seat_assistance_default_0_v1', '1') ON CONFLICT (key) DO NOTHING").catch(() => { });
       }
 
       // One-time migration: legacy schemas defaulted watermark_removal_enabled to 1, hiding TouchQR branding everywhere.
       // Reset existing rows once so TouchQR branding is visible by default until SuperAdmin explicitly enables removal per plan.
       const wmMigRows = await query("SELECT value FROM system_settings WHERE key = 'migration_watermark_removal_default_0_v1' LIMIT 1").catch(() => []);
       if (!wmMigRows || wmMigRows.length === 0) {
-        await query('UPDATE saas_plans SET watermark_removal_enabled = 0').catch(() => {});
-        await query("INSERT INTO system_settings (key, value) VALUES ('migration_watermark_removal_default_0_v1', '1') ON CONFLICT (key) DO NOTHING").catch(() => {});
+        await query('UPDATE saas_plans SET watermark_removal_enabled = 0').catch(() => { });
+        await query("INSERT INTO system_settings (key, value) VALUES ('migration_watermark_removal_default_0_v1', '1') ON CONFLICT (key) DO NOTHING").catch(() => { });
       }
     } catch (seedPlanErr) {
       console.warn('Auto-seed industry plans notice:', seedPlanErr.message);
@@ -2878,14 +3019,17 @@ async function runAutoDataSummarization(daysOld = 30, targetRestaurantId = null)
             continue; // Only process orders on or before the cutoff date
           }
 
-          // Exclude cancelled and rejected orders from sales summaries (they will still be purged)
+          // Exclude cancelled, rejected, and unpaid awaiting_pg orders from sales summaries
           const st = String(o.status || '').toLowerCase();
-          if (st === 'rejected' || st === 'cancelled') {
+          const pStat = String(o.payment_status || '').toLowerCase();
+          const isSettledOrd = o.is_settled === 1 || o.is_settled === true || o.is_settled === '1';
+          if (st === 'rejected' || st === 'cancelled' || (pStat === 'awaiting_pg' && !isSettledOrd)) {
             invalidOrderIds.push(o.id);
             continue;
           }
           // Protect active unsettled orders from accidental cleanup during DB optimization
-          const isSettledOrCompleted = st === 'completed' || o.is_settled === 1 || o.is_settled === true || o.is_settled === '1';
+          const isExplicitUnpaidStat = ['awaiting_pg', 'awaiting_verification', 'pay_at_seat'].includes(pStat);
+          const isSettledOrCompleted = isSettledOrd || pStat === 'paid' || (!isExplicitUnpaidStat && st === 'completed');
           if (!isSettledOrCompleted) {
             continue;
           }
@@ -2913,6 +3057,8 @@ async function runAutoDataSummarization(daysOld = 30, targetRestaurantId = null)
             grouped[key].paymentMethods.upi += orderAmt;
           } else if (pMethod.includes('card')) {
             grouped[key].paymentMethods.card += orderAmt;
+          } else if (pMethod.includes('cashfree') || pMethod.includes('gateway') || pMethod.includes('razorpay')) {
+            grouped[key].paymentMethods.other += orderAmt;
           } else if (pMethod.includes('cash')) {
             grouped[key].paymentMethods.cash += orderAmt;
           } else {
@@ -3220,7 +3366,7 @@ export async function saveR2ImageToDb(filename, mimeType, imageKey, imageUrl, re
 
     // Replace any prior SuperAdmin master logo row so DB fallback never serves a stale row
     if (imageKey && imageKey.startsWith('superadmin/branding/')) {
-      await query("DELETE FROM stored_images WHERE image_key LIKE 'superadmin/branding/%'").catch(() => {});
+      await query("DELETE FROM stored_images WHERE image_key LIKE 'superadmin/branding/%'").catch(() => { });
     }
 
     const hasR2 = Boolean(process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && !process.env.R2_ACCESS_KEY_ID.includes('your_'));
@@ -3366,6 +3512,14 @@ export async function getImageFromDb(filename) {
 export async function purgeCancelledOrdersOlderThan3Mins() {
   try {
     if (dbType === 'postgres' && pgPool) {
+      await query(
+        `UPDATE orders
+         SET status = 'cancelled', terminal_at = CURRENT_TIMESTAMP
+         WHERE status = 'pending'
+           AND payment_status = 'awaiting_pg'
+           AND (is_settled = 0 OR is_settled IS NULL)
+           AND created_at <= NOW() - INTERVAL '25 minutes'`
+      ).catch(() => { });
       const result = await query(
         `DELETE FROM orders
          WHERE status IN ('cancelled', 'rejected')
@@ -3373,6 +3527,26 @@ export async function purgeCancelledOrdersOlderThan3Mins() {
       );
       return result;
     }
+
+    // Auto-cancel stale abandoned awaiting_pg orders (>25m past Cashfree 20m expiry) before purge
+    const pgStaleCutoffMs = Date.now() - 25 * 60 * 1000;
+    try {
+      const stalePgRows = await query(
+        `SELECT id, created_at FROM orders
+         WHERE status = 'pending' AND payment_status = 'awaiting_pg' AND (is_settled = 0 OR is_settled IS NULL)`
+      );
+      const stalePgIds = (stalePgRows || []).filter((r) => {
+        if (!r?.created_at) return false;
+        const raw = String(r.created_at).trim();
+        const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw) ? `${raw.replace(' ', 'T')}Z` : raw;
+        const ms = Date.parse(iso);
+        return !Number.isNaN(ms) && ms <= pgStaleCutoffMs;
+      }).map((r) => r.id);
+      if (stalePgIds.length > 0) {
+        const phStale = stalePgIds.map((_, idx) => `$${idx + 1}`).join(', ');
+        await query(`UPDATE orders SET status = 'cancelled', terminal_at = CURRENT_TIMESTAMP WHERE id IN (${phStale})`, stalePgIds);
+      }
+    } catch (_) { }
 
     const cutoffMs = Date.now() - 3 * 60 * 1000;
     const candidates = await query(

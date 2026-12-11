@@ -156,10 +156,65 @@ export const CONTACT_REQUESTS_MIGRATION_DDL = Object.freeze([
   }
 ]);
 
+export const CINEMA_ORDERS_MIGRATION_DDL = Object.freeze([
+  { name: 'column:orders.delivery_slot', type: 'column', schema: 'public', table: 'orders', column: 'delivery_slot', target: 'orders.delivery_slot', sql: "ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS delivery_slot VARCHAR(20) DEFAULT 'now';" },
+  { name: 'column:orders.interval_batch_fired', type: 'column', schema: 'public', table: 'orders', column: 'interval_batch_fired', target: 'orders.interval_batch_fired', sql: 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS interval_batch_fired INT DEFAULT 0;' },
+  { name: 'column:orders.runner_name', type: 'column', schema: 'public', table: 'orders', column: 'runner_name', target: 'orders.runner_name', sql: 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS runner_name VARCHAR(80) DEFAULT NULL;' },
+  { name: 'column:orders.delivery_code', type: 'column', schema: 'public', table: 'orders', column: 'delivery_code', target: 'orders.delivery_code', sql: 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS delivery_code VARCHAR(8) DEFAULT NULL;' },
+  { name: 'column:orders.payment_status', type: 'column', schema: 'public', table: 'orders', column: 'payment_status', target: 'orders.payment_status', sql: "ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS payment_status VARCHAR(30) DEFAULT 'unpaid';" },
+  { name: 'column:orders.payment_reference', type: 'column', schema: 'public', table: 'orders', column: 'payment_reference', target: 'orders.payment_reference', sql: 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(120) DEFAULT NULL;' },
+  { name: 'column:orders.cf_order_id', type: 'column', schema: 'public', table: 'orders', column: 'cf_order_id', target: 'orders.cf_order_id', sql: 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS cf_order_id VARCHAR(120) DEFAULT NULL;' }
+]);
+
+export const SEAT_ASSISTANCE_MIGRATION_DDL = Object.freeze([
+  {
+    name: 'column:saas_plans.seat_assistance_enabled',
+    type: 'column',
+    schema: 'public',
+    table: 'saas_plans',
+    column: 'seat_assistance_enabled',
+    target: 'saas_plans.seat_assistance_enabled',
+    sql: 'ALTER TABLE public.saas_plans ADD COLUMN IF NOT EXISTS seat_assistance_enabled INT DEFAULT 1;'
+  },
+  {
+    name: 'column:restaurants.seat_assistance_enabled',
+    type: 'column',
+    schema: 'public',
+    table: 'restaurants',
+    column: 'seat_assistance_enabled',
+    target: 'restaurants.seat_assistance_enabled',
+    sql: 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS seat_assistance_enabled INT DEFAULT NULL;'
+  },
+  {
+    name: 'seed:cinema_seat_assistance_default_0',
+    type: 'seed',
+    target: 'saas_plans.seat_assistance_enabled',
+    sql: `
+      DO $$
+      BEGIN
+        IF to_regclass('public.system_settings') IS NULL OR NOT EXISTS (
+          SELECT 1 FROM public.system_settings WHERE key = 'migration_cinema_seat_assistance_default_0_v1'
+        ) THEN
+          UPDATE public.saas_plans
+          SET seat_assistance_enabled = 0
+          WHERE LOWER(COALESCE(industry, '')) = 'cinema' OR LOWER(COALESCE(key, '')) LIKE 'cinema_%';
+          IF to_regclass('public.system_settings') IS NOT NULL THEN
+            INSERT INTO public.system_settings (key, value)
+            VALUES ('migration_cinema_seat_assistance_default_0_v1', '1')
+            ON CONFLICT (key) DO NOTHING;
+          END IF;
+        END IF;
+      END $$;
+    `
+  }
+]);
+
 export const PRODUCTION_MIGRATION_DDL = Object.freeze([
   ...SUPPORT_TICKET_MIGRATION_DDL,
   ...ORDERS_NOTES_MIGRATION_DDL,
-  ...CONTACT_REQUESTS_MIGRATION_DDL
+  ...CONTACT_REQUESTS_MIGRATION_DDL,
+  ...CINEMA_ORDERS_MIGRATION_DDL,
+  ...SEAT_ASSISTANCE_MIGRATION_DDL
 ]);
 
 /**
@@ -341,7 +396,7 @@ export async function runPostgresMigration(options = {}) {
     const tablesRes = await pool.query(`
       SELECT table_name
       FROM information_schema.tables
-      WHERE table_schema = 'public' AND table_name IN ('support_tickets', 'support_ticket_messages', 'restaurants', 'admins', 'orders');
+      WHERE table_schema = 'public' AND table_name IN ('support_tickets', 'support_ticket_messages', 'restaurants', 'admins', 'orders', 'saas_plans', 'contact_requests', 'system_settings');
     `);
     inspected.existingTables = (tablesRes.rows || []).map(r => r.table_name);
 
@@ -355,7 +410,7 @@ export async function runPostgresMigration(options = {}) {
     const columnsRes = await pool.query(`
       SELECT table_schema, table_name, column_name, data_type, is_nullable
       FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = 'orders';
+      WHERE table_schema = 'public' AND table_name IN ('orders', 'saas_plans', 'restaurants', 'contact_requests');
     `);
     inspected.existingColumns = (columnsRes.rows || []).map(r => `${r.table_name}.${r.column_name}`);
 
@@ -390,6 +445,9 @@ export async function runPostgresMigration(options = {}) {
             console.log(`  ➕ Column '${colTarget}' WOULD be added.`);
             executed.push(item.name);
           }
+        } else {
+          console.log(`  ➕ Migration step '${item.name}' (${item.target || 'seed'}) WOULD be evaluated/applied idempotently.`);
+          executed.push(item.name);
         }
       }
 
@@ -467,28 +525,35 @@ export async function runPostgresMigration(options = {}) {
       console.log(`📊 Post-migration verification: ${postTicketCount} tickets, ${postMsgCount} messages exist (data preserved).`);
     }
 
-    // Targeted schema verification for column additions (e.g., orders.notes)
+    // Targeted schema verification for all column additions included in this run
     // Avoids full-table COUNT(*) on orders for fast, metadata-only column additions
-    if (hasOrdersMigration) {
-      const colRes = await pool.query(`
-        SELECT table_schema, table_name, column_name, data_type, is_nullable
-        FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = 'orders' AND column_name = 'notes';
-      `);
+    const columnMigrations = migrations.filter(m => m.type === 'column' && m.table && m.column);
+    if (columnMigrations.length > 0) {
+      const targetTables = [...new Set(columnMigrations.map(m => m.table))];
+      const postColRes = await pool.query(
+        `SELECT table_schema, table_name, column_name, data_type, is_nullable
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = ANY($1::text[])`,
+        [targetTables]
+      );
+      const colRows = postColRes.rows || [];
 
-      if (!colRes.rows || colRes.rows.length === 0) {
-        throw new Error("MIGRATION_VERIFICATION_FAILED: Column 'public.orders.notes' was not found in information_schema after migration.");
+      for (const colMig of columnMigrations) {
+        const matchedCol = colRows.find(r => r.table_name === colMig.table && r.column_name === colMig.column);
+        if (!matchedCol) {
+          throw new Error(`MIGRATION_VERIFICATION_FAILED: Column 'public.${colMig.table}.${colMig.column}' was not found in information_schema after migration.`);
+        }
+        if (colMig.table === 'orders' && colMig.column === 'notes') {
+          if (matchedCol.data_type !== 'text') {
+            throw new Error(`MIGRATION_VERIFICATION_FAILED: Expected column 'public.orders.notes' data_type to be 'text', got '${matchedCol.data_type}'.`);
+          }
+          if (matchedCol.is_nullable !== 'YES') {
+            throw new Error(`MIGRATION_VERIFICATION_FAILED: Expected column 'public.orders.notes' is_nullable to be 'YES', got '${matchedCol.is_nullable}'.`);
+          }
+          console.log(`🔍 Verified column public.orders.notes: data_type=${matchedCol.data_type}, is_nullable=${matchedCol.is_nullable}`);
+        }
       }
-
-      const col = colRes.rows[0];
-      if (col.data_type !== 'text') {
-        throw new Error(`MIGRATION_VERIFICATION_FAILED: Expected column 'public.orders.notes' data_type to be 'text', got '${col.data_type}'.`);
-      }
-      if (col.is_nullable !== 'YES') {
-        throw new Error(`MIGRATION_VERIFICATION_FAILED: Expected column 'public.orders.notes' is_nullable to be 'YES', got '${col.is_nullable}'.`);
-      }
-
-      console.log(`🔍 Verified column public.orders.notes: data_type=${col.data_type}, is_nullable=${col.is_nullable}`);
+      console.log(`🔍 Verified ${columnMigrations.length} migrated column(s) across [${targetTables.join(', ')}].`);
     }
 
     return { success: true, dryRun: false, executed, skipped, inspected };

@@ -6,11 +6,13 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import net from 'node:net';
+import crypto from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { query, runAutoDataSummarization, saveImageToDb, saveR2ImageToDb, getImageRecordFromDb, deleteImageRecordFromDb, withTransaction, logAudit, getDbType } from '../db.js';
 import { isR2Active, uploadImageToR2, deleteImageFromR2, getR2Diagnostics, purgeOrphanedR2Objects } from '../services/r2ImageService.js';
+import { ensurePhonePeColumns, encryptPhonePeSecret, getPhonePeConfigForRestaurant, initiatePhonePeRefund } from '../services/phonepe.js';
 import { authenticateToken, requireAdminRole, requireActiveSubscription, checkSubscriptionStatus, clearSubStatusCache } from '../middleware/auth.js';
-import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
+import { isAuthoritativeComplimentaryTenant, parseFlexibleDate, fetchSaasPlanForResto } from '../services/subscriptionState.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { adminLoginRateLimiter, supportTicketCreateRateLimiter, supportTicketReplyRateLimiter, aiReviewReplyRateLimiter } from '../middleware/rateLimiters.js';
 import { generateTicketReference, validateTicketInput, validateReplyInput, VALID_CATEGORIES, VALID_PRIORITIES, VALID_STATUSES } from '../services/supportTicketService.js';
@@ -23,9 +25,11 @@ import {
   fetchActiveOffersSnapshot,
   resolveActiveOfferMaps,
   resolveBestOfferForPrice,
-  isSpacePaused
+  isSpacePaused,
+  ensureOrderColumns
 } from './api.js';
 import { publishOrderLiveEvent, subscribeRestaurantOrders } from '../utils/orderLiveBus.js';
+import { parseCinemaSeatLocation, normalizeDeliverySlot } from '../../src/utils/cinemaOrderHelpers.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
 import { getVapidPublicKey, savePushSubscription, deletePushSubscription, sendRestaurantPushNotification, dispatchRestaurantPushSafe } from '../services/pushService.js';
 import {
@@ -338,14 +342,14 @@ export async function fetchBoundedExternalImageBuffer(rawUrl, maxBytes = MAX_EXT
       if (value) {
         totalBytes += value.byteLength;
         if (totalBytes > maxBytes) {
-          try { await reader.cancel(); } catch (_) {}
+          try { await reader.cancel(); } catch (_) { }
           throw new Error('External image exceeds size limit');
         }
         chunks.push(Buffer.from(value));
       }
     }
   } finally {
-    try { reader.releaseLock(); } catch (_) {}
+    try { reader.releaseLock(); } catch (_) { }
   }
   return Buffer.concat(chunks, totalBytes);
 }
@@ -646,14 +650,14 @@ router.get('/me', authenticateToken, async (req, res) => {
     ]);
 
     const tierKey = (restos[0]?.plan_tier || 'pro').toLowerCase();
-    const planRows = await query('SELECT allowed_themes, theme_color FROM saas_plans WHERE LOWER(key) = $1', [tierKey]);
-    const saasPlan = planRows[0] || {};
+    const saasPlan = restos[0] ? await fetchSaasPlanForResto(query, restos[0]) : {};
     const isComplimentaryResto = restos[0] ? isAuthoritativeComplimentaryTenant(restos[0]) : false;
     const allowedThemes = isComplimentaryResto ? 'ALL' : resolvePlanAllowedThemes(saasPlan, tierKey);
 
     const { kds_pin_hash, qr_secret, previous_qr_secret, qr_secret_rotated_at, ...safeRestoObj } = (restos[0] || {});
     const resto = restos[0] ? {
       ...safeRestoObj,
+      seat_assistance_override: (restos[0].seat_assistance_enabled === undefined || restos[0].seat_assistance_enabled === null) ? null : Number(restos[0].seat_assistance_enabled),
       kds_pin_configured: Boolean(kds_pin_hash),
       allowed_themes: allowedThemes,
       onboarding_completed: restos[0].onboarding_completed !== undefined && restos[0].onboarding_completed !== null ? (restos[0].onboarding_completed === true || restos[0].onboarding_completed === 1 || restos[0].onboarding_completed === 'true') : true,
@@ -680,7 +684,7 @@ router.post('/onboarding/complete', authenticateToken, async (req, res) => {
       return res.status(401).json({ error: 'Unauthorized: Valid restaurant session required' });
     }
 
-    const restoRows = await query('SELECT id, name, phone, address, latitude, longitude, location_initialized FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query('SELECT id, name, phone, address, latitude, longitude, location_initialized, business_type, service_model, total_screens, total_seats FROM restaurants WHERE id = $1', [targetId]);
     const resto = restoRows[0];
     if (!resto || !resto.name || !resto.phone) {
       return res.status(400).json({ error: 'Incomplete restaurant profile. Name and Phone are required before completing onboarding.' });
@@ -702,6 +706,41 @@ router.post('/onboarding/complete', authenticateToken, async (req, res) => {
     );
 
     await query('UPDATE restaurants SET onboarding_completed = true, location_initialized = $1 WHERE id = $2', [keepLocInitialized, targetId]);
+
+    // Auto-seed initial Cinema screen/seat DB rows if onboarding configured total_screens/total_seats and DB has 0 screens
+    try {
+      const onbProfile = resolveBusinessProfile(resto);
+      const numScreens = Math.min(10, Math.max(0, parseInt(resto.total_screens, 10) || 0));
+      const numSeats = Math.max(0, parseInt(resto.total_seats, 10) || 0);
+      if (onbProfile.service_model === 'cinema' && numScreens > 0) {
+        const existingScreens = await query('SELECT COUNT(*) as cnt FROM restaurant_cinema_screens WHERE restaurant_id = $1', [targetId]);
+        if ((Number(existingScreens?.[0]?.cnt) || 0) === 0) {
+          const seatsPerScreen = numSeats > 0 ? Math.min(40, Math.max(1, Math.ceil(numSeats / numScreens))) : 10;
+          for (let sNum = 1; sNum <= numScreens; sNum++) {
+            const insScr = await query(
+              `INSERT INTO restaurant_cinema_screens (restaurant_id, screen_number, name, active)
+               VALUES ($1, $2, $3, true) RETURNING id`,
+              [targetId, sNum, `Screen ${sNum}`]
+            );
+            const scrId = insScr?.[0]?.id;
+            if (scrId) {
+              for (let seatNum = 1; seatNum <= seatsPerScreen; seatNum++) {
+                await query(
+                  `INSERT INTO restaurant_cinema_seats (restaurant_id, screen_id, row_label, seat_number, seat_code, active)
+                   VALUES ($1, $2, 'A', $3, $4, true)
+                   ON CONFLICT (restaurant_id, screen_id, row_label, seat_number) DO NOTHING`,
+                  [targetId, scrId, seatNum, `S${sNum}-A-${seatNum}`]
+                );
+              }
+            }
+          }
+          await invalidateTenantCinemaCache(targetId);
+        }
+      }
+    } catch (seedCinErr) {
+      console.warn('Cinema onboarding initial screen/seat seed notice:', seedCinErr.message);
+    }
+
     clearSubStatusCache(targetId);
 
     await logAudit(
@@ -732,8 +771,8 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
     const sub = subInfo.sub || null;
 
     const tierKey = (r.plan_tier || 'pro').toLowerCase();
-    const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = $1', [tierKey]);
-    const saasPlan = planRows[0] || {};
+    const saasPlan = await fetchSaasPlanForResto(query, r);
+    const planRows = saasPlan && saasPlan.id ? [saasPlan] : [];
 
     const planPrice = (r.plan_price !== undefined && r.plan_price !== null)
       ? Number(r.plan_price)
@@ -796,6 +835,22 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       amenities_booking_enabled: isComplimentary ? true : isValTrue(saasPlan.amenities_booking_enabled, true),
       seat_runner_dispatch_enabled: isComplimentary ? true : isValTrue(saasPlan.seat_runner_dispatch_enabled, true),
       interval_rush_mode_enabled: isComplimentary ? true : isValTrue(saasPlan.interval_rush_mode_enabled, true),
+      seat_assistance_enabled: (() => {
+        if (r.seat_assistance_enabled === 0 || r.seat_assistance_enabled === false || r.seat_assistance_enabled === '0' || r.seat_assistance_enabled === 'false') return false;
+        if (r.seat_assistance_enabled === 1 || r.seat_assistance_enabled === true || r.seat_assistance_enabled === '1' || r.seat_assistance_enabled === 'true') return true;
+        const sm = String(r.service_model || '').toLowerCase();
+        const bt = String(r.business_type || '').toLowerCase();
+        const isCinemaTenant = sm === 'cinema' || sm === 'seat_service' || bt === 'cinema_theatre' || bt === 'cinema' || tierKey.startsWith('cinema_');
+        const isHotelTenant = sm === 'hotel' || sm === 'in_room_dining' || bt === 'hotel_resort' || bt === 'hotel' || tierKey.startsWith('hotel_');
+        const planInd = saasPlan.industry || (isHotelTenant ? 'hotel' : isCinemaTenant ? 'cinema' : 'restaurant');
+        if (saasPlan.seat_assistance_enabled !== undefined && saasPlan.seat_assistance_enabled !== null) {
+          if (isCinemaTenant && saasPlan.industry && String(saasPlan.industry).toLowerCase() !== 'cinema') {
+            return false;
+          }
+          return isValTrue(saasPlan.seat_assistance_enabled, planInd !== 'cinema');
+        }
+        return planInd !== 'cinema';
+      })(),
       industry: saasPlan.industry || (tierKey.startsWith('hotel_') ? 'hotel' : tierKey.startsWith('cinema_') ? 'cinema' : 'restaurant'),
       allowed_themes: isComplimentary ? 'ALL' : (saasPlan.allowed_themes || (tierKey === 'basic' ? 'gold' : tierKey === 'pro' ? 'gold,emerald,crimson,navy' : 'ALL'))
     };
@@ -2242,7 +2297,8 @@ const handleUpdateSettings = async (req, res) => {
       'require_location_verification', 'verify_before_table_ordering',
       'allow_outside_geofence', 'show_permission_explanation', 'outside_geofence_action',
       'standee_theme', 'standee_frame', 'standee_qr_color',
-      'standee_qr_logo_mode', 'standee_show_reassurance', 'standee_print_layout'
+      'standee_qr_logo_mode', 'standee_show_reassurance', 'standee_print_layout',
+      'cinema_payment_mode'
     ];
     const hasMenuPrefMutation = menu_preferences !== undefined || MENU_PREF_KEYS.some(k => req.body[k] !== undefined);
     let cleanMenuPrefsJson = undefined;
@@ -2278,6 +2334,9 @@ const handleUpdateSettings = async (req, res) => {
             mergedPrefs[k] = !(req.body[k] === false || req.body[k] === 0 || req.body[k] === '0' || req.body[k] === 'false');
           } else if (k === 'standee_print_layout') {
             mergedPrefs[k] = Number(req.body[k]) === 4 ? 4 : 2;
+          } else if (k === 'cinema_payment_mode') {
+            const normPayMode = String(req.body[k] || '').trim().toLowerCase();
+            mergedPrefs[k] = ['prepaid_preferred', 'prepaid_only'].includes(normPayMode) ? normPayMode : 'prepaid_only';
           } else {
             mergedPrefs[k] = req.body[k];
           }
@@ -3251,8 +3310,21 @@ router.get(['/settings', '/info'], authenticateToken, async (req, res) => {
     if (!targetId) return res.status(401).json({ error: 'Restaurant identity is missing' });
     const rows = await query('SELECT * FROM restaurants WHERE id = $1', [targetId]);
     if (!rows || rows.length === 0) return res.status(404).json({ error: 'Restaurant not found' });
-    const { qr_secret, previous_qr_secret, qr_secret_rotated_at, kds_pin_hash, ...safeSettings } = (rows[0] || {});
-    res.json(safeSettings);
+    const {
+      qr_secret,
+      previous_qr_secret,
+      qr_secret_rotated_at,
+      kds_pin_hash,
+      phonepe_client_secret,
+      phonepe_webhook_password,
+      ...safeSettings
+    } = (rows[0] || {});
+    res.json({
+      ...safeSettings,
+      phonepe_secret_configured: Boolean(phonepe_client_secret && String(phonepe_client_secret).trim()),
+      phonepe_webhook_password_configured: Boolean(phonepe_webhook_password && String(phonepe_webhook_password).trim()),
+      phonepe_configured: Boolean(safeSettings.phonepe_client_id && phonepe_client_secret)
+    });
   } catch (err) {
     console.error('Fetch settings error:', err);
     res.status(500).json({ error: 'Failed to fetch settings' });
@@ -3262,6 +3334,124 @@ router.get(['/settings', '/info'], authenticateToken, async (req, res) => {
 router.put('/settings', authenticateToken, requireActiveSubscription, handleUpdateSettings);
 router.post('/settings', authenticateToken, requireActiveSubscription, handleUpdateSettings);
 router.post('/info', authenticateToken, requireActiveSubscription, handleUpdateSettings);
+
+// GET /api/admin/phonepe-settings - Read masked PhonePe PG credentials for the current business
+router.get('/phonepe-settings', authenticateToken, requireAdminRole, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    if (!targetId) return res.status(401).json({ error: 'Restaurant identity is missing' });
+    await ensurePhonePeColumns();
+    const rows = await query(
+      `SELECT id, slug, phonepe_client_id, phonepe_client_secret, phonepe_client_version,
+              phonepe_env, phonepe_webhook_username, phonepe_webhook_password
+       FROM restaurants WHERE id = $1 LIMIT 1`,
+      [targetId]
+    );
+    if (!rows || rows.length === 0) return res.status(404).json({ error: 'Restaurant not found' });
+    const row = rows[0];
+    return res.json({
+      phonepe_client_id: row.phonepe_client_id || '',
+      phonepe_client_version: row.phonepe_client_version || '1',
+      phonepe_env: row.phonepe_env || 'sandbox',
+      phonepe_webhook_username: row.phonepe_webhook_username || '',
+      phonepe_secret_configured: Boolean(row.phonepe_client_secret && String(row.phonepe_client_secret).trim()),
+      phonepe_webhook_password_configured: Boolean(row.phonepe_webhook_password && String(row.phonepe_webhook_password).trim()),
+      phonepe_configured: Boolean(row.phonepe_client_id && row.phonepe_client_secret)
+    });
+  } catch (err) {
+    console.error('Fetch PhonePe settings error:', err);
+    return res.status(500).json({ error: 'Failed to fetch PhonePe settings' });
+  }
+});
+
+// PUT /api/admin/phonepe-settings - Save per-business PhonePe Standard Checkout v2 credentials
+router.put('/phonepe-settings', authenticateToken, requireAdminRole, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    if (!targetId) return res.status(401).json({ error: 'Restaurant identity is missing' });
+    await ensurePhonePeColumns();
+
+    const clearAll = req.body?.clear === true;
+    if (clearAll) {
+      await query(
+        `UPDATE restaurants
+         SET phonepe_client_id = NULL,
+             phonepe_client_secret = NULL,
+             phonepe_client_version = '1',
+             phonepe_env = 'sandbox',
+             phonepe_webhook_username = NULL,
+             phonepe_webhook_password = NULL
+         WHERE id = $1`,
+        [targetId]
+      );
+    } else {
+      const cleanClientId = String(req.body?.phonepe_client_id || '').trim().slice(0, 200);
+      const cleanClientSecret = req.body?.phonepe_client_secret !== undefined ? String(req.body.phonepe_client_secret || '').trim().slice(0, 255) : '';
+      const cleanClientVersion = String(req.body?.phonepe_client_version || '1').trim().slice(0, 20) || '1';
+      const rawEnv = String(req.body?.phonepe_env || 'sandbox').trim().toLowerCase();
+      const cleanEnv = rawEnv === 'production' || rawEnv === 'prod' ? 'production' : 'sandbox';
+      const cleanWhUser = String(req.body?.phonepe_webhook_username || '').trim().slice(0, 200);
+      const cleanWhPass = req.body?.phonepe_webhook_password !== undefined ? String(req.body.phonepe_webhook_password || '').trim().slice(0, 255) : '';
+
+      const existingRows = await query(
+        'SELECT phonepe_client_secret, phonepe_webhook_password FROM restaurants WHERE id = $1 LIMIT 1',
+        [targetId]
+      );
+      if (!existingRows || existingRows.length === 0) return res.status(404).json({ error: 'Restaurant not found' });
+
+      const finalSecret = cleanClientSecret
+        ? encryptPhonePeSecret(cleanClientSecret)
+        : (existingRows[0].phonepe_client_secret || null);
+      const finalWhPass = cleanWhPass
+        ? encryptPhonePeSecret(cleanWhPass)
+        : (existingRows[0].phonepe_webhook_password || null);
+
+      await query(
+        `UPDATE restaurants
+         SET phonepe_client_id = $1,
+             phonepe_client_secret = $2,
+             phonepe_client_version = $3,
+             phonepe_env = $4,
+             phonepe_webhook_username = $5,
+             phonepe_webhook_password = $6
+         WHERE id = $7`,
+        [cleanClientId || null, finalSecret, cleanClientVersion, cleanEnv, cleanWhUser || null, finalWhPass, targetId]
+      );
+    }
+
+    clearRestoResolveCache(targetId);
+    const slugRows = await query('SELECT slug FROM restaurants WHERE id = $1', [targetId]).catch(() => []);
+    if (slugRows?.[0]?.slug) clearMenuBundleCache(slugRows[0].slug);
+
+    await logAudit(
+      targetId,
+      req.user?.role || 'restaurant_admin',
+      clearAll ? 'CLEAR_PHONEPE_SETTINGS' : 'UPDATE_PHONEPE_SETTINGS',
+      clearAll ? 'Cleared business PhonePe PG credentials' : 'Updated business PhonePe PG credentials'
+    ).catch(() => { });
+
+    const updatedRows = await query(
+      `SELECT phonepe_client_id, phonepe_client_secret, phonepe_client_version,
+              phonepe_env, phonepe_webhook_username, phonepe_webhook_password
+       FROM restaurants WHERE id = $1 LIMIT 1`,
+      [targetId]
+    );
+    const r = updatedRows?.[0] || {};
+    return res.json({
+      success: true,
+      phonepe_client_id: r.phonepe_client_id || '',
+      phonepe_client_version: r.phonepe_client_version || '1',
+      phonepe_env: r.phonepe_env || 'sandbox',
+      phonepe_webhook_username: r.phonepe_webhook_username || '',
+      phonepe_secret_configured: Boolean(r.phonepe_client_secret && String(r.phonepe_client_secret).trim()),
+      phonepe_webhook_password_configured: Boolean(r.phonepe_webhook_password && String(r.phonepe_webhook_password).trim()),
+      phonepe_configured: Boolean(r.phonepe_client_id && r.phonepe_client_secret)
+    });
+  } catch (err) {
+    console.error('Update PhonePe settings error:', err);
+    return res.status(500).json({ error: 'Failed to update PhonePe settings' });
+  }
+});
 
 // ======================================================================
 // 🔐 AUTHORITATIVE SERVER-SIDE QR CODE TOKEN GENERATION & SIGNING
@@ -3426,10 +3616,14 @@ router.get('/cinema/screens', authenticateToken, requireActiveSubscription, asyn
 // Helper: invalidate tenant resolve & menu bundle caches after cinema structural mutations
 async function invalidateTenantCinemaCache(targetId) {
   try {
+    const activeCond = getDbType() === 'postgres' ? 'active IS NOT FALSE' : '(active = 1 OR active IS NULL)';
+    const seatActiveCond = getDbType() === 'postgres'
+      ? 's.active IS NOT FALSE AND sc.active IS NOT FALSE'
+      : '(s.active = 1 OR s.active IS NULL) AND (sc.active = 1 OR sc.active IS NULL)';
     await query(
       `UPDATE restaurants
-       SET total_screens = (SELECT COUNT(*) FROM restaurant_cinema_screens WHERE restaurant_id = $1 AND active IS NOT FALSE),
-           total_seats = (SELECT COUNT(*) FROM restaurant_cinema_seats s JOIN restaurant_cinema_screens sc ON s.screen_id = sc.id WHERE s.restaurant_id = $1 AND s.active IS NOT FALSE AND sc.active IS NOT FALSE)
+       SET total_screens = (SELECT COUNT(*) FROM restaurant_cinema_screens WHERE restaurant_id = $1 AND ${activeCond}),
+           total_seats = (SELECT COUNT(*) FROM restaurant_cinema_seats s JOIN restaurant_cinema_screens sc ON s.screen_id = sc.id WHERE s.restaurant_id = $1 AND ${seatActiveCond})
        WHERE id = $1`,
       [targetId]
     );
@@ -3462,6 +3656,7 @@ router.post('/cinema/screens', authenticateToken, requireActiveSubscription, asy
     const currentResto = restoRows[0] || {};
     const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
     const planTier = (currentResto.plan_tier || 'cinema_pro').toLowerCase();
+    const isUnlimitedCinema = isComplimentary || planTier.includes('enterprise') || planTier === 'vip' || planTier === 'vip_ultra' || planTier === 'vip_ultra_plan';
     const cinemaProfile = resolveBusinessProfile({ business_type: currentResto.business_type, service_model: currentResto.service_model });
     const isCinemaVenue = cinemaProfile.service_model === 'cinema' || planTier.startsWith('cinema_');
     if (!isCinemaVenue) {
@@ -3473,9 +3668,8 @@ router.post('/cinema/screens', authenticateToken, requireActiveSubscription, asy
       });
     }
 
-    if (!isComplimentary) {
-      const planRows = await query('SELECT max_screens, screens_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
-      const planRow = planRows?.[0] || {};
+    if (!isUnlimitedCinema) {
+      const planRow = await fetchSaasPlanForResto(query, currentResto);
       if (isPlanFlagDisabled(planRow.screens_enabled)) {
         return res.status(403).json({
           success: false,
@@ -3484,7 +3678,9 @@ router.post('/cinema/screens', authenticateToken, requireActiveSubscription, asy
           message: 'Cinema screens are disabled in your current SaaS plan. Please upgrade your plan to unlock screens.'
         });
       }
-      const maxScreensAllowed = (planRow.max_screens !== undefined && planRow.max_screens !== null) ? Number(planRow.max_screens) : 9999;
+      const maxScreensAllowed = (currentResto.max_screens !== undefined && currentResto.max_screens !== null)
+        ? Number(currentResto.max_screens)
+        : ((planRow.max_screens !== undefined && planRow.max_screens !== null) ? Number(planRow.max_screens) : 9999);
       const countRes = await query('SELECT COUNT(*) as count FROM restaurant_cinema_screens WHERE restaurant_id = $1 AND active = true', [targetId]);
       const activeScreens = Number(countRes[0]?.count) || 0;
 
@@ -3554,14 +3750,14 @@ router.put('/cinema/screens/:id', authenticateToken, requireActiveSubscription, 
     const wasActive = existingScreen.active === true || existingScreen.active === 1 || existingScreen.active === '1' || String(existingScreen.active).toLowerCase() === 'true';
 
     if (activeBool === true && !wasActive) {
-      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status, business_type, service_model FROM restaurants WHERE id = $1', [targetId]);
       const currentResto = restoRows[0] || {};
       const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
-      if (!isComplimentary) {
-        const planTier = (currentResto.plan_tier || 'cinema_pro').toLowerCase();
-        const planRows = await query('SELECT max_screens, screens_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
-        const planRow = planRows?.[0] || {};
-        if (planRow.screens_enabled === 0 || planRow.screens_enabled === false) {
+      const planTier = (currentResto.plan_tier || 'cinema_pro').toLowerCase();
+      const isUnlimitedCinema = isComplimentary || planTier.includes('enterprise') || planTier === 'vip' || planTier === 'vip_ultra' || planTier === 'vip_ultra_plan';
+      if (!isUnlimitedCinema) {
+        const planRow = await fetchSaasPlanForResto(query, currentResto);
+        if (isPlanFlagDisabled(planRow.screens_enabled)) {
           return res.status(403).json({
             success: false,
             error: 'feature_locked',
@@ -3569,7 +3765,9 @@ router.put('/cinema/screens/:id', authenticateToken, requireActiveSubscription, 
             message: 'Cinema screens are disabled in your current SaaS plan.'
           });
         }
-        const maxScreensAllowed = (planRow.max_screens !== undefined && planRow.max_screens !== null) ? Number(planRow.max_screens) : 9999;
+        const maxScreensAllowed = (currentResto.max_screens !== undefined && currentResto.max_screens !== null)
+          ? Number(currentResto.max_screens)
+          : ((planRow.max_screens !== undefined && planRow.max_screens !== null) ? Number(planRow.max_screens) : 9999);
         const countRes = await query('SELECT COUNT(*) as count FROM restaurant_cinema_screens WHERE restaurant_id = $1 AND active = true AND id != $2', [targetId, screenId]);
         const activeScreens = Number(countRes[0]?.count) || 0;
         if (activeScreens >= maxScreensAllowed) {
@@ -3586,6 +3784,7 @@ router.put('/cinema/screens/:id', authenticateToken, requireActiveSubscription, 
     }
 
     if (activeBool === false && wasActive) {
+      await ensureOrderColumns();
       const screenNum = existingScreen.screen_number;
       const activeOrders = await query(
         `SELECT id, table_number FROM orders
@@ -3598,7 +3797,7 @@ router.put('/cinema/screens/:id', authenticateToken, requireActiveSubscription, 
              UPPER(COALESCE(table_number, '')) LIKE $6
            )
            AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled', 'rejected')
-           AND COALESCE(is_settled, 0) = 0
+           AND (payment_status IS NULL OR payment_status != 'awaiting_pg')
          LIMIT 1`,
         [targetId, `S${screenNum}-%`, `S${screenNum}_%`, `S${screenNum},%`, `SCREEN ${screenNum} - %`, `SCREEN ${screenNum},%`]
       );
@@ -3614,14 +3813,15 @@ router.put('/cinema/screens/:id', authenticateToken, requireActiveSubscription, 
       ? String(name).trim().substring(0, 100)
       : null;
 
+    const nextScreenActive = activeBool !== null ? activeBool : existingScreen.active;
     const result = await query(`
       UPDATE restaurant_cinema_screens
       SET name = COALESCE($1, name),
-          active = CASE WHEN $2::boolean IS NOT NULL THEN $2 ELSE active END,
+          active = $2,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = $3 AND restaurant_id = $4
       RETURNING *
-    `, [cleanName, activeBool, screenId, targetId]);
+    `, [cleanName, nextScreenActive, screenId, targetId]);
 
     await invalidateTenantCinemaCache(targetId);
     await logAudit(targetId, req.user?.role || 'restaurant_admin', 'CINEMA_SCREEN_UPDATED', `Updated Screen ${existingScreen.screen_number} (ID: ${screenId})`);
@@ -3649,6 +3849,7 @@ router.delete('/cinema/screens/:id', authenticateToken, requireActiveSubscriptio
     }
     const existingScreen = existingRows[0];
 
+    await ensureOrderColumns();
     const screenNum = existingScreen.screen_number;
     const activeOrders = await query(
       `SELECT id, table_number FROM orders
@@ -3661,7 +3862,7 @@ router.delete('/cinema/screens/:id', authenticateToken, requireActiveSubscriptio
            UPPER(COALESCE(table_number, '')) LIKE $6
          )
          AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled', 'rejected')
-         AND COALESCE(is_settled, 0) = 0
+         AND (payment_status IS NULL OR payment_status != 'awaiting_pg')
        LIMIT 1`,
       [targetId, `S${screenNum}-%`, `S${screenNum}_%`, `S${screenNum},%`, `SCREEN ${screenNum} - %`, `SCREEN ${screenNum},%`]
     );
@@ -3752,6 +3953,7 @@ router.post('/cinema/seats/batch', authenticateToken, requireActiveSubscription,
     const currentResto = restoRows[0] || {};
     const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
     const planTier = (currentResto.plan_tier || 'cinema_pro').toLowerCase();
+    const isUnlimitedSeats = isComplimentary || planTier.includes('enterprise') || planTier === 'vip' || planTier === 'vip_ultra' || planTier === 'vip_ultra_plan';
     const seatProfile = resolveBusinessProfile({ business_type: currentResto.business_type, service_model: currentResto.service_model });
     const isCinemaVenue = seatProfile.service_model === 'cinema' || planTier.startsWith('cinema_');
     if (!isCinemaVenue) {
@@ -3763,9 +3965,8 @@ router.post('/cinema/seats/batch', authenticateToken, requireActiveSubscription,
       });
     }
 
-    if (!isComplimentary) {
-      const planRows = await query('SELECT max_seats, seats_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
-      const planRow = planRows?.[0] || {};
+    if (!isUnlimitedSeats) {
+      const planRow = await fetchSaasPlanForResto(query, currentResto);
       if (isPlanFlagDisabled(planRow.seats_enabled)) {
         return res.status(403).json({
           success: false,
@@ -3774,7 +3975,9 @@ router.post('/cinema/seats/batch', authenticateToken, requireActiveSubscription,
           message: 'Auditorium seat ordering is disabled in your current SaaS plan. Please upgrade your plan to unlock seat ordering.'
         });
       }
-      const maxSeatsAllowed = (planRow.max_seats !== undefined && planRow.max_seats !== null) ? Number(planRow.max_seats) : 9999;
+      const maxSeatsAllowed = (currentResto.max_seats !== undefined && currentResto.max_seats !== null)
+        ? Number(currentResto.max_seats)
+        : ((planRow.max_seats !== undefined && planRow.max_seats !== null) ? Number(planRow.max_seats) : 9999);
       const countRes = await query('SELECT COUNT(*) as count FROM restaurant_cinema_seats WHERE restaurant_id = $1 AND active = true', [targetId]);
       const activeSeats = Number(countRes[0]?.count) || 0;
       const seatsToConfigure = (end - start + 1);
@@ -3843,12 +4046,13 @@ router.delete('/cinema/seats/:id', authenticateToken, requireActiveSubscription,
     const canonicalCode = `S${seatRow.screen_number}-${rowLabelUpper}-${seatRow.seat_number}`;
     const formattedSeatCode = `SCREEN ${seatRow.screen_number} - ROW ${rowLabelUpper} - SEAT ${seatRow.seat_number}`;
 
+    await ensureOrderColumns();
     const activeOrders = await query(
       `SELECT id, table_number FROM orders
        WHERE restaurant_id = $1
          AND UPPER(COALESCE(table_number, '')) IN ($2, $3, $4)
          AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled', 'rejected')
-         AND COALESCE(is_settled, 0) = 0
+         AND (payment_status IS NULL OR payment_status != 'awaiting_pg')
        LIMIT 1`,
       [targetId, canonicalCode.toUpperCase(), String(seatRow.seat_code || canonicalCode).toUpperCase(), formattedSeatCode]
     );
@@ -3875,6 +4079,458 @@ router.delete('/cinema/seats/:id', authenticateToken, requireActiveSubscription,
   } catch (err) {
     console.error('Delete cinema seat error:', err);
     res.status(500).json({ error: 'Failed to delete cinema seat' });
+  }
+});
+
+// PUT /api/admin/cinema/seats/:id - Toggle single seat active/paused status
+router.put('/cinema/seats/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const seatId = parsePositiveInt(req.params.id);
+    if (!seatId) return res.status(400).json({ error: 'Valid seat ID is required' });
+
+    const existingRows = await query(
+      `SELECT st.id, st.seat_code, st.row_label, st.seat_number, st.active, sc.screen_number
+       FROM restaurant_cinema_seats st
+       JOIN restaurant_cinema_screens sc ON st.screen_id = sc.id
+       WHERE st.id = $1 AND st.restaurant_id = $2`,
+      [seatId, targetId]
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ error: 'Seat not found' });
+    }
+    const seatRow = existingRows[0];
+    const nextActive = (req.body?.active === true || req.body?.active === 1 || req.body?.active === '1') ? 1 : 0;
+    const rowLabelUpper = String(seatRow.row_label || '').toUpperCase();
+    const canonicalCode = `S${seatRow.screen_number}-${rowLabelUpper}-${seatRow.seat_number}`;
+    const formattedSeatCode = `SCREEN ${seatRow.screen_number} - ROW ${rowLabelUpper} - SEAT ${seatRow.seat_number}`;
+
+    if (nextActive === 0) {
+      await ensureOrderColumns();
+      const activeOrders = await query(
+        `SELECT id FROM orders
+         WHERE restaurant_id = $1
+           AND UPPER(COALESCE(table_number, '')) IN ($2, $3, $4)
+           AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled', 'rejected')
+           AND (payment_status IS NULL OR payment_status != 'awaiting_pg')
+         LIMIT 1`,
+        [targetId, canonicalCode.toUpperCase(), String(seatRow.seat_code || canonicalCode).toUpperCase(), formattedSeatCode]
+      );
+      if (activeOrders && activeOrders.length > 0) {
+        return res.status(409).json({
+          error: 'active_orders_exist',
+          message: `Cannot pause seat ${canonicalCode} while an active order exists.`
+        });
+      }
+    }
+
+    const updated = await query(
+      'UPDATE restaurant_cinema_seats SET active = $1 WHERE id = $2 AND restaurant_id = $3 RETURNING *',
+      [nextActive, seatId, targetId]
+    );
+    await invalidateTenantCinemaCache(targetId);
+    await logAudit(targetId, req.user?.role || 'restaurant_admin', 'CINEMA_SEAT_TOGGLED', `${nextActive ? 'Activated' : 'Paused'} seat ${canonicalCode} (ID: ${seatId})`);
+
+    return res.json({ success: true, seat: updated?.[0] || { ...seatRow, active: nextActive } });
+  } catch (err) {
+    console.error('Update cinema seat error:', err);
+    return res.status(500).json({ error: 'Failed to update cinema seat' });
+  }
+});
+
+// ======================================================================
+// 🎬 MOVIE SHOWTIMES & INTERVAL AUTO-FIRE API ENDPOINTS
+// ======================================================================
+
+function parseShowIntervalTimestampMs(intervalAt) {
+  const raw = String(intervalAt || '').trim();
+  if (!raw) return null;
+  if (/^\d{1,2}:\d{2}$/.test(raw)) {
+    const [hh, mm] = raw.split(':').map(n => parseInt(n, 10));
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      const now = new Date();
+      const istOffsetMs = 5.5 * 60 * 60 * 1000;
+      const istNow = new Date(now.getTime() + istOffsetMs);
+      const y = istNow.getUTCFullYear();
+      const m = istNow.getUTCMonth();
+      const d = istNow.getUTCDate();
+      return Date.UTC(y, m, d, hh, mm, 0) - istOffsetMs;
+    }
+  }
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export async function runCinemaIntervalAutoFire(targetRestoId = null, nowMs = Date.now()) {
+  try {
+    await ensureOrderColumns();
+    const shows = targetRestoId
+      ? await query(
+        `SELECT * FROM restaurant_cinema_shows
+         WHERE restaurant_id = $1 AND COALESCE(LOWER(CAST(active AS TEXT)), '1') IN ('1', 'true', 't') AND auto_fire_minutes_before > 0`,
+        [targetRestoId]
+      )
+      : await query(
+        `SELECT * FROM restaurant_cinema_shows
+         WHERE COALESCE(LOWER(CAST(active AS TEXT)), '1') IN ('1', 'true', 't') AND auto_fire_minutes_before > 0`
+      );
+    let totalFired = 0;
+    const firedDetails = [];
+
+    for (const show of shows || []) {
+      const intervalMs = parseShowIntervalTimestampMs(show.interval_at);
+      if (!intervalMs) continue;
+      const minsBefore = Math.max(0, Number(show.auto_fire_minutes_before) || 0);
+      const triggerAtMs = intervalMs - minsBefore * 60 * 1000;
+      if (nowMs < triggerAtMs || nowMs > intervalMs + 30 * 60 * 1000) continue;
+
+      if (show.last_auto_fired_at) {
+        const lastMs = Date.parse(show.last_auto_fired_at);
+        if (Number.isFinite(lastMs) && lastMs >= triggerAtMs - 60000) continue;
+      }
+
+      const firedRows = await withTransaction(async (txQuery) => {
+        const candidates = await txQuery(`
+          SELECT id, table_number, session_id, parent_order_id, status
+          FROM orders
+          WHERE restaurant_id = $1
+            AND delivery_slot = 'interval'
+            AND (interval_batch_fired = 0 OR interval_batch_fired IS NULL)
+            AND status IN ('pending', 'accepted', 'kitchen', 'preparing')
+            AND (kitchen_prepared = 0 OR kitchen_prepared IS NULL)
+            AND (payment_status IS NULL OR payment_status NOT IN ('awaiting_pg', 'awaiting_verification'))
+        `, [show.restaurant_id]);
+
+        const matchingIds = (candidates || [])
+          .filter((row) => {
+            const loc = parseCinemaSeatLocation(row.table_number);
+            return loc && loc.screenNumber === Number(show.screen_number);
+          })
+          .map(r => r.id);
+
+        if (matchingIds.length === 0) return [];
+        const ph = matchingIds.map((_, i) => `$${i + 2}`).join(', ');
+        return await txQuery(`
+          UPDATE orders
+          SET interval_batch_fired = 1,
+              status = CASE WHEN status IN ('pending', 'accepted') THEN 'preparing' ELSE status END,
+              sent_to_kds = 1,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE restaurant_id = $1
+            AND id IN (${ph})
+            AND delivery_slot = 'interval'
+            AND (interval_batch_fired = 0 OR interval_batch_fired IS NULL)
+            AND status IN ('pending', 'accepted', 'kitchen', 'preparing')
+            AND (kitchen_prepared = 0 OR kitchen_prepared IS NULL)
+          RETURNING id, status, table_number, session_id, parent_order_id, sent_to_kds, interval_batch_fired
+        `, [show.restaurant_id, ...matchingIds]);
+      });
+
+      await query('UPDATE restaurant_cinema_shows SET last_auto_fired_at = $1 WHERE id = $2', [new Date(nowMs).toISOString(), show.id]);
+      (firedRows || []).forEach((row) => {
+        publishOrderLiveEvent(show.restaurant_id, {
+          orderId: row.id,
+          primaryOrderId: row.parent_order_id || row.id,
+          sessionId: row.session_id || null,
+          tableNumber: row.table_number || null,
+          spaceType: 'cinema_seat',
+          status: row.status || 'preparing',
+          interval_batch_fired: 1,
+          sent_to_kds: 1
+        });
+      });
+      totalFired += (firedRows || []).length;
+      if ((firedRows || []).length > 0) {
+        firedDetails.push({ show_id: show.id, screen_number: show.screen_number, fired_count: firedRows.length });
+      }
+    }
+    return { total_fired: totalFired, details: firedDetails };
+  } catch (err) {
+    console.warn('Cinema interval auto-fire notice:', err.message);
+    return { total_fired: 0, details: [] };
+  }
+}
+
+router.get('/cinema/shows', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const shows = await query(
+      'SELECT * FROM restaurant_cinema_shows WHERE restaurant_id = $1 ORDER BY screen_number ASC, id DESC',
+      [targetId]
+    );
+    return res.json({ shows: shows || [] });
+  } catch (err) {
+    console.error('Fetch cinema shows error:', err);
+    return res.status(500).json({ error: 'Failed to fetch cinema shows' });
+  }
+});
+
+router.post('/cinema/shows', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const screenNumber = parsePositiveInt(req.body?.screen_number);
+    const movieTitle = String(req.body?.movie_title || '').trim().slice(0, 160);
+    const showTime = String(req.body?.show_time || '').trim().slice(0, 20);
+    const intervalAt = String(req.body?.interval_at || '').trim().slice(0, 40);
+    const autoFireMins = req.body?.auto_fire_minutes_before !== undefined
+      ? Math.max(0, Math.min(60, parseInt(req.body.auto_fire_minutes_before, 10) || 0))
+      : 5;
+
+    if (!screenNumber || !movieTitle || !showTime || !intervalAt) {
+      return res.status(400).json({ error: 'invalid_show_payload', message: 'Screen number, movie title, show time, and interval time are required.' });
+    }
+    if (!parseShowIntervalTimestampMs(intervalAt)) {
+      return res.status(400).json({ error: 'invalid_interval_at', message: 'Interval time must be HH:MM or a valid ISO timestamp.' });
+    }
+
+    const inserted = await query(
+      `INSERT INTO restaurant_cinema_shows (restaurant_id, screen_number, movie_title, show_time, interval_at, auto_fire_minutes_before, active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [targetId, screenNumber, movieTitle, showTime, intervalAt, autoFireMins, getDbType() === 'postgres' ? true : 1]
+    );
+    await invalidateTenantCinemaCache(targetId);
+    return res.json({ success: true, show: inserted?.[0] || null });
+  } catch (err) {
+    console.error('Create cinema show error:', err);
+    return res.status(500).json({ error: 'Failed to create cinema show' });
+  }
+});
+
+router.delete('/cinema/shows/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const showId = parsePositiveInt(req.params.id);
+    if (!showId) return res.status(400).json({ error: 'Valid show ID is required' });
+    const del = await query('DELETE FROM restaurant_cinema_shows WHERE id = $1 AND restaurant_id = $2 RETURNING id', [showId, targetId]);
+    if (!del || del.length === 0) return res.status(404).json({ error: 'Show not found' });
+    await invalidateTenantCinemaCache(targetId);
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('Delete cinema show error:', err);
+    return res.status(500).json({ error: 'Failed to delete cinema show' });
+  }
+});
+
+router.post('/cinema/run-auto-fire', authenticateToken, requireActiveSubscription, async (req, res) => {
+  const targetId = req.user?.restaurant_id;
+  const result = await runCinemaIntervalAutoFire(targetId);
+  return res.json({ success: true, ...result });
+});
+
+function normalizeAssignedScreens(raw) {
+  const s = String(raw || 'all').trim().toLowerCase();
+  if (!s || s === 'all') return 'all';
+  const nums = Array.from(new Set(s.split(',').map((v) => parseInt(v.trim(), 10)).filter((n) => n > 0 && n <= 50))).sort((a, b) => a - b);
+  return nums.length > 0 ? nums.join(',') : 'all';
+}
+
+function sanitizeRunnerRow(r) {
+  return {
+    id: r.id,
+    name: r.name,
+    assigned_screens: r.assigned_screens || 'all',
+    is_active: Number(r.is_active) !== 0,
+    auth_version: Number(r.auth_version || 1),
+    is_logged_in: Boolean(r.active_device_id),
+    failed_attempts: Number(r.failed_attempts || 0),
+    locked_until: r.locked_until || null,
+    last_seen_at: r.last_seen_at || null,
+    created_at: r.created_at || null
+  };
+}
+
+// GET /api/admin/cinema/runners - List all cinema runners for this venue
+router.get('/cinema/runners', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const rows = await query(
+      `SELECT id, name, assigned_screens, is_active, auth_version, active_device_id, failed_attempts, locked_until, last_seen_at, created_at
+       FROM cinema_runners
+       WHERE restaurant_id = $1
+       ORDER BY LOWER(name) ASC`,
+      [targetId]
+    );
+    const completedRows = await query(
+      `SELECT LOWER(TRIM(runner_name)) AS rname, COALESCE(terminal_at, updated_at, created_at) AS done_at
+       FROM orders
+       WHERE restaurant_id = $1
+         AND LOWER(COALESCE(status, '')) = 'completed'
+         AND runner_name IS NOT NULL
+         AND TRIM(runner_name) != ''`,
+      [targetId]
+    ).catch(() => []);
+    const todayStr = new Date().toDateString();
+    const todayCountMap = {};
+    for (const o of (completedRows || [])) {
+      if (o.done_at && new Date(o.done_at).toDateString() === todayStr) {
+        todayCountMap[o.rname] = (todayCountMap[o.rname] || 0) + 1;
+      }
+    }
+    return res.json({
+      success: true,
+      runners: (rows || []).map((r) => ({
+        ...sanitizeRunnerRow(r),
+        delivered_today: todayCountMap[String(r.name || '').trim().toLowerCase()] || 0
+      }))
+    });
+  } catch (err) {
+    console.error('List cinema runners error:', err);
+    return res.status(500).json({ error: 'Failed to load runners' });
+  }
+});
+
+// POST /api/admin/cinema/runners - Create a new cinema runner with individual PIN
+router.post('/cinema/runners', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const cleanName = String(req.body?.name || '').trim().slice(0, 60);
+    const cleanPin = String(req.body?.pin || '').trim();
+    const assignedScreens = normalizeAssignedScreens(req.body?.assigned_screens);
+
+    if (!cleanName) {
+      return res.status(400).json({ error: 'Runner name is required.' });
+    }
+    if (!/^\d{4,6}$/.test(cleanPin)) {
+      return res.status(400).json({ error: 'PIN must be 4 to 6 numeric digits.' });
+    }
+
+    const dup = await query(
+      'SELECT id FROM cinema_runners WHERE restaurant_id = $1 AND LOWER(name) = LOWER($2) LIMIT 1',
+      [targetId, cleanName]
+    );
+    if (dup && dup.length > 0) {
+      return res.status(409).json({ error: `Runner "${cleanName}" already exists.` });
+    }
+
+    const pinHash = await bcrypt.hash(cleanPin, 10);
+    const inserted = await query(
+      `INSERT INTO cinema_runners (restaurant_id, name, pin_hash, assigned_screens, is_active, auth_version)
+       VALUES ($1, $2, $3, $4, 1, 1)
+       RETURNING id, name, assigned_screens, is_active, auth_version, active_device_id, failed_attempts, locked_until, last_seen_at, created_at`,
+      [targetId, cleanName, pinHash, assignedScreens]
+    );
+    return res.status(201).json({ success: true, runner: sanitizeRunnerRow(inserted[0]) });
+  } catch (err) {
+    console.error('Create cinema runner error:', err);
+    return res.status(500).json({ error: 'Failed to create runner' });
+  }
+});
+
+// PATCH /api/admin/cinema/runners/:id - Update runner name, screens, status, or reset PIN
+router.patch('/cinema/runners/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const runnerId = parsePositiveInt(req.params.id);
+    if (!runnerId) return res.status(400).json({ error: 'Valid runner ID is required' });
+
+    const existing = await query('SELECT * FROM cinema_runners WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [runnerId, targetId]);
+    if (!existing || existing.length === 0) {
+      return res.status(404).json({ error: 'Runner not found' });
+    }
+    const cur = existing[0];
+
+    const nextName = req.body?.name !== undefined ? String(req.body.name || '').trim().slice(0, 60) : cur.name;
+    if (!nextName) return res.status(400).json({ error: 'Runner name cannot be empty.' });
+
+    const nextScreens = req.body?.assigned_screens !== undefined
+      ? normalizeAssignedScreens(req.body.assigned_screens)
+      : (cur.assigned_screens || 'all');
+
+    const nextActive = req.body?.is_active !== undefined ? (req.body.is_active ? 1 : 0) : Number(cur.is_active);
+    let nextPinHash = cur.pin_hash;
+    let nextAuthVersion = Number(cur.auth_version || 1);
+    let nextDeviceId = cur.active_device_id || '';
+    let nextFailed = Number(cur.failed_attempts || 0);
+    let nextLocked = cur.locked_until || null;
+
+    if (req.body?.pin !== undefined && String(req.body.pin).trim() !== '') {
+      const cleanPin = String(req.body.pin).trim();
+      if (!/^\d{4,6}$/.test(cleanPin)) {
+        return res.status(400).json({ error: 'PIN must be 4 to 6 numeric digits.' });
+      }
+      nextPinHash = await bcrypt.hash(cleanPin, 10);
+      nextAuthVersion += 1;
+      nextDeviceId = '';
+      nextFailed = 0;
+      nextLocked = null;
+    }
+
+    if (req.body?.unlock === true || nextActive === 0) {
+      nextFailed = 0;
+      nextLocked = null;
+      if (nextActive === 0) {
+        nextAuthVersion += 1;
+        nextDeviceId = '';
+      }
+    }
+
+    const updated = await query(
+      `UPDATE cinema_runners
+       SET name = $1, pin_hash = $2, assigned_screens = $3, is_active = $4,
+           auth_version = $5, active_device_id = $6, failed_attempts = $7, locked_until = $8
+       WHERE id = $9 AND restaurant_id = $10
+       RETURNING id, name, assigned_screens, is_active, auth_version, active_device_id, failed_attempts, locked_until, last_seen_at, created_at`,
+      [nextName, nextPinHash, nextScreens, nextActive, nextAuthVersion, nextDeviceId, nextFailed, nextLocked, runnerId, targetId]
+    );
+    return res.json({ success: true, runner: sanitizeRunnerRow(updated[0]) });
+  } catch (err) {
+    console.error('Update cinema runner error:', err);
+    return res.status(500).json({ error: 'Failed to update runner' });
+  }
+});
+
+// POST /api/admin/cinema/runners/:id/logout - 1-Click Force Logout single runner
+router.post('/cinema/runners/:id/logout', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const runnerId = parsePositiveInt(req.params.id);
+    if (!runnerId) return res.status(400).json({ error: 'Valid runner ID is required' });
+
+    const updated = await query(
+      `UPDATE cinema_runners
+       SET auth_version = COALESCE(auth_version, 1) + 1, active_device_id = ''
+       WHERE id = $1 AND restaurant_id = $2
+       RETURNING id, name, assigned_screens, is_active, auth_version, active_device_id, failed_attempts, locked_until, last_seen_at, created_at`,
+      [runnerId, targetId]
+    );
+    if (!updated || updated.length === 0) return res.status(404).json({ error: 'Runner not found' });
+    return res.json({ success: true, runner: sanitizeRunnerRow(updated[0]) });
+  } catch (err) {
+    console.error('Force logout runner error:', err);
+    return res.status(500).json({ error: 'Failed to force logout runner' });
+  }
+});
+
+// POST /api/admin/cinema/runners/logout-all - 1-Click Force Logout all runners (shift end)
+router.post('/cinema/runners/logout-all', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    await query(
+      `UPDATE cinema_runners
+       SET auth_version = COALESCE(auth_version, 1) + 1, active_device_id = ''
+       WHERE restaurant_id = $1`,
+      [targetId]
+    );
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('Force logout all runners error:', err);
+    return res.status(500).json({ error: 'Failed to logout all runners' });
+  }
+});
+
+// DELETE /api/admin/cinema/runners/:id - Delete runner
+router.delete('/cinema/runners/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const runnerId = parsePositiveInt(req.params.id);
+    if (!runnerId) return res.status(400).json({ error: 'Valid runner ID is required' });
+    const del = await query('DELETE FROM cinema_runners WHERE id = $1 AND restaurant_id = $2 RETURNING id', [runnerId, targetId]);
+    if (!del || del.length === 0) return res.status(404).json({ error: 'Runner not found' });
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('Delete cinema runner error:', err);
+    return res.status(500).json({ error: 'Failed to delete runner' });
   }
 });
 
@@ -4364,8 +5020,12 @@ const handleChangeCredentials = async (req, res) => {
 router.post('/change-password', authenticateToken, handleChangeCredentials);
 router.put('/change-credentials', authenticateToken, handleChangeCredentials);
 
+const posIdempLocks = new Map();
+
 // POST /api/admin/pos-order (Dedicated Counter POS Quick-Billing Endpoint)
 router.post('/pos-order', authenticateToken, requireActiveSubscription, async (req, res) => {
+  let posLockKey = null;
+  let releasePosLock = null;
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -4380,6 +5040,7 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
       customer_name,
       customer_phone,
       payment_method = 'cash',
+      delivery_slot,
       notes
     } = req.body;
 
@@ -4393,6 +5054,13 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
     const rawIdempKey = String(req.headers['x-idempotency-key'] || req.body?.idempotency_key || '').trim();
     const storedIdempKey = rawIdempKey ? `pos_${targetId}:${rawIdempKey}`.slice(0, 100) : null;
     if (storedIdempKey) {
+      posLockKey = storedIdempKey;
+      while (posIdempLocks.has(posLockKey)) {
+        try { await posIdempLocks.get(posLockKey); } catch { }
+      }
+      const lockProm = new Promise((resolve) => { releasePosLock = resolve; });
+      posIdempLocks.set(posLockKey, lockProm);
+
       const existingIdemp = await query(
         'SELECT * FROM orders WHERE restaurant_id = $1 AND idempotency_key = $2 ORDER BY id DESC LIMIT 1',
         [targetId, storedIdempKey]
@@ -4497,6 +5165,33 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
 
       if (resolvedPosSpaceType === 'room' && !/^room\b/i.test(rawTableStr)) {
         cleanTable = `Room ${canonicalPosNum}`;
+      } else if (resolvedPosSpaceType === 'cinema_seat') {
+        const posSeatMatch = rawTableStr.match(/^(?:screen\s*(\d+)[\s\-_•|,]+row\s*([a-zA-Z0-9]+)[\s\-_•|,]+seat\s*(\d+)|s?(\d+)[\-_:,]([a-zA-Z0-9]+)[\-_:,](\d+))$/i);
+        if (posSeatMatch) {
+          const posScr = parseInt(posSeatMatch[1] || posSeatMatch[4], 10);
+          const posRw = String(posSeatMatch[2] || posSeatMatch[5]).toUpperCase();
+          const posSt = parseInt(posSeatMatch[3] || posSeatMatch[6], 10);
+          const seatStatusRows = await query(
+            `SELECT s.active, sc.active AS screen_active
+             FROM restaurant_cinema_seats s
+             JOIN restaurant_cinema_screens sc ON s.screen_id = sc.id
+             WHERE s.restaurant_id = $1 AND sc.screen_number = $2 AND UPPER(s.row_label) = $3 AND s.seat_number = $4`,
+            [targetId, posScr, posRw, posSt]
+          ).catch(() => []);
+          if (seatStatusRows && seatStatusRows.length > 0) {
+            const sr = seatStatusRows[0];
+            if (sr.active === false || sr.active === 0 || sr.active === '0' || sr.screen_active === false || sr.screen_active === 0 || sr.screen_active === '0') {
+              return res.status(403).json({
+                success: false,
+                error: 'space_inactive',
+                message: `Screen ${posScr} - Row ${posRw} - Seat ${posSt} is currently paused/disabled by management.`
+              });
+            }
+          }
+          cleanTable = `Screen ${posScr} - Row ${posRw} - Seat ${posSt}`;
+        } else {
+          cleanTable = rawTableStr;
+        }
       } else if (resolvedPosSpaceType === 'cabin' && !/^cabin\b/i.test(rawTableStr)) {
         cleanTable = `Cabin ${canonicalPosNum}`;
       } else if (resolvedPosSpaceType === 'vip' && !/^vip\b/i.test(rawTableStr)) {
@@ -4739,6 +5434,29 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
       ? `sess_${targetId}_counter_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
       : `sess_${targetId}_${cleanTable}_${Date.now()}`;
 
+    const rawPosDeliverySlot = String(delivery_slot || '').trim().toLowerCase();
+    const isPosIntervalRequested =
+      posProfile.service_model === 'cinema' &&
+      effectiveOrderType === 'seat_service' &&
+      rawPosDeliverySlot === 'interval';
+    const isPlanIntervalEnabled = isComplimentary || isFlagEnabled(planRow?.interval_rush_mode_enabled, true);
+    const isRestoIntervalEnabled = isFlagEnabled(resto?.interval_rush_mode_enabled, true);
+    const isPosIntervalPlanAllowed = isPlanIntervalEnabled && isRestoIntervalEnabled;
+    if (isPosIntervalRequested && !isPosIntervalPlanAllowed) {
+      return res.status(403).json({
+        success: false,
+        error: 'feature_locked',
+        feature: 'interval_rush_mode_enabled',
+        message: 'Interval Rush Mode is disabled on your current subscription plan.'
+      });
+    }
+    const effectivePosDeliverySlot = posProfile.service_model === 'cinema' && effectiveOrderType === 'seat_service'
+      ? (isPosIntervalRequested ? 'interval' : 'now')
+      : null;
+    const effectivePosSentToKds = isPosIntervalRequested ? 0 : 1;
+
+    await ensureOrderColumns();
+
     // 3 & 4. Atomically allocate per-business order_number + IST daily takeaway token & insert POS order
     const { createdOrder, orderNumber, tokenNumber, tokenDisplay } = await withTransaction(async (txQuery) => {
       if (storedIdempKey) {
@@ -4766,14 +5484,17 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
         ? (nextTokenDisp ? `Takeaway Guest (${nextTokenDisp})` : 'Counter Customer')
         : `${posSpaceDisplay} Guest`;
       const cleanCustomerName = String(customer_name || defaultCustomerName).trim().substring(0, 100);
+      const posDeliveryCode = (posProfile.service_model === 'cinema' && effectiveOrderType === 'seat_service')
+        ? String(crypto.randomInt(1000, 10000))
+        : null;
 
       const insertRes = await txQuery(`
         INSERT INTO orders (
           restaurant_id, table_number, customer_name, customer_phone, items,
           total_amount, subtotal_amount, cgst_amount, sgst_amount, tax_amount, grand_total_amount, gst_rate,
-          status, sent_to_kds, created_at, session_id, round_number, is_settled,
-          payment_method, notes, idempotency_key, order_type, token_number, token_display, order_number
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
+          status, sent_to_kds, delivery_slot, interval_batch_fired, created_at, session_id, round_number, is_settled,
+          payment_method, payment_status, notes, idempotency_key, order_type, token_number, token_display, order_number, delivery_code
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)
         RETURNING *
       `, [
         targetId,
@@ -4789,18 +5510,22 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
         taxBreakdown.grand_total,
         taxBreakdown.gst_rate,
         'accepted',
-        1,
+        effectivePosSentToKds,
+        effectivePosDeliverySlot,
+        0,
         createdAt,
         sessionId,
         1,
         1,
         cleanPaymentMethod,
+        'paid',
         cleanNotes,
         storedIdempKey,
         effectiveOrderType,
         nextTokenNum,
         nextTokenDisp,
-        nextOrderNum
+        nextOrderNum,
+        posDeliveryCode
       ]);
 
       const insRows = insertRes.rows || insertRes;
@@ -4831,6 +5556,7 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
         primaryOrderId: createdOrder.id,
         sessionId: createdOrder.session_id || sessionId,
         tableNumber: createdOrder.table_number || cleanTable,
+        spaceType: resolvedPosSpaceType,
         status: createdOrder.status || 'accepted',
         kitchen_prepared: Number(createdOrder.kitchen_prepared) === 1 ? 1 : 0,
         sent_to_kds: Number(createdOrder.sent_to_kds) === 1 ? 1 : 0,
@@ -4869,6 +5595,11 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
   } catch (err) {
     console.error('POS order creation error:', err);
     res.status(500).json({ error: 'Failed to create POS order', message: err.message });
+  } finally {
+    if (posLockKey) {
+      posIdempLocks.delete(posLockKey);
+      if (releasePosLock) releasePosLock();
+    }
   }
 });
 
@@ -4935,7 +5666,7 @@ router.get('/orders/stream', authenticateToken, requireActiveSubscription, (req,
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
   let cleanedUp = false;
-  let unsubscribe = () => {};
+  let unsubscribe = () => { };
   let keepalive = null;
   const cleanup = () => {
     if (cleanedUp) return;
@@ -4999,8 +5730,9 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
 
+    await ensureOrderColumns();
     const { scope } = req.query;
-    let sql = "SELECT * FROM orders WHERE restaurant_id = $1 AND status NOT IN ('cancelled', 'rejected')";
+    let sql = "SELECT * FROM orders WHERE restaurant_id = $1 AND status NOT IN ('cancelled', 'rejected') AND (payment_status IS NULL OR payment_status != 'awaiting_pg')";
     const params = [targetId];
 
     if (scope !== 'all') {
@@ -5008,7 +5740,7 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
       const now = new Date();
       const istDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
       const midnightISO = new Date(`${istDateStr}T00:00:00+05:30`).toISOString();
-      sql += " AND ((status != 'completed' AND (is_settled = 0 OR is_settled IS NULL)) OR created_at >= $2)";
+      sql += " AND (status != 'completed' OR created_at >= $2)";
       params.push(midnightISO);
       sql += " ORDER BY id DESC LIMIT 500";
     } else {
@@ -5052,6 +5784,8 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
       }
       return {
         ...o,
+        delivery_slot: normalizeDeliverySlot(o.delivery_slot),
+        interval_batch_fired: Number(o.interval_batch_fired) === 1 ? 1 : 0,
         items: parsedItems
       };
     });
@@ -5066,6 +5800,7 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
 // PATCH Update Order Status (OPERATIONAL ROUTE)
 router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
+    await ensureOrderColumns();
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
@@ -5081,7 +5816,7 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
     // 1. Fetch target order strictly bound to authenticated restaurant
     const existing = await query(`
       SELECT o.id, o.order_number, o.order_type, o.session_id, o.parent_order_id, o.table_number, o.status, o.sent_to_kds,
-             o.kitchen_prepared, o.is_settled, o.payment_method, o.terminal_at,
+             o.kitchen_prepared, o.is_settled, o.payment_method, o.terminal_at, o.delivery_code, o.delivery_slot,
              r.business_type, r.service_model, r.table_prefix
       FROM orders o
       JOIN restaurants r ON o.restaurant_id = r.id
@@ -5118,6 +5853,31 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
     // 2. Strict Role Authorization (Zero Fallback)
     const callerRole = String(req.user?.role || '').trim();
     const VALID_STAFF_ROLES = ['restaurant_admin', 'admin', 'superadmin'];
+
+    // 2b. Cinema Seat 4-Digit Delivery Code Verification on Completion
+    const isCinemaSeatDelivery = Boolean(targetOrder.delivery_code && String(targetOrder.delivery_code).trim()) && (
+      String(targetOrder.order_type || '').toLowerCase() === 'seat_service' ||
+      String(targetOrder.service_model || '').toLowerCase() === 'cinema' ||
+      String(targetOrder.business_type || '').toLowerCase().includes('cinema')
+    );
+    if (isCinemaSeatDelivery && normalizedNewStatus === 'completed') {
+      const canBypassCode = req.body?.bypass_delivery_code === true && VALID_STAFF_ROLES.includes(callerRole);
+      if (!canBypassCode) {
+        const providedCode = String(req.body?.delivery_code || '').trim();
+        if (!providedCode) {
+          return res.status(400).json({
+            error: 'delivery_code_required',
+            message: 'Please enter the 4-digit customer delivery code to confirm seat delivery.'
+          });
+        }
+        if (providedCode !== String(targetOrder.delivery_code).trim()) {
+          return res.status(400).json({
+            error: 'invalid_delivery_code',
+            message: 'Invalid 4-digit delivery code. Please verify with the customer at the seat.'
+          });
+        }
+      }
+    }
 
     // 3. Terminal Lifecycle Guard (re-checked against locked transaction row below)
     const TERMINAL_STATUSES = Object.freeze(['completed', 'cancelled', 'rejected']);
@@ -5234,6 +5994,7 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
         primaryOrderId: cancelledRow?.parent_order_id || orderId,
         sessionId: cancelledRow?.session_id || targetOrder.session_id || null,
         tableNumber: cancelledRow?.table_number || targetOrder.table_number || null,
+        spaceType: resolveRequestSpaceType('', cancelledRow?.table_number || targetOrder.table_number || '', { business_type: targetOrder.business_type, service_model: targetOrder.service_model, table_prefix: targetOrder.table_prefix }),
         status: normalizedNewStatus,
         kitchen_prepared: Number(cancelledRow?.kitchen_prepared) === 1 ? 1 : 0,
         sent_to_kds: Number(cancelledRow?.sent_to_kds) === 1 ? 1 : 0,
@@ -5278,7 +6039,7 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
       let groupLocked = false;
       let txRow = null;
       let lockedGroupRows = null;
-      const FULL_TX_COLS = 'id, status, sent_to_kds, kitchen_prepared, is_settled, payment_method, terminal_at, table_number, session_id, parent_order_id, total_amount, subtotal_amount, tax_amount, cgst_amount, sgst_amount, items';
+      const FULL_TX_COLS = 'id, status, sent_to_kds, kitchen_prepared, is_settled, payment_method, payment_status, terminal_at, table_number, session_id, parent_order_id, total_amount, subtotal_amount, tax_amount, cgst_amount, sgst_amount, items';
 
       if (isSettlementRequested && !isCounterOrder) {
         // Coordinate with concurrent add-round creation using shared table/space advisory lock in PostgreSQL
@@ -5358,6 +6119,20 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
       const isTxTargetTerminal = normalizedNewStatus ? TERMINAL_STATUSES.includes(normalizedNewStatus) : isTxCurrentTerminal;
       const isTxCounterOrder = String(txRow.table_number || '').trim().toLowerCase() === 'counter';
       const wasTxRoutedToKds = Number(txRow.sent_to_kds) === 1;
+
+      if (['cancelled', 'rejected'].includes(txCurrentStatus)) {
+        const reopenErr = new Error(`Order No: ${targetOrder.order_number || orderId} is in terminal '${txCurrentStatus}' state and cannot be modified or settled.`);
+        reopenErr.httpStatus = 400;
+        reopenErr.code = 'order_already_terminal';
+        throw reopenErr;
+      }
+
+      if (String(txRow.payment_status || '').toLowerCase() === 'awaiting_pg') {
+        const pgErr = new Error('Online gateway payment is still pending confirmation for this order.');
+        pgErr.httpStatus = 409;
+        pgErr.code = 'awaiting_pg_payment';
+        throw pgErr;
+      }
 
       if (normalizedNewStatus && isTxCurrentTerminal && normalizedNewStatus !== txCurrentStatus) {
         const reopenErr = new Error(`Order No: ${targetOrder.order_number || orderId} is already in terminal state '${txCurrentStatus}' and cannot transition to '${normalizedNewStatus}'.`);
@@ -5589,6 +6364,7 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
               terminal_at = CASE WHEN id = $1 THEN COALESCE($5, terminal_at) ELSE COALESCE(terminal_at, $5) END,
               is_settled = 1,
               payment_method = $6,
+              payment_status = 'paid',
               updated_at = CURRENT_TIMESTAMP
           ${settleWhere}
           RETURNING id, status, sent_to_kds, kitchen_prepared, is_settled, payment_method, terminal_at
@@ -5697,6 +6473,11 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
       primaryOrderId: targetOrder.parent_order_id || targetOrder.id,
       sessionId: targetOrder.session_id || null,
       tableNumber: targetOrder.table_number || null,
+      spaceType: resolveRequestSpaceType(
+        targetOrder.order_type === 'room_service' ? 'room' : (targetOrder.order_type === 'seat_service' ? 'cinema_seat' : ''),
+        targetOrder.table_number || '',
+        { business_type: targetOrder.business_type, service_model: targetOrder.service_model, table_prefix: targetOrder.table_prefix }
+      ),
       status: finalStatus,
       kitchen_prepared: finalPrep,
       sent_to_kds: finalKds,
@@ -5746,6 +6527,507 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
     }
     console.error('Update order status error:', err);
     res.status(500).json({ error: 'Failed to update order status' });
+  }
+});
+
+// POST /api/admin/cinema/fire-interval-batch - Fire queued interval concessions batch to kitchen & KDS
+router.post('/cinema/fire-interval-batch', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    await ensureOrderColumns();
+    const targetId = req.user?.restaurant_id;
+    if (!targetId) {
+      return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
+    }
+
+    const restoRows = await query('SELECT * FROM restaurants WHERE id = $1 LIMIT 1', [targetId]);
+    const currentResto = restoRows && restoRows[0];
+    if (!currentResto) {
+      return res.status(404).json({ error: 'Restaurant not found' });
+    }
+    const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
+    if (!isComplimentary) {
+      let spRow = {};
+      try {
+        spRow = (await fetchSaasPlanForResto(query, currentResto)) || {};
+      } catch (_) { }
+      const allowedByPlan = isFlagEnabled(spRow?.interval_rush_mode_enabled, true);
+      const allowedByResto = isFlagEnabled(currentResto.interval_rush_mode_enabled, true);
+      if (!allowedByPlan || !allowedByResto) {
+        return res.status(403).json({
+          error: 'feature_not_in_plan',
+          message: 'Interval Batch Rush Mode is not enabled on your current plan or venue settings.'
+        });
+      }
+    }
+
+    const rawScreen = req.body?.screen_number;
+    let screenNumber = null;
+    if (rawScreen !== undefined && rawScreen !== null && String(rawScreen).trim() !== '') {
+      const parsedScr = parseInt(String(rawScreen).trim(), 10);
+      if (!/^\d+$/.test(String(rawScreen).trim()) || parsedScr <= 0) {
+        return res.status(400).json({ error: 'invalid_screen_number', message: 'Screen number must be a positive integer.' });
+      }
+      screenNumber = parsedScr;
+    }
+
+    const firedRows = await withTransaction(async (txQuery) => {
+      const candidates = await txQuery(`
+        SELECT id, table_number, session_id, parent_order_id, status
+        FROM orders
+        WHERE restaurant_id = $1
+          AND delivery_slot = 'interval'
+          AND (interval_batch_fired = 0 OR interval_batch_fired IS NULL)
+          AND status IN ('pending', 'accepted', 'kitchen', 'preparing')
+          AND (kitchen_prepared = 0 OR kitchen_prepared IS NULL)
+          AND (payment_status IS NULL OR payment_status NOT IN ('awaiting_pg', 'awaiting_verification'))
+      `, [targetId]);
+
+      const matchingIds = (candidates || [])
+        .filter((row) => {
+          if (screenNumber === null) return true;
+          const loc = parseCinemaSeatLocation(row.table_number);
+          return loc && loc.screenNumber === screenNumber;
+        })
+        .map((r) => r.id);
+
+      if (matchingIds.length === 0) return [];
+
+      const ph = matchingIds.map((_, i) => `$${i + 2}`).join(', ');
+      return await txQuery(`
+        UPDATE orders
+        SET interval_batch_fired = 1,
+            status = CASE WHEN status IN ('pending', 'accepted') THEN 'preparing' ELSE status END,
+            sent_to_kds = 1,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE restaurant_id = $1
+          AND id IN (${ph})
+          AND delivery_slot = 'interval'
+          AND (interval_batch_fired = 0 OR interval_batch_fired IS NULL)
+          AND status IN ('pending', 'accepted', 'kitchen', 'preparing')
+          AND (kitchen_prepared = 0 OR kitchen_prepared IS NULL)
+        RETURNING id, status, table_number, session_id, parent_order_id, sent_to_kds, interval_batch_fired
+      `, [targetId, ...matchingIds]);
+    });
+
+    (firedRows || []).forEach((row) => {
+      publishOrderLiveEvent(targetId, {
+        orderId: row.id,
+        primaryOrderId: row.parent_order_id || row.id,
+        sessionId: row.session_id || null,
+        tableNumber: row.table_number || null,
+        spaceType: 'cinema_seat',
+        status: row.status || 'preparing',
+        interval_batch_fired: 1,
+        sent_to_kds: 1
+      });
+    });
+
+    res.json({
+      success: true,
+      fired_count: (firedRows || []).length,
+      order_ids: (firedRows || []).map(r => r.id),
+      screen_number: screenNumber || null
+    });
+  } catch (err) {
+    console.error('Fire interval batch error:', err);
+    res.status(500).json({ error: 'Failed to fire interval batch' });
+  }
+});
+
+// PATCH /api/admin/orders/:id/assign-runner - Assign or clear Seat Runner on a Cinema/Room order
+router.patch('/orders/:id/assign-runner', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    await ensureOrderColumns();
+    const targetId = req.user?.restaurant_id;
+    if (!targetId) {
+      return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
+    }
+    const orderId = parsePositiveInt(req.params.id);
+    if (!orderId) {
+      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid numeric order ID is required.' });
+    }
+
+    const runnerRestoRows = await query('SELECT * FROM restaurants WHERE id = $1 LIMIT 1', [targetId]);
+    const runnerResto = runnerRestoRows && runnerRestoRows[0];
+    if (!runnerResto) {
+      return res.status(404).json({ error: 'Restaurant not found' });
+    }
+    const runnerProfile = resolveBusinessProfile({
+      business_type: runnerResto.business_type,
+      service_model: runnerResto.service_model || runnerResto.business_category
+    });
+    const isRunnerComplimentary = isAuthoritativeComplimentaryTenant(runnerResto);
+    if (!isRunnerComplimentary && runnerProfile.service_model !== 'hotel') {
+      let spRow = {};
+      try {
+        spRow = (await fetchSaasPlanForResto(query, runnerResto)) || {};
+      } catch (_) { }
+      const allowedByPlan = isFlagEnabled(spRow?.seat_runner_dispatch_enabled, true);
+      const allowedByResto = isFlagEnabled(runnerResto.seat_runner_dispatch_enabled, true);
+      if (!allowedByPlan || !allowedByResto) {
+        return res.status(403).json({
+          error: 'feature_not_in_plan',
+          message: 'Seat Runner Dispatch is not enabled on your current plan or venue settings.'
+        });
+      }
+    }
+
+    const rawRunner = typeof req.body?.runner_name === 'string' ? req.body.runner_name.trim() : '';
+    const cleanRunner = rawRunner ? rawRunner.slice(0, 60) : null;
+
+    const existing = await query(
+      'SELECT id, status, table_number, session_id, parent_order_id FROM orders WHERE id = $1 AND restaurant_id = $2',
+      [orderId, targetId]
+    );
+    if (!existing || existing.length === 0) {
+      return res.status(404).json({ error: 'order_not_found', message: 'Order not found.' });
+    }
+    if (['completed', 'cancelled', 'rejected'].includes(String(existing[0].status || '').toLowerCase())) {
+      return res.status(400).json({ error: 'order_closed', message: 'Cannot assign runner to a closed or completed order.' });
+    }
+
+    await query(
+      'UPDATE orders SET runner_name = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND restaurant_id = $3',
+      [cleanRunner, orderId, targetId]
+    );
+
+    publishOrderLiveEvent(targetId, {
+      orderId,
+      primaryOrderId: existing[0].parent_order_id || orderId,
+      sessionId: existing[0].session_id || null,
+      tableNumber: existing[0].table_number || null,
+      spaceType: resolveRequestSpaceType(
+        existing[0].order_type === 'room_service' ? 'room' : (existing[0].order_type === 'seat_service' ? 'cinema_seat' : ''),
+        existing[0].table_number || '',
+        {}
+      ),
+      status: existing[0].status || 'preparing',
+      runner_name: cleanRunner
+    });
+
+    res.json({
+      success: true,
+      id: orderId,
+      runner_name: cleanRunner
+    });
+  } catch (err) {
+    console.error('Assign runner error:', err);
+    res.status(500).json({ error: 'Failed to assign runner' });
+  }
+});
+
+// PATCH /api/admin/orders/:id/verify-payment - Authoritatively verify or reject customer UPI payment
+router.patch('/orders/:id/verify-payment', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    await ensureOrderColumns();
+    const targetId = req.user?.restaurant_id;
+    if (!targetId) {
+      return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
+    }
+    const orderId = parsePositiveInt(req.params.id);
+    if (!orderId) {
+      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid numeric order ID is required.' });
+    }
+
+    const action = String(req.body?.action || 'verify_upi').trim().toLowerCase();
+    if (!['verify_upi', 'mark_paid', 'reject_upi'].includes(action)) {
+      return res.status(400).json({ error: 'invalid_action', message: 'Supported actions: verify_upi, mark_paid, reject_upi.' });
+    }
+    const rawRef = typeof req.body?.payment_reference === 'string'
+      ? req.body.payment_reference.trim().replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64)
+      : '';
+
+    const outcome = await withTransaction(async (txQuery) => {
+      const restoRows = await txQuery('SELECT service_model, business_category, business_type FROM restaurants WHERE id = $1 LIMIT 1', [targetId]);
+      const restoMeta = (restoRows && restoRows[0]) || {};
+      const restoServiceModel = resolveBusinessProfile({
+        business_type: restoMeta.business_type,
+        service_model: restoMeta.service_model || restoMeta.business_category
+      }).service_model;
+
+      const rows = await txQuery(
+        'SELECT id, order_number, table_number, session_id, parent_order_id, order_type, status, is_settled, payment_status, payment_method, payment_reference FROM orders WHERE id = $1 AND restaurant_id = $2 FOR UPDATE',
+        [orderId, targetId]
+      );
+      if (!rows || rows.length === 0) {
+        return { errorStatus: 404, errorBody: { error: 'order_not_found', message: 'Order not found.' } };
+      }
+      const ord = rows[0];
+      if (['cancelled', 'rejected'].includes(String(ord.status || '').toLowerCase())) {
+        return { errorStatus: 400, errorBody: { error: 'order_closed', message: 'Cannot verify payment for a closed or rejected order.' } };
+      }
+      const isCinemaSeatOrder = Boolean(parseCinemaSeatLocation(ord.table_number)) || restoServiceModel === 'cinema';
+      const ordMethod = String(ord.payment_method || '').toLowerCase();
+
+      if (action === 'reject_upi') {
+        if (ordMethod === 'phonepe_pg' || ordMethod === 'cashfree_pg' || ord.is_settled === 1 || ord.is_settled === true) {
+          return { errorStatus: 409, errorBody: { error: 'already_settled_pg', message: 'Cannot reject a verified or gateway-settled payment.' } };
+        }
+        const fallbackStatus = isCinemaSeatOrder ? 'pay_at_seat' : 'unpaid';
+        await txQuery(
+          `UPDATE orders
+           SET is_settled = 0,
+               payment_status = $1,
+               payment_method = 'cash',
+               payment_reference = NULL,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $2 AND restaurant_id = $3 AND status NOT IN ('cancelled', 'rejected')`,
+          [fallbackStatus, orderId, targetId]
+        );
+        return {
+          rejected: true,
+          ord,
+          payload: { id: orderId, payment_status: fallbackStatus, payment_method: 'cash', payment_reference: null, is_settled: 0 }
+        };
+      }
+
+      if ((ordMethod === 'phonepe_pg' || ordMethod === 'cashfree_pg') && String(ord.payment_status || '').toLowerCase() === 'awaiting_pg') {
+        return { errorStatus: 409, errorBody: { error: 'already_pg_order', message: 'Gateway orders are settled via payment gateway verification.' } };
+      }
+      if (action === 'verify_upi' && (ordMethod === 'phonepe_pg' || ordMethod === 'cashfree_pg')) {
+        return { errorStatus: 409, errorBody: { error: 'already_pg_order', message: 'Gateway orders are settled via payment gateway verification.' } };
+      }
+      if (action === 'verify_upi' && ordMethod !== 'upi_direct' && !rawRef && !ord.payment_reference) {
+        return { errorStatus: 400, errorBody: { error: 'invalid_payment_method', message: 'Cannot verify UPI on a non-UPI order without a reference.' } };
+      }
+
+      const nextMethod = action === 'verify_upi'
+        ? 'upi_direct'
+        : (rawRef ? 'upi_direct' : ((ordMethod === 'phonepe_pg' || ordMethod === 'cashfree_pg') ? ordMethod : (ordMethod === 'upi_direct' ? 'upi_direct' : 'cash')));
+      const nextRef = rawRef || ord.payment_reference || null;
+      const shouldStampTerminalOnVerify = !isCinemaSeatOrder && ['served', 'completed'].includes(String(ord.status || '').toLowerCase());
+      const nowVerifyIso = new Date().toISOString();
+      await txQuery(
+        `UPDATE orders
+         SET is_settled = 1,
+             payment_status = 'paid',
+             payment_method = $1,
+             payment_reference = COALESCE($2, payment_reference),
+             terminal_at = CASE WHEN $5 = 1 THEN COALESCE(terminal_at, $6) ELSE terminal_at END,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $3 AND restaurant_id = $4 AND status NOT IN ('cancelled', 'rejected')`,
+        [nextMethod, nextRef, orderId, targetId, shouldStampTerminalOnVerify ? 1 : 0, nowVerifyIso]
+      );
+
+      const isCounterOrd = String(ord.table_number || '').trim().toLowerCase() === 'counter' || (!ord.parent_order_id && !ord.session_id && String(ord.order_type || '').toLowerCase() === 'takeaway');
+      if (!isCinemaSeatOrder && !isCounterOrd && (ord.parent_order_id || ord.session_id)) {
+        const rootId = ord.parent_order_id || ord.id;
+        const sessKey = String(ord.session_id || '');
+        await txQuery(
+          `UPDATE orders
+           SET is_settled = 1,
+               payment_status = 'paid',
+               terminal_at = CASE WHEN status IN ('served', 'completed') THEN COALESCE(terminal_at, $5) ELSE terminal_at END,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE restaurant_id = $1
+             AND id != $2
+             AND (id = $3 OR parent_order_id = $3 OR ($4 <> '' AND session_id = $4))
+             AND status NOT IN ('cancelled', 'rejected')
+             AND (payment_status IS NULL OR payment_status != 'awaiting_pg')
+             AND (is_settled = 0 OR is_settled IS NULL)`,
+          [targetId, orderId, rootId, sessKey, nowVerifyIso]
+        );
+      }
+
+      return {
+        rejected: false,
+        ord,
+        resolvedSpaceType: isCinemaSeatOrder ? 'cinema_seat' : (isCounterOrd ? 'counter' : resolveRequestSpaceType(ord.order_type === 'room_service' ? 'room' : '', ord.table_number || '', restoMeta)),
+        payload: { id: orderId, payment_status: 'paid', payment_method: nextMethod, payment_reference: nextRef, is_settled: 1 }
+      };
+    });
+
+    if (outcome.errorStatus) {
+      return res.status(outcome.errorStatus).json(outcome.errorBody);
+    }
+
+    const { ord, payload, rejected } = outcome;
+    await logAudit(
+      targetId,
+      req.user?.role || 'restaurant_admin',
+      rejected ? 'UPI_PAYMENT_REJECTED' : 'UPI_PAYMENT_VERIFIED',
+      JSON.stringify({
+        order_id: orderId,
+        payment_method: payload.payment_method,
+        payment_reference: payload.payment_reference || ord.payment_reference || null
+      })
+    );
+
+    publishOrderLiveEvent(targetId, {
+      orderId,
+      primaryOrderId: ord.parent_order_id || orderId,
+      sessionId: ord.session_id || null,
+      tableNumber: ord.table_number || null,
+      spaceType: outcome.resolvedSpaceType || resolveRequestSpaceType(ord.order_type === 'room_service' ? 'room' : (ord.order_type === 'seat_service' ? 'cinema_seat' : ''), ord.table_number || '', {}),
+      status: ord.status || 'pending',
+      is_settled: payload.is_settled,
+      payment_status: payload.payment_status,
+      payment_method: payload.payment_method,
+      ...(payload.payment_reference ? { payment_reference: payload.payment_reference } : {})
+    });
+
+    res.json({ success: true, ...payload });
+  } catch (err) {
+    console.error('Verify payment error:', err);
+    res.status(500).json({ error: 'Failed to verify payment' });
+  }
+});
+
+// POST /api/admin/orders/:id/refund - Initiate Full or Partial PhonePe Standard Checkout v2 Refund
+router.post('/orders/:id/refund', authenticateToken, requireAdminRole, requireActiveSubscription, async (req, res) => {
+  try {
+    await ensureOrderColumns();
+    const targetId = req.user?.restaurant_id;
+    if (!targetId) {
+      return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
+    }
+    const orderId = parsePositiveInt(req.params.id);
+    if (!orderId) {
+      return res.status(400).json({ error: 'invalid_order_id', message: 'Valid numeric order ID is required.' });
+    }
+
+    const rawReason = String(req.body?.reason || '').trim().slice(0, 240);
+    if (!rawReason) {
+      return res.status(400).json({ error: 'refund_reason_required', message: 'Please provide a reason for the refund.' });
+    }
+
+    const orderRows = await query(
+      `SELECT id, order_number, table_number, session_id, parent_order_id, order_type, status,
+              is_settled, payment_method, payment_status, cf_order_id, grand_total_amount, total_amount,
+              refund_amount, refund_status
+       FROM orders WHERE id = $1 AND restaurant_id = $2 LIMIT 1`,
+      [orderId, targetId]
+    );
+    if (!orderRows || orderRows.length === 0) {
+      return res.status(404).json({ error: 'order_not_found', message: 'Order not found.' });
+    }
+    const ord = orderRows[0];
+    const isSettled = ord.is_settled === 1 || ord.is_settled === true || ord.is_settled === '1';
+    const pMethod = String(ord.payment_method || '').toLowerCase();
+    const pStatus = String(ord.payment_status || '').toLowerCase();
+
+    if (!isSettled || pMethod !== 'phonepe_pg') {
+      return res.status(400).json({
+        error: 'refund_not_eligible',
+        message: 'Only settled PhonePe online payment orders can be refunded via gateway.'
+      });
+    }
+    if (pStatus === 'refunded') {
+      return res.status(400).json({ error: 'already_refunded', message: 'This order is already fully refunded.' });
+    }
+    if (!ord.cf_order_id) {
+      return res.status(400).json({
+        error: 'missing_gateway_order_id',
+        message: 'PhonePe merchant order reference is missing for this order.'
+      });
+    }
+
+    const orderTotal = Number(ord.grand_total_amount || ord.total_amount || 0);
+    const alreadyRefunded = Number(ord.refund_amount || 0);
+    const remainingRefundable = Math.max(0, Math.round((orderTotal - alreadyRefunded) * 100) / 100);
+    if (remainingRefundable <= 0) {
+      return res.status(400).json({ error: 'already_refunded', message: 'No refundable balance remains on this order.' });
+    }
+
+    const requestedAmount = req.body?.amount !== undefined && req.body?.amount !== null && req.body?.amount !== ''
+      ? Math.round(Number(req.body.amount) * 100) / 100
+      : remainingRefundable;
+    if (!Number.isFinite(requestedAmount) || requestedAmount <= 0 || requestedAmount > remainingRefundable + 0.01) {
+      return res.status(400).json({
+        error: 'invalid_refund_amount',
+        message: `Refund amount must be between ₹0.01 and ₹${remainingRefundable.toFixed(2)}.`
+      });
+    }
+
+    const ppCfg = await getPhonePeConfigForRestaurant(targetId);
+    if (!ppCfg?.isConfigured) {
+      return res.status(400).json({
+        error: 'phonepe_not_configured',
+        message: 'PhonePe Payment Gateway credentials are not configured.'
+      });
+    }
+
+    const merchantRefundId = `tq_ref_${targetId}_${orderId}_${Date.now()}`;
+    const refundRes = await initiatePhonePeRefund(
+      {
+        merchantRefundId,
+        originalMerchantOrderId: ord.cf_order_id,
+        amountPaise: Math.round(requestedAmount * 100)
+      },
+      ppCfg
+    );
+
+    const newTotalRefunded = Math.round((alreadyRefunded + requestedAmount) * 100) / 100;
+    const isFullRefund = newTotalRefunded >= orderTotal - 0.01;
+    const nextPaymentStatus = isFullRefund ? 'refunded' : 'partially_refunded';
+    const nextRefundStatus = refundRes.state === 'COMPLETED' ? 'completed' : 'pending';
+    const nowIso = new Date().toISOString();
+
+    await query(
+      `UPDATE orders
+       SET refund_id = $1,
+           refund_amount = $2,
+           refund_status = $3,
+           refund_reason = $4,
+           refunded_at = $5,
+           payment_status = $6,
+           status = CASE WHEN $7 = 1 THEN 'cancelled' ELSE status END,
+           terminal_at = CASE WHEN $7 = 1 THEN COALESCE(terminal_at, $5) ELSE terminal_at END,
+           rejection_reason = CASE WHEN $7 = 1 THEN $4 ELSE rejection_reason END,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $8 AND restaurant_id = $9`,
+      [
+        refundRes.refundId || merchantRefundId,
+        newTotalRefunded,
+        nextRefundStatus,
+        rawReason,
+        nowIso,
+        nextPaymentStatus,
+        isFullRefund ? 1 : 0,
+        orderId,
+        targetId
+      ]
+    );
+
+    await logAudit(
+      targetId,
+      req.user?.role || 'restaurant_admin',
+      'ORDER_REFUNDED',
+      JSON.stringify({
+        order_id: orderId,
+        refund_id: refundRes.refundId || merchantRefundId,
+        refund_amount: requestedAmount,
+        total_refunded: newTotalRefunded,
+        full_refund: isFullRefund,
+        reason: rawReason
+      })
+    ).catch(() => {});
+
+    publishOrderLiveEvent(targetId, {
+      orderId,
+      primaryOrderId: ord.parent_order_id || orderId,
+      sessionId: ord.session_id || null,
+      tableNumber: ord.table_number || null,
+      status: isFullRefund ? 'cancelled' : (ord.status || 'accepted'),
+      payment_status: nextPaymentStatus,
+      refund_amount: newTotalRefunded,
+      refund_status: nextRefundStatus
+    });
+
+    return res.json({
+      success: true,
+      order_id: orderId,
+      refund_id: refundRes.refundId || merchantRefundId,
+      merchant_refund_id: merchantRefundId,
+      refund_amount: requestedAmount,
+      total_refunded: newTotalRefunded,
+      refund_status: nextRefundStatus,
+      payment_status: nextPaymentStatus,
+      full_refund: isFullRefund
+    });
+  } catch (err) {
+    console.error('PhonePe refund error:', err);
+    return res.status(500).json({ error: 'refund_failed', message: err?.message || 'Failed to process PhonePe refund' });
   }
 });
 
@@ -5823,6 +7105,7 @@ router.delete('/orders/:id', authenticateToken, requireActiveSubscription, async
         primaryOrderId: deletedOrderMeta.parent_order_id || orderId,
         sessionId: deletedOrderMeta.session_id || null,
         tableNumber: deletedOrderMeta.table_number || null,
+        spaceType: resolveRequestSpaceType('', deletedOrderMeta.table_number || '', {}),
         status: 'deleted',
         kitchen_prepared: 0,
         sent_to_kds: 0,
@@ -6308,10 +7591,12 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
     const currentMonthKey = todayStr.substring(0, 7);
     let earliestMonthKey = currentMonthKey;
 
+    await ensureOrderColumns();
+
     // Query active non-cancelled orders and historical summaries atomically so concurrent compaction cannot double-count
     const { orders, summaries } = await withTransaction(async (txQuery) => {
       const ordRows = await txQuery(
-        "SELECT id, order_number, total_amount, status, payment_method, items, created_at, table_number, order_type, session_id, customer_name FROM orders WHERE restaurant_id = $1 AND status NOT IN ('rejected', 'cancelled') ORDER BY id DESC",
+        "SELECT id, order_number, total_amount, status, payment_method, payment_status, is_settled, items, created_at, table_number, order_type, session_id, customer_name FROM orders WHERE restaurant_id = $1 AND status NOT IN ('rejected', 'cancelled') AND (is_settled = 1 OR payment_status IS NULL OR payment_status NOT IN ('awaiting_pg', 'awaiting_verification', 'pay_at_seat')) ORDER BY id DESC",
         [targetId]
       );
       const sumRows = await txQuery(
@@ -6970,8 +8255,12 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
         const configMeta = Array.isArray(cinemaConfigMeta) && cinemaConfigMeta[0] ? cinemaConfigMeta[0] : {};
         const hasExplicitCinemaConfig = (Number(configMeta.screen_count || 0) > 0) || (Number(configMeta.seat_count || 0) > 0);
         if (allCinemaSpaces.length > 0) {
-          totalHeatmapSpaces = allCinemaSpaces.length;
-          allCinemaSpaces.forEach((seat, idx) => {
+          const requestedHeatmapScreen = req.query?.screen_number ? parseInt(String(req.query.screen_number), 10) : null;
+          const filteredCinemaSpaces = (requestedHeatmapScreen && Number.isFinite(requestedHeatmapScreen))
+            ? allCinemaSpaces.filter(s => Number(s.screen_number) === requestedHeatmapScreen)
+            : allCinemaSpaces;
+          totalHeatmapSpaces = filteredCinemaSpaces.length;
+          filteredCinemaSpaces.forEach((seat, idx) => {
             const rw = String(seat.row_label || 'A').trim().toUpperCase();
             const rawSeatCode = `S${seat.screen_number}-${rw}-${seat.seat_number}`;
             const sNum = normalizeSpaceNumber(rawSeatCode);
@@ -6980,13 +8269,14 @@ router.get('/analytics', authenticateToken, requireActiveSubscription, async (re
             const sCount = scanEntry ? scanEntry.count : 0;
             if (sCount > 0) activeSpacesCount++;
             else dormantSpacesCount++;
-            if (idx < 60) {
+            if (idx < 250) {
               const oCount = tableOrdersTodayMap[sKey] || 0;
               const cRate = sCount > 0 ? Math.min(100, Math.round((oCount / sCount) * 100)) : 0;
               const status = sCount >= 5 ? 'hot' : sCount >= 1 ? 'active' : 'dormant';
               spaceHeatmap.push({
                 space_number: sNum,
                 label: `Screen ${seat.screen_number} • ${rw}-${seat.seat_number}`,
+                screen_number: Number(seat.screen_number),
                 space_type: 'cinema_seat',
                 scans_today: sCount,
                 orders_today: oCount,
@@ -7205,8 +8495,11 @@ router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription
     }
 
     // Check SaaS plan entitlement for analytics_export_enabled (with subscription row parity)
-    const restoRows = await query('SELECT plan_tier, plan_price, plan_expires_at, name, currency_symbol, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query('SELECT plan_tier, plan_price, plan_expires_at, name, currency_symbol, subscription_type, mandate_status, business_type, service_model FROM restaurants WHERE id = $1', [targetId]);
     const currentResto = restoRows[0] || {};
+    const csvProfile = resolveBusinessProfile(currentResto);
+    const exportSpaceHeader = csvProfile.service_model === 'cinema' ? 'Seat / Screen' : csvProfile.service_model === 'hotel' ? 'Room / Space' : 'Table / Space';
+    const exportAllSpacesLabel = csvProfile.service_model === 'cinema' ? 'All Seats & Screens' : csvProfile.service_model === 'hotel' ? 'All Rooms & Spaces' : 'All Spaces';
     const exportEnabled = await resolveAdminExportEntitlement(targetId, currentResto);
     const csvCurrCode = resolveAnalyticsCurrencyCode(currentResto.currency_symbol);
     const csvCurrSuffix = csvCurrCode ? ` (${csvCurrCode})` : '';
@@ -7227,9 +8520,11 @@ router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription
       filePeriodSlug
     } = resolveAnalyticsPeriod(qPeriod, qYear, qMonth);
 
+    await ensureOrderColumns();
+
     const { orders, summaries } = await withTransaction(async (txQuery) => {
       const ordRows = await txQuery(
-        "SELECT id, order_number, total_amount, status, payment_method, table_number, customer_name, customer_phone, items, created_at FROM orders WHERE restaurant_id = $1 AND status NOT IN ('rejected', 'cancelled') ORDER BY id ASC",
+        "SELECT id, order_number, total_amount, status, payment_method, table_number, customer_name, customer_phone, items, created_at FROM orders WHERE restaurant_id = $1 AND status NOT IN ('rejected', 'cancelled') AND (is_settled = 1 OR payment_status IS NULL OR payment_status NOT IN ('awaiting_pg', 'awaiting_verification', 'pay_at_seat')) ORDER BY id ASC",
         [targetId]
       );
       const sumRows = await txQuery(
@@ -7245,7 +8540,7 @@ router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription
       'Date (IST)',
       'Time (IST)',
       'Order Count',
-      'Table / Space',
+      exportSpaceHeader,
       'Customer Name',
       'Customer Phone',
       'Items Count',
@@ -7389,7 +8684,7 @@ router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription
         sDateStr,
         'Full Day Aggregate',
         orderCount,
-        'Multiple Tables',
+        exportAllSpacesLabel,
         'Daily Compaction',
         'N/A',
         totalItemCount,
@@ -7415,7 +8710,7 @@ router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription
         `Period: ${selectedPeriod}`,
         `Live Rows: ${liveOrderRowCount} | Rollup Rows: ${rollupRowCount}`,
         grandTotalRepresentedOrders,
-        'Multiple Tables',
+        exportAllSpacesLabel,
         'Summary Totals',
         'N/A',
         grandTotalItemsCount,
@@ -7454,9 +8749,13 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
     }
 
     // 1. Check SaaS plan entitlement for analytics_export_enabled
-    const restoRows = await query('SELECT plan_tier, plan_price, plan_expires_at, name, currency_symbol, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query('SELECT plan_tier, plan_price, plan_expires_at, name, currency_symbol, subscription_type, mandate_status, business_type, service_model FROM restaurants WHERE id = $1', [targetId]);
     const currentResto = restoRows[0] || {};
-    const restoName = currentResto.name || 'Restaurant';
+    const xlsxProfile = resolveBusinessProfile(currentResto);
+    const xlsxVenueLabel = xlsxProfile.service_model === 'cinema' ? 'Cinema / Multiplex' : xlsxProfile.service_model === 'hotel' ? 'Hotel / Property' : 'Restaurant Name';
+    const xlsxSpaceHeader = xlsxProfile.service_model === 'cinema' ? 'Seat / Screen' : xlsxProfile.service_model === 'hotel' ? 'Room / Space' : 'Table / Space';
+    const xlsxAllSpacesLabel = xlsxProfile.service_model === 'cinema' ? 'All Seats & Screens' : xlsxProfile.service_model === 'hotel' ? 'All Rooms & Spaces' : 'All Spaces';
+    const restoName = currentResto.name || (xlsxProfile.service_model === 'cinema' ? 'Cinema' : xlsxProfile.service_model === 'hotel' ? 'Hotel' : 'Restaurant');
     const rawCurr = normalizeAnalyticsCurrencySymbol(currentResto.currency_symbol).trim();
     const xlsxCurrSuffix = rawCurr ? ` (${rawCurr})` : '';
     const rawNumPrefix = normalizeAnalyticsCurrencySymbol(currentResto.currency_symbol);
@@ -7494,11 +8793,13 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
       generatedAtIST = now.toISOString();
     }
 
+    await ensureOrderColumns();
+
     // Fetch live orders, historical summaries, and dish + combo catalog from a single consistent DB snapshot
     let catalogQueryFailed = false;
     const { orders, summaries, catalogDishes, catalogCombos } = await withTransaction(async (txQuery) => {
       const ordRows = await txQuery(
-        "SELECT id, order_number, total_amount, status, payment_method, table_number, customer_name, customer_phone, items, created_at FROM orders WHERE restaurant_id = $1 AND status NOT IN ('rejected', 'cancelled') ORDER BY id ASC",
+        "SELECT id, order_number, total_amount, status, payment_method, table_number, customer_name, customer_phone, items, created_at FROM orders WHERE restaurant_id = $1 AND status NOT IN ('rejected', 'cancelled') AND (is_settled = 1 OR payment_status IS NULL OR payment_status NOT IN ('awaiting_pg', 'awaiting_verification', 'pay_at_seat')) ORDER BY id ASC",
         [targetId]
       );
       const sumRows = await txQuery(
@@ -7790,7 +9091,7 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
         date: sDateStr || 'N/A',
         time: 'Full Day Aggregate',
         order_count: orderCount,
-        table: 'Multiple Tables',
+        table: xlsxAllSpacesLabel,
         customer_name: 'Daily Compaction',
         customer_phone: 'N/A',
         items_count: totalItemCount,
@@ -7842,7 +9143,7 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
     sheet1.addRow(['TOUCHQR — SALES REPORT']);
     sheet1.getRow(1).font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FF0F172A' } };
 
-    sheet1.addRow([sanitizeSpreadsheetCell(`Restaurant Name: ${restoName}`)]);
+    sheet1.addRow([sanitizeSpreadsheetCell(`${xlsxVenueLabel}: ${restoName}`)]);
     sheet1.getRow(2).font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } };
 
     sheet1.addRow([`Report Period: ${periodLabel}`]);
@@ -7860,7 +9161,7 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
       'Date (IST)',
       'Time (IST)',
       'Order Count',
-      'Table / Space',
+      xlsxSpaceHeader,
       'Customer Name',
       'Customer Phone',
       'Items Count',
@@ -7930,7 +9231,7 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
         `Period: ${selectedPeriod}`,
         `Live: ${liveOrderRowCount} | Rollup: ${rollupRowCount}`,
         grandTotalRepresentedOrders,
-        'Multiple Tables',
+        xlsxAllSpacesLabel,
         'Summary Totals',
         'N/A',
         grandTotalItemsCount,
@@ -7972,7 +9273,7 @@ router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscriptio
     sheet2.addRow(['TOUCHQR — SALES SUMMARY']);
     sheet2.getRow(1).font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FF0F172A' } };
 
-    sheet2.addRow([sanitizeSpreadsheetCell(`Restaurant Name: ${restoName}`)]);
+    sheet2.addRow([sanitizeSpreadsheetCell(`${xlsxVenueLabel}: ${restoName}`)]);
     sheet2.getRow(2).font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } };
 
     sheet2.addRow([`Report Period: ${periodLabel}`]);
@@ -8176,10 +9477,13 @@ async function computeDayClosingReport(targetId, qDate = '') {
       ? (planRow.gst_invoice_enabled === undefined || planRow.gst_invoice_enabled === null || planRow.gst_invoice_enabled === 1 || planRow.gst_invoice_enabled === true || planRow.gst_invoice_enabled === '1' || planRow.gst_invoice_enabled === 'true')
       : true);
 
+  await ensureOrderColumns();
+
   const orders = await query(`
-    SELECT id, total_amount, tax_amount, subtotal_amount, gst_rate, status, payment_method, is_settled, items, created_at, table_number, order_type, token_number, token_display
+    SELECT id, total_amount, tax_amount, subtotal_amount, gst_rate, status, payment_method, payment_status, is_settled, refund_amount, items, created_at, table_number, order_type, token_number, token_display, delivery_slot, runner_name
     FROM orders
     WHERE restaurant_id = $1 AND LOWER(COALESCE(status, '')) NOT IN ('cancelled', 'rejected')
+      AND (payment_status IS NULL OR payment_status NOT IN ('awaiting_pg', 'refunded'))
     ORDER BY id ASC
   `, [targetId]);
 
@@ -8191,6 +9495,7 @@ async function computeDayClosingReport(targetId, qDate = '') {
   let cashSales = 0;
   let upiSales = 0;
   let cardSales = 0;
+  let onlinePgSales = 0;
   let otherSales = 0;
   let taxAmount = 0;
   let discountAmount = 0;
@@ -8208,14 +9513,20 @@ async function computeDayClosingReport(targetId, qDate = '') {
   let cinemaOrders = 0;
   let cinemaSales = 0;
 
+  const cinemaScreenMap = new Map();
+  const cinemaRunnerMap = new Map();
+  const cinemaSlotTally = { now: { orders: 0, sales: 0 }, interval: { orders: 0, sales: 0 } };
   const dishTally = new Map();
 
   todayOrders.forEach(o => {
-    const amt = Number(o.total_amount) || 0;
+    const rawAmt = Number(o.total_amount) || 0;
+    const refundedAmt = Math.min(rawAmt, Math.max(0, Number(o.refund_amount) || 0));
+    const amt = Math.max(0, Math.round((rawAmt - refundedAmt) * 100) / 100);
     const method = String(o.payment_method || '').toLowerCase().trim();
+    const pStatus = String(o.payment_status || '').toLowerCase().trim();
     const statusLower = String(o.status || '').toLowerCase().trim();
     const isSettled = o.is_settled === 1 || o.is_settled === '1' || o.is_settled === true;
-    const isPaidOrder = isSettled || statusLower === 'completed' || statusLower === 'settled' || Boolean(method);
+    const isPaidOrder = ((isSettled && !['awaiting_pg', 'awaiting_verification', 'refunded'].includes(pStatus)) || pStatus === 'paid' || pStatus === 'partially_refunded') && amt > 0;
 
     if (!isPaidOrder) {
       unsettledOrders++;
@@ -8254,6 +9565,24 @@ async function computeDayClosingReport(targetId, qDate = '') {
     } else if (isCinemaSeat) {
       cinemaOrders++;
       cinemaSales += amt;
+      const seatLoc = parseCinemaSeatLocation(o.table_number);
+      const scrKey = seatLoc?.screenNumber ? Number(seatLoc.screenNumber) : 0;
+      if (scrKey > 0) {
+        const prevScr = cinemaScreenMap.get(scrKey) || { screen_number: scrKey, orders: 0, sales: 0 };
+        prevScr.orders += 1;
+        prevScr.sales = Math.round((prevScr.sales + amt) * 100) / 100;
+        cinemaScreenMap.set(scrKey, prevScr);
+      }
+      const slotKey = String(o.delivery_slot || '').toLowerCase() === 'interval' ? 'interval' : 'now';
+      cinemaSlotTally[slotKey].orders += 1;
+      cinemaSlotTally[slotKey].sales = Math.round((cinemaSlotTally[slotKey].sales + amt) * 100) / 100;
+      const rName = String(o.runner_name || '').trim();
+      if (rName) {
+        const prevRun = cinemaRunnerMap.get(rName) || { runner_name: rName, orders: 0, sales: 0 };
+        prevRun.orders += 1;
+        prevRun.sales = Math.round((prevRun.sales + amt) * 100) / 100;
+        cinemaRunnerMap.set(rName, prevRun);
+      }
     } else if (isHotelRoom) {
       roomOrders++;
       roomSales += amt;
@@ -8264,10 +9593,13 @@ async function computeDayClosingReport(targetId, qDate = '') {
 
     if (method === 'cash') {
       cashSales += amt;
-    } else if (method === 'upi' || method === 'qr') {
+    } else if (method === 'upi' || method === 'qr' || method === 'upi_direct') {
       upiSales += amt;
     } else if (method === 'card') {
       cardSales += amt;
+    } else if (method === 'phonepe_pg' || method === 'cashfree_pg' || method === 'online' || method === 'razorpay') {
+      onlinePgSales += amt;
+      otherSales += amt;
     } else if (method) {
       otherSales += amt;
     } else {
@@ -8308,6 +9640,7 @@ async function computeDayClosingReport(targetId, qDate = '') {
     cash_sales: Math.round(cashSales * 100) / 100,
     upi_sales: Math.round(upiSales * 100) / 100,
     card_sales: Math.round(cardSales * 100) / 100,
+    online_pg_sales: Math.round(onlinePgSales * 100) / 100,
     other_sales: Math.round(otherSales * 100) / 100,
     tax_amount: Math.round(taxAmount * 100) / 100,
     discount_amount: Math.round(discountAmount * 100) / 100,
@@ -8325,6 +9658,13 @@ async function computeDayClosingReport(targetId, qDate = '') {
     room_sales: Math.round(roomSales * 100) / 100,
     cinema_orders: cinemaOrders,
     cinema_sales: Math.round(cinemaSales * 100) / 100,
+    ...(isCinema ? {
+      cinema_breakdown: {
+        by_screen: Array.from(cinemaScreenMap.values()).sort((a, b) => a.screen_number - b.screen_number),
+        by_slot: cinemaSlotTally,
+        by_runner: Array.from(cinemaRunnerMap.values()).sort((a, b) => b.orders - a.orders)
+      }
+    } : {}),
     is_cinema: isCinema,
     is_hotel: isHotel
   };
@@ -8907,7 +10247,7 @@ Strict Instructions:
 7. Do NOT use hashtags or excessive emojis (at most 0 to 1 subtle emoji if warm, none if professional or concise).
 8. Output ONLY the reply text, no extra commentary, quotes, or markdown formatting.`;
 
-        const geminiRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent', {
+        const geminiRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -9795,6 +11135,63 @@ router.post('/push/unsubscribe', authenticateToken, async (req, res) => {
   } catch (err) {
     console.error('Push unsubscribe error:', err.message);
     res.status(500).json({ error: 'Failed to remove push subscription' });
+  }
+});
+
+// ======================================================================
+// 💬 ADMIN PRIVATE FEEDBACK INBOX (1-3 STAR ANONYMOUS FEEDBACK)
+// ======================================================================
+
+router.get('/private-feedback', authenticateToken, async (req, res) => {
+  try {
+    const restaurantId = req.user?.restaurant_id || req.user?.restaurantId;
+    if (!restaurantId) {
+      return res.status(401).json({ error: 'Restaurant identity missing' });
+    }
+    const rows = await query(
+      `SELECT id, rating, feedback_text, customer_name, customer_phone, space_label, ordered_items, status, created_at
+         FROM private_feedback
+        WHERE restaurant_id = $1
+        ORDER BY created_at DESC, id DESC
+        LIMIT 100`,
+      [restaurantId]
+    );
+    return res.json({ items: Array.isArray(rows) ? rows : [] });
+  } catch (err) {
+    console.error('Fetch private feedback error:', err.message);
+    return res.status(500).json({ error: 'Failed to load private feedback' });
+  }
+});
+
+router.patch('/private-feedback/:id', authenticateToken, async (req, res) => {
+  try {
+    const restaurantId = req.user?.restaurant_id || req.user?.restaurantId;
+    const feedbackId = Number(req.params.id);
+    if (!restaurantId) {
+      return res.status(401).json({ error: 'Restaurant identity missing' });
+    }
+    if (!Number.isInteger(feedbackId) || feedbackId <= 0) {
+      return res.status(400).json({ error: 'Invalid feedback id' });
+    }
+    const nextStatus = String(req.body?.status || '').trim().toLowerCase();
+    if (nextStatus !== 'new' && nextStatus !== 'resolved') {
+      return res.status(400).json({ error: 'Status must be new or resolved' });
+    }
+    const existing = await query(
+      'SELECT id FROM private_feedback WHERE id = $1 AND restaurant_id = $2 LIMIT 1',
+      [feedbackId, restaurantId]
+    );
+    if (!existing || existing.length === 0) {
+      return res.status(404).json({ error: 'Feedback not found' });
+    }
+    await query(
+      'UPDATE private_feedback SET status = $1 WHERE id = $2 AND restaurant_id = $3',
+      [nextStatus, feedbackId, restaurantId]
+    );
+    return res.json({ success: true, id: feedbackId, status: nextStatus });
+  } catch (err) {
+    console.error('Update private feedback error:', err.message);
+    return res.status(500).json({ error: 'Failed to update feedback status' });
   }
 });
 

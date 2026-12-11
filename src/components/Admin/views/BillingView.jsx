@@ -606,9 +606,9 @@ export default function BillingView({
       { name: 'Bluetooth Thermal KOT & Receipt Printing', enabled: Boolean(resolvedCaps?.bluetooth_kot_enabled), benefit: 'Print 58mm/80mm tickets and final receipts' },
       ...(isHotel ? [{ name: 'Hotel Amenities & Toiletries Booking', enabled: Boolean(resolvedCaps?.amenities_booking_enabled), benefit: 'Guests can request room amenities, toiletries, and housekeeping' }] : []),
       ...(isCinema ? [
-        { name: 'In-Seat Direct Delivery Ordering', enabled: Boolean(resolvedCaps?.cinema_ordering_enabled || resolvedCaps?.seat_runner_dispatch_enabled), benefit: 'Audi, row & seat QR codes for in-seat delivery' },
-        { name: 'Movie Interval Express Rush Mode', enabled: Boolean(resolvedCaps?.interval_rush_mode_enabled), benefit: 'Prioritize fast-prep snacks and drinks during 10-minute intervals' },
-        { name: 'In-Seat Runner Dispatch Terminal', enabled: Boolean(resolvedCaps?.seat_runner_dispatch_enabled), benefit: 'Dispatch usher and runner staff directly to auditorium seat rows' }
+        { name: 'In-Seat Direct Delivery Ordering', enabled: Boolean(resolvedCaps?.direct_ordering_enabled && (resolvedCaps?.cinema_ordering_enabled || resolvedCaps?.seat_runner_dispatch_enabled)), benefit: 'Audi, row & seat QR codes for in-seat delivery' },
+        { name: 'Movie Interval Express Rush Mode', enabled: Boolean(resolvedCaps?.direct_ordering_enabled && resolvedCaps?.interval_rush_mode_enabled), benefit: 'Prioritize fast-prep snacks and drinks during 10-minute intervals' },
+        { name: 'In-Seat Runner Dispatch Terminal', enabled: Boolean(resolvedCaps?.direct_ordering_enabled && resolvedCaps?.seat_runner_dispatch_enabled), benefit: 'Dispatch usher and runner staff directly to auditorium seat rows' }
       ] : []),
       { name: 'Dual Printer Routing', enabled: Boolean(resolvedCaps?.dual_printer_enabled), benefit: 'Route kitchen tickets to kitchen and bills to counter' },
       { name: 'Sales Analytics & Heatmaps', enabled: true, benefit: 'Daily trends, revenue summaries, and peak hour matrix' },
@@ -617,6 +617,7 @@ export default function BillingView({
       { name: 'Google Reviews Smart Redirect', enabled: Boolean(resolvedCaps?.google_reviews_enabled), benefit: 'Direct happy customers to your Google Maps review page' },
       { name: 'AI Smart Review Highlights', enabled: Boolean(resolvedCaps?.ai_review_enabled), benefit: 'AI-generated review sentiments and badges' },
       { name: 'Item Modifiers & Add-ons', enabled: Boolean(resolvedCaps?.modifiers_enabled), benefit: 'Customizable toppings, crusts, and portion sizes' },
+      { name: isCinema ? 'Call Staff / Seat Usher Assistance' : 'One-Click Call Staff Button', enabled: Boolean(resolvedCaps?.seat_assistance_enabled), benefit: isCinema ? 'Optional customer-to-usher assistance button at cinema seats' : 'Allow guests to summon waiter or room attendant directly' },
       { name: 'Watermark Removal (White-Label)', enabled: Boolean(resolvedCaps?.watermark_removal_enabled), benefit: 'Remove TouchQR branding from customer menu footer' },
       { name: 'GPS Presence Verification', enabled: Boolean(resolvedCaps?.presence_verification_enabled), benefit: 'Verify customer is physically at outlet before ordering' }
     ];
@@ -634,8 +635,9 @@ export default function BillingView({
       const directEnabled = p.direct_ordering_enabled ?? feats.direct_ordering_enabled ?? feats.direct_ordering ?? isEnterprise;
       const kdsEnabled = p.kds_enabled ?? feats.kds_enabled ?? feats.kds ?? !isBasic;
       const amenitiesEnabled = p.amenities_booking_enabled ?? feats.amenities_booking_enabled ?? feats.amenities_booking ?? (isHotel ? true : directEnabled);
-      const intervalRushEnabled = p.interval_rush_mode_enabled ?? feats.interval_rush_mode_enabled ?? feats.interval_rush_mode ?? (isCinema ? true : !isBasic);
-      const runnerDispatchEnabled = p.seat_runner_dispatch_enabled ?? feats.seat_runner_dispatch_enabled ?? feats.seat_runner_dispatch ?? (isCinema ? true : directEnabled);
+      const intervalRushEnabled = p.interval_rush_mode_enabled ?? feats.interval_rush_mode_enabled ?? feats.interval_rush_mode ?? !isBasic;
+      const runnerDispatchEnabled = p.seat_runner_dispatch_enabled ?? feats.seat_runner_dispatch_enabled ?? feats.seat_runner_dispatch ?? directEnabled;
+      const seatAssistanceEnabled = p.seat_assistance_enabled ?? feats.seat_assistance_enabled ?? (!isCinema && !k.startsWith('cinema_'));
       return {
         ...p,
         max_tables: p.max_tables ?? p.maxTables ?? 9999,
@@ -650,7 +652,8 @@ export default function BillingView({
         kds_enabled: Boolean(kdsEnabled),
         amenities_booking_enabled: Boolean(amenitiesEnabled),
         interval_rush_mode_enabled: Boolean(intervalRushEnabled),
-        seat_runner_dispatch_enabled: Boolean(runnerDispatchEnabled)
+        seat_runner_dispatch_enabled: Boolean(runnerDispatchEnabled),
+        seat_assistance_enabled: Boolean(seatAssistanceEnabled)
       };
     };
     const raw = (plansCatalog.length > 0 ? plansCatalog : Object.values(SAAS_PLANS)).map(normalizePlanEntry);
@@ -1704,12 +1707,12 @@ export default function BillingView({
                             <span style={{ color: plan.counter_ordering_enabled ? '#334155' : '#94A3B8' }}>Concessions Quick POS & Token Billing</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
-                            {plan.seat_runner_dispatch_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
-                            <span style={{ color: plan.seat_runner_dispatch_enabled ? '#334155' : '#94A3B8' }}>In-Seat Direct Delivery (Row + Seat QR)</span>
+                            {(plan.direct_ordering_enabled && plan.seat_runner_dispatch_enabled) ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
+                            <span style={{ color: (plan.direct_ordering_enabled && plan.seat_runner_dispatch_enabled) ? '#334155' : '#94A3B8' }}>In-Seat Direct Delivery (Row + Seat QR)</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
-                            {plan.interval_rush_mode_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
-                            <span style={{ color: plan.interval_rush_mode_enabled ? '#334155' : '#94A3B8' }}>Interval Rush Fast Checkout</span>
+                            {(plan.direct_ordering_enabled && plan.interval_rush_mode_enabled) ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
+                            <span style={{ color: (plan.direct_ordering_enabled && plan.interval_rush_mode_enabled) ? '#334155' : '#94A3B8' }}>Interval Rush Fast Checkout</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
                             {plan.kds_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}

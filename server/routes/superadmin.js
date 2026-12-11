@@ -17,6 +17,7 @@ import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../conf
 import { validateReplyInput, validateStatusTransition, VALID_STATUSES, VALID_PRIORITIES, VALID_CATEGORIES, normalizeCategory } from '../services/supportTicketService.js';
 import { fetchPlatformAuditLogs } from '../services/auditLogService.js';
 import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug } from '../utils/qrSecurity.js';
+import { normalizeVerificationMode } from '../utils/presenceVerification.js';
 import auditArchivesRouter from './auditArchives.js';
 
 const parsePositiveInt = (val) => {
@@ -501,6 +502,9 @@ router.get('/restaurants/:id/360', authenticateToken, requireSuperAdmin, async (
         direct_ordering_enabled: Boolean(resto.direct_ordering_enabled && resto.direct_ordering_enabled !== '0'),
         google_reviews_enabled: resto.google_reviews_enabled !== 0 && resto.google_reviews_enabled !== false && resto.google_reviews_enabled !== '0',
         counter_ordering_enabled: resto.counter_ordering_enabled !== 0 && resto.counter_ordering_enabled !== false && resto.counter_ordering_enabled !== '0',
+        seat_assistance_enabled: (resto.seat_assistance_enabled === undefined || resto.seat_assistance_enabled === null)
+          ? null
+          : !(resto.seat_assistance_enabled === 0 || resto.seat_assistance_enabled === false || resto.seat_assistance_enabled === '0' || resto.seat_assistance_enabled === 'false'),
         plan_tier: resto.plan_tier || 'pro',
         plan_price: resto.plan_price !== undefined && resto.plan_price !== null ? Number(resto.plan_price) : entitlements.plan_price,
         plan_expires_at: resto.plan_expires_at || null,
@@ -684,8 +688,8 @@ router.post('/restaurants', authenticateToken, requireSuperAdmin, async (req, re
       name, slug, owner_username, owner_password, phone, address, tagline, 
       plan_tier, plan_price, plan_expires_at, whatsapp_number, theme_color, 
       business_type, service_model, business_category, owner_email, gstin_number,
-      onboarding_mode, trial_days, total_tables, total_rooms, total_seats, total_screens,
-      owner_name, city, state, pincode, trade_license_number, fssai_lic_no
+      onboarding_mode, trial_days, total_tables, total_cabins, total_vip, total_rooms, total_seats, total_screens,
+      owner_name, city, state, pincode, trade_license_number, fssai_lic_no, table_verification_mode, seat_assistance_enabled
     } = req.body;
 
     if (!name || !String(name).trim() || !slug || !String(slug).trim() || !owner_username || !String(owner_username).trim() || !owner_password || !String(owner_password).trim()) {
@@ -737,10 +741,18 @@ router.post('/restaurants', authenticateToken, requireSuperAdmin, async (req, re
     }
 
     // Resolve authoritative catalog price from saas_plans (reject unknown plan keys)
-    const saasPlanRows = await query('SELECT id, key, price FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [effectivePlanTier]);
+    const saasPlanRows = await query('SELECT id, key, price, industry FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [effectivePlanTier]);
     const matchedPlan = saasPlanRows && saasPlanRows[0];
     if (!matchedPlan) {
       return res.status(400).json({ error: `Unknown subscription plan tier '${effectivePlanTier}'.` });
+    }
+    const targetPlanInd = String(matchedPlan.industry || '').trim().toLowerCase();
+    if (targetPlanInd && !effectivePlanTier.includes('vip')) {
+      if ((targetPlanInd !== cleanCategory) && (cleanCategory === 'cinema' || cleanCategory === 'hotel' || targetPlanInd === 'cinema' || targetPlanInd === 'hotel')) {
+        return res.status(400).json({
+          error: `Plan tier '${effectivePlanTier}' (${targetPlanInd}) is not compatible with vertical '${cleanCategory}'.`
+        });
+      }
     }
     const defaultCatalogPrice = Number(matchedPlan.price);
     
@@ -761,12 +773,22 @@ router.post('/restaurants', authenticateToken, requireSuperAdmin, async (req, re
       const trialEndsAt = isTrial ? expiryDate : null;
       const generatedQrSecret = generateRestaurantQrSecret();
 
+      const defaultVerificationMode = table_verification_mode
+        ? normalizeVerificationMode(table_verification_mode)
+        : ((cleanCategory === 'cinema' || effectiveBiz === 'cinema_theatre')
+          ? 'QR_ONLY'
+          : 'GPS_WITH_STAFF_FALLBACK');
+
+      const defaultSeatAssistOverride = (seat_assistance_enabled === undefined || seat_assistance_enabled === null || seat_assistance_enabled === '' || String(seat_assistance_enabled).trim().toLowerCase() === 'inherit')
+        ? null
+        : (seat_assistance_enabled === true || seat_assistance_enabled === 1 || seat_assistance_enabled === '1' || String(seat_assistance_enabled).trim().toLowerCase() === 'true' ? 1 : 0);
+
       const restoRes = await txQuery(`
         INSERT INTO restaurants (
           name, slug, tagline, logo, phone, address, opening_hours, plan_tier, plan_price, plan_expires_at, whatsapp_number, theme_color, business_type, service_model, business_category, active, owner_email, gstin_number, subscription_type, mandate_status, auto_debit_enabled,
-          total_tables, total_rooms, total_seats, total_screens, trial_started_at, trial_ends_at, qr_secret,
-          owner_name, city, state, pincode, fssai_lic_no
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33) RETURNING id
+          total_tables, total_cabins, total_vip, total_rooms, total_seats, total_screens, trial_started_at, trial_ends_at, qr_secret,
+          owner_name, city, state, pincode, fssai_lic_no, table_verification_mode, seat_assistance_enabled
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37) RETURNING id
       `, [
         name,
         cleanSlug,
@@ -790,6 +812,8 @@ router.post('/restaurants', authenticateToken, requireSuperAdmin, async (req, re
         effectiveMandateStatus,
         isVip ? 0 : 1,
         Math.max(0, Math.min(9999, parseInt(total_tables, 10) || 0)),
+        Math.max(0, Math.min(9999, parseInt(total_cabins, 10) || 0)),
+        Math.max(0, Math.min(9999, parseInt(total_vip, 10) || 0)),
         Math.max(0, Math.min(9999, parseInt(total_rooms, 10) || 0)),
         Math.max(0, Math.min(9999, parseInt(total_seats, 10) || 0)),
         Math.max(0, Math.min(9999, parseInt(total_screens, 10) || 0)),
@@ -800,7 +824,9 @@ router.post('/restaurants', authenticateToken, requireSuperAdmin, async (req, re
         city || null,
         state || null,
         pincode || null,
-        fssai_lic_no || trade_license_number || ''
+        fssai_lic_no || trade_license_number || '',
+        defaultVerificationMode,
+        defaultSeatAssistOverride
       ]);
 
       const newRestoId = restoRes[0]?.id || restoRes.lastInsertRowid;
@@ -1126,7 +1152,8 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
       plan_tier, plan_price, plan_expires_at, trial_ends_at, trial_days, whatsapp_number, whatsapp_enabled,
       direct_ordering_enabled, google_reviews_enabled, theme_color, order_retention_days,
       custom_domain, owner_name, owner_email, business_type, service_model, business_category,
-      total_tables, total_rooms, total_seats, total_screens, counter_ordering_enabled
+      total_tables, total_cabins, total_vip, total_rooms, total_seats, total_screens, counter_ordering_enabled,
+      table_verification_mode, seat_assistance_enabled
     } = req.body || {};
 
     // Fetch existing restaurant FIRST for audit comparison & avoid TDZ ReferenceError
@@ -1170,9 +1197,14 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
       return n;
     };
     const validTables = parseOptCapacity(total_tables, 'Total tables');
+    const validCabins = parseOptCapacity(total_cabins, 'Total cabins');
+    const validVip = parseOptCapacity(total_vip, 'Total VIP booths');
     const validRooms = parseOptCapacity(total_rooms, 'Total rooms');
     const validSeats = parseOptCapacity(total_seats, 'Total seats');
     const validScreens = parseOptCapacity(total_screens, 'Total screens');
+    const validVerifMode = (table_verification_mode !== undefined && table_verification_mode !== null && String(table_verification_mode).trim() !== '')
+      ? normalizeVerificationMode(table_verification_mode)
+      : null;
 
     let cleanOwnerUser = null;
     if (owner_username !== undefined && owner_username !== null && !(typeof owner_username === 'string' && owner_username.trim() === '')) {
@@ -1234,12 +1266,56 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
       }
     }
 
+    let requestedPlanTier = null;
+    let matchedPlanCatalogPrice = null;
+    if (typeof plan_tier === 'string' && plan_tier.trim() !== '') {
+      requestedPlanTier = plan_tier.trim().toLowerCase();
+      const saasRows = await query('SELECT id, key, price, industry FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [requestedPlanTier]);
+      const matchedPlanRow = saasRows && saasRows[0];
+      if (!matchedPlanRow) {
+        return res.status(400).json({ error: `Unknown subscription plan tier '${requestedPlanTier}'.` });
+      }
+      const targetIndustry = String(matchedPlanRow.industry || '').trim().toLowerCase();
+      const effectiveVerticalModel = String(
+        cleanCategory ||
+        resolveBusinessProfile({
+          business_type: currentResto.business_type,
+          service_model: currentResto.service_model || currentResto.business_category
+        }).service_model || ''
+      ).toLowerCase();
+      const normalizedVertical = (effectiveVerticalModel === 'cinema' || effectiveVerticalModel === 'seat_service')
+        ? 'cinema'
+        : (effectiveVerticalModel === 'hotel' || effectiveVerticalModel === 'in_room_dining')
+          ? 'hotel'
+          : 'restaurant';
+      if (targetIndustry && !requestedPlanTier.includes('vip') && targetIndustry !== normalizedVertical) {
+        return res.status(400).json({
+          error: `Plan tier '${requestedPlanTier}' (${targetIndustry}) is not compatible with vertical '${normalizedVertical}'.`
+        });
+      }
+      matchedPlanCatalogPrice = Number(matchedPlanRow.price);
+    }
+
     let effectiveTrialEndsAt = currentResto.trial_ends_at;
     if (trial_ends_at !== undefined) {
       effectiveTrialEndsAt = trial_ends_at || null;
     } else if (trial_days !== undefined && !isNaN(parseInt(trial_days, 10)) && parseInt(trial_days, 10) > 0) {
       effectiveTrialEndsAt = new Date(Date.now() + parseInt(trial_days, 10) * 86400 * 1000).toISOString();
     }
+
+    const effectiveUpdatedTier = requestedPlanTier || String(currentResto.plan_tier || 'pro').toLowerCase();
+    const resolvedPlanPrice = validPlanPrice !== null
+      ? validPlanPrice
+      : (requestedPlanTier && requestedPlanTier !== String(currentResto.plan_tier || 'pro').toLowerCase()
+        ? (currentResto.subscription_type === 'ADMIN_GRANTED' || requestedPlanTier.includes('vip') ? 0 : (Number.isFinite(matchedPlanCatalogPrice) ? matchedPlanCatalogPrice : 999))
+        : (currentResto.plan_price !== undefined && currentResto.plan_price !== null && !Number.isNaN(Number(currentResto.plan_price))
+          ? Number(currentResto.plan_price)
+          : (currentResto.subscription_type === 'ADMIN_GRANTED' ? 0 : 999)));
+
+    const hasSeatAssistanceMutation = seat_assistance_enabled !== undefined;
+    const cleanSeatAssistanceOverride = (seat_assistance_enabled === null || seat_assistance_enabled === '' || String(seat_assistance_enabled).trim().toLowerCase() === 'inherit')
+      ? null
+      : (seat_assistance_enabled === true || seat_assistance_enabled === 1 || seat_assistance_enabled === '1' || String(seat_assistance_enabled).trim().toLowerCase() === 'true' ? 1 : 0);
 
     // Update restaurant info, subscriptions & admin user atomically
     await withTransaction(async (txQuery) => {
@@ -1255,12 +1331,16 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
             business_category = COALESCE($20, business_category),
             business_type = COALESCE($21, business_type),
             total_tables = COALESCE($22, total_tables),
-            total_rooms = COALESCE($23, total_rooms),
-            total_seats = COALESCE($24, total_seats),
-            total_screens = COALESCE($25, total_screens),
-            trial_ends_at = COALESCE($26, trial_ends_at),
-            counter_ordering_enabled = COALESCE($27, counter_ordering_enabled)
-        WHERE id = $28
+            total_cabins = COALESCE($23, total_cabins),
+            total_vip = COALESCE($24, total_vip),
+            total_rooms = COALESCE($25, total_rooms),
+            total_seats = COALESCE($26, total_seats),
+            total_screens = COALESCE($27, total_screens),
+            trial_ends_at = COALESCE($28, trial_ends_at),
+            counter_ordering_enabled = COALESCE($29, counter_ordering_enabled),
+            table_verification_mode = COALESCE($30, table_verification_mode),
+            seat_assistance_enabled = CASE WHEN $31::boolean THEN $32 ELSE seat_assistance_enabled END
+        WHERE id = $33
       `, [
         (typeof name === 'string' && name.trim()) ? name.trim() : currentResto.name,
         tagline !== undefined ? tagline : (currentResto.tagline || ''),
@@ -1268,8 +1348,8 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
         phone !== undefined ? phone : (currentResto.phone || ''),
         address !== undefined ? address : (currentResto.address || ''),
         fssai_lic_no !== undefined ? fssai_lic_no : (currentResto.fssai_lic_no || ''),
-        (typeof plan_tier === 'string' && plan_tier.trim() !== '') ? plan_tier.trim().toLowerCase() : (currentResto.plan_tier || 'pro'),
-        validPlanPrice !== null ? validPlanPrice : (currentResto.plan_price !== undefined && currentResto.plan_price !== null && !Number.isNaN(Number(currentResto.plan_price)) ? Number(currentResto.plan_price) : (currentResto.subscription_type === 'ADMIN_GRANTED' ? 0 : 999)),
+        effectiveUpdatedTier,
+        resolvedPlanPrice,
         plan_expires_at !== undefined ? (plan_expires_at || null) : (currentResto.plan_expires_at || null),
         whatsapp_number !== undefined ? (whatsapp_number || phone || '') : (currentResto.whatsapp_number || phone || ''),
         whatsapp_enabled !== undefined ? (whatsapp_enabled !== false && whatsapp_enabled !== 0 && whatsapp_enabled !== 'false' ? 1 : 0) : (currentResto.whatsapp_enabled !== undefined && currentResto.whatsapp_enabled !== null ? (currentResto.whatsapp_enabled ? 1 : 0) : 1),
@@ -1284,22 +1364,25 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
         cleanCategory !== undefined ? cleanCategory : null,
         cleanBusinessType !== undefined ? cleanBusinessType : null,
         validTables !== undefined ? validTables : null,
+        validCabins !== undefined ? validCabins : null,
+        validVip !== undefined ? validVip : null,
         validRooms !== undefined ? validRooms : null,
         validSeats !== undefined ? validSeats : null,
         validScreens !== undefined ? validScreens : null,
         effectiveTrialEndsAt,
         counter_ordering_enabled !== undefined ? (counter_ordering_enabled !== false && counter_ordering_enabled !== 0 && counter_ordering_enabled !== 'false' ? 1 : 0) : null,
+        validVerifMode,
+        hasSeatAssistanceMutation,
+        cleanSeatAssistanceOverride,
         id
       ]);
 
       // Keep active subscriptions table record in sync with edited plan / price / expiry dates,
       // without overwriting preserved paid subscription if tenant has an active admin-granted VIP pass or if updating to VIP
-      const effectiveTier = ((typeof plan_tier === 'string' && plan_tier.trim() !== '') ? plan_tier.trim() : String(currentResto.plan_tier || 'pro')).toLowerCase();
+      const effectiveTier = effectiveUpdatedTier;
       const isVipTier = effectiveTier.includes('vip') || currentResto.subscription_type === 'ADMIN_GRANTED';
       if (!isVipTier && ( (typeof plan_tier === 'string' && plan_tier.trim() !== '') || validPlanPrice !== null || plan_expires_at !== undefined || trial_ends_at !== undefined || trial_days !== undefined)) {
-        const effectivePrice = validPlanPrice !== null
-          ? validPlanPrice
-          : Number(currentResto.plan_price || 0);
+        const effectivePrice = resolvedPlanPrice;
         const targetPlanRows = await txQuery('SELECT id FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [effectiveTier]);
         const targetPlanId = targetPlanRows.length > 0 ? targetPlanRows[0].id : null;
         const toValidIsoTimestamp = (val) => {
@@ -1571,16 +1654,34 @@ router.post('/restaurants/:id/revoke-free-access', authenticateToken, requireSup
       `, [currentResto.trial_ends_at, id]);
     } else {
       postRevokeState = 'RENEWAL_REQUIRED';
+      const revokeProfile = resolveBusinessProfile({
+        business_type: currentResto.business_type,
+        service_model: currentResto.service_model || currentResto.business_category
+      });
+      const currentTierLower = String(currentResto.plan_tier || '').trim().toLowerCase();
+      const isGenericVipTier = !currentTierLower || currentTierLower === 'vip' || currentTierLower === 'vip_ultra' || currentTierLower === 'vip_ultra_plan';
+      const defaultVerticalTier = revokeProfile.service_model === 'cinema'
+        ? 'cinema_pro'
+        : (revokeProfile.service_model === 'hotel' ? 'hotel_pro' : 'pro');
+      const renewalTier = isGenericVipTier ? defaultVerticalTier : currentTierLower;
+      let catalogPrice = revokeProfile.service_model === 'cinema' ? 2499 : (revokeProfile.service_model === 'hotel' ? 1999 : 999);
+      try {
+        const pRows = await query('SELECT price FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [renewalTier]);
+        if (pRows && pRows[0] && Number(pRows[0].price) > 0) {
+          catalogPrice = Number(pRows[0].price);
+        }
+      } catch (_) { }
+      const renewalPrice = Number(currentResto.plan_price || 0) > 0 ? Number(currentResto.plan_price) : catalogPrice;
       await query(`
         UPDATE restaurants
-        SET plan_tier = COALESCE(NULLIF(plan_tier, 'vip'), 'pro'),
-            plan_price = CASE WHEN plan_price = 0 THEN 999 ELSE plan_price END,
+        SET plan_tier = $1,
+            plan_price = $2,
             subscription_type = 'PAID',
             mandate_status = 'cancelled',
-            plan_expires_at = $1,
+            plan_expires_at = $3,
             auto_debit_enabled = 0
-        WHERE id = $2
-      `, [nowISO, id]);
+        WHERE id = $4
+      `, [renewalTier, renewalPrice, nowISO, id]);
     }
 
     clearSubStatusCache(id);
@@ -1811,6 +1912,7 @@ router.get('/plans', authenticateToken, requireSuperAdmin, async (req, res) => {
       custom_domain_enabled: isTrue(p.custom_domain_enabled, true),
       dual_printer_enabled: isTrue(p.dual_printer_enabled, false),
       presence_verification_enabled: isTrue(p.presence_verification_enabled, true),
+      seat_assistance_enabled: isTrue(p.seat_assistance_enabled, String(p.industry || '').toLowerCase() !== 'cinema' && !String(p.key || '').toLowerCase().startsWith('cinema_')),
       allowed_verification_modes: p.allowed_verification_modes || 'QR_ONLY,GPS_ONLY,GPS_WITH_STAFF_FALLBACK,STAFF_ONLY',
       theme_color: p.theme_color || 'gold',
       allowed_themes: p.allowed_themes || 'ALL',
@@ -1838,7 +1940,7 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
       modifiers_enabled, staff_roles_enabled, audio_alarm_enabled, order_status_whatsapp_enabled,
       kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, ai_review_enabled, stories_enabled,
       gst_invoice_enabled, analytics_export_enabled, multi_language_enabled, watermark_removal_enabled,
-      custom_domain_enabled, amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled
+      custom_domain_enabled, amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled
     } = req.body;
     if (!name || !name.trim()) return res.status(400).json({ error: 'Plan name is required' });
 
@@ -1878,14 +1980,14 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
         modifiers_enabled, staff_roles_enabled, audio_alarm_enabled, order_status_whatsapp_enabled,
         kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, ai_review_enabled, stories_enabled,
         gst_invoice_enabled, analytics_export_enabled, multi_language_enabled, watermark_removal_enabled,
-        custom_domain_enabled, amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled
+        custom_domain_enabled, amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled
       )
       VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
         $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
         $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41,
-        $42, $43, $44, $45, $46, $47, $48, $49, $50
+        $42, $43, $44, $45, $46, $47, $48, $49, $50, $51
       )
     `, [
       cleanKey,
@@ -1937,7 +2039,8 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
       toBoolInt(custom_domain_enabled, 1),
       toBoolInt(amenities_booking_enabled, 1),
       toBoolInt(seat_runner_dispatch_enabled, 1),
-      toBoolInt(interval_rush_mode_enabled, 1)
+      toBoolInt(interval_rush_mode_enabled, 1),
+      toBoolInt(seat_assistance_enabled, String(industry || 'restaurant').toLowerCase() === 'cinema' ? 0 : 1)
     ]);
 
     invalidatePlansCache();
@@ -1978,6 +2081,23 @@ router.put('/plans/batch', authenticateToken, requireSuperAdmin, async (req, res
     }
 
     // Execute all plan updates concurrently in parallel
+    const updateSinglePlanSql = `
+      UPDATE saas_plans
+      SET name = $1, price = $2, badge = $3, description = $4,
+          max_dishes = $5, max_categories = $6, max_combos = $7, max_tables = $8, max_staff_accounts = $9, order_retention_days = $10,
+          modifiers_enabled = $11, staff_roles_enabled = $12, whatsapp_ordering_enabled = $13, whatsapp_enabled = $13, direct_ordering_enabled = $14,
+          audio_alarm_enabled = $15, order_status_whatsapp_enabled = $16, kds_enabled = $17, bluetooth_kot_enabled = $18,
+          google_reviews_enabled = $19, ai_review_enabled = $20, stories_enabled = $21, gst_invoice_enabled = $22,
+          analytics_export_enabled = $23, multi_language_enabled = $24, watermark_removal_enabled = $25, custom_domain_enabled = $26,
+          dual_printer_enabled = $27, presence_verification_enabled = $28, allowed_verification_modes = $29,
+          theme_color = $30, allowed_themes = $31, industry = $32, max_rooms = $33, max_screens = $34, max_seats = $35,
+          tables_enabled = $36, cabins_enabled = $37, max_cabins = $38, vip_enabled = $39, max_vip = $40,
+          rooms_enabled = $41, screens_enabled = $42, seats_enabled = $43,
+          amenities_booking_enabled = $44, seat_runner_dispatch_enabled = $45, interval_rush_mode_enabled = $46,
+          seat_assistance_enabled = $47, counter_ordering_enabled = $48
+      WHERE id = $49
+    `;
+    let batchSchemaHealed = false;
     await Promise.all(plans.map(async (p) => {
       if (!p || !p.key) return;
       const existingPlan = planMap.get(p.key.toLowerCase());
@@ -2030,26 +2150,24 @@ router.put('/plans/batch', authenticateToken, requireSuperAdmin, async (req, res
         toBoolInt(p.amenities_booking_enabled, existingPlan.amenities_booking_enabled ?? 1),
         toBoolInt(p.seat_runner_dispatch_enabled, existingPlan.seat_runner_dispatch_enabled ?? 1),
         toBoolInt(p.interval_rush_mode_enabled, existingPlan.interval_rush_mode_enabled ?? 1),
+        toBoolInt(p.seat_assistance_enabled, existingPlan.seat_assistance_enabled ?? ((String(existingPlan.industry || '').toLowerCase() === 'cinema' || String(existingPlan.key || '').toLowerCase().startsWith('cinema_')) ? 0 : 1)),
         toBoolInt(p.counter_ordering_enabled, existingPlan.counter_ordering_enabled ?? 0),
         existingPlan.id
       ];
 
-      await query(`
-        UPDATE saas_plans
-        SET name = $1, price = $2, badge = $3, description = $4,
-            max_dishes = $5, max_categories = $6, max_combos = $7, max_tables = $8, max_staff_accounts = $9, order_retention_days = $10,
-            modifiers_enabled = $11, staff_roles_enabled = $12, whatsapp_ordering_enabled = $13, whatsapp_enabled = $13, direct_ordering_enabled = $14,
-            audio_alarm_enabled = $15, order_status_whatsapp_enabled = $16, kds_enabled = $17, bluetooth_kot_enabled = $18,
-            google_reviews_enabled = $19, ai_review_enabled = $20, stories_enabled = $21, gst_invoice_enabled = $22,
-            analytics_export_enabled = $23, multi_language_enabled = $24, watermark_removal_enabled = $25, custom_domain_enabled = $26,
-            dual_printer_enabled = $27, presence_verification_enabled = $28, allowed_verification_modes = $29,
-            theme_color = $30, allowed_themes = $31, industry = $32, max_rooms = $33, max_screens = $34, max_seats = $35,
-            tables_enabled = $36, cabins_enabled = $37, max_cabins = $38, vip_enabled = $39, max_vip = $40,
-            rooms_enabled = $41, screens_enabled = $42, seats_enabled = $43,
-            amenities_booking_enabled = $44, seat_runner_dispatch_enabled = $45, interval_rush_mode_enabled = $46,
-            counter_ordering_enabled = $47
-        WHERE id = $48
-      `, queryParams);
+      try {
+        await query(updateSinglePlanSql, queryParams);
+      } catch (batchItemErr) {
+        if (!batchSchemaHealed) {
+          batchSchemaHealed = true;
+          await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seat_assistance_enabled INT DEFAULT 1;').catch(() => {});
+          await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS amenities_booking_enabled INT DEFAULT 1;').catch(() => {});
+          await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seat_runner_dispatch_enabled INT DEFAULT 1;').catch(() => {});
+          await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS interval_rush_mode_enabled INT DEFAULT 1;').catch(() => {});
+          await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS counter_ordering_enabled INT DEFAULT 1;').catch(() => {});
+        }
+        await query(updateSinglePlanSql, queryParams);
+      }
 
       const oldCounterVal = existingPlan.counter_ordering_enabled ?? 0;
       const newCounterVal = toBoolInt(p.counter_ordering_enabled, oldCounterVal);
@@ -2093,7 +2211,7 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
       presence_verification_enabled, allowed_verification_modes, theme_color, allowed_themes,
       industry, max_rooms, max_screens, max_seats,
       tables_enabled, cabins_enabled, max_cabins, vip_enabled, max_vip, rooms_enabled, screens_enabled, seats_enabled,
-      amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, counter_ordering_enabled
+      amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled, counter_ordering_enabled
     } = req.body;
 
     const toBoolInt = (val, fallback = 0) => {
@@ -2160,6 +2278,7 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
       toBoolInt(amenities_booking_enabled, existingPlan.amenities_booking_enabled ?? 1),
       toBoolInt(seat_runner_dispatch_enabled, existingPlan.seat_runner_dispatch_enabled ?? 1),
       toBoolInt(interval_rush_mode_enabled, existingPlan.interval_rush_mode_enabled ?? 1),
+      toBoolInt(seat_assistance_enabled, existingPlan.seat_assistance_enabled ?? ((String(existingPlan.industry || '').toLowerCase() === 'cinema' || String(existingPlan.key || '').toLowerCase().startsWith('cinema_')) ? 0 : 1)),
       toBoolInt(counter_ordering_enabled, existingPlan.counter_ordering_enabled ?? 0),
       existingPlan.id
     ];
@@ -2178,11 +2297,12 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
             tables_enabled = $36, cabins_enabled = $37, max_cabins = $38, vip_enabled = $39, max_vip = $40,
             rooms_enabled = $41, screens_enabled = $42, seats_enabled = $43,
             amenities_booking_enabled = $44, seat_runner_dispatch_enabled = $45, interval_rush_mode_enabled = $46,
-            counter_ordering_enabled = $47
-        WHERE id = $48
+            seat_assistance_enabled = $47, counter_ordering_enabled = $48
+        WHERE id = $49
       `, queryParams);
     } catch (dbErr) {
       console.warn('[SAAS PLAN MATRIX] Auto-healing table schema for missing columns...', dbErr.message);
+      await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seat_assistance_enabled INT DEFAULT 1;').catch(() => {});
       await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS dual_printer_enabled INT DEFAULT 0;').catch(() => {});
       await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS bluetooth_kot_enabled INT DEFAULT 1;').catch(() => {});
       await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS gst_invoice_enabled INT DEFAULT 1;').catch(() => {});
@@ -2204,6 +2324,9 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
       await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS rooms_enabled INT DEFAULT 1;").catch(() => {});
       await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS screens_enabled INT DEFAULT 1;").catch(() => {});
       await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seats_enabled INT DEFAULT 1;").catch(() => {});
+      await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS amenities_booking_enabled INT DEFAULT 1;").catch(() => {});
+      await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seat_runner_dispatch_enabled INT DEFAULT 1;").catch(() => {});
+      await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS interval_rush_mode_enabled INT DEFAULT 1;").catch(() => {});
       await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS counter_ordering_enabled INT DEFAULT 1;").catch(() => {});
       
       await query(`
@@ -2219,8 +2342,8 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
             tables_enabled = $36, cabins_enabled = $37, max_cabins = $38, vip_enabled = $39, max_vip = $40,
             rooms_enabled = $41, screens_enabled = $42, seats_enabled = $43,
             amenities_booking_enabled = $44, seat_runner_dispatch_enabled = $45, interval_rush_mode_enabled = $46,
-            counter_ordering_enabled = $47
-        WHERE id = $48
+            seat_assistance_enabled = $47, counter_ordering_enabled = $48
+        WHERE id = $49
       `, queryParams);
     }
 

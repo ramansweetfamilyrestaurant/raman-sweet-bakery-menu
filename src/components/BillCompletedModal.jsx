@@ -4,6 +4,7 @@ import { getCurrencySymbol, formatPriceNumber } from '../utils/currencyHelper';
 import { resolveImageUrl } from '../utils/imageHelper';
 import { triggerHaptic } from '../utils/haptics';
 import { formatOrderBillNumber, resolveBusinessOrderNumber, resolveTakeawayToken } from '../utils/orderNumberHelper';
+import { isFlagEnabled } from '../utils/customerHelpers';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -16,6 +17,9 @@ function escapeHtml(str) {
 
 function formatPaymentMethodLabel(method, isHi) {
   const clean = String(method || 'cash').toLowerCase();
+  if (clean.includes('cashfree') || clean === 'pg' || clean.includes('gateway') || clean.includes('razorpay')) {
+    return isHi ? 'ऑनलाइन भुगतान (PG)' : 'Paid Online (PG)';
+  }
   if (clean.includes('upi')) return isHi ? 'UPI भुगतान' : 'Paid via UPI';
   if (clean.includes('card')) return isHi ? 'कार्ड भुगतान' : 'Paid via Card';
   return isHi ? 'कैश भुगतान' : 'Paid via Cash';
@@ -122,7 +126,9 @@ export default function BillCompletedModal({
   ), 0) * 100) / 100;
 
   const paymentMethod = summary.payment_method || bill.payment_method || 'cash';
-  const gstEnabled = Boolean(summary.gst_enabled || totalTax > 0);
+  const rawGstFlag = summary.gst_enabled;
+  const isExplicitGstFlag = rawGstFlag === true || rawGstFlag === 1 || rawGstFlag === '1' || String(rawGstFlag || '').trim().toLowerCase() === 'true';
+  const gstEnabled = Boolean(isExplicitGstFlag || totalTax > 0);
   const gstinNumber = summary.gstin_number || info?.gstin_number || '';
   const settledTimestamp = summary.settled_at || bill.terminal_at || bill.created_at;
   const parseReceiptDateUtcSafe = (rawTs) => {
@@ -155,7 +161,7 @@ export default function BillCompletedModal({
 
   const restoName = info?.name || 'TouchQR';
   const resolvedLogo = resolveImageUrl(info?.logo);
-  const hasReviews = Boolean(info?.google_reviews_enabled);
+  const hasReviews = isFlagEnabled(info?.google_reviews_enabled, false);
 
   const buildPlainTextReceipt = () => {
     const lines = [
@@ -172,7 +178,7 @@ export default function BillCompletedModal({
         lines.push(`${isHi ? 'राउंड' : 'Round'} ${r.round_number || 1}:`);
       }
       (r.items || []).forEach((item) => {
-        const qty = Number(item.quantity) || 1;
+        const qty = Number(item.qty ?? item.quantity ?? 1) || 1;
         const unitPrice = Number(item.price) || 0;
         const portion = item.portion ? ` (${item.portion})` : '';
         const mods = Array.isArray(item.modifiers) && item.modifiers.length > 0
@@ -255,7 +261,7 @@ export default function BillCompletedModal({
         ? `<div class="round-title">${isHi ? 'राउंड' : 'Round'} ${escapeHtml(r.round_number || 1)}</div>`
         : '';
       const rows = (r.items || []).map((item) => {
-        const qty = Number(item.quantity) || 1;
+        const qty = Number(item.qty ?? item.quantity ?? 1) || 1;
         const unitPrice = Number(item.price) || 0;
         const portion = item.portion ? ` (${escapeHtml(item.portion)})` : '';
         const mods = Array.isArray(item.modifiers) && item.modifiers.length > 0
@@ -467,7 +473,7 @@ export default function BillCompletedModal({
                 {isHi ? 'डिजिटल बिल रसीद' : 'Digital Bill Summary'}
                 {(billNumberText || plainOrderNum) && (
                   <span style={{ fontSize: '0.72rem', fontWeight: 900, padding: '1px 7px', borderRadius: '9999px', background: 'rgba(15, 23, 42, 0.08)', color: 'var(--text-dark, #0F172A)' }}>
-                    {gstEnabled ? `${isHi ? 'इनवॉइस नं.' : 'Invoice No:'} ${billNumberText}` : `${isHi ? 'बिल नं.' : 'Bill No:'} ${billNumberText || plainOrderNum}`}
+                    {gstEnabled ? `${isHi ? 'इनवॉइस नं.' : 'Invoice No:'} ${billNumberText || plainOrderNum}` : `${isHi ? 'बिल नं.' : 'Bill No:'} ${billNumberText || plainOrderNum}`}
                   </span>
                 )}
               </span>
@@ -494,7 +500,7 @@ export default function BillCompletedModal({
                     </div>
                   )}
                   {(r.items || []).map((item, idx) => {
-                    const qty = Number(item.quantity) || 1;
+                    const qty = Number(item.qty ?? item.quantity ?? 1) || 1;
                     const lineTotal = (Number(item.price) || 0) * qty;
                     const mods = Array.isArray(item.modifiers) ? item.modifiers : [];
                     return (
@@ -568,7 +574,7 @@ export default function BillCompletedModal({
               </div>
 
               {offerSavings > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: '#047857', fontWeight: 700, marginTop: '2px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: 'var(--alert-success-text, #047857)', fontWeight: 700, marginTop: '2px' }}>
                   <span>{isHi ? 'ऑफ़र बचत' : 'Offer Savings'}</span>
                   <span style={{ fontVariantNumeric: 'tabular-nums' }}>-{sym}{formatPriceNumber(offerSavings)}</span>
                 </div>
@@ -718,9 +724,9 @@ export default function BillCompletedModal({
                 onClick={() => { triggerHaptic('medium'); onOrderAgain(); }}
                 style={{
                   flex: 1.5,
-                  background: 'var(--header-gradient, #0F172A)',
-                  color: '#FFFFFF',
-                  border: 'none',
+                  background: 'var(--theme-btn-gradient, var(--header-gradient, #0F172A))',
+                  color: 'var(--theme-btn-text, #FFFFFF)',
+                  border: '1px solid var(--theme-card-border, transparent)',
                   borderRadius: 'var(--radius-pill)',
                   padding: '12px',
                   fontWeight: 900,
@@ -739,9 +745,9 @@ export default function BillCompletedModal({
               onClick={() => { triggerHaptic('light'); if (onClose) onClose(); }}
               style={{
                 width: '100%',
-                background: 'var(--header-gradient, #0F172A)',
-                color: '#FFFFFF',
-                border: 'none',
+                background: 'var(--theme-btn-gradient, var(--header-gradient, #0F172A))',
+                color: 'var(--theme-btn-text, #FFFFFF)',
+                border: '1px solid var(--theme-card-border, transparent)',
                 borderRadius: 'var(--radius-pill)',
                 padding: '12px',
                 fontWeight: 900,

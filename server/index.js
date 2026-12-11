@@ -12,7 +12,7 @@ import { startSubscriptionCron } from './subscriptionCron.js';
 import { validateEnvironment } from './config/envValidator.js';
 import { closeRateLimiterRedis } from './middleware/rateLimiters.js';
 import apiRoutes from './routes/api.js';
-import adminRoutes from './routes/admin.js';
+import adminRoutes, { runCinemaIntervalAutoFire } from './routes/admin.js';
 import superadminRoutes from './routes/superadmin.js';
 import paymentRoutes, { handleCashfreeWebhook } from './routes/payment.js';
 
@@ -630,6 +630,16 @@ async function startServer(initialPort = PORT) {
     }, 30 * 1000);
     purgeTimer.unref?.();
 
+    let isAutoFiringCinema = false;
+    const cinemaAutoFireTimer = setInterval(() => {
+      if (isAutoFiringCinema) return;
+      isAutoFiringCinema = true;
+      runCinemaIntervalAutoFire(null)
+        .catch(err => console.warn('Cinema interval auto-fire notice:', err.message))
+        .finally(() => { isAutoFiringCinema = false; });
+    }, 60 * 1000);
+    cinemaAutoFireTimer.unref?.();
+
     const diag = getR2Diagnostics();
     console.log('⚡ [R2 STORAGE DIAGNOSTICS] Status:', JSON.stringify(diag));
 
@@ -641,6 +651,7 @@ async function startServer(initialPort = PORT) {
       console.log(`\n🛑 [SHUTDOWN] Received ${signal}. Commencing graceful shutdown...`);
       clearInterval(compactionTimer);
       clearInterval(purgeTimer);
+      clearInterval(cinemaAutoFireTimer);
 
       server.close(async () => {
         console.log('⚡ [SHUTDOWN] HTTP server closed.');

@@ -4374,20 +4374,85 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   />
                 </div>
               ) : (
-                <div>
-                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>
-                    {editModalData.service_model === 'counter' ? 'TOTAL SERVICE COUNTERS' : 'TOTAL DINING TABLES'}
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="500"
-                    value={editModalData.total_tables ?? 20}
-                    onChange={(e) => setEditModalData({ ...editModalData, total_tables: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) })}
-                    style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', boxSizing: 'border-box' }}
-                  />
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(130px, 100%), 1fr))', gap: '10px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>
+                      {editModalData.service_model === 'counter' ? 'TOTAL SERVICE COUNTERS' : 'TOTAL DINING TABLES'}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="500"
+                      value={editModalData.total_tables ?? 20}
+                      onChange={(e) => setEditModalData({ ...editModalData, total_tables: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                      style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  {editModalData.service_model !== 'counter' && (
+                    <>
+                      <div>
+                        <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>AC CABINS</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={editModalData.total_cabins ?? 0}
+                          onChange={(e) => setEditModalData({ ...editModalData, total_cabins: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                          style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>VIP BOOTHS</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={editModalData.total_vip ?? 0}
+                          onChange={(e) => setEditModalData({ ...editModalData, total_vip: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                          style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', boxSizing: 'border-box' }}
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(170px, 100%), 1fr))', gap: '10px' }}>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>SUBSCRIPTION PLAN TIER</label>
+                  <select
+                    value={String(editModalData.plan_tier || 'pro').toLowerCase()}
+                    onChange={(e) => setEditModalData({ ...editModalData, plan_tier: e.target.value })}
+                    style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', outline: 'none', background: '#FFFFFF', fontWeight: 700, boxSizing: 'border-box' }}
+                  >
+                    {(Array.isArray(plansList) && plansList.length > 0 ? plansList : Object.values(SAAS_PLANS)).map((p) => {
+                      const pKey = String(p.key || '').toLowerCase();
+                      const ind = String(p.industry || '').toLowerCase();
+                      const model = String(editModalData.service_model || '').toLowerCase();
+                      const compatible = !ind || ind === 'all' || (model === 'cinema' ? ind === 'cinema' : model === 'hotel' ? ind === 'hotel' : ind === 'restaurant');
+                      if (!compatible && pKey !== String(editModalData.plan_tier || '').toLowerCase()) return null;
+                      return (
+                        <option key={pKey} value={pKey}>
+                          {p.name || pKey} (₹{Number(p.price || 0)})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>ORDER VERIFICATION MODE</label>
+                  <select
+                    value={editModalData.table_verification_mode || ((editModalData.service_model === 'cinema' || editModalData.business_type === 'cinema_theatre') ? 'QR_ONLY' : 'GPS_WITH_STAFF_FALLBACK')}
+                    onChange={(e) => setEditModalData({ ...editModalData, table_verification_mode: e.target.value })}
+                    style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', outline: 'none', background: '#FFFFFF', fontWeight: 700, boxSizing: 'border-box' }}
+                  >
+                    <option value="QR_ONLY">QR_ONLY (Cryptographic QR Only)</option>
+                    <option value="GPS_WITH_STAFF_FALLBACK">GPS_WITH_STAFF_FALLBACK (Geo + Staff)</option>
+                    <option value="GPS_ONLY">GPS_ONLY (Strict Geofence)</option>
+                    <option value="STAFF_ONLY">STAFF_ONLY (Staff Approval)</option>
+                  </select>
+                </div>
+              </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(170px, 100%), 1fr))', gap: '10px' }}>
                 <div>
@@ -4446,7 +4511,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 />
               </div>
 
-              <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0', marginTop: '4px' }}>
+              <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', cursor: 'pointer', margin: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
                     <span style={{ fontSize: '1rem', flexShrink: 0 }}>⚡</span>
@@ -4462,6 +4527,35 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                     style={{ width: '18px', height: '18px', accentColor: 'var(--primary-emerald)', cursor: 'pointer', flexShrink: 0 }}
                   />
                 </label>
+
+                <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: '10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 200px' }}>
+                    <span style={{ fontSize: '1rem', flexShrink: 0 }}>🛎️</span>
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ fontSize: '0.82rem', color: '#1E293B', display: 'block' }}>Call Staff / Seat Assistance Override</strong>
+                      <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Cinema default is OFF unless turned ON per plan or per shop</span>
+                    </div>
+                  </div>
+                  <select
+                    value={
+                      editModalData.seat_assistance_enabled === 1 || editModalData.seat_assistance_enabled === true || editModalData.seat_assistance_enabled === '1'
+                        ? '1'
+                        : (editModalData.seat_assistance_enabled === 0 || editModalData.seat_assistance_enabled === false || editModalData.seat_assistance_enabled === '0' ? '0' : 'inherit')
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditModalData({
+                        ...editModalData,
+                        seat_assistance_enabled: val === 'inherit' ? null : (val === '1' ? 1 : 0)
+                      });
+                    }}
+                    style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    <option value="inherit">Follow Plan Default</option>
+                    <option value="1">Force Enable (ON)</option>
+                    <option value="0">Force Disable (OFF)</option>
+                  </select>
+                </div>
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '14px' }}>

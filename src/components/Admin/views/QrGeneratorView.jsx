@@ -289,6 +289,8 @@ export default function QrGeneratorView({
   const [cinemaScreens, setCinemaScreens] = useState([]);
   const [cinemaSeats, setCinemaSeats] = useState([]);
   const [loadingCinema, setLoadingCinema] = useState(false);
+  const [cinemaScreenFilter, setCinemaScreenFilter] = useState('all');
+  const [cinemaRowFilter, setCinemaRowFilter] = useState('all');
 
   // Cryptographic Token Cache (In-memory only, keyed by canonical space key)
   const [tokenMap, setTokenMap] = useState({});
@@ -442,12 +444,37 @@ export default function QrGeneratorView({
             spaceType: 'cinema_seat',
             spaceNumber: seatCode,
             paramName: 'cinema',
+            screenNumber: String(sNum),
+            rowLabel: rLabel,
+            seatNumber: String(stNum),
             label: `Screen ${sNum} • Row ${rLabel} • Seat ${stNum}`,
             badge: `SCREEN ${sNum} • ROW ${rLabel} • SEAT ${stNum}`,
             category: 'cinema_seat',
             categoryLabel: 'Cinema Seats',
             icon: '🎬'
           });
+        });
+      }
+      const isCinemaCounterEnabled = capabilities?.counter_ordering_enabled !== false && Boolean(
+        settingsForm?.counter_ordering_enabled === 1 ||
+        settingsForm?.counter_ordering_enabled === true ||
+        settingsForm?.counter_ordering_enabled === '1' ||
+        restaurantInfo?.counter_ordering_enabled === 1 ||
+        restaurantInfo?.counter_ordering_enabled === true ||
+        restaurantInfo?.counter_ordering_enabled === '1' ||
+        capabilities?.counter_ordering_enabled === true
+      );
+      if (isCinemaCounterEnabled) {
+        spaces.push({
+          key: 'counter:COUNTER',
+          spaceType: 'counter',
+          spaceNumber: 'COUNTER',
+          paramName: 'counter',
+          label: 'Concession / Billing Counter',
+          badge: 'CONCESSION COUNTER',
+          category: 'counter',
+          categoryLabel: 'Concession Counter',
+          icon: '🍿'
         });
       }
     } else if (isHotel) {
@@ -696,8 +723,14 @@ export default function QrGeneratorView({
   // 4. FILTERING & SEARCH
   // --------------------------------------------------------------------------
   const availableCategories = useMemo(() => {
+    const isCounterActive = configuredSpaces.some(s => s.category === 'counter');
     if (isCinema) {
-      return [{ id: 'cinema_seat', label: 'Cinema Seats', icon: '🎬', count: configuredSpaces.length }];
+      const seatCountOnly = configuredSpaces.filter(s => s.category === 'cinema_seat').length;
+      const cinCats = [{ id: 'cinema_seat', label: 'Cinema Seats', icon: '🎬', count: seatCountOnly }];
+      if (isCounterActive) {
+        cinCats.push({ id: 'counter', label: 'Concession Counter', icon: '🍿', count: 1 });
+      }
+      return cinCats;
     }
     if (isHotel) {
       const rCount = Math.max(0, Number(settingsForm?.total_rooms ?? restaurantInfo?.total_rooms ?? configuredSpaces.length));
@@ -709,7 +742,6 @@ export default function QrGeneratorView({
     const isCabinsAllowed = Boolean(capabilities?.cabins_enabled);
     const isVipAllowed = Boolean(capabilities?.vip_enabled);
 
-    const isCounterActive = configuredSpaces.some(s => s.category === 'counter');
     const categoriesList = [
       { id: 'table', label: 'Dining Tables', icon: '🍽️', count: tCount },
       { id: 'cabin', label: isCabinsAllowed ? 'Private Cabins' : 'Private Cabins 🔒', icon: '🛋️', count: cCount },
@@ -736,11 +768,39 @@ export default function QrGeneratorView({
     totalTablesCount
   ]);
 
+  const availableCinemaScreens = useMemo(() => {
+    if (!isCinema) return [];
+    const nums = Array.from(new Set(
+      configuredSpaces
+        .filter(sp => sp.category === 'cinema_seat' && sp.screenNumber)
+        .map(sp => String(sp.screenNumber))
+    ));
+    return nums.sort((a, b) => Number(a) - Number(b));
+  }, [isCinema, configuredSpaces]);
+
+  const availableCinemaRows = useMemo(() => {
+    if (!isCinema) return [];
+    const rows = Array.from(new Set(
+      configuredSpaces
+        .filter(sp => sp.category === 'cinema_seat' && sp.rowLabel && (cinemaScreenFilter === 'all' || String(sp.screenNumber) === String(cinemaScreenFilter)))
+        .map(sp => String(sp.rowLabel))
+    ));
+    return rows.sort((a, b) => a.localeCompare(b));
+  }, [isCinema, configuredSpaces, cinemaScreenFilter]);
+
   const filteredSpaces = useMemo(() => {
     return configuredSpaces.filter(sp => {
       // Category filter
       if (activeCategoryFilter !== 'all' && sp.category !== activeCategoryFilter) {
         return false;
+      }
+      if (isCinema && sp.category === 'cinema_seat') {
+        if (cinemaScreenFilter !== 'all' && String(sp.screenNumber) !== String(cinemaScreenFilter)) {
+          return false;
+        }
+        if (cinemaRowFilter !== 'all' && String(sp.rowLabel) !== String(cinemaRowFilter)) {
+          return false;
+        }
       }
       // Search query
       if (searchQuery.trim()) {
@@ -752,7 +812,7 @@ export default function QrGeneratorView({
       }
       return true;
     });
-  }, [configuredSpaces, activeCategoryFilter, searchQuery]);
+  }, [configuredSpaces, activeCategoryFilter, isCinema, cinemaScreenFilter, cinemaRowFilter, searchQuery]);
 
   // Multi-Selection Helpers
   const areAllFilteredSelected = filteredSpaces.length > 0 && filteredSpaces.every(sp => selectedSpaceKeys.has(sp.key));
@@ -1467,6 +1527,61 @@ export default function QrGeneratorView({
                 </button>
               )}
             </div>
+
+            {/* Cinema Screen & Row Filter Dropdowns */}
+            {isCinema && (availableCinemaScreens.length > 0 || availableCinemaRows.length > 0) && (
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', width: '100%' }}>
+                {availableCinemaScreens.length > 0 && (
+                  <select
+                    aria-label="Filter by Cinema Screen"
+                    value={cinemaScreenFilter}
+                    onChange={(e) => {
+                      setCinemaScreenFilter(e.target.value);
+                      setCinemaRowFilter('all');
+                    }}
+                    style={{
+                      flex: '1 1 120px',
+                      padding: '6px 10px',
+                      borderRadius: '8px',
+                      border: '1px solid #CBD5E1',
+                      background: '#FFFFFF',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      color: '#0F172A',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <option value="all">All Screens ({availableCinemaScreens.length})</option>
+                    {availableCinemaScreens.map((sc) => (
+                      <option key={sc} value={sc}>Screen {sc}</option>
+                    ))}
+                  </select>
+                )}
+                {availableCinemaRows.length > 0 && (
+                  <select
+                    aria-label="Filter by Cinema Row"
+                    value={cinemaRowFilter}
+                    onChange={(e) => setCinemaRowFilter(e.target.value)}
+                    style={{
+                      flex: '1 1 120px',
+                      padding: '6px 10px',
+                      borderRadius: '8px',
+                      border: '1px solid #CBD5E1',
+                      background: '#FFFFFF',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      color: '#0F172A',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <option value="all">All Rows ({availableCinemaRows.length})</option>
+                    {availableCinemaRows.map((rw) => (
+                      <option key={rw} value={rw}>Row {rw}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
 
             {/* Category Filter Chips & Contextual Section Add Action */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', width: '100%' }}>
@@ -3097,9 +3212,22 @@ export default function QrGeneratorView({
 
             return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', borderTop: '1px solid #F1F5F9', paddingTop: '12px' }}>
-            {!previewSpec.isCinema && (
+              {isCinema ? (
+                <div style={{
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  background: '#FFFBEB',
+                  border: '1px solid #FDE68A',
+                  color: '#92400E',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  lineHeight: 1.4
+                }}>
+                  🎬 Fixed Cinema Amber template active — high-contrast dark armrest sticker optimized for auditorium scanning.
+                </div>
+              ) : (
               <>
-                {/* Theme Selector (Dining / Hotel) */}
+                {/* Theme Selector (Dining / Hotel / Cinema) */}
                 <div className="standee-control-row">
                   <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
                     Theme Palette
@@ -3205,7 +3333,7 @@ export default function QrGeneratorView({
                   </div>
                 </div>
               </>
-            )}
+              )}
 
             {/* QR Color Picker */}
             <div className="standee-control-row">
