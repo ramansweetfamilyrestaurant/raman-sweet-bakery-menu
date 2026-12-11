@@ -110,8 +110,8 @@ export default function StandaloneRunnerPage({ slug = '' }) {
       theme_color: '#0B1120',
       background_color: '#0B1120',
       icons: [
-        { src: `${origin}/icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
-        { src: `${origin}/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' }
+        { src: `${origin}/icon-192.png?v=2`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: `${origin}/icon-512.png?v=2`, sizes: '512x512', type: 'image/png', purpose: 'any' }
       ]
     };
     const manifestLink = document.querySelector('link[rel="manifest"]');

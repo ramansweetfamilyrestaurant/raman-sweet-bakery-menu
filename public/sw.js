@@ -20,8 +20,8 @@ self.addEventListener('push', (event) => {
   const title = payload.title || '🛎️ TouchQR Live Alert';
   const options = {
     body: payload.body || 'New activity in your restaurant.',
-    icon: payload.icon || '/icon-192.png',
-    badge: payload.badge || '/badge-96.png',
+    icon: payload.icon || '/icon-192.png?v=2',
+    badge: payload.badge || '/badge-96.png?v=2',
     tag: payload.tag || 'touchqr-live-alert',
     renotify: true,
     requireInteraction: payload.requireInteraction !== false,
