@@ -957,7 +957,7 @@ export default function PosBillingView({
         /* TABLET PORTRAIT & MOBILE SCREENS (<= 900px) */
         @media (max-width: 900px) {
           .pos-grid-container {
-            padding-bottom: 84px !important;
+            padding-bottom: calc(140px + env(safe-area-inset-bottom)) !important;
           }
           .pos-dishes-grid {
             grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
@@ -1030,15 +1030,51 @@ export default function PosBillingView({
           }
         }
         @media (max-width: 768px) {
+          .pos-dishes-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+            gap: 8px !important;
+          }
+          .pos-dish-card {
+            flex-direction: row !important;
+            align-items: center !important;
+            gap: 10px !important;
+            padding: 8px 10px !important;
+          }
+          .pos-dish-card-top {
+            display: flex !important;
+            align-items: center !important;
+            gap: 10px !important;
+            flex: 1 1 auto !important;
+            min-width: 0 !important;
+          }
+          .pos-dish-img-wrap {
+            width: 56px !important;
+            height: 56px !important;
+            margin-bottom: 0 !important;
+            flex-shrink: 0 !important;
+          }
+          .pos-dish-title {
+            margin-bottom: 0 !important;
+            font-size: 0.88rem !important;
+            flex: 1 1 auto !important;
+            min-width: 0 !important;
+          }
+          .pos-dish-actions {
+            margin-top: 0 !important;
+            padding-top: 0 !important;
+            border-top: none !important;
+            flex-shrink: 0 !important;
+            max-width: 48% !important;
+          }
           .pos-compact-input, .pos-compact-select {
-            font-size: 0.82rem !important;
-            min-height: 36px !important;
-            height: 36px !important;
+            font-size: 16px !important;
+            min-height: 38px !important;
+            height: 38px !important;
           }
           .pos-cash-input {
-            font-size: 0.85rem !important;
-            min-height: 32px !important;
-            height: 32px !important;
+            font-size: 16px !important;
+            min-height: 36px !important;
+            height: 36px !important;
           }
         }
         @media (max-width: 420px) {
@@ -1575,9 +1611,9 @@ export default function PosBillingView({
                       opacity: isSoldOut ? 0.8 : 1
                     }}
                   >
-                    <div>
+                    <div className="pos-dish-card-top">
                       {/* Food Image Container with Floating Badges (Identical to Menu Page) */}
-                      <div style={{
+                      <div className="pos-dish-img-wrap" style={{
                         position: 'relative',
                         width: '100%',
                         height: '110px',
@@ -1648,7 +1684,7 @@ export default function PosBillingView({
                       </div>
 
                       {/* Title */}
-                      <strong style={{
+                      <strong className="pos-dish-title" style={{
                         fontSize: '0.86rem',
                         fontWeight: 800,
                         color: '#0F172A',
@@ -1664,7 +1700,7 @@ export default function PosBillingView({
                     </div>
 
                     {/* Price & Action Buttons */}
-                    <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #F1F5F9', minWidth: 0 }}>
+                    <div className="pos-dish-actions" style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #F1F5F9', minWidth: 0 }}>
                       {hasHalfPrice ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
                           {/* Half Portion Option */}
