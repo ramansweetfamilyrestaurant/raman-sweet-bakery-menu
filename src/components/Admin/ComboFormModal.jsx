@@ -6,6 +6,7 @@ import { getCurrencySymbol } from '../../utils/currencyHelper';
 import { isFlagEnabled } from '../../utils/customerHelpers';
 import { findMatchingDishForComboItem } from '../../utils/comboHelper';
 import { resolveImageUrl } from '../../utils/imageHelper';
+import { translateFoodNameToHindi } from '../../utils/hindiFoodTranslator';
 
 export default function ComboFormModal({ combo, dishes, token, onSave, onClose, restaurantInfo = {} }) {
   const isEdit = !!combo;
@@ -15,6 +16,7 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
   const [activeTab, setActiveTab] = useState('info'); // 'info' | 'dishes'
 
   const [name, setName] = useState('');
+  const [nameHi, setNameHi] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [image, setImage] = useState('');
@@ -52,6 +54,7 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
   useEffect(() => {
     if (isEdit && combo) {
       setName(combo.name || '');
+      setNameHi(combo.name_hi || '');
       setDescription(combo.description || '');
       setPrice(combo.price !== undefined && combo.price !== null ? combo.price : '');
       setImage(combo.image || '');
@@ -63,6 +66,7 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
       } catch { setSelectedItems([]); }
     } else {
       setName('');
+      setNameHi('');
       setDescription('');
       setPrice('');
       setImage('');
@@ -185,6 +189,7 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
       const numericSort = Number.isFinite(Number(sortOrder)) ? Math.max(0, Math.trunc(Number(sortOrder))) : 0;
       await onSave({
         name: name.trim(),
+        name_hi: nameHi.trim() || translateFoodNameToHindi(name.trim()),
         description: description.trim(),
         price: numComboPrice,
         image,
@@ -420,6 +425,40 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
                   }}
                   onFocus={(e) => e.target.style.borderColor = '#0A2315'}
                   onBlur={(e) => e.target.style.borderColor = '#CBD5E1'}
+                />
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '8px', marginBottom: '4px' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: '#334155', margin: 0 }}>
+                    Hindi Name (हिंदी नाम)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const hi = translateFoodNameToHindi(name);
+                      if (hi) setNameHi(hi);
+                    }}
+                    disabled={!name.trim()}
+                    style={{ padding: '2px 8px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0369A1', fontSize: '0.68rem', fontWeight: 800, cursor: name.trim() ? 'pointer' : 'not-allowed', opacity: name.trim() ? 1 : 0.5 }}
+                    title="Auto-fill Hindi from English name (Free & instant)"
+                  >
+                    🌐 Auto Hindi
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={nameHi}
+                  onChange={e => setNameHi(e.target.value)}
+                  placeholder="उदा. फैमिली कॉम्बो पैक"
+                  style={{
+                    width: '100%',
+                    padding: '8px 11px',
+                    borderRadius: '8px',
+                    border: '1.5px solid #CBD5E1',
+                    fontSize: '0.82rem',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                    color: '#0F172A',
+                    lineHeight: 1.35
+                  }}
                 />
               </div>
 
@@ -739,6 +778,40 @@ export default function ComboFormModal({ combo, dishes, token, onSave, onClose, 
                   }}
                   onFocus={(e) => e.target.style.borderColor = '#0A2315'}
                   onBlur={(e) => e.target.style.borderColor = '#CBD5E1'}
+                />
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '8px', marginBottom: '4px' }}>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: '#334155', margin: 0 }}>
+                    Hindi Name (हिंदी नाम)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const hi = translateFoodNameToHindi(name);
+                      if (hi) setNameHi(hi);
+                    }}
+                    disabled={!name.trim()}
+                    style={{ padding: '2px 8px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0369A1', fontSize: '0.68rem', fontWeight: 800, cursor: name.trim() ? 'pointer' : 'not-allowed', opacity: name.trim() ? 1 : 0.5 }}
+                    title="Auto-fill Hindi from English name (Free & instant)"
+                  >
+                    🌐 Auto Hindi
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={nameHi}
+                  onChange={e => setNameHi(e.target.value)}
+                  placeholder="उदा. फैमिली कॉम्बो पैक"
+                  style={{
+                    width: '100%',
+                    padding: '8px 11px',
+                    borderRadius: '8px',
+                    border: '1.5px solid #CBD5E1',
+                    fontSize: '0.82rem',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                    color: '#0F172A',
+                    lineHeight: 1.35
+                  }}
                 />
               </div>
 

@@ -10423,8 +10423,9 @@ router.post('/combos', authenticateToken, requireActiveSubscription, async (req,
     if (!targetId) {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
-    const { name, description, price, image, items, badge, sort_order } = req.body;
+    const { name, name_hi, description, price, image, items, badge, sort_order } = req.body;
     const cleanName = String(name || '').trim();
+    const cleanNameHi = name_hi !== undefined && name_hi !== null ? String(name_hi).trim().slice(0, 255) : '';
     const numericPrice = (price === undefined || price === null || price === '' || typeof price === 'boolean') ? NaN : Number(price);
     const parsedItems = parseComboItems(items);
     if (!cleanName || !Number.isFinite(numericPrice) || numericPrice < 0 || !items || parsedItems.length === 0) {
@@ -10473,8 +10474,8 @@ router.post('/combos', authenticateToken, requireActiveSubscription, async (req,
     const processedImage = await processExternalImageUrl(image, targetId, 'combos');
     const numericSortOrder = Number.isFinite(Number(sort_order)) ? Math.max(0, Math.trunc(Number(sort_order))) : 0;
     const result = await query(
-      'INSERT INTO combos (restaurant_id, name, description, price, image, items, badge, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id',
-      [targetId, cleanName, description || '', numericPrice, processedImage || null, itemsStr, badge || '', numericSortOrder]
+      'INSERT INTO combos (restaurant_id, name, name_hi, description, price, image, items, badge, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id',
+      [targetId, cleanName, cleanNameHi, description || '', numericPrice, processedImage || null, itemsStr, badge || '', numericSortOrder]
     );
 
     // Invalidate cache
@@ -10511,10 +10512,10 @@ router.put('/combos/:id', authenticateToken, requireActiveSubscription, async (r
     if (!comboId) {
       return res.status(400).json({ error: 'Invalid combo id' });
     }
-    const { name, description, price, image, items, badge, sort_order, available } = req.body;
+    const { name, name_hi, description, price, image, items, badge, sort_order, available } = req.body;
 
     // Fetch old combo to verify tenant isolation and track old prices/images/availability
-    const oldComboRows = await query('SELECT id, name, description, price, image, items, badge, sort_order, available FROM combos WHERE id = $1 AND restaurant_id = $2', [comboId, targetId]);
+    const oldComboRows = await query('SELECT id, name, name_hi, description, price, image, items, badge, sort_order, available FROM combos WHERE id = $1 AND restaurant_id = $2', [comboId, targetId]);
     if (!oldComboRows || oldComboRows.length === 0) {
       return res.status(404).json({ error: 'Combo not found' });
     }
@@ -10566,9 +10567,10 @@ router.put('/combos/:id', authenticateToken, requireActiveSubscription, async (r
       : oldCombo.image;
 
     const oldImage = oldCombo.image;
+    const nextNameHi = name_hi !== undefined && name_hi !== null ? String(name_hi).trim().slice(0, 255) : (oldCombo.name_hi || '');
     await query(
-      'UPDATE combos SET name = $1, description = $2, price = $3, image = $4, items = $5, badge = $6, sort_order = $7, available = $8 WHERE id = $9 AND restaurant_id = $10',
-      [cleanName, description !== undefined ? (description || '') : (oldCombo.description || ''), numericPrice, processedImage, itemsStr, badge !== undefined ? (badge || '') : (oldCombo.badge || ''), nextSortOrder, preservedAvailable, comboId, targetId]
+      'UPDATE combos SET name = $1, name_hi = $2, description = $3, price = $4, image = $5, items = $6, badge = $7, sort_order = $8, available = $9 WHERE id = $10 AND restaurant_id = $11',
+      [cleanName, nextNameHi, description !== undefined ? (description || '') : (oldCombo.description || ''), numericPrice, processedImage, itemsStr, badge !== undefined ? (badge || '') : (oldCombo.badge || ''), nextSortOrder, preservedAvailable, comboId, targetId]
     );
 
     // Clean up replaced or removed combo image after DB update so isImageKeyInUse does not see this row

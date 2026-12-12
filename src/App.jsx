@@ -7206,7 +7206,7 @@ export default function App() {
                                 margin: 0, fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-dark)',
                                 whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
                               }}>
-                                {combo.name}
+                                {(lang === 'hi' && combo.name_hi) ? combo.name_hi : combo.name}
                               </h4>
                             </div>
 

@@ -106,17 +106,20 @@ export default function MenuView({
       .filter((d) => d && !String(d.name_hi || '').trim() && translateFoodNameToHindi(d.name));
     const missingCats = (Array.isArray(categories) ? categories : [])
       .filter((c) => c && !String(c.name_hi || '').trim() && translateFoodNameToHindi(c.name));
-    if (missingDishes.length === 0 && missingCats.length === 0) {
-      window.alert('Saare matching dishes aur categories ka Hindi naam already filled hai!');
+    const missingCombos = (Array.isArray(combos) ? combos : [])
+      .filter((cb) => cb && !String(cb.name_hi || '').trim() && translateFoodNameToHindi(cb.name));
+    if (missingDishes.length === 0 && missingCats.length === 0 && missingCombos.length === 0) {
+      window.alert('Saare matching dishes, categories aur combos ka Hindi naam already filled hai!');
       return;
     }
     const ok = window.confirm(
-      `Free offline dictionary se ${missingDishes.length} items aur ${missingCats.length} categories ka Hindi naam auto-fill karein?\n(Existing Hindi names touch nahi honge.)`
+      `Free offline dictionary se ${missingDishes.length} items, ${missingCats.length} categories aur ${missingCombos.length} combos ka Hindi naam auto-fill karein?\n(Existing Hindi names touch nahi honge.)`
     );
     if (!ok) return;
     setBulkHindiRunning(true);
     let updatedDishes = 0;
     let updatedCats = 0;
+    let updatedCombos = 0;
     try {
       for (const d of missingDishes) {
         const hi = translateFoodNameToHindi(d.name);
@@ -138,8 +141,18 @@ export default function MenuView({
         });
         if (res.ok) updatedCats++;
       }
+      for (const cb of missingCombos) {
+        const hi = translateFoodNameToHindi(cb.name);
+        if (!hi) continue;
+        const res = await fetch(`/api/admin/combos/${encodeURIComponent(cb.id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ name_hi: hi })
+        });
+        if (res.ok) updatedCombos++;
+      }
       if (typeof onRefreshData === 'function') await onRefreshData();
-      window.alert(`Done! ${updatedDishes} items aur ${updatedCats} categories ka Hindi naam fill ho gaya.`);
+      window.alert(`Done! ${updatedDishes} items, ${updatedCats} categories aur ${updatedCombos} combos ka Hindi naam fill ho gaya.`);
     } catch {
       window.alert('Kuch items update nahi ho sake. Please try again.');
     } finally {

@@ -487,6 +487,7 @@ async function createTables(options = {}) {
         id SERIAL PRIMARY KEY,
         restaurant_id INT REFERENCES restaurants(id) ON DELETE CASCADE,
         name VARCHAR(255) NOT NULL,
+        name_hi VARCHAR(255) DEFAULT '',
         description TEXT,
         price DECIMAL(10, 2) NOT NULL,
         image VARCHAR(1000),
@@ -496,6 +497,7 @@ async function createTables(options = {}) {
         sort_order INT DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );`,
+      `ALTER TABLE combos ADD COLUMN IF NOT EXISTS name_hi VARCHAR(255) DEFAULT '';`,
 
       `CREATE TABLE IF NOT EXISTS daily_sales_summaries (
         id SERIAL PRIMARY KEY,
@@ -1596,6 +1598,7 @@ async function createTables(options = {}) {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         restaurant_id INTEGER DEFAULT 1,
         name TEXT NOT NULL,
+        name_hi TEXT DEFAULT '',
         description TEXT,
         price REAL NOT NULL,
         image TEXT,
@@ -2371,6 +2374,10 @@ async function createTables(options = {}) {
         );
       `);
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_waiter_staff_resto ON waiter_staff(restaurant_id, is_active)");
+      try {
+        const comboCols = sqliteDb.prepare("PRAGMA table_info(combos)").all();
+        if (!comboCols.some(c => c.name === 'name_hi')) sqliteDb.exec("ALTER TABLE combos ADD COLUMN name_hi TEXT DEFAULT ''");
+      } catch { }
       try {
         const srCols = sqliteDb.prepare("PRAGMA table_info(service_requests)").all();
         if (!srCols.some(c => c.name === 'assigned_staff_name')) sqliteDb.exec("ALTER TABLE service_requests ADD COLUMN assigned_staff_name TEXT DEFAULT NULL");
