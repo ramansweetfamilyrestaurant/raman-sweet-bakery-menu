@@ -3255,7 +3255,7 @@ const handleUpdateSettings = async (req, res) => {
           req.body?.hotel_nearby_places !== undefined ? String(req.body.hotel_nearby_places || '').trim().slice(0, 300) : null,
           targetId
         ]
-      ).catch(() => {});
+      ).catch((e) => { console.error('[Settings] Hotel stay info update error:', e?.message || e); });
     }
 
     if (
@@ -3289,7 +3289,7 @@ const handleUpdateSettings = async (req, res) => {
           normalizeSocialUrl(req.body?.website_url),
           targetId
         ]
-      ).catch(() => {});
+      ).catch((e) => { console.error('[Settings] Social links update error:', e?.message || e); });
     }
 
     if (kdsAuditAction) {
