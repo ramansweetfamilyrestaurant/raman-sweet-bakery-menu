@@ -58,6 +58,7 @@ export default function PosBillingView({
   const [tableNumber, setTableNumber] = useState('1');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [orderNotes, setOrderNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash'); // 'cash' | 'upi' | 'card'
   const [deliverySlot, setDeliverySlot] = useState('now'); // 'now' | 'interval'
   const [cashTendered, setCashTendered] = useState('');
@@ -203,7 +204,7 @@ export default function PosBillingView({
 
   useEffect(() => {
     attemptIdempKeyRef.current = null;
-  }, [cart, orderType, tableNumber, paymentMethod, deliverySlot, customerName, customerPhone]);
+  }, [cart, orderType, tableNumber, paymentMethod, deliverySlot, customerName, customerPhone, orderNotes]);
 
   // Active Counter Tokens Queue (orders currently being prepared or ready for customer pickup)
   const activeTokensQueue = useMemo(() => {
@@ -570,6 +571,7 @@ export default function PosBillingView({
     setCart([]);
     setCustomerName('');
     setCustomerPhone('');
+    setOrderNotes('');
     setPaymentMethod('cash');
     setCashTendered('');
     setUpiQrDataUrl(null);
@@ -710,6 +712,7 @@ export default function PosBillingView({
         ...(it.dish.isCombo ? { type: 'combo', includes: it.dish.comboIncludes || '' } : {})
       }));
 
+      const trimmedPosNotes = String(orderNotes || '').trim().slice(0, 500);
       const selectedSpaceOpt = dineInSpaceOptions.find(opt => opt.value === tableNumber);
       const payload = {
         items: itemsPayload,
@@ -718,6 +721,7 @@ export default function PosBillingView({
         table_number: orderType === 'takeaway' ? 'Counter' : tableNumber,
         customer_name: customerName,
         customer_phone: customerPhone,
+        ...(trimmedPosNotes ? { notes: trimmedPosNotes } : {}),
         payment_method: paymentMethod,
         ...(isCinemaPos && orderType === 'dine_in' && intervalRushEnabled ? { delivery_slot: deliverySlot } : {}),
         idempotency_key: attemptIdempKeyRef.current
@@ -741,6 +745,7 @@ export default function PosBillingView({
           ...(hasPosPriceDrift ? { _priceAdjustedFrom: grandTotal, _authoritativeTotal: effectiveBillTotal } : {})
         });
         setDeliverySlot('now');
+        setOrderNotes('');
         attemptIdempKeyRef.current = null;
 
         // Notify parent state
@@ -2055,6 +2060,27 @@ export default function PosBillingView({
                 }}
               />
             </div>
+          </div>
+          <div style={{ position: 'relative', minWidth: 0, flexShrink: 0 }}>
+            <input
+              className="pos-compact-input"
+              type="text"
+              maxLength={500}
+              value={orderNotes}
+              onChange={e => setOrderNotes(e.target.value)}
+              placeholder="Kitchen / Packing note (e.g. Less sugar, Cake message)"
+              style={{
+                width: '100%',
+                padding: '6px 10px',
+                borderRadius: '8px',
+                border: '1px dashed #CBD5E1',
+                background: '#F8FAFC',
+                fontSize: '0.74rem',
+                color: '#0F172A',
+                outline: 'none',
+                boxSizing: 'border-box'
+              }}
+            />
           </div>
 
           {/* Cart Items List (Independent Scrollable Container) */}

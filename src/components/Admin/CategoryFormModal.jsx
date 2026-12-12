@@ -86,7 +86,7 @@ export default function CategoryFormModal({ category, token, onSave, onClose, re
     if (bType === 'lounge' || bType === 'club') return CATEGORY_SUGGESTIONS_BY_PROFILE.pub_bar;
     if (bType === 'food_truck' || bType === 'street_food') return CATEGORY_SUGGESTIONS_BY_PROFILE.fast_food_qsr;
     if (bType === 'sweet_bakery') return CATEGORY_SUGGESTIONS_BY_PROFILE.sweet_shop;
-    if (bType === 'ice_cream' || bType === 'juice_bar') return CATEGORY_SUGGESTIONS_BY_PROFILE.cafe;
+    if (bType === 'ice_cream_dessert' || bType === 'juice_beverage' || bType === 'ice_cream' || bType === 'juice_bar') return CATEGORY_SUGGESTIONS_BY_PROFILE.cafe;
     return CATEGORY_SUGGESTIONS_BY_PROFILE.default;
   }, [profile]);
 

@@ -53,7 +53,7 @@ import {
 import { formatOrderLabel, resolveBusinessOrderNumber } from './utils/orderNumberHelper';
 import { resolveComboMeta } from './utils/comboHelper';
 import { normalizeDishDietType } from './utils/dietHelper';
-import { getComboTerminology, isAuthoritativePureVeg } from './utils/businessTaxonomy';
+import { getComboTerminology, isAuthoritativePureVeg, resolveBusinessProfile } from './utils/businessTaxonomy';
 
 // Robust Lazy Loading with automatic retry on new production deploys
 const lazyWithRetry = (componentImport) =>
@@ -8514,24 +8514,29 @@ export default function App() {
                             <>
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                                 {(() => {
-                                  const biz = String(info?.business_type || info?.resto_type || '').toLowerCase();
-                                  const isBakeryOrSweet = ['bakery_confectionery', 'sweet_shop', 'mithai'].includes(biz);
-                                  const isBeverageOrCafe = ['cafe_coffee', 'juice_beverage', 'ice_cream', 'tea_stall'].includes(biz);
+                                  const resolvedBiz = resolveBusinessProfile(info || {}).business_type;
+                                  const isBakery = resolvedBiz === 'bakery_confectionery';
+                                  const isSweetShop = resolvedBiz === 'sweet_shop';
+                                  const isBeverageOrCafe = ['cafe', 'juice_beverage', 'ice_cream_dessert'].includes(resolvedBiz);
                                   const presetList = lang === 'hi'
                                     ? (isCinemaVenue
                                       ? ['एक्स्ट्रा बटर', 'चीज़ डिप', 'पेरी-पेरी', 'बिना बर्फ', 'गरम रखें']
-                                      : isBakeryOrSweet
-                                        ? ['गिफ्ट पैकिंग', 'कम मीठा', 'नैपकिन/चम्मच दें', 'ताज़ा पैक करें']
-                                        : isBeverageOrCafe
-                                          ? ['कम चीनी', 'कम बर्फ', 'बिना चीनी', 'अलग से पैक करें']
-                                          : ['कम तीखा', 'बिना प्याज-लहसुन', 'अतिरिक्त चटनी', 'चम्मच/कटलरी दें'])
+                                      : isBakery
+                                        ? ['केक पर नाम लिखें', 'एगलेस', 'गिफ्ट पैकिंग', 'कम मीठा', 'नैपकिन/चम्मच दें']
+                                        : isSweetShop
+                                          ? ['गिफ्ट पैकिंग', 'कम मीठा', 'नैपकिन/चम्मच दें', 'ताज़ा पैक करें']
+                                          : isBeverageOrCafe
+                                            ? ['कम चीनी', 'कम बर्फ', 'बिना चीनी', 'अलग से पैक करें']
+                                            : ['कम तीखा', 'बिना प्याज-लहसुन', 'अतिरिक्त चटनी', 'चम्मच/कटलरी दें'])
                                     : (isCinemaVenue
                                       ? ['Extra Butter', 'Cheese Dip', 'Peri-Peri', 'No Ice', 'Keep Hot']
-                                      : isBakeryOrSweet
-                                        ? ['Gift Packing', 'Less Sweet', 'Add Cutlery/Napkins', 'Pack Fresh']
-                                        : isBeverageOrCafe
-                                          ? ['Less Sugar', 'Less Ice', 'No Sugar', 'Pack Separately']
-                                          : ['Less Spicy', 'No Onion/Garlic', 'Extra Chutney', 'Send Cutlery']);
+                                      : isBakery
+                                        ? ['Message on Cake', 'Eggless', 'Gift Packing', 'Less Sweet', 'Add Cutlery/Napkins']
+                                        : isSweetShop
+                                          ? ['Gift Packing', 'Less Sweet', 'Add Cutlery/Napkins', 'Pack Fresh']
+                                          : isBeverageOrCafe
+                                            ? ['Less Sugar', 'Less Ice', 'No Sugar', 'Pack Separately']
+                                            : ['Less Spicy', 'No Onion/Garlic', 'Extra Chutney', 'Send Cutlery']);
 
                                   return presetList.map((chip) => {
                                     const currentParts = orderNotesInput
