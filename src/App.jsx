@@ -6905,7 +6905,9 @@ export default function App() {
                                           lineHeight: 1
                                         }}
                                       >
-                                        −
+                                        <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                                          <path d="M2.5 6H9.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                                        </svg>
                                       </button>
                                       <span style={{
                                         minWidth: '16px',
@@ -6938,7 +6940,9 @@ export default function App() {
                                           lineHeight: 1
                                         }}
                                       >
-                                        +
+                                        <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                                          <path d="M6 2.5V9.5M2.5 6H9.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                                        </svg>
                                       </button>
                                     </div>
                                   );
@@ -7915,7 +7919,9 @@ export default function App() {
                                       flexShrink: 0
                                     }}
                                   >
-                                    −
+                                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                                      <path d="M2.5 6H9.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                                    </svg>
                                   </button>
                                   <span style={{ fontSize: '0.86rem', fontWeight: 900, color: 'var(--text-dark)', minWidth: '22px', textAlign: 'center', lineHeight: 1 }}>
                                     {item.quantity}
@@ -7942,7 +7948,9 @@ export default function App() {
                                       flexShrink: 0
                                     }}
                                   >
-                                    +
+                                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                                      <path d="M6 2.5V9.5M2.5 6H9.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                                    </svg>
                                   </button>
                                 </div>
 

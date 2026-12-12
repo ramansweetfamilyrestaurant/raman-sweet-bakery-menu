@@ -254,14 +254,22 @@ export default function BestsellersCarousel({ dishes = [], onSelectDish, onAddTo
                             onClick={() => { triggerHaptic('light'); onUpdateCartQuantity(simpleMatch.key || simpleMatch.dish?.id, -1); }}
                             aria-label="Decrease quantity"
                             style={{ background: 'var(--bg-secondary, #F1F5F9)', color: 'var(--text-dark, #0F172A)', border: 'none', width: '20px', height: '20px', padding: 0, borderRadius: '50%', fontWeight: 900, cursor: 'pointer', fontSize: '0.78rem', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}
-                          >−</button>
+                          >
+                            <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                              <path d="M2.5 6H9.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                            </svg>
+                          </button>
                           <span style={{ minWidth: '14px', textAlign: 'center', fontSize: '0.72rem', fontWeight: 900, color: 'var(--theme-price-color, var(--primary-emerald, #10B981))' }}>{qty}</span>
                           <button
                             type="button"
                             onClick={() => { triggerHaptic('medium'); onUpdateCartQuantity(simpleMatch.key || simpleMatch.dish?.id, 1); }}
                             aria-label="Increase quantity"
                             style={{ background: 'var(--theme-btn-gradient, linear-gradient(135deg, #10B981 0%, #059669 100%))', color: 'var(--theme-btn-text, #FFFFFF)', border: 'none', width: '20px', height: '20px', padding: 0, borderRadius: '50%', fontWeight: 900, cursor: 'pointer', fontSize: '0.78rem', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}
-                          >+</button>
+                          >
+                            <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                              <path d="M6 2.5V9.5M2.5 6H9.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                            </svg>
+                          </button>
                         </div>
                       );
                     }
