@@ -13,6 +13,7 @@ import { ensureOrderColumns } from './api.js';
 import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
 import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
+import { sendPaymentSuccessEmail, sendPaymentFailedEmail } from '../services/emailService.js';
 import { publishOrderLiveEvent } from '../utils/orderLiveBus.js';
 import { dispatchRestaurantPushSafe } from '../services/pushService.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
@@ -1242,6 +1243,7 @@ export const handleCashfreeWebhook = async (req, res) => {
 
       let restoId = null;
       let postCommitCustomerOrderEvent = null;
+      let postCommitBillingEmail = null;
 
       // Handle Customer Food/Concession Cashfree PG Webhooks (tq_cust_*)
       if (isCustomerOrderWebhook) {
@@ -1594,6 +1596,13 @@ export const handleCashfreeWebhook = async (req, res) => {
                 UPDATE restaurants SET active = true, plan_expires_at = $1, mandate_status = 'active' WHERE id = $2
               `, [periodEnd, restoId]);
             }
+            postCommitBillingEmail = {
+              type: 'success',
+              restaurantId: restoId,
+              amount: payAmount || expectedPrice,
+              paymentId,
+              nextBillingDate: periodEnd
+            };
           }
         }
       }
@@ -1601,6 +1610,11 @@ export const handleCashfreeWebhook = async (req, res) => {
       else if (eventType === 'SUBSCRIPTION_PAYMENT_FAILED' || eventType === 'SUBSCRIPTION_PAYMENT_DECLINED') {
         if (restoId) {
           await txQuery("UPDATE subscriptions SET status = 'payment_failed' WHERE gateway_subscription_id = $1", [subscriptionId]);
+          postCommitBillingEmail = {
+            type: 'failed',
+            restaurantId: restoId,
+            amount: payAmount || Number(subDbRecord?.amount || 0)
+          };
         }
       }
 
@@ -1647,8 +1661,39 @@ export const handleCashfreeWebhook = async (req, res) => {
         clearSubStatusCache(restoId);
       }
 
-      return { status: 'PROCESSED', event_type: eventType, event_id: eventId, _postCommitCustomerOrderEvent: postCommitCustomerOrderEvent };
+      return { status: 'PROCESSED', event_type: eventType, event_id: eventId, _postCommitCustomerOrderEvent: postCommitCustomerOrderEvent, _postCommitBillingEmail: postCommitBillingEmail };
     });
+
+    if (result?._postCommitBillingEmail) {
+      const em = result._postCommitBillingEmail;
+      (async () => {
+        try {
+          const rRows = await query('SELECT name, owner_email, email, plan_tier FROM restaurants WHERE id = $1 LIMIT 1', [em.restaurantId]);
+          const rInfo = rRows?.[0];
+          const toEmail = rInfo?.owner_email || rInfo?.email || '';
+          if (!toEmail) return;
+          if (em.type === 'success') {
+            await sendPaymentSuccessEmail({
+              to: toEmail,
+              businessName: rInfo?.name,
+              planName: String(rInfo?.plan_tier || 'TouchQR').toUpperCase(),
+              amount: em.amount,
+              paymentId: em.paymentId,
+              nextBillingDate: em.nextBillingDate
+            });
+          } else if (em.type === 'failed') {
+            await sendPaymentFailedEmail({
+              to: toEmail,
+              businessName: rInfo?.name,
+              planName: String(rInfo?.plan_tier || 'TouchQR').toUpperCase(),
+              amount: em.amount
+            });
+          }
+        } catch (emailErr) {
+          console.warn('[EMAIL] Post-webhook dispatch warning:', emailErr?.message || emailErr);
+        }
+      })();
+    }
 
     if (result?._postCommitCustomerOrderEvent) {
       const ev = result._postCommitCustomerOrderEvent;
