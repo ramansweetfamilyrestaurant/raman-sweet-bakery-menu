@@ -1240,6 +1240,23 @@ async function createTables(options = {}) {
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );`,
       `CREATE INDEX IF NOT EXISTS idx_cinema_runners_resto ON cinema_runners(restaurant_id, is_active);`,
+      `CREATE TABLE IF NOT EXISTS hotel_staff (
+        id SERIAL PRIMARY KEY,
+        restaurant_id INT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+        name VARCHAR(100) NOT NULL,
+        pin_hash VARCHAR(255) NOT NULL,
+        role VARCHAR(30) DEFAULT 'all',
+        is_active INT DEFAULT 1,
+        auth_version INT DEFAULT 1,
+        active_device_id VARCHAR(120) DEFAULT '',
+        failed_attempts INT DEFAULT 0,
+        locked_until TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        last_seen_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_hotel_staff_resto ON hotel_staff(restaurant_id, is_active);`,
+      `ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS assigned_staff_name VARCHAR(100) DEFAULT NULL;`,
+      `ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP WITH TIME ZONE DEFAULT NULL;`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS phone VARCHAR(40);`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS restaurant_name VARCHAR(200);`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS status VARCHAR(40) DEFAULT 'new';`,
@@ -2293,6 +2310,28 @@ async function createTables(options = {}) {
         );
       `);
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_cinema_runners_resto ON cinema_runners(restaurant_id, is_active)");
+      sqliteDb.exec(`
+        CREATE TABLE IF NOT EXISTS hotel_staff (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          pin_hash TEXT NOT NULL,
+          role TEXT DEFAULT 'all',
+          is_active INTEGER DEFAULT 1,
+          auth_version INTEGER DEFAULT 1,
+          active_device_id TEXT DEFAULT '',
+          failed_attempts INTEGER DEFAULT 0,
+          locked_until TEXT DEFAULT NULL,
+          last_seen_at TEXT DEFAULT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_hotel_staff_resto ON hotel_staff(restaurant_id, is_active)");
+      try {
+        const srCols = sqliteDb.prepare("PRAGMA table_info(service_requests)").all();
+        if (!srCols.some(c => c.name === 'assigned_staff_name')) sqliteDb.exec("ALTER TABLE service_requests ADD COLUMN assigned_staff_name TEXT DEFAULT NULL");
+        if (!srCols.some(c => c.name === 'resolved_at')) sqliteDb.exec("ALTER TABLE service_requests ADD COLUMN resolved_at TEXT DEFAULT NULL");
+      } catch (e) {}
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_restaurant ON subscriptions(restaurant_id)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions(status)");
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_subscriptions_next_billing ON subscriptions(next_billing_at)");

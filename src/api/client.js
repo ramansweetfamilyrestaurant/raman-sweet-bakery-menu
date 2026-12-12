@@ -789,6 +789,53 @@ export async function checkoutHotelRoom(roomNumber, paymentMethod, token) {
   return handleResponse(res, 'Failed to check out room');
 }
 
+export async function fetchHotelStaff(token) {
+  const res = await fetch(`${API_BASE}/admin/hotel/staff`, { headers: { Authorization: `Bearer ${token}` } });
+  return handleResponse(res, 'Failed to load hotel staff');
+}
+
+export async function createHotelStaff(payload, token) {
+  const res = await fetch(`${API_BASE}/admin/hotel/staff`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload)
+  });
+  return handleResponse(res, 'Failed to create hotel staff');
+}
+
+export async function updateHotelStaff(id, payload, token) {
+  const res = await fetch(`${API_BASE}/admin/hotel/staff/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload)
+  });
+  return handleResponse(res, 'Failed to update hotel staff');
+}
+
+export async function forceLogoutHotelStaff(id, token) {
+  const res = await fetch(`${API_BASE}/admin/hotel/staff/${encodeURIComponent(id)}/logout`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to logout staff');
+}
+
+export async function forceLogoutAllHotelStaff(token) {
+  const res = await fetch(`${API_BASE}/admin/hotel/staff/logout-all`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to logout all staff');
+}
+
+export async function deleteHotelStaff(id, token) {
+  const res = await fetch(`${API_BASE}/admin/hotel/staff/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to delete hotel staff');
+}
+
 export async function verifyAdminOrderPayment(id, action, token, paymentReference = '') {
   const res = await fetch(`${API_BASE}/admin/orders/${encodeURIComponent(id)}/verify-payment`, {
     method: 'PATCH',

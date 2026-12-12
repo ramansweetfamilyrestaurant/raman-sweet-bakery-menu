@@ -1847,6 +1847,46 @@ async function reqJson(baseUrl, method, urlPath, token, body, extraHeaders = {})
     });
     assert(laundryReq.status === 200 || laundryReq.status === 201, 'POST /api/service-requests accepts Hotel laundry request');
 
+    // Hotel Staff Web App (Room Service & Housekeeping — NO maintenance/AC repair role)
+    const mkHk = await reqJson(baseUrl, 'POST', '/api/admin/hotel/staff', hotelToken, {
+      name: 'Sunita HK',
+      pin: '454545',
+      role: 'housekeeping'
+    });
+    assert(mkHk.status === 201 && mkHk.data?.staff?.id, 'POST /admin/hotel/staff creates housekeeping staff');
+    const hkId = mkHk.data.staff.id;
+
+    const hsRoster = await reqJson(baseUrl, 'GET', `/api/hotel-staff/roster?slug=${hotSlug}`);
+    assert(hsRoster.status === 200 && hsRoster.data?.staff?.some((s) => s.id === hkId && !s.pin_hash), 'GET /hotel-staff/roster exposes staff without pin_hash');
+
+    const hkAuthA = await reqJson(baseUrl, 'POST', '/api/hotel-staff/auth', null, { slug: hotSlug, staff_id: hkId, pin: '454545', device_id: 'hs-a' });
+    assert(hkAuthA.status === 200 && hkAuthA.data?.token, 'POST /hotel-staff/auth logs in Sunita on device A');
+    const hkAuthB = await reqJson(baseUrl, 'POST', '/api/hotel-staff/auth', null, { slug: hotSlug, staff_id: hkId, pin: '454545', device_id: 'hs-b' });
+    assert(hkAuthB.status === 200 && hkAuthB.data?.token, 'POST /hotel-staff/auth logs in Sunita on device B');
+    const hkDevACheck = await reqJson(baseUrl, 'GET', `/api/hotel-staff/queue?slug=${hotSlug}`, hkAuthA.data.token);
+    assert(hkDevACheck.status === 401, 'Single-device lock invalidates hotel staff device A');
+
+    const hkQueue = await reqJson(baseUrl, 'GET', `/api/hotel-staff/queue?slug=${hotSlug}`, hkAuthB.data.token);
+    assert(hkQueue.status === 200 && hkQueue.data?.orders?.length === 0 && hkQueue.data?.requests?.some((r) => r.request_type === 'laundry'), 'Housekeeping sees laundry request and no food orders');
+
+    const hkClaimFood = await reqJson(baseUrl, 'PATCH', `/api/hotel-staff/orders/${folioOrder.data.order_id}/claim?slug=${hotSlug}`, hkAuthB.data.token, {});
+    assert(hkClaimFood.status === 403, 'Housekeeping cannot claim food orders (role isolation)');
+
+    const laundryItem = hkQueue.data.requests.find((r) => r.request_type === 'laundry');
+    const hkClaimSr = await reqJson(baseUrl, 'PATCH', `/api/hotel-staff/requests/${laundryItem.id}/claim?slug=${hotSlug}`, hkAuthB.data.token, {});
+    assert(hkClaimSr.status === 200 && hkClaimSr.data?.assigned_staff_name === 'Sunita HK', 'Housekeeping claims laundry request');
+
+    const hkDoneSr = await reqJson(baseUrl, 'PATCH', `/api/hotel-staff/requests/${laundryItem.id}/done?slug=${hotSlug}`, hkAuthB.data.token, {});
+    assert(hkDoneSr.status === 200 && hkDoneSr.data?.status === 'resolved', 'Housekeeping marks laundry request resolved');
+
+    const hkLogout = await reqJson(baseUrl, 'POST', `/api/admin/hotel/staff/${hkId}/logout`, hotelToken, {});
+    assert(hkLogout.status === 200, 'POST /admin/hotel/staff/:id/logout succeeds');
+    const hkAfterLogout = await reqJson(baseUrl, 'GET', `/api/hotel-staff/queue?slug=${hotSlug}`, hkAuthB.data.token);
+    assert(hkAfterLogout.status === 401, '1-Click Force Logout immediately invalidates hotel staff token');
+
+    const delHk = await reqJson(baseUrl, 'DELETE', `/api/admin/hotel/staff/${hkId}`, hotelToken);
+    assert(delHk.status === 200, 'DELETE /admin/hotel/staff/:id removes hotel staff');
+
     console.log(`\n🎉 ALL ${results.passed}/${results.total} CINEMA & HOTELS DEEP AUDIT CHECKS PASSED!`);
     process.exit(0);
   } catch (err) {

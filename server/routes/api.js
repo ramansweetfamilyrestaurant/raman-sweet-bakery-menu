@@ -6693,6 +6693,378 @@ router.patch('/runner/orders/:id/deliver', async (req, res) => {
 });
 
 // ======================================================================
+// 🏨 HOTEL STAFF WEB APP API ENDPOINTS (Room Service & Housekeeping only)
+// ======================================================================
+
+const HOTEL_ROOM_SERVICE_REQ_TYPES = new Set(['water', 'bill', 'waiter']);
+const HOTEL_HOUSEKEEPING_REQ_TYPES = new Set(['clean', 'amenities', 'laundry']);
+
+function isHotelRequestAllowedForRole(role, reqType) {
+  const r = String(role || 'all').toLowerCase();
+  const t = String(reqType || '').trim().toLowerCase();
+  if (r === 'all') return HOTEL_ROOM_SERVICE_REQ_TYPES.has(t) || HOTEL_HOUSEKEEPING_REQ_TYPES.has(t);
+  if (r === 'room_service') return HOTEL_ROOM_SERVICE_REQ_TYPES.has(t);
+  if (r === 'housekeeping') return HOTEL_HOUSEKEEPING_REQ_TYPES.has(t);
+  return false;
+}
+
+async function verifyHotelStaffAccess(req, res) {
+  const slug = String(req.query?.slug || req.body?.slug || '').trim();
+  if (!slug) {
+    res.status(400).json({ error: 'missing_slug', message: 'Business slug is required.' });
+    return null;
+  }
+  const rows = await query('SELECT * FROM restaurants WHERE LOWER(slug) = LOWER($1) LIMIT 1', [slug]);
+  const resto = rows?.[0] || null;
+  if (!resto) {
+    res.status(404).json({ error: 'restaurant_not_found', message: 'Business not found.' });
+    return null;
+  }
+  const authHeader = String(req.headers?.authorization || '');
+  const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!rawToken) {
+    res.status(401).json({ error: 'staff_auth_required', message: 'Please sign in with your Staff PIN.' });
+    return null;
+  }
+  try {
+    const decoded = jwt.verify(rawToken, JWT_SECRET);
+    if (decoded?.role !== 'hotel_staff') {
+      res.status(403).json({ error: 'invalid_staff_role', message: 'Hotel staff token required.' });
+      return null;
+    }
+    if (Number(decoded.restaurant_id) !== Number(resto.id) || String(decoded.slug || '').toLowerCase() !== String(resto.slug || '').toLowerCase()) {
+      res.status(403).json({ error: 'staff_tenant_mismatch', message: 'Staff token does not belong to this hotel.' });
+      return null;
+    }
+    const sRows = await query('SELECT * FROM hotel_staff WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [decoded.staff_id, resto.id]);
+    const staff = sRows?.[0] || null;
+    if (!staff || Number(staff.is_active) === 0) {
+      res.status(401).json({ error: 'staff_disabled', message: 'Your staff access was disabled by Admin.' });
+      return null;
+    }
+    if (Number(staff.auth_version || 1) !== Number(decoded.auth_version || 1)) {
+      res.status(401).json({ error: 'staff_logged_out', message: 'You were signed out by Admin. Please login again.' });
+      return null;
+    }
+    if (staff.active_device_id && decoded.device_id && String(staff.active_device_id) !== String(decoded.device_id)) {
+      res.status(401).json({ error: 'staff_device_replaced', message: 'Signed out because this PIN was used on another device.' });
+      return null;
+    }
+    await query('UPDATE hotel_staff SET last_seen_at = CURRENT_TIMESTAMP WHERE id = $1', [staff.id]).catch(() => {});
+    return { resto, staff };
+  } catch {
+    res.status(401).json({ error: 'invalid_staff_token', message: 'Staff session expired. Please login again.' });
+    return null;
+  }
+}
+
+// GET /api/hotel-staff/roster?slug=...
+router.get('/hotel-staff/roster', async (req, res) => {
+  try {
+    const slug = String(req.query?.slug || '').trim();
+    if (!slug) return res.status(400).json({ error: 'missing_slug', message: 'Business slug is required.' });
+    const rows = await query('SELECT id, name, slug FROM restaurants WHERE LOWER(slug) = LOWER($1) LIMIT 1', [slug]);
+    const resto = rows?.[0] || null;
+    if (!resto) return res.status(404).json({ error: 'restaurant_not_found', message: 'Business not found.' });
+    const staff = await query(
+      `SELECT id, name, role FROM hotel_staff WHERE restaurant_id = $1 AND COALESCE(is_active, 1) = 1 ORDER BY LOWER(name) ASC`,
+      [resto.id]
+    );
+    return res.json({ success: true, restaurant_name: resto.name, staff: staff || [] });
+  } catch (err) {
+    console.error('Hotel staff roster error:', err);
+    return res.status(500).json({ error: 'Failed to load staff roster' });
+  }
+});
+
+// POST /api/hotel-staff/auth
+router.post('/hotel-staff/auth', kdsPinRateLimiter, async (req, res) => {
+  try {
+    const { slug, staff_id, name, pin, device_id } = req.body || {};
+    const cleanSlug = String(slug || '').trim();
+    if (!cleanSlug) return res.status(400).json({ error: 'missing_slug', message: 'Business slug is required.' });
+    const cleanPin = String(pin || '').trim();
+    if (!/^\d{4,6}$/.test(cleanPin)) {
+      return res.status(400).json({ error: 'invalid_pin_format', message: 'Staff PIN must be 4 to 6 numeric digits.' });
+    }
+    const rows = await query('SELECT * FROM restaurants WHERE LOWER(slug) = LOWER($1) LIMIT 1', [cleanSlug]);
+    const resto = rows?.[0] || null;
+    if (!resto) return res.status(404).json({ error: 'restaurant_not_found', message: 'Business not found.' });
+    if (Number(resto.active) === 0) {
+      return res.status(403).json({ error: 'account_suspended', message: 'Business account is currently inactive.' });
+    }
+
+    let staff = null;
+    if (staff_id && Number(staff_id) > 0) {
+      const sRows = await query('SELECT * FROM hotel_staff WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [Number(staff_id), resto.id]);
+      staff = sRows?.[0] || null;
+    } else if (name && String(name).trim()) {
+      const sRows = await query('SELECT * FROM hotel_staff WHERE restaurant_id = $1 AND LOWER(name) = LOWER($2) LIMIT 1', [resto.id, String(name).trim()]);
+      staff = sRows?.[0] || null;
+    } else {
+      return res.status(400).json({ error: 'staff_required', message: 'Select your Staff profile or enter your Name.' });
+    }
+
+    if (!staff || Number(staff.is_active) === 0) {
+      return res.status(401).json({ error: 'INVALID_STAFF', message: 'Staff profile not found or disabled by Admin.' });
+    }
+    if (staff.locked_until) {
+      const lockTime = new Date(staff.locked_until).getTime();
+      if (Number.isFinite(lockTime) && lockTime > Date.now()) {
+        const minsLeft = Math.max(1, Math.ceil((lockTime - Date.now()) / 60000));
+        return res.status(423).json({ error: 'STAFF_LOCKED', message: `Too many wrong PIN attempts. Try again in ${minsLeft} min or ask Admin to unlock.` });
+      }
+    }
+
+    const isMatch = await bcrypt.compare(cleanPin, staff.pin_hash);
+    if (!isMatch) {
+      const nextAttempts = Number(staff.failed_attempts || 0) + 1;
+      const shouldLock = nextAttempts >= 5;
+      const lockUntilIso = shouldLock ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null;
+      await query(`UPDATE hotel_staff SET failed_attempts = $1, locked_until = $2 WHERE id = $3`, [nextAttempts, lockUntilIso, staff.id]);
+      return res.status(shouldLock ? 423 : 401).json({
+        error: shouldLock ? 'STAFF_LOCKED' : 'INVALID_PIN',
+        message: shouldLock ? 'Locked for 15 minutes after 5 failed PIN attempts.' : 'Incorrect Staff PIN.'
+      });
+    }
+
+    const cleanDeviceId = String(device_id || '').trim().slice(0, 100) || `hst_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const authVer = Number(staff.auth_version || 1);
+    await query(
+      `UPDATE hotel_staff SET failed_attempts = 0, locked_until = NULL, active_device_id = $1, last_seen_at = CURRENT_TIMESTAMP WHERE id = $2`,
+      [cleanDeviceId, staff.id]
+    );
+    const token = jwt.sign(
+      {
+        role: 'hotel_staff',
+        staff_id: staff.id,
+        staff_name: staff.name,
+        department: staff.role || 'all',
+        restaurant_id: resto.id,
+        slug: resto.slug,
+        auth_version: authVer,
+        device_id: cleanDeviceId
+      },
+      JWT_SECRET,
+      { expiresIn: '12h' }
+    );
+    return res.json({
+      success: true,
+      token,
+      staff: { id: staff.id, name: staff.name, role: staff.role || 'all' },
+      restaurant: { id: resto.id, name: resto.name, slug: resto.slug }
+    });
+  } catch (err) {
+    console.error('Hotel staff auth error:', err);
+    return res.status(500).json({ error: 'Failed to authenticate staff' });
+  }
+});
+
+// POST /api/hotel-staff/logout?slug=...
+router.post('/hotel-staff/logout', async (req, res) => {
+  try {
+    const access = await verifyHotelStaffAccess(req, res);
+    if (!access) return;
+    await query(`UPDATE hotel_staff SET active_device_id = '', auth_version = COALESCE(auth_version, 1) + 1 WHERE id = $1`, [access.staff.id]);
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('Hotel staff logout error:', err);
+    return res.status(500).json({ error: 'Failed to logout' });
+  }
+});
+
+// GET /api/hotel-staff/queue?slug=...
+router.get('/hotel-staff/queue', async (req, res) => {
+  try {
+    await ensureOrderColumns();
+    const access = await verifyHotelStaffAccess(req, res);
+    if (!access) return;
+    const { resto, staff } = access;
+    const dept = String(staff.role || 'all').toLowerCase();
+
+    let orders = [];
+    if (dept === 'all' || dept === 'room_service') {
+      const oRows = await query(
+        `SELECT id, order_number, table_number, customer_name, items, notes, total_amount, grand_total_amount,
+                status, kitchen_prepared, is_settled, runner_name, payment_method, payment_status, created_at
+         FROM orders
+         WHERE restaurant_id = $1
+           AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled', 'rejected', 'served')
+           AND (payment_status IS NULL OR payment_status != 'awaiting_pg')
+         ORDER BY id ASC`,
+        [resto.id]
+      );
+      orders = (oRows || []).map((o) => {
+        let parsedItems = [];
+        try { parsedItems = typeof o.items === 'string' ? JSON.parse(o.items) : (o.items || []); } catch { parsedItems = []; }
+        return { ...o, items: Array.isArray(parsedItems) ? parsedItems : [] };
+      });
+    }
+
+    const srRows = await query(
+      `SELECT id, table_number, request_type, note, status, assigned_staff_name, created_at
+       FROM service_requests
+       WHERE restaurant_id = $1 AND LOWER(COALESCE(status, 'pending')) = 'pending'
+       ORDER BY id ASC`,
+      [resto.id]
+    ).catch(() => []);
+    const requests = (srRows || []).filter((r) => isHotelRequestAllowedForRole(dept, r.request_type));
+
+    return res.json({
+      success: true,
+      restaurant_name: resto.name,
+      currency_symbol: resto.currency_symbol || '₹',
+      staff: { id: staff.id, name: staff.name, role: dept },
+      orders,
+      requests
+    });
+  } catch (err) {
+    console.error('Hotel staff queue error:', err);
+    return res.status(500).json({ error: 'Failed to load hotel staff queue' });
+  }
+});
+
+// PATCH /api/hotel-staff/orders/:id/claim?slug=...
+router.patch('/hotel-staff/orders/:id/claim', async (req, res) => {
+  try {
+    await ensureOrderColumns();
+    const access = await verifyHotelStaffAccess(req, res);
+    if (!access) return;
+    const { resto, staff } = access;
+    if (String(staff.role || 'all').toLowerCase() === 'housekeeping') {
+      return res.status(403).json({ error: 'role_not_allowed', message: 'Housekeeping role cannot claim food orders.' });
+    }
+    const orderId = parseInt(String(req.params.id || '').trim(), 10);
+    if (!orderId || orderId <= 0) return res.status(400).json({ error: 'invalid_order_id', message: 'Valid order ID required.' });
+
+    const chk = await query('SELECT id, table_number, status, runner_name, session_id, parent_order_id FROM orders WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [orderId, resto.id]);
+    if (!chk || chk.length === 0) return res.status(404).json({ error: 'order_not_found', message: 'Order not found.' });
+    const ord = chk[0];
+    if (['completed', 'cancelled', 'rejected'].includes(String(ord.status || '').toLowerCase())) {
+      return res.status(400).json({ error: 'order_closed', message: 'Order is already closed.' });
+    }
+    const curClaimer = String(ord.runner_name || '').trim();
+    if (curClaimer && curClaimer.toLowerCase() !== staff.name.toLowerCase()) {
+      return res.status(409).json({ error: 'already_claimed', message: `Already accepted by ${curClaimer}.` });
+    }
+
+    await query(`UPDATE orders SET runner_name = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND restaurant_id = $3`, [staff.name, orderId, resto.id]);
+    publishOrderLiveEvent(resto.id, {
+      orderId: ord.id,
+      primaryOrderId: ord.parent_order_id || ord.id,
+      sessionId: ord.session_id || null,
+      tableNumber: ord.table_number || null,
+      spaceType: 'room',
+      status: ord.status || 'preparing',
+      runner_name: staff.name
+    });
+    return res.json({ success: true, id: orderId, runner_name: staff.name });
+  } catch (err) {
+    console.error('Hotel staff claim order error:', err);
+    return res.status(500).json({ error: 'Failed to claim order' });
+  }
+});
+
+// PATCH /api/hotel-staff/orders/:id/deliver?slug=...
+router.patch('/hotel-staff/orders/:id/deliver', async (req, res) => {
+  try {
+    await ensureOrderColumns();
+    const access = await verifyHotelStaffAccess(req, res);
+    if (!access) return;
+    const { resto, staff } = access;
+    if (String(staff.role || 'all').toLowerCase() === 'housekeeping') {
+      return res.status(403).json({ error: 'role_not_allowed', message: 'Housekeeping role cannot deliver food orders.' });
+    }
+    const orderId = parseInt(String(req.params.id || '').trim(), 10);
+    if (!orderId || orderId <= 0) return res.status(400).json({ error: 'invalid_order_id', message: 'Valid order ID required.' });
+
+    const rows = await query('SELECT id, table_number, status, is_settled, session_id, parent_order_id FROM orders WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [orderId, resto.id]);
+    if (!rows || rows.length === 0) return res.status(404).json({ error: 'order_not_found', message: 'Order not found.' });
+    const ord = rows[0];
+    if (['completed', 'cancelled', 'rejected'].includes(String(ord.status || '').toLowerCase())) {
+      return res.status(400).json({ error: 'order_closed', message: 'Order is already closed.' });
+    }
+    const isSettled = ord.is_settled === 1 || ord.is_settled === true || ord.is_settled === '1';
+    const nextStatus = isSettled ? 'completed' : 'served';
+    await query(
+      `UPDATE orders SET status = $1, kitchen_prepared = 1, runner_name = COALESCE(runner_name, $2), updated_at = CURRENT_TIMESTAMP WHERE id = $3 AND restaurant_id = $4`,
+      [nextStatus, staff.name, orderId, resto.id]
+    );
+    publishOrderLiveEvent(resto.id, {
+      orderId: ord.id,
+      primaryOrderId: ord.parent_order_id || ord.id,
+      sessionId: ord.session_id || null,
+      tableNumber: ord.table_number || null,
+      spaceType: 'room',
+      status: nextStatus,
+      kitchen_prepared: 1,
+      runner_name: staff.name
+    });
+    return res.json({ success: true, id: orderId, status: nextStatus, runner_name: staff.name });
+  } catch (err) {
+    console.error('Hotel staff deliver order error:', err);
+    return res.status(500).json({ error: 'Failed to mark order delivered' });
+  }
+});
+
+// PATCH /api/hotel-staff/requests/:id/claim?slug=...
+router.patch('/hotel-staff/requests/:id/claim', async (req, res) => {
+  try {
+    const access = await verifyHotelStaffAccess(req, res);
+    if (!access) return;
+    const { resto, staff } = access;
+    const reqId = parseInt(String(req.params.id || '').trim(), 10);
+    if (!reqId || reqId <= 0) return res.status(400).json({ error: 'invalid_request_id', message: 'Valid request ID required.' });
+
+    const rows = await query('SELECT id, request_type, status, assigned_staff_name FROM service_requests WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [reqId, resto.id]);
+    if (!rows || rows.length === 0) return res.status(404).json({ error: 'request_not_found', message: 'Service request not found.' });
+    const sr = rows[0];
+    if (!isHotelRequestAllowedForRole(staff.role, sr.request_type)) {
+      return res.status(403).json({ error: 'role_not_allowed', message: 'This request belongs to another department.' });
+    }
+    if (String(sr.status || '').toLowerCase() !== 'pending') {
+      return res.status(400).json({ error: 'request_closed', message: 'Request is already resolved.' });
+    }
+    const curAssignee = String(sr.assigned_staff_name || '').trim();
+    if (curAssignee && curAssignee.toLowerCase() !== staff.name.toLowerCase()) {
+      return res.status(409).json({ error: 'already_claimed', message: `Already accepted by ${curAssignee}.` });
+    }
+    await query(`UPDATE service_requests SET assigned_staff_name = $1 WHERE id = $2 AND restaurant_id = $3`, [staff.name, reqId, resto.id]);
+    return res.json({ success: true, id: reqId, assigned_staff_name: staff.name });
+  } catch (err) {
+    console.error('Hotel staff claim request error:', err);
+    return res.status(500).json({ error: 'Failed to claim request' });
+  }
+});
+
+// PATCH /api/hotel-staff/requests/:id/done?slug=...
+router.patch('/hotel-staff/requests/:id/done', async (req, res) => {
+  try {
+    const access = await verifyHotelStaffAccess(req, res);
+    if (!access) return;
+    const { resto, staff } = access;
+    const reqId = parseInt(String(req.params.id || '').trim(), 10);
+    if (!reqId || reqId <= 0) return res.status(400).json({ error: 'invalid_request_id', message: 'Valid request ID required.' });
+
+    const rows = await query('SELECT id, table_number, request_type, status FROM service_requests WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [reqId, resto.id]);
+    if (!rows || rows.length === 0) return res.status(404).json({ error: 'request_not_found', message: 'Service request not found.' });
+    const sr = rows[0];
+    if (!isHotelRequestAllowedForRole(staff.role, sr.request_type)) {
+      return res.status(403).json({ error: 'role_not_allowed', message: 'This request belongs to another department.' });
+    }
+    const nowIso = new Date().toISOString();
+    await query(
+      `UPDATE service_requests SET status = 'resolved', assigned_staff_name = COALESCE(assigned_staff_name, $1), resolved_at = $2 WHERE id = $3 AND restaurant_id = $4`,
+      [staff.name, nowIso, reqId, resto.id]
+    );
+    return res.json({ success: true, id: reqId, status: 'resolved', assigned_staff_name: staff.name });
+  } catch (err) {
+    console.error('Hotel staff complete request error:', err);
+    return res.status(500).json({ error: 'Failed to complete request' });
+  }
+});
+
+// ======================================================================
 // ✨ PUBLIC CUSTOMER AI REVIEW DRAFT (GOOGLE GEMINI + LOCAL SEO)
 // ======================================================================
 

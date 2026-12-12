@@ -98,6 +98,7 @@ const ContactSupport = lazyWithRetry(() => import('./components/Legal/ContactSup
 const OwnerLoginModal = lazyWithRetry(() => import('./components/Landing/components/OwnerLoginModal'));
 const StandaloneKdsPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneKdsPage'));
 const StandaloneRunnerPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneRunnerPage'));
+const StandaloneHotelStaffPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneHotelStaffPage'));
 const PresenceVerificationModal = lazyWithRetry(() => import('./components/PresenceVerificationModal'));
 
 // Pure URL helper functions declared at module level
@@ -164,6 +165,20 @@ export const isSlugRunnerPath = (rawPath) => {
     return !['admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support'].includes(slugCandidate);
   }
   if (parts.length === 3 && parts[0] === 'r' && parts[2] === 'runner') {
+    return true;
+  }
+  return false;
+};
+
+export const isSlugHotelStaffPath = (rawPath) => {
+  if (!rawPath) return false;
+  const cleanPath = String(rawPath).toLowerCase().replace(/\/$/, '');
+  const parts = cleanPath.split('/').filter(Boolean);
+  if (parts.length === 2 && parts[1] === 'staff') {
+    const slugCandidate = parts[0];
+    return !['admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support'].includes(slugCandidate);
+  }
+  if (parts.length === 3 && parts[0] === 'r' && parts[2] === 'staff') {
     return true;
   }
   return false;
@@ -3827,6 +3842,7 @@ export default function App() {
       // Route: /:slug/kitchen → Dedicated KDS Screen (slug required)
       const isKitchen = isSlugKitchenPath(path);
       const isRunner = isSlugRunnerPath(path);
+      const isHotelStaff = isSlugHotelStaffPath(path);
 
       // Legal & Support Routes
       const isPrivacy = path === '/privacy-policy' || path === '/privacy';
@@ -3841,6 +3857,9 @@ export default function App() {
       } else if (isRunner) {
         setView('cinema-runner');
         document.title = 'Cinema Seat Runner Dispatch';
+      } else if (isHotelStaff) {
+        setView('hotel-staff');
+        document.title = 'Hotel Staff App';
       } else if (isPrivacy) {
         setView('privacy-policy');
         document.title = 'TouchQR - Privacy Policy';
@@ -4970,6 +4989,17 @@ export default function App() {
       <ErrorBoundary>
         <Suspense fallback={<div style={{ padding: '60px 20px', textAlign: 'center', background: '#0B1120', color: '#F8FAFC', minHeight: '100dvh', boxSizing: 'border-box', fontWeight: 800 }}>🏃 Loading Runner Dispatch...</div>}>
           <StandaloneRunnerPage slug={getSlugFromUrl() || new URLSearchParams(window.location.search).get('slug') || ''} />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
+  // Dedicated Hotel Staff Web App (Room Service & Housekeeping)
+  if (view === 'hotel-staff') {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<div style={{ padding: '60px 20px', textAlign: 'center', background: '#0B1120', color: '#F8FAFC', minHeight: '100dvh', boxSizing: 'border-box', fontWeight: 800 }}>🏨 Loading Hotel Staff App...</div>}>
+          <StandaloneHotelStaffPage slug={getSlugFromUrl() || new URLSearchParams(window.location.search).get('slug') || ''} />
         </Suspense>
       </ErrorBoundary>
     );

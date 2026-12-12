@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import KdsDisplayView from './KdsDisplayView';
 import CinemaRunnerDispatch from './CinemaRunnerDispatch';
+import HotelStaffManager from './HotelStaffManager';
 import PlanLockedCard from '../components/PlanLockedCard';
 import { resolveBusinessProfile, getBusinessTerminology } from '../../../utils/businessTaxonomy';
 import { formatOrderLabel, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
@@ -2084,6 +2085,10 @@ const OrdersView = React.memo(function OrdersView({
               </select>
             </div>
           </div>
+
+          {isHotel && (
+            <HotelStaffManager restaurantSlug={restaurantInfo?.slug || ''} token={token} />
+          )}
 
           {/* ========================================================
           4. MAIN LIVE ORDER WORKSPACE (RUNNER DISPATCH OR DESKTOP HYBRID + MOBILE)
