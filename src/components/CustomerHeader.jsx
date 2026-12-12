@@ -155,7 +155,7 @@ export default function CustomerHeader({ info, lang, tableNum, spaceType, spaceL
               style={subtleGlassPillStyle}
             >
               <Globe size={11} color="rgba(255, 255, 255, 0.85)" />
-              {isHi ? 'हिंदी' : 'EN / हिंदी'}
+              {isHi ? 'EN' : 'हिंदी'}
             </button>
           )}
 
