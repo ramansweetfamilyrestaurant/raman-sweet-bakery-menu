@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Clock, Phone, MapPin, ShieldCheck, ExternalLink, Star, Store } from 'lucide-react';
 import { getRestaurantLogoUrl } from '../utils/imageHelper';
 import { triggerHaptic } from '../utils/haptics';
 import { sanitizeHttpUrl, openSafeExternalUrl, isFlagEnabled } from '../utils/customerHelpers';
 
 export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpenReviewModal }) {
+  const [copiedWifi, setCopiedWifi] = useState(false);
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -236,40 +237,152 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
           {/* Hotel Stay & Wi-Fi Info */}
           {hasHotelStayInfo && (
             <div style={{
-              background: '#EFF6FF',
+              background: 'linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 100%)',
               border: '1px solid #BFDBFE',
-              borderRadius: '14px',
-              padding: '11px 13px',
+              borderRadius: '16px',
+              padding: '13px',
               display: 'flex',
               flexDirection: 'column',
-              gap: '6px',
+              gap: '10px',
               fontSize: '0.78rem',
-              color: '#1E3A8A',
-              fontWeight: 600
+              color: '#1E3A8A'
             }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#1D4ED8' }}>
-                {lang === 'hi' ? 'होटल ठहरने की जानकारी' : 'Hotel Stay Information'}
+              <div style={{ fontSize: '0.70rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#1D4ED8' }}>
+                🏨 {lang === 'hi' ? 'होटल ठहरने की जानकारी' : 'Hotel Stay Information'}
               </div>
-              {info?.hotel_wifi_ssid && (
-                <div>📶 Wi-Fi: <strong>{info.hotel_wifi_ssid}</strong>{info?.hotel_wifi_password ? ` • Pass: ${info.hotel_wifi_password}` : ''}</div>
+
+              {(info?.hotel_wifi_ssid || info?.hotel_wifi_password) && (
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  background: '#FFFFFF',
+                  border: '1px solid #DBEAFE',
+                  borderRadius: '12px',
+                  padding: '9px 11px'
+                }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.67rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.35px' }}>
+                      📶 Guest Wi-Fi
+                    </div>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A', overflowWrap: 'anywhere' }}>
+                      {info?.hotel_wifi_ssid || 'Wi-Fi'}
+                    </div>
+                    {info?.hotel_wifi_password && (
+                      <div style={{ fontSize: '0.73rem', fontWeight: 700, color: '#1D4ED8', marginTop: '1px', overflowWrap: 'anywhere' }}>
+                        Pass: {info.hotel_wifi_password}
+                      </div>
+                    )}
+                  </div>
+                  {info?.hotel_wifi_password && (
+                    <button
+                      type="button"
+                      className="tq-tap"
+                      onClick={async () => {
+                        triggerHaptic('light');
+                        try { await navigator.clipboard.writeText(info.hotel_wifi_password); } catch {}
+                        setCopiedWifi(true);
+                        setTimeout(() => setCopiedWifi(false), 2000);
+                      }}
+                      style={{
+                        flexShrink: 0,
+                        padding: '6px 11px',
+                        borderRadius: '999px',
+                        border: copiedWifi ? '1px solid #86EFAC' : '1px solid #93C5FD',
+                        background: copiedWifi ? '#DCFCE7' : '#EFF6FF',
+                        color: copiedWifi ? '#166534' : '#1D4ED8',
+                        fontSize: '0.71rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {copiedWifi ? (lang === 'hi' ? 'कॉपी ✓' : 'Copied ✓') : (lang === 'hi' ? 'कॉपी करें' : 'Copy')}
+                    </button>
+                  )}
+                </div>
               )}
-              {info?.hotel_reception_phone && (
-                <div>📞 {lang === 'hi' ? 'रिसेप्शन:' : 'Reception:'} <strong>{info.hotel_reception_phone}</strong></div>
+
+              {(info?.hotel_checkin_time || info?.hotel_checkout_time) && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
+                  {info?.hotel_checkin_time && (
+                    <div style={{ background: '#FFFFFF', border: '1px solid #DBEAFE', borderRadius: '11px', padding: '8px 10px' }}>
+                      <div style={{ fontSize: '0.65rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
+                        🛎️ {lang === 'hi' ? 'चेक-इन' : 'Check-in'}
+                      </div>
+                      <div style={{ fontSize: '0.80rem', fontWeight: 800, color: '#0F172A', marginTop: '2px' }}>
+                        {info.hotel_checkin_time}
+                      </div>
+                    </div>
+                  )}
+                  {info?.hotel_checkout_time && (
+                    <div style={{ background: '#FFFFFF', border: '1px solid #DBEAFE', borderRadius: '11px', padding: '8px 10px' }}>
+                      <div style={{ fontSize: '0.65rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
+                        🏨 {lang === 'hi' ? 'चेक-आउट' : 'Check-out'}
+                      </div>
+                      <div style={{ fontSize: '0.80rem', fontWeight: 800, color: '#0F172A', marginTop: '2px' }}>
+                        {info.hotel_checkout_time}
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
-              {info?.hotel_breakfast_hours && (
-                <div>🍳 {lang === 'hi' ? 'नाश्ता:' : 'Breakfast:'} <strong>{info.hotel_breakfast_hours}</strong></div>
-              )}
-              {info?.hotel_checkin_time && (
-                <div>🛎️ {lang === 'hi' ? 'चेक-इन:' : 'Check-in:'} <strong>{info.hotel_checkin_time}</strong></div>
-              )}
-              {info?.hotel_checkout_time && (
-                <div>🏨 {lang === 'hi' ? 'चेक-आउट:' : 'Check-out:'} <strong>{info.hotel_checkout_time}</strong></div>
-              )}
-              {info?.hotel_facilities_hours && (
-                <div>🏊 {lang === 'hi' ? 'सुविधाएं:' : 'Facilities:'} <strong>{info.hotel_facilities_hours}</strong></div>
-              )}
-              {info?.hotel_nearby_places && (
-                <div>🗺️ {lang === 'hi' ? 'नज़दीक:' : 'Nearby:'} <strong>{info.hotel_nearby_places}</strong></div>
+
+              {(info?.hotel_reception_phone || info?.hotel_breakfast_hours || info?.hotel_facilities_hours || info?.hotel_nearby_places) && (
+                <div style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #DBEAFE',
+                  borderRadius: '12px',
+                  padding: '4px 11px',
+                  display: 'flex',
+                  flexDirection: 'column'
+                }}>
+                  {info?.hotel_reception_phone && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '7px 0', borderBottom: (info?.hotel_breakfast_hours || info?.hotel_facilities_hours || info?.hotel_nearby_places) ? '1px solid #F1F5F9' : 'none' }}>
+                      <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>
+                        📞 {lang === 'hi' ? 'रिसेप्शन' : 'Reception'}
+                      </span>
+                      <a
+                        href={`tel:${String(info.hotel_reception_phone).replace(/[^\d+]/g, '') || info.hotel_reception_phone}`}
+                        onClick={() => triggerHaptic('light')}
+                        style={{ fontSize: '0.78rem', fontWeight: 800, color: '#1D4ED8', textDecoration: 'none', textAlign: 'right', overflowWrap: 'anywhere' }}
+                      >
+                        {info.hotel_reception_phone}
+                      </a>
+                    </div>
+                  )}
+                  {info?.hotel_breakfast_hours && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '7px 0', borderBottom: (info?.hotel_facilities_hours || info?.hotel_nearby_places) ? '1px solid #F1F5F9' : 'none' }}>
+                      <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>
+                        🍳 {lang === 'hi' ? 'नाश्ता' : 'Breakfast'}
+                      </span>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A', textAlign: 'right', overflowWrap: 'anywhere' }}>
+                        {info.hotel_breakfast_hours}
+                      </span>
+                    </div>
+                  )}
+                  {info?.hotel_facilities_hours && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', padding: '7px 0', borderBottom: info?.hotel_nearby_places ? '1px solid #F1F5F9' : 'none' }}>
+                      <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>
+                        🏊 {lang === 'hi' ? 'सुविधाएं' : 'Facilities'}
+                      </span>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A', textAlign: 'right', overflowWrap: 'anywhere' }}>
+                        {info.hotel_facilities_hours}
+                      </span>
+                    </div>
+                  )}
+                  {info?.hotel_nearby_places && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', padding: '7px 0' }}>
+                      <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>
+                        🗺️ {lang === 'hi' ? 'नज़दीक' : 'Nearby'}
+                      </span>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A', textAlign: 'right', overflowWrap: 'anywhere' }}>
+                        {info.hotel_nearby_places}
+                      </span>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -296,22 +409,23 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
             const ig = safeUrl(info?.instagram_url);
             const fb = safeUrl(info?.facebook_url);
             const web = safeUrl(info?.website_url);
+            const isYoutube = /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(web);
             if (!ig && !fb && !web) return null;
             return (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
                 {ig && (
-                  <a href={ig} target="_blank" rel="noopener noreferrer" style={{ padding: '7px 12px', borderRadius: '999px', border: '1px solid var(--border-light, #E2E8F0)', background: 'var(--bg-secondary, #F8FAFC)', color: '#C13584', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
+                  <a href={ig} target="_blank" rel="noopener noreferrer" className="tq-tap" style={{ padding: '7px 13px', borderRadius: '999px', border: '1px solid #F5D0FE', background: '#FDF4FF', color: '#C13584', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
                     Instagram ↗
                   </a>
                 )}
                 {fb && (
-                  <a href={fb} target="_blank" rel="noopener noreferrer" style={{ padding: '7px 12px', borderRadius: '999px', border: '1px solid var(--border-light, #E2E8F0)', background: 'var(--bg-secondary, #F8FAFC)', color: '#1877F2', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
+                  <a href={fb} target="_blank" rel="noopener noreferrer" className="tq-tap" style={{ padding: '7px 13px', borderRadius: '999px', border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#1877F2', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
                     Facebook ↗
                   </a>
                 )}
                 {web && (
-                  <a href={web} target="_blank" rel="noopener noreferrer" style={{ padding: '7px 12px', borderRadius: '999px', border: '1px solid var(--border-light, #E2E8F0)', background: 'var(--bg-secondary, #F8FAFC)', color: 'var(--text-dark, #0F172A)', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
-                    Website ↗
+                  <a href={web} target="_blank" rel="noopener noreferrer" className="tq-tap" style={{ padding: '7px 13px', borderRadius: '999px', border: isYoutube ? '1px solid #FECACA' : '1px solid var(--border-light, #E2E8F0)', background: isYoutube ? '#FEF2F2' : 'var(--bg-secondary, #F8FAFC)', color: isYoutube ? '#DC2626' : 'var(--text-dark, #0F172A)', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
+                    {isYoutube ? 'YouTube ↗' : 'Website ↗'}
                   </a>
                 )}
               </div>
