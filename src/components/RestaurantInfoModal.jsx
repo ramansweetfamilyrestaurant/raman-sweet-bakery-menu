@@ -108,7 +108,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
         <div style={{
           background: 'var(--header-gradient, linear-gradient(135deg, #0A2315 0%, #123722 100%))',
           color: '#FFFFFF',
-          padding: '16px 18px',
+          padding: '12px 15px',
           flexShrink: 0,
           position: 'relative'
         }}>
@@ -118,13 +118,13 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
             aria-label={lang === 'hi' ? 'बंद करें' : 'Close modal'}
             style={{
               position: 'absolute',
-              top: '11px',
-              right: '11px',
+              top: '10px',
+              right: '10px',
               background: 'rgba(255, 255, 255, 0.16)',
               color: '#FFFFFF',
               borderRadius: '50%',
-              width: '38px',
-              height: '38px',
+              width: '32px',
+              height: '32px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -132,21 +132,21 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
               cursor: 'pointer'
             }}
           >
-            <X size={16} />
+            <X size={15} />
           </button>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', paddingRight: '40px', minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingRight: '36px', minWidth: 0 }}>
             <img
               src={getRestaurantLogoUrl(info?.logo)}
               alt={info?.name || 'Logo'}
               onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/default-logo.webp'; }}
-              style={{ width: '44px', height: '44px', borderRadius: '50%', border: '2px solid var(--gold-bright, #D4AF37)', background: 'rgba(0, 0, 0, 0.22)', objectFit: 'cover', flexShrink: 0 }}
+              style={{ width: '40px', height: '40px', borderRadius: '50%', border: '2px solid var(--gold-bright, #D4AF37)', background: 'rgba(0, 0, 0, 0.22)', objectFit: 'cover', flexShrink: 0 }}
             />
             <div style={{ minWidth: 0, flex: 1 }}>
-              <h3 style={{ fontSize: '1.08rem', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.25, margin: 0, textTransform: 'capitalize', overflowWrap: 'break-word' }}>
+              <h3 style={{ fontSize: '1.0rem', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.2, margin: 0, textTransform: 'capitalize', overflowWrap: 'break-word' }}>
                 {info?.name || (lang === 'hi' ? 'डिजिटल मेन्यू' : 'Digital Menu')}
               </h3>
-              <span style={{ fontSize: '0.72rem', color: '#4ADE80', fontWeight: 700, display: 'block', marginTop: '2px', overflowWrap: 'break-word' }}>
+              <span style={{ fontSize: '0.70rem', color: '#4ADE80', fontWeight: 700, display: 'block', marginTop: '1px', overflowWrap: 'break-word' }}>
                 {info?.badge || info?.tagline || (lang === 'hi' ? 'डिजिटल मेन्यू और ऑर्डरिंग' : 'Digital Menu & Ordering')}
               </span>
             </div>
@@ -154,83 +154,79 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
         </div>
 
         {/* Content Body */}
-        <div style={{ padding: '16px', overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ padding: '11px 13px', overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {/* FSSAI Certified Banner - Only when FSSAI license number is configured */}
           {fssaiText && (
             <div style={{
               background: '#ECFDF5',
               border: '1px solid #A7F3D0',
-              borderRadius: '14px',
-              padding: '10px 13px',
+              borderRadius: '11px',
+              padding: '7px 11px',
               display: 'flex',
               alignItems: 'center',
-              gap: '10px'
+              justifyContent: 'space-between',
+              gap: '8px'
             }}>
-              <ShieldCheck size={22} color="#16A34A" style={{ flexShrink: 0 }} />
-              <div style={{ minWidth: 0 }}>
-                <h4 style={{ fontSize: '0.80rem', fontWeight: 800, color: '#16A34A', margin: '0 0 1px 0' }}>
-                  {lang === 'hi'
-                    ? (info?.badge ? `FSSAI प्रमाणित • ${info.badge}` : 'FSSAI प्रमाणित आउटलेट')
-                    : (info?.badge ? `FSSAI Certified ${info.badge}` : 'FSSAI Certified')}
-                </h4>
-                <p style={{ fontSize: '0.73rem', color: '#15803D', margin: 0, fontWeight: 600 }}>
-                  {lang === 'hi' ? 'लाइसेंस नंबर:' : 'Lic No:'} {fssaiText}
-                </p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
+                <ShieldCheck size={17} color="#16A34A" style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#16A34A', whiteSpace: 'nowrap' }}>
+                  {lang === 'hi' ? 'FSSAI प्रमाणित' : 'FSSAI Certified'}
+                </span>
               </div>
+              <span style={{ fontSize: '0.70rem', color: '#15803D', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                {lang === 'hi' ? 'लाइसेंस:' : 'Lic:'} {fssaiText}
+              </span>
             </div>
           )}
 
-          {/* Opening Hours Row */}
-          {openingHoursText && (
-            <div style={infoRowStyle}>
-              <div style={iconWrapStyle}>
-                <Clock size={16} />
-              </div>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted, #64748B)', textTransform: 'uppercase', letterSpacing: '0.4px', display: 'block', marginBottom: '2px' }}>
-                  {lang === 'hi' ? 'खुलने का समय' : 'Opening Hours'}
-                </span>
-                <p style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-dark)', margin: 0, lineHeight: 1.4 }}>
-                  {openingHoursText}
-                </p>
-              </div>
-            </div>
-          )}
+          {/* Compact Combined Outlet Info Card */}
+          {(openingHoursText || phoneText || addressText) && (
+            <div style={{
+              background: 'var(--bg-secondary, #F8FAFC)',
+              border: '1px solid var(--theme-card-border, var(--border-light, #E2E8F0))',
+              borderRadius: '12px',
+              padding: '2px 11px',
+              display: 'flex',
+              flexDirection: 'column'
+            }}>
+              {openingHoursText && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '5px 0', borderBottom: (phoneText || addressText) ? '1px solid var(--border-light, #E2E8F0)' : 'none' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted, #64748B)', whiteSpace: 'nowrap' }}>
+                    <Clock size={14} style={{ color: 'var(--theme-price-color, var(--primary-emerald))' }} />
+                    {lang === 'hi' ? 'समय' : 'Hours'}
+                  </span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-dark)', textAlign: 'right' }}>
+                    {openingHoursText}
+                  </span>
+                </div>
+              )}
 
-          {/* Contact Phone Row */}
-          {phoneText && (
-            <div style={infoRowStyle}>
-              <div style={iconWrapStyle}>
-                <Phone size={16} />
-              </div>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted, #64748B)', textTransform: 'uppercase', letterSpacing: '0.4px', display: 'block', marginBottom: '2px' }}>
-                  {lang === 'hi' ? 'संपर्क नंबर' : 'Contact & Inquiries'}
-                </span>
-                <a
-                  href={`tel:${phoneText}`}
-                  style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--theme-price-color, var(--primary-emerald))', textDecoration: 'none' }}
-                >
-                  {phoneText}
-                </a>
-              </div>
-            </div>
-          )}
+              {phoneText && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '5px 0', borderBottom: addressText ? '1px solid var(--border-light, #E2E8F0)' : 'none' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted, #64748B)', whiteSpace: 'nowrap' }}>
+                    <Phone size={14} style={{ color: 'var(--theme-price-color, var(--primary-emerald))' }} />
+                    {lang === 'hi' ? 'संपर्क' : 'Phone'}
+                  </span>
+                  <a
+                    href={`tel:${phoneText}`}
+                    style={{ fontSize: '0.80rem', fontWeight: 800, color: 'var(--theme-price-color, var(--primary-emerald))', textDecoration: 'none', textAlign: 'right' }}
+                  >
+                    {phoneText}
+                  </a>
+                </div>
+              )}
 
-          {/* Address Row */}
-          {addressText && (
-            <div style={infoRowStyle}>
-              <div style={iconWrapStyle}>
-                <MapPin size={16} />
-              </div>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted, #64748B)', textTransform: 'uppercase', letterSpacing: '0.4px', display: 'block', marginBottom: '2px' }}>
-                  {lang === 'hi' ? 'आउटलेट का पता' : 'Outlet Address'}
-                </span>
-                <p style={{ fontSize: '0.83rem', fontWeight: 600, color: 'var(--text-dark)', margin: 0, lineHeight: 1.45, overflowWrap: 'break-word' }}>
-                  {addressText}
-                </p>
-              </div>
+              {addressText && (
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', padding: '5px 0' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted, #64748B)', whiteSpace: 'nowrap', marginTop: '1px' }}>
+                    <MapPin size={14} style={{ color: 'var(--theme-price-color, var(--primary-emerald))' }} />
+                    {lang === 'hi' ? 'पता' : 'Address'}
+                  </span>
+                  <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-dark)', textAlign: 'right', lineHeight: 1.35, overflowWrap: 'break-word' }}>
+                    {addressText}
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
@@ -239,12 +235,12 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
             <div style={{
               background: 'linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 100%)',
               border: '1px solid #BFDBFE',
-              borderRadius: '16px',
-              padding: '13px',
+              borderRadius: '13px',
+              padding: '9px 10px',
               display: 'flex',
               flexDirection: 'column',
-              gap: '10px',
-              fontSize: '0.78rem',
+              gap: '7px',
+              fontSize: '0.75rem',
               color: '#1E3A8A'
             }}>
               <div style={{ fontSize: '0.70rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#1D4ED8' }}>
@@ -260,7 +256,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                   background: '#FFFFFF',
                   border: '1px solid #DBEAFE',
                   borderRadius: '12px',
-                  padding: '9px 11px'
+                  padding: '7px 10px'
                 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: '0.67rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.35px' }}>
@@ -355,12 +351,12 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                   background: '#FFFFFF',
                   border: '1px solid #DBEAFE',
                   borderRadius: '12px',
-                  padding: '4px 11px',
+                  padding: '2px 10px',
                   display: 'flex',
                   flexDirection: 'column'
                 }}>
                   {info?.hotel_reception_phone && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '7px 0', borderBottom: (info?.hotel_breakfast_hours || info?.hotel_facilities_hours || info?.hotel_nearby_places) ? '1px solid #F1F5F9' : 'none' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '5px 0', borderBottom: (info?.hotel_breakfast_hours || info?.hotel_facilities_hours || info?.hotel_nearby_places) ? '1px solid #F1F5F9' : 'none' }}>
                       <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>
                         📞 {lang === 'hi' ? 'रिसेप्शन' : 'Reception'}
                       </span>
@@ -385,7 +381,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                     </div>
                   )}
                   {info?.hotel_breakfast_hours && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '7px 0', borderBottom: (info?.hotel_facilities_hours || info?.hotel_nearby_places) ? '1px solid #F1F5F9' : 'none' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '5px 0', borderBottom: (info?.hotel_facilities_hours || info?.hotel_nearby_places) ? '1px solid #F1F5F9' : 'none' }}>
                       <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>
                         🍳 {lang === 'hi' ? 'नाश्ता' : 'Breakfast'}
                       </span>
@@ -395,7 +391,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                     </div>
                   )}
                   {info?.hotel_facilities_hours && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', padding: '7px 0', borderBottom: info?.hotel_nearby_places ? '1px solid #F1F5F9' : 'none' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', padding: '5px 0', borderBottom: info?.hotel_nearby_places ? '1px solid #F1F5F9' : 'none' }}>
                       <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>
                         🏊 {lang === 'hi' ? 'सुविधाएं' : 'Facilities'}
                       </span>
@@ -405,7 +401,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                     </div>
                   )}
                   {info?.hotel_nearby_places && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', padding: '7px 0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', padding: '5px 0' }}>
                       <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>
                         🗺️ {lang === 'hi' ? 'नज़दीक' : 'Nearby'}
                       </span>
@@ -444,19 +440,19 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
             const isYoutube = /^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(web);
             if (!ig && !fb && !web) return null;
             return (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '2px', justifyContent: 'center' }}>
                 {ig && (
-                  <a href={ig} target="_blank" rel="noopener noreferrer" className="tq-tap" style={{ padding: '7px 13px', borderRadius: '999px', border: '1px solid #F5D0FE', background: '#FDF4FF', color: '#C13584', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
+                  <a href={ig} target="_blank" rel="noopener noreferrer" className="tq-tap" style={{ padding: '5px 11px', borderRadius: '999px', border: '1px solid #F5D0FE', background: '#FDF4FF', color: '#C13584', fontSize: '0.72rem', fontWeight: 800, textDecoration: 'none' }}>
                     Instagram ↗
                   </a>
                 )}
                 {fb && (
-                  <a href={fb} target="_blank" rel="noopener noreferrer" className="tq-tap" style={{ padding: '7px 13px', borderRadius: '999px', border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#1877F2', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
+                  <a href={fb} target="_blank" rel="noopener noreferrer" className="tq-tap" style={{ padding: '5px 11px', borderRadius: '999px', border: '1px solid #BFDBFE', background: '#EFF6FF', color: '#1877F2', fontSize: '0.72rem', fontWeight: 800, textDecoration: 'none' }}>
                     Facebook ↗
                   </a>
                 )}
                 {web && (
-                  <a href={web} target="_blank" rel="noopener noreferrer" className="tq-tap" style={{ padding: '7px 13px', borderRadius: '999px', border: isYoutube ? '1px solid #FECACA' : '1px solid var(--border-light, #E2E8F0)', background: isYoutube ? '#FEF2F2' : 'var(--bg-secondary, #F8FAFC)', color: isYoutube ? '#DC2626' : 'var(--text-dark, #0F172A)', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
+                  <a href={web} target="_blank" rel="noopener noreferrer" className="tq-tap" style={{ padding: '5px 11px', borderRadius: '999px', border: isYoutube ? '1px solid #FECACA' : '1px solid var(--border-light, #E2E8F0)', background: isYoutube ? '#FEF2F2' : 'var(--bg-secondary, #F8FAFC)', color: isYoutube ? '#DC2626' : 'var(--text-dark, #0F172A)', fontSize: '0.72rem', fontWeight: 800, textDecoration: 'none' }}>
                     {isYoutube ? 'YouTube ↗' : 'Website ↗'}
                   </a>
                 )}
@@ -472,11 +468,11 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
           if (!phoneText && !waHref && !safeMapsUrl && !hasReviewsBtn) return null;
           return (
           <div style={{
-            padding: '12px 16px calc(14px + env(safe-area-inset-bottom, 0px))',
+            padding: '9px 12px calc(11px + env(safe-area-inset-bottom, 0px))',
             borderTop: '1px solid var(--border-light, #E2E8F0)',
             background: 'var(--theme-modal-bg, #FFFFFF)',
             display: 'flex',
-            gap: '8px',
+            gap: '6px',
             flexWrap: 'wrap',
             flexShrink: 0
           }}>
