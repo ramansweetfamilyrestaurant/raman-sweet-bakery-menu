@@ -35,7 +35,8 @@ export default function Features() {
     {
       icon: <BarChart3 size={24} />,
       title: 'Business Sales Analytics',
-      desc: 'Track daily revenue, top-selling items, peak hours, runner dispatch breakdowns, and export CSV/Excel reports anytime.'
+      desc: 'Track daily revenue, top-selling items, peak hours, runner dispatch breakdowns, and export CSV/Excel reports anytime.',
+      wide: true
     }
   ];
 
@@ -54,7 +55,7 @@ export default function Features() {
 
         <div className={`km-bento-grid ${showAllMobile ? 'expanded-mobile' : 'collapsed-mobile'}`}>
           {featureList.map((item, index) => (
-            <div key={index} className={`km-bento-card ${item.featured ? 'km-bento-featured' : ''} ${index >= 4 ? 'mobile-hidden-card' : ''}`}>
+            <div key={index} className={`km-bento-card ${item.featured ? 'km-bento-featured' : ''} ${item.wide ? 'km-bento-wide' : ''} ${index >= 4 ? 'mobile-hidden-card' : ''}`}>
               <div className="km-bento-icon">
                 {item.icon}
               </div>

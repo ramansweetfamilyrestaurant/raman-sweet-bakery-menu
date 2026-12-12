@@ -2138,6 +2138,21 @@
   color: #F8FAFC;
 }
 
+.km-bento-wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 20px;
+}
+
+@media (max-width: 640px) {
+  .km-bento-wide {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+}
+
 .km-bento-icon {
   width: 46px;
   height: 46px;
