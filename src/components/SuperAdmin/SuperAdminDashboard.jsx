@@ -1708,6 +1708,20 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                             ? `🖥️ ${r.total_tables ?? 0} counters`
                             : `🍽️ ${r.total_tables ?? 0} tables`}
                     </span>
+
+                    <span style={{
+                      background: (r.counter_ordering_enabled === 1 || r.counter_ordering_enabled === true || r.counter_ordering_enabled === '1' || String(r.counter_ordering_enabled || '').toLowerCase() === 'true') ? '#DCFCE7' : '#F1F5F9',
+                      color: (r.counter_ordering_enabled === 1 || r.counter_ordering_enabled === true || r.counter_ordering_enabled === '1' || String(r.counter_ordering_enabled || '').toLowerCase() === 'true') ? '#166534' : '#64748B',
+                      border: (r.counter_ordering_enabled === 1 || r.counter_ordering_enabled === true || r.counter_ordering_enabled === '1' || String(r.counter_ordering_enabled || '').toLowerCase() === 'true') ? '1px solid #86EFAC' : '1px solid #E2E8F0',
+                      padding: '2px 7px',
+                      borderRadius: '6px',
+                      fontSize: '0.66rem',
+                      fontWeight: 800
+                    }}>
+                      {(r.counter_ordering_enabled === 1 || r.counter_ordering_enabled === true || r.counter_ordering_enabled === '1' || String(r.counter_ordering_enabled || '').toLowerCase() === 'true')
+                        ? '⚡ Counter QR: ON'
+                        : '🔒 Counter QR: OFF'}
+                    </span>
                   </div>
 
                   {/* 3. Owner Contact Compact Box */}
