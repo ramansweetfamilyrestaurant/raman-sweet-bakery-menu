@@ -986,6 +986,7 @@ export default function App() {
     triggerHaptic('light');
     setCartItems([]);
     setOrderNotesInput('');
+    setHotelScheduleSlot('');
     setShowCartNotes(false);
     setDeliverySlotChoice('now');
     setCinemaPaymentChoice('auto');
@@ -2877,6 +2878,7 @@ export default function App() {
         setCartItems(prev => subtractSubmittedItems(prev, submittedItems));
       }
       setOrderNotesInput('');
+    setHotelScheduleSlot('');
       setDeliverySlotChoice('now');
       setUpiPrepaidRefInput('');
       setUpiPrepaidConfirmed(false);
@@ -3183,6 +3185,7 @@ export default function App() {
       }
       setCartItems(prev => subtractSubmittedItems(prev, itemsPayload));
       setOrderNotesInput('');
+    setHotelScheduleSlot('');
       setDeliverySlotChoice('now');
       setUpiPrepaidRefInput('');
       setUpiPrepaidConfirmed(false);
@@ -3423,6 +3426,7 @@ export default function App() {
       }
       setCartItems(prev => subtractSubmittedItems(prev, payload.items));
       setOrderNotesInput('');
+    setHotelScheduleSlot('');
       setDeliverySlotChoice('now');
       setUpiPrepaidRefInput('');
       setUpiPrepaidConfirmed(false);
@@ -9244,6 +9248,7 @@ export default function App() {
               }));
               setCartItems(prev => subtractSubmittedItems(prev, closingOrder._submittedItems));
               setOrderNotesInput('');
+    setHotelScheduleSlot('');
               setDeliverySlotChoice('now');
               setShowCartDrawer(false);
               setShowRunningOrderModal(true);

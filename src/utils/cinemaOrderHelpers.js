@@ -129,5 +129,9 @@ export function getOrderPaymentBadge(order) {
     return { code: 'pay_at_seat', label: '🟡 PAY AT SEAT', bg: '#FEF3C7', color: '#92400E', border: '#FDE68A' };
   }
 
+  if (pMethod === 'room_folio') {
+    return { code: 'room_folio', label: '🏨 ROOM BILL', bg: '#EFF6FF', color: '#1D4ED8', border: '#BFDBFE' };
+  }
+
   return null;
 }

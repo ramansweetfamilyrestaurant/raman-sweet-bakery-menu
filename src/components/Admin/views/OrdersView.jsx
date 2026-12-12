@@ -39,6 +39,22 @@ import { isIntervalOrder, getOrderPaymentBadge, parseCinemaSeatLocation } from '
 import { triggerBillAction, safeParseModifiers, safeParseItems, calculateBillDetails } from '../../../utils/billingHelper';
 import { getCurrencySymbol, formatPriceNumber } from '../../../utils/currencyHelper';
 
+const formatServiceRequestLabel = (rawType) => {
+  const t = String(rawType || '').trim().toLowerCase();
+  const map = {
+    water: '💧 Drinking Water',
+    bill: '🧾 Bill / Room Folio',
+    clean: '🧹 Housekeeping',
+    amenities: '🪥 Towels & Toiletries',
+    laundry: '👔 Laundry Pickup',
+    maintenance: '🔧 Room Maintenance',
+    cab: '🚕 Cab / Travel Desk',
+    waiter: '🛎️ Staff Attendant',
+    presence_verification: '🛡️ Presence Verification'
+  };
+  return map[t] || (rawType || 'Service Call');
+};
+
 const timeTickerSubscribers = new Set();
 let timeTickerIntervalId = null;
 
@@ -3612,7 +3628,7 @@ const OrdersView = React.memo(function OrdersView({
                       {isCall && space.serviceRequest && (
                         <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '10px', border: '1px solid #FCD34D', marginTop: '6px' }}>
                           <strong style={{ fontSize: '0.74rem', color: '#B45309', display: 'block', overflowWrap: 'anywhere' }}>
-                            {space.serviceRequest.request_type || 'Service Call'}
+                            {formatServiceRequestLabel(space.serviceRequest.request_type)}
                           </strong>
                           {space.serviceRequest.note && (
                             <span style={{ fontSize: '0.66rem', color: '#64748B', fontStyle: 'italic', display: 'block', marginTop: '2px', overflowWrap: 'anywhere' }}>
@@ -4145,7 +4161,7 @@ const OrdersView = React.memo(function OrdersView({
 
                       <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: '10px', border: '1px solid #FDE68A' }}>
                         <strong style={{ fontSize: '0.80rem', color: '#B45309', display: 'block', overflowWrap: 'anywhere' }}>
-                          {req.request_type || 'Assistance Needed'}
+                          {formatServiceRequestLabel(req.request_type)}
                         </strong>
                         {req.note && (
                           <span style={{ fontSize: '0.72rem', color: '#64748B', fontStyle: 'italic', display: 'block', marginTop: '2px', overflowWrap: 'anywhere' }}>
