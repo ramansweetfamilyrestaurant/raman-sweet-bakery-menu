@@ -88,11 +88,11 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
       badge: '🏨 BASIC',
       description: 'In-Room digital menu viewing & hotel amenity service showcase.',
       features: [
-        'In-Room Digital QR Menu & Directory',
+        'In-Room Digital QR Menu & Stay Info (Wi-Fi, Check-in/out)',
         'Capacity: Up to 20 Guest Rooms',
-        'Hotel Amenities & Room Service Info',
-        'Multi-Language Guest Support',
-        '⭐ TripAdvisor / Google Reviews Booster'
+        'Hotel Amenities, Laundry & Room Service Info',
+        'Multi-Language Guest Support (EN + HI)',
+        '⭐ Google Reviews + 1–3★ Private Feedback Shield'
       ],
       popular: false
     },
@@ -108,9 +108,9 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
       features: [
         'Everything in Hotel Basic',
         'Capacity: Up to 60 Guest Rooms',
-        '⚡ Direct In-Room Guest Food Ordering',
-        '🛎️ Room Service Call & Butler Requests',
-        '🧾 GST Hotel Room Bill Invoicing',
+        '⚡ Direct In-Room Ordering & Scheduled Delivery',
+        '📱 Hotel Staff Web App (Room Service & Housekeeping)',
+        '🧾 Charge to Room (Stay Bill) & 1-Click Check-Out Receipt',
         '🖨️ Kitchen & Service Thermal Printing'
       ],
       popular: true
@@ -118,7 +118,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
     {
       key: 'hotel_enterprise',
       industry: 'hotel',
-      name: 'Hotel Enterprise (Resort & Multiplex)',
+      name: 'Hotel Enterprise (Resort & Dining)',
       price: 3499,
       original_price: 5999,
       discountTag: '42% OFF',
@@ -127,9 +127,9 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
       features: [
         'Everything in Hotel Pro',
         'Capacity: Unlimited Guest Rooms & Villas',
-        '🗺️ Multi-Building & Floor Layout Map',
+        '🔒 PIN Staff App (Single-Device Lock + 1-Click Logout)',
         '📺 Kitchen Display System (KDS)',
-        '🖨️ Multi-Department Printer Routing',
+        '🖨️ Dual / Multi-Department Printer Routing',
         'Dedicated 24/7 VIP Hospitality Manager'
       ],
       popular: false
@@ -165,10 +165,10 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
       features: [
         'Everything in Cinema Basic',
         'Capacity: Up to 3 Audi Screens · 800 Seats',
-        '⚡ In-Seat Direct Delivery Ordering (Row + Seat QR)',
+        '⚡ In-Seat Ordering (4-Digit Delivery Code)',
+        '🏃 Cinema Runner Web App (Row-Wise + Double-Claim Lock)',
         '📺 Live Kitchen / Concessions KDS Display',
-        '🖨️ Rapid Thermal KOT Receipt Printing',
-        'Interval / Intermission Rush Management'
+        '⏱️ Auto-Fire Interval Rush Management'
       ],
       popular: true
     },
@@ -184,9 +184,9 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
       features: [
         'Everything in Cinema Pro',
         'Capacity: Unlimited Screens & Seats',
-        '🗺️ Interactive Audi & Seat Layout Matrix',
+        '🔒 PIN Runner App (Single-Device Lock + Not-at-Seat Alert)',
         '⚡ VIP Luxury Lounge & Recliner Service',
-        '🖨️ Multi-Counter Dispatch Printer Network',
+        '🖨️ Dual / Multi-Counter Dispatch Printers',
         '24/7 Dedicated Cinema Operations Support'
       ],
       popular: false

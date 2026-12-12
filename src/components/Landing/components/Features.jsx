@@ -17,13 +17,13 @@ export default function Features() {
     },
     {
       icon: <Flame size={24} />,
-      title: 'Live Dispatch & Siren Alarms',
-      desc: 'Incoming orders trigger an instant loud audio siren alarm and visual ticket in your kitchen or service dispatch screen with zero delay.'
+      title: 'Live KDS, Runner & Staff Web Apps',
+      desc: 'Real-time kitchen display, Cinema Runner App, and Hotel Staff App with audio alerts, PIN login, single-device lock, and zero app download.'
     },
     {
       icon: <Star size={24} />,
-      title: 'Smart Google Reviews',
-      desc: 'Automatically guide 4 and 5-star customer ratings to your Google Maps business page, boosting your local search ranking.'
+      title: 'Smart Google Reviews & Shield',
+      desc: 'Guide 4 and 5-star ratings to Google Maps with AI-assisted drafts, while capturing 1–3 star feedback privately to protect your rating.'
     },
     {
       icon: <Printer size={24} />,
