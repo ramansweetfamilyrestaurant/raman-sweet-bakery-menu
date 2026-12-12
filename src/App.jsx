@@ -9739,19 +9739,32 @@ export default function App() {
                   </div>
                 ) : (
                   <>
-                    {roomFolioData.orders.map((o) => (
-                      <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 11px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: '0.8rem' }}>
-                        <div>
-                          <div style={{ fontWeight: 800 }}>Order #{o.order_number}</div>
-                          <div style={{ fontSize: '0.7rem', color: '#64748B', textTransform: 'capitalize' }}>
-                            {o.status}{o.payment_method === 'room_folio' ? ' • Charged to Room' : ''}
+                    {roomFolioData.orders.map((o) => {
+                      const itemsSummary = Array.isArray(o.items) && o.items.length > 0
+                        ? o.items.map((it) => `${it.quantity || 1}× ${it.name}`).join(', ')
+                        : '';
+                      const timeLabel = o.created_at
+                        ? new Date(o.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+                        : '';
+                      return (
+                        <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', padding: '9px 11px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: '0.8rem' }}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontWeight: 800 }}>Order #{o.order_number}</div>
+                            {itemsSummary && (
+                              <div style={{ fontSize: '0.73rem', color: '#334155', fontWeight: 600, marginTop: '2px', lineHeight: 1.35 }}>
+                                {itemsSummary}
+                              </div>
+                            )}
+                            <div style={{ fontSize: '0.68rem', color: '#64748B', textTransform: 'capitalize', marginTop: '2px' }}>
+                              {timeLabel ? `${timeLabel} • ` : ''}{o.status}{o.payment_method === 'room_folio' ? ' • Charged to Room' : ''}
+                            </div>
+                          </div>
+                          <div style={{ fontWeight: 900, color: '#0F172A', whiteSpace: 'nowrap' }}>
+                            {roomFolioData.currency_symbol || '₹'}{Number(o.total || 0).toFixed(2)}
                           </div>
                         </div>
-                        <div style={{ fontWeight: 900, color: '#0F172A' }}>
-                          {roomFolioData.currency_symbol || '₹'}{Number(o.total || 0).toFixed(2)}
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 11px 4px', borderTop: '1.5px solid #CBD5E1', marginTop: '4px', fontSize: '0.95rem', fontWeight: 900, color: '#1E3A8A' }}>
                       <span>{lang === 'hi' ? 'कुल बकाया' : 'Total Unpaid'}</span>
                       <span>{roomFolioData.currency_symbol || '₹'}{Number(roomFolioData.total || 0).toFixed(2)}</span>

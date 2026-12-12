@@ -322,7 +322,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'touchqr_ultra_secure_jwt_secret_de
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenA}` },
       body: JSON.stringify({
         tagline: 'Finest Handcrafted Delicacies & Luxury Ambience',
-        phone: '9876500000',
+        phone: `98${String(Date.now()).slice(-8)}`,
         address: 'Plot 42, Civil Lines, Jaipur'
       })
     });

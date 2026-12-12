@@ -6281,7 +6281,7 @@ router.get('/runner/roster', async (req, res) => {
     const runners = await query(
       `SELECT id, name, assigned_screens
        FROM cinema_runners
-       WHERE restaurant_id = $1 AND COALESCE(is_active, 1) = 1
+       WHERE restaurant_id = $1 AND (is_active IS NULL OR LOWER(CAST(is_active AS TEXT)) IN ('1', 'true', 't'))
        ORDER BY LOWER(name) ASC`,
       [resto.id]
     );
@@ -6779,7 +6779,7 @@ router.get('/hotel-staff/roster', async (req, res) => {
     const resto = rows?.[0] || null;
     if (!resto) return res.status(404).json({ error: 'restaurant_not_found', message: 'Business not found.' });
     const staff = await query(
-      `SELECT id, name, role FROM hotel_staff WHERE restaurant_id = $1 AND COALESCE(is_active, 1) = 1 ORDER BY LOWER(name) ASC`,
+      `SELECT id, name, role FROM hotel_staff WHERE restaurant_id = $1 AND (is_active IS NULL OR LOWER(CAST(is_active AS TEXT)) IN ('1', 'true', 't')) ORDER BY LOWER(name) ASC`,
       [resto.id]
     );
     return res.json({ success: true, restaurant_name: resto.name, staff: staff || [] });
@@ -6922,13 +6922,57 @@ router.get('/hotel-staff/queue', async (req, res) => {
     ).catch(() => []);
     const requests = (srRows || []).filter((r) => isHotelRequestAllowedForRole(dept, r.request_type));
 
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const startMs = startOfToday.getTime();
+    const isFromToday = (ts) => {
+      if (!ts) return false;
+      const t = new Date(ts).getTime();
+      return Number.isFinite(t) && t >= startMs;
+    };
+
+    let completedOrders = [];
+    if (dept === 'all' || dept === 'room_service') {
+      const doneORows = await query(
+        `SELECT id, order_number, table_number, items, total_amount, grand_total_amount, status, runner_name, updated_at, created_at
+         FROM orders
+         WHERE restaurant_id = $1
+           AND LOWER(COALESCE(status, '')) IN ('completed', 'served')
+         ORDER BY id DESC
+         LIMIT 40`,
+        [resto.id]
+      ).catch(() => []);
+      completedOrders = (doneORows || [])
+        .filter((o) => isFromToday(o.updated_at || o.created_at))
+        .slice(0, 25)
+        .map((o) => {
+          let parsedItems = [];
+          try { parsedItems = typeof o.items === 'string' ? JSON.parse(o.items) : (o.items || []); } catch { parsedItems = []; }
+          return { ...o, items: Array.isArray(parsedItems) ? parsedItems : [] };
+        });
+    }
+
+    const doneSrRows = await query(
+      `SELECT id, table_number, request_type, note, status, assigned_staff_name, resolved_at, created_at
+       FROM service_requests
+       WHERE restaurant_id = $1 AND LOWER(COALESCE(status, '')) = 'resolved'
+       ORDER BY id DESC
+       LIMIT 40`,
+      [resto.id]
+    ).catch(() => []);
+    const completedRequests = (doneSrRows || [])
+      .filter((r) => isHotelRequestAllowedForRole(dept, r.request_type) && isFromToday(r.resolved_at || r.created_at))
+      .slice(0, 25);
+
     return res.json({
       success: true,
       restaurant_name: resto.name,
       currency_symbol: resto.currency_symbol || '₹',
       staff: { id: staff.id, name: staff.name, role: dept },
       orders,
-      requests
+      requests,
+      completed_orders: completedOrders,
+      completed_requests: completedRequests
     });
   } catch (err) {
     console.error('Hotel staff queue error:', err);
@@ -7411,7 +7455,7 @@ router.get('/hotel/room-folio', async (req, res) => {
 
     const roomNum = rawTable.replace(/^room\s*#?\s*/i, '').trim();
     const rows = await query(
-      `SELECT id, order_number, status, payment_method, is_settled, grand_total_amount, total_amount, created_at
+      `SELECT id, order_number, items, status, payment_method, is_settled, grand_total_amount, total_amount, created_at
        FROM orders
        WHERE restaurant_id = $1
          AND (LOWER(TRIM(table_number)) = LOWER($2) OR LOWER(TRIM(table_number)) = LOWER($3) OR LOWER(TRIM(table_number)) = LOWER($4))
@@ -7422,14 +7466,25 @@ router.get('/hotel/room-folio', async (req, res) => {
       [resto.id, roomNum, `Room ${roomNum}`, `room_${roomNum}`]
     );
 
-    const orders = (rows || []).map((o) => ({
-      id: o.id,
-      order_number: o.order_number || o.id,
-      status: o.status || 'pending',
-      payment_method: o.payment_method || '',
-      total: Number(o.grand_total_amount || o.total_amount || 0),
-      created_at: o.created_at
-    }));
+    const orders = (rows || []).map((o) => {
+      let parsedItems = [];
+      try { parsedItems = typeof o.items === 'string' ? JSON.parse(o.items) : (o.items || []); } catch { parsedItems = []; }
+      const safeItems = Array.isArray(parsedItems)
+        ? parsedItems.map((it) => ({
+            name: String(it?.name || it?.dish_name || 'Item').slice(0, 80),
+            quantity: Number(it?.quantity || it?.qty || 1) || 1
+          }))
+        : [];
+      return {
+        id: o.id,
+        order_number: o.order_number || o.id,
+        status: o.status || 'pending',
+        payment_method: o.payment_method || '',
+        total: Number(o.grand_total_amount || o.total_amount || 0),
+        created_at: o.created_at,
+        items: safeItems
+      };
+    });
     const total = orders.reduce((acc, o) => acc + (Number.isFinite(o.total) ? o.total : 0), 0);
     return res.json({
       room: roomNum,

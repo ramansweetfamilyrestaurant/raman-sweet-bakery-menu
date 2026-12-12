@@ -76,6 +76,8 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
   const [currencySym, setCurrencySym] = useState('₹');
   const [orders, setOrders] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [completedOrders, setCompletedOrders] = useState([]);
+  const [completedRequests, setCompletedRequests] = useState([]);
   const [loading, setLoading] = useState(false);
   const [actionError, setActionError] = useState('');
   const [busyKey, setBusyKey] = useState('');
@@ -188,6 +190,8 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
       prevAlertIdsRef.current = new Set(ids);
       setOrders(nextOrders);
       setRequests(nextReqs);
+      setCompletedOrders(Array.isArray(data.completed_orders) ? data.completed_orders : []);
+      setCompletedRequests(Array.isArray(data.completed_requests) ? data.completed_requests : []);
       setIsOnline(true);
       setActionError('');
       if (data.restaurant_name) setVenueName(data.restaurant_name);
@@ -273,6 +277,8 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
     prevAlertIdsRef.current = null;
     setOrders([]);
     setRequests([]);
+    setCompletedOrders([]);
+    setCompletedRequests([]);
     setToken('');
     try { localStorage.removeItem(`${storagePrefix}_tok`); } catch {}
     if (tok && slug) {
@@ -432,6 +438,13 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
           >
             🛎️ Guest Requests ({requests.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('done')}
+            style={{ padding: '8px 14px', borderRadius: '999px', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer', border: tab === 'done' ? '1px solid #64748B' : '1px solid #334155', background: tab === 'done' ? '#334155' : '#111827', color: tab === 'done' ? '#FFFFFF' : '#CBD5E1' }}
+          >
+            ✅ Done Today ({completedOrders.length + completedRequests.length})
+          </button>
         </div>
 
         {actionError && (
@@ -494,6 +507,45 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
                 </div>
               );
             })
+          )
+        ) : tab === 'done' ? (
+          completedOrders.length === 0 && completedRequests.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '42px 16px', background: '#111827', border: '1px solid #1E293B', borderRadius: '16px', color: '#94A3B8', fontSize: '0.84rem', fontWeight: 700 }}>
+              No completed orders or requests yet today.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {completedOrders.map((ord) => (
+                <div key={`do_${ord.id}`} style={{ background: '#111827', border: '1px solid #1E293B', borderRadius: '14px', padding: '12px 14px', opacity: 0.9 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ fontWeight: 900, fontSize: '0.96rem', color: '#6EE7B7' }}>
+                      🍽️ {/^room/i.test(String(ord.table_number || '')) ? ord.table_number : `Room ${ord.table_number}`} · #{ord.order_number || ord.id}
+                    </div>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#CBD5E1' }}>
+                      {currencySym}{Number(ord.grand_total_amount || ord.total_amount || 0).toFixed(0)}
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#94A3B8', marginTop: '3px' }}>
+                    {ord.runner_name ? `By ${ord.runner_name} · ` : ''}{(ord.updated_at || ord.created_at) ? new Date(ord.updated_at || ord.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : ''}
+                  </div>
+                </div>
+              ))}
+              {completedRequests.map((req) => (
+                <div key={`dr_${req.id}`} style={{ background: '#111827', border: '1px solid #1E293B', borderRadius: '14px', padding: '12px 14px', opacity: 0.9 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ fontWeight: 900, fontSize: '0.96rem', color: '#6EE7B7' }}>
+                      {/^room/i.test(String(req.table_number || '')) ? req.table_number : `Room ${req.table_number}`}
+                    </div>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '2px 8px', borderRadius: '999px', background: '#1E293B', color: '#CBD5E1' }}>
+                      {REQ_LABELS[String(req.request_type || '').toLowerCase()] || req.request_type}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: '#94A3B8', marginTop: '3px' }}>
+                    {req.assigned_staff_name ? `By ${req.assigned_staff_name} · ` : ''}{(req.resolved_at || req.created_at) ? new Date(req.resolved_at || req.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : ''}
+                  </div>
+                </div>
+              ))}
+            </div>
           )
         ) : (
           requests.length === 0 ? (
