@@ -5365,7 +5365,7 @@ export default function App() {
                       space_type: currentSpaceType || 'room',
                       tkn: tok
                     });
-                    const res = await fetch(`${API_BASE}/hotel/room-folio?${params.toString()}`);
+                    const res = await fetch(`/api/hotel/room-folio?${params.toString()}`);
                     const data = await res.json().catch(() => ({}));
                     if (!res.ok) throw new Error(data?.message || 'Could not load room bill');
                     setRoomFolioData(data);
@@ -9717,7 +9717,9 @@ export default function App() {
           >
             <div style={{ padding: '14px 16px', background: '#1E3A8A', color: '#FFFFFF', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ fontWeight: 900, fontSize: '0.96rem' }}>
-                🧾 {lang === 'hi' ? `रूम ${effectiveTableNum} का बिल` : `Room ${effectiveTableNum} Stay Bill`}
+                🧾 {lang === 'hi'
+                  ? `${/^room/i.test(String(effectiveTableNum || '')) ? effectiveTableNum : `रूम ${effectiveTableNum}`} का बिल`
+                  : `${/^room/i.test(String(effectiveTableNum || '')) ? effectiveTableNum : `Room ${effectiveTableNum}`} Stay Bill`}
               </div>
               <button
                 type="button"

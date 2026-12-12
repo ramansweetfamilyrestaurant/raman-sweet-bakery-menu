@@ -1823,6 +1823,15 @@ async function reqJson(baseUrl, method, urlPath, token, body, extraHeaders = {})
       'Hotel guest order with payment_intent=room_folio saves payment_method=room_folio'
     );
 
+    const folioNoTok = await reqJson(baseUrl, 'GET', `/api/hotel/room-folio?slug=${encodeURIComponent(hotSlug)}&table_number=1&space_type=room`);
+    assert(folioNoTok.status === 403, 'GET /api/hotel/room-folio rejects missing QR token');
+
+    const folioBefore = await reqJson(baseUrl, 'GET', `/api/hotel/room-folio?slug=${encodeURIComponent(hotSlug)}&table_number=1&space_type=room&tkn=${encodeURIComponent(tokRoom1)}`);
+    assert(
+      folioBefore.status === 200 && Number(folioBefore.data?.count) >= 1 && Number(folioBefore.data?.total) > 0,
+      'GET /api/hotel/room-folio returns unpaid room_folio orders and total'
+    );
+
     const checkoutRoomRes = await reqJson(baseUrl, 'POST', '/api/admin/hotel/checkout-room', hotelToken, {
       room_number: '1',
       payment_method: 'upi'
@@ -1830,6 +1839,12 @@ async function reqJson(baseUrl, method, urlPath, token, body, extraHeaders = {})
     assert(
       checkoutRoomRes.status === 200 && Number(checkoutRoomRes.data?.orders_settled) >= 1,
       'POST /admin/hotel/checkout-room settles active Room 1 orders'
+    );
+
+    const folioAfter = await reqJson(baseUrl, 'GET', `/api/hotel/room-folio?slug=${encodeURIComponent(hotSlug)}&table_number=1&space_type=room&tkn=${encodeURIComponent(tokRoom1)}`);
+    assert(
+      folioAfter.status === 200 && Number(folioAfter.data?.count) === 0 && Number(folioAfter.data?.total) === 0,
+      'GET /api/hotel/room-folio clears after room check-out'
     );
     const settledCheck = (await query(`SELECT status, is_settled, payment_status FROM orders WHERE id = $1`, [folioOrder.data.order_id]))[0];
     assert(

@@ -270,6 +270,9 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
 
   const handleLogout = async () => {
     const tok = token;
+    prevAlertIdsRef.current = null;
+    setOrders([]);
+    setRequests([]);
     setToken('');
     try { localStorage.removeItem(`${storagePrefix}_tok`); } catch {}
     if (tok && slug) {
