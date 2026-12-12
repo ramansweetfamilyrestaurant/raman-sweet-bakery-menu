@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import QRCode from 'qrcode';
-import { Copy, LogOut, Plus, QrCode, Trash2, Users } from 'lucide-react';
+import { Copy, KeyRound, LockOpen, LogOut, Plus, QrCode, Trash2, Users } from 'lucide-react';
 import {
   fetchWaiters,
   createWaiter,
@@ -23,6 +23,8 @@ export default function WaiterStaffManager({ restaurantSlug = '', token = null, 
   const [newPin, setNewPin] = useState('');
   const [creating, setCreating] = useState(false);
   const [actionId, setActionId] = useState(null);
+  const [resetPinId, setResetPinId] = useState(null);
+  const [resetPinValue, setResetPinValue] = useState('');
 
   const waiterAppUrl = useMemo(() => {
     if (typeof window === 'undefined' || !restaurantSlug) return '';
@@ -132,6 +134,50 @@ export default function WaiterStaffManager({ restaurantSlug = '', token = null, 
       setError(err?.message || 'Failed to delete waiter');
     } finally {
       setActionId(null);
+    }
+  };
+
+  const handleUnlock = async (w) => {
+    setActionId(w.id);
+    setError('');
+    try {
+      await updateWaiter(w.id, { unlock: true }, token);
+      await loadWaiters();
+    } catch (err) {
+      setError(err?.message || 'Failed to unlock waiter');
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const handleSaveResetPin = async (w) => {
+    const cleanPin = String(resetPinValue || '').trim();
+    if (!/^\d{4,6}$/.test(cleanPin)) {
+      setError('PIN must be 4 to 6 numeric digits.');
+      return;
+    }
+    setActionId(w.id);
+    setError('');
+    try {
+      await updateWaiter(w.id, { pin: cleanPin }, token);
+      setResetPinId(null);
+      setResetPinValue('');
+      await loadWaiters();
+    } catch (err) {
+      setError(err?.message || 'Failed to reset PIN');
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const formatLastSeen = (ts) => {
+    if (!ts) return '';
+    try {
+      const d = new Date(ts);
+      if (!Number.isFinite(d.getTime())) return '';
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
     }
   };
 
@@ -253,10 +299,60 @@ export default function WaiterStaffManager({ restaurantSlug = '', token = null, 
                     </div>
                     <div style={{ fontSize: '0.70rem', color: '#94A3B8', marginTop: '2px' }}>
                       Done Today: <strong style={{ color: '#38BDF8' }}>{w.done_today || 0}</strong>
-                      {w.locked_until && <span style={{ color: '#F87171', marginLeft: '8px' }}>🔒 Locked (wrong PIN)</span>}
+                      {w.last_seen_at && <span style={{ marginLeft: '8px' }}>• Last seen {formatLastSeen(w.last_seen_at)}</span>}
+                      {w.locked_until && new Date(w.locked_until).getTime() > Date.now() && (
+                        <span style={{ color: '#F87171', marginLeft: '8px' }}>🔒 Locked</span>
+                      )}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                    {w.locked_until && new Date(w.locked_until).getTime() > Date.now() && (
+                      <button
+                        type="button"
+                        disabled={actionId === w.id}
+                        onClick={() => handleUnlock(w)}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 9px', borderRadius: '7px', border: '1px solid rgba(56,189,248,0.45)', background: 'rgba(56,189,248,0.14)', color: '#7DD3FC', fontSize: '0.70rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        <LockOpen size={12} /> Unlock
+                      </button>
+                    )}
+                    {resetPinId === w.id ? (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="New PIN"
+                          value={resetPinValue}
+                          onChange={(e) => setResetPinValue(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          style={{ width: '74px', padding: '4px 6px', borderRadius: '6px', border: '1px solid #475569', background: '#0F172A', color: '#F8FAFC', fontSize: '0.72rem', outline: 'none' }}
+                        />
+                        <button
+                          type="button"
+                          disabled={actionId === w.id}
+                          onClick={() => handleSaveResetPin(w)}
+                          style={{ padding: '4px 8px', borderRadius: '6px', border: 'none', background: '#059669', color: '#FFFFFF', fontSize: '0.70rem', fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setResetPinId(null); setResetPinValue(''); }}
+                          style={{ padding: '4px 7px', borderRadius: '6px', border: '1px solid #334155', background: '#1E293B', color: '#94A3B8', fontSize: '0.70rem', cursor: 'pointer' }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={actionId === w.id}
+                        onClick={() => { setResetPinId(w.id); setResetPinValue(''); setError(''); }}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 9px', borderRadius: '7px', border: '1px solid #334155', background: '#1E293B', color: '#E2E8F0', fontSize: '0.70rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        <KeyRound size={12} /> PIN
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={actionId === w.id}
