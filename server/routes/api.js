@@ -207,20 +207,14 @@ function buildTenantFeaturePermissions(resto = {}, saasPlan = {}) {
   };
 }
 
-function resolveEffectiveCounterEnabled(resto = {}, planPermissions = {}) {
-  if (resto.counter_ordering_enabled === 0 || resto.counter_ordering_enabled === false || resto.counter_ordering_enabled === '0' || resto.counter_ordering_enabled === 'false') {
-    return false;
-  }
-  if (isAuthoritativeComplimentaryTenant(resto)) return true;
-  const planTierKey = String(resto.plan_tier || 'pro').toLowerCase();
-  const isBasicTier = planTierKey === 'basic' || planTierKey.endsWith('_basic') || planTierKey.endsWith('basic');
-  if (planPermissions?.counter_ordering_enabled !== undefined && planPermissions?.counter_ordering_enabled !== null) {
-    return isFlagEnabled(planPermissions.counter_ordering_enabled, false);
-  }
-  if (resto.counter_ordering_enabled !== undefined && resto.counter_ordering_enabled !== null) {
-    return isFlagEnabled(resto.counter_ordering_enabled, !isBasicTier);
-  }
-  return !isBasicTier;
+function resolveEffectiveCounterEnabled(resto = {}) {
+  // Strictly Super Admin opt-in per outlet: OFF/hidden by default unless explicitly enabled (1 / true).
+  return Boolean(
+    resto.counter_ordering_enabled === 1 ||
+    resto.counter_ordering_enabled === true ||
+    resto.counter_ordering_enabled === '1' ||
+    String(resto.counter_ordering_enabled || '').trim().toLowerCase() === 'true'
+  );
 }
 
 export function isSpacePaused(inactiveSpacesStr, spaceType, spaceNum) {

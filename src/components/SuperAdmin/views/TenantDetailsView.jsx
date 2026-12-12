@@ -43,7 +43,7 @@ export default function TenantDetailsView({
   const [activityFilter, setActivityFilter] = useState('all');
   const [copiedKey, setCopiedKey] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
-  const [counterQrAllowed, setCounterQrAllowed] = useState(true);
+  const [counterQrAllowed, setCounterQrAllowed] = useState(false);
   const [counterQrSaving, setCounterQrSaving] = useState(false);
 
   useEffect(() => {
@@ -62,7 +62,7 @@ export default function TenantDetailsView({
           if (isCurrent) {
             setT360Data(data);
             const rawFlag = data?.tenant?.counter_ordering_enabled ?? data?.restaurant?.counter_ordering_enabled ?? resto?.counter_ordering_enabled;
-            setCounterQrAllowed(!(rawFlag === 0 || rawFlag === false || rawFlag === '0' || rawFlag === 'false'));
+            setCounterQrAllowed(Boolean(rawFlag === 1 || rawFlag === true || rawFlag === '1' || String(rawFlag || '').trim().toLowerCase() === 'true'));
           }
         })
         .catch((err) => {

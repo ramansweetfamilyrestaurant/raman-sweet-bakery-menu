@@ -13766,7 +13766,8 @@ export default function SetupView({
       )}
     </div>
 
-    {/* Card 3C: Takeaway & Billing Counter QR Ordering */}
+    {/* Card 3C: Takeaway & Billing Counter QR Ordering (Hidden unless Super Admin enables) */}
+    {(settingsForm.counter_ordering_enabled === 1 || settingsForm.counter_ordering_enabled === true || settingsForm.counter_ordering_enabled === '1' || String(settingsForm.counter_ordering_enabled || '').toLowerCase() === 'true') && (
     <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', opacity: resolvedCaps?.counter_ordering_enabled === false ? 0.75 : 1 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -13856,6 +13857,7 @@ export default function SetupView({
         </div>
       )}
     </div>
+    )}
 
     {/* Card 4: Dish Filter Visibility Toggles */}
     <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>

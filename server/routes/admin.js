@@ -806,16 +806,12 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       staff_roles_enabled: isComplimentary ? true : isValTrue(saasPlan.staff_roles_enabled, true),
       whatsapp_enabled: isComplimentary ? true : isValTrue(saasPlan.whatsapp_ordering_enabled ?? saasPlan.whatsapp_enabled, tierKey !== 'basic'),
       direct_ordering_enabled: isComplimentary ? true : isValTrue(saasPlan.direct_ordering_enabled, isUnlimitedPlan),
-      counter_ordering_enabled: (() => {
-        if (isComplimentary) return true;
-        const isPlanAllowed = (saasPlan.counter_ordering_enabled !== undefined && saasPlan.counter_ordering_enabled !== null)
-          ? isValTrue(saasPlan.counter_ordering_enabled, tierKey !== 'basic' || isUnlimitedPlan)
-          : (tierKey !== 'basic' || isUnlimitedPlan);
-
-        // Super Admin SaaS Plan strictly controls whether POS is available:
-        // If SaaS Plan has it ON, it's allowed! If OFF, it's blocked!
-        return Boolean(isPlanAllowed);
-      })(),
+      counter_ordering_enabled: Boolean(
+        r.counter_ordering_enabled === 1 ||
+        r.counter_ordering_enabled === true ||
+        r.counter_ordering_enabled === '1' ||
+        String(r.counter_ordering_enabled || '').trim().toLowerCase() === 'true'
+      ),
       audio_alarm_enabled: isComplimentary ? true : isValTrue(saasPlan.audio_alarm_enabled, true),
       order_status_whatsapp_enabled: isComplimentary ? true : isValTrue(saasPlan.order_status_whatsapp_enabled, true),
       kds_enabled: isComplimentary ? true : isValTrue(saasPlan.kds_enabled, isUnlimitedPlan),
