@@ -559,14 +559,16 @@ export default function QrGeneratorView({
         restaurantInfo?.counter_ordering_enabled === '0' ||
         restaurantInfo?.counter_ordering_enabled === 'false'
       );
+      // Counter QR standee is strictly Super Admin opt-in per outlet (separate from Counter POS Billing plan entitlement).
       const isCounterEnabled = !isCounterDisabledExplicitly && Boolean(
         settingsForm?.counter_ordering_enabled === 1 ||
         settingsForm?.counter_ordering_enabled === true ||
         settingsForm?.counter_ordering_enabled === '1' ||
+        String(settingsForm?.counter_ordering_enabled || '').trim().toLowerCase() === 'true' ||
         restaurantInfo?.counter_ordering_enabled === 1 ||
         restaurantInfo?.counter_ordering_enabled === true ||
         restaurantInfo?.counter_ordering_enabled === '1' ||
-        capabilities?.counter_ordering_enabled === true
+        String(restaurantInfo?.counter_ordering_enabled || '').trim().toLowerCase() === 'true'
       );
 
       if (isCounterEnabled) {
@@ -591,7 +593,6 @@ export default function QrGeneratorView({
     totalTablesCount,
     effectiveBiz,
     cinemaSeats, 
-    capabilities?.counter_ordering_enabled,
     settingsForm?.total_tables, 
     settingsForm?.total_cabins, 
     settingsForm?.total_rooms, 

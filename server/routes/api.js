@@ -207,8 +207,17 @@ function buildTenantFeaturePermissions(resto = {}, saasPlan = {}) {
   };
 }
 
-function resolveEffectiveCounterEnabled(resto = {}) {
-  // Strictly Super Admin opt-in per outlet: OFF/hidden by default unless explicitly enabled (1 / true).
+function resolveEffectiveCounterEnabled(resto = {}, planPermissions = {}) {
+  // 1. Plan-level disable always overrides (unless complimentary tenant).
+  if (
+    !isAuthoritativeComplimentaryTenant(resto) &&
+    planPermissions?.counter_ordering_enabled !== undefined &&
+    planPermissions?.counter_ordering_enabled !== null &&
+    !isFlagEnabled(planPermissions.counter_ordering_enabled, false)
+  ) {
+    return false;
+  }
+  // 2. Strictly Super Admin opt-in per outlet: OFF/hidden by default unless explicitly enabled (1 / true).
   return Boolean(
     resto.counter_ordering_enabled === 1 ||
     resto.counter_ordering_enabled === true ||

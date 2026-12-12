@@ -806,7 +806,18 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       staff_roles_enabled: isComplimentary ? true : isValTrue(saasPlan.staff_roles_enabled, true),
       whatsapp_enabled: isComplimentary ? true : isValTrue(saasPlan.whatsapp_ordering_enabled ?? saasPlan.whatsapp_enabled, tierKey !== 'basic'),
       direct_ordering_enabled: isComplimentary ? true : isValTrue(saasPlan.direct_ordering_enabled, isUnlimitedPlan),
-      counter_ordering_enabled: Boolean(
+      counter_ordering_enabled: (() => {
+        if (isComplimentary) return true;
+        const isPlanAllowed = (saasPlan.counter_ordering_enabled !== undefined && saasPlan.counter_ordering_enabled !== null)
+          ? isValTrue(saasPlan.counter_ordering_enabled, tierKey !== 'basic' || isUnlimitedPlan)
+          : (tierKey !== 'basic' || isUnlimitedPlan);
+
+        // Super Admin SaaS Plan strictly controls whether Counter Quick POS is available:
+        // Pro / Enterprise / VIP have it ON; Basic has it OFF.
+        return Boolean(isPlanAllowed);
+      })(),
+      // Counter QR self-ordering standee is strictly Super Admin opt-in per outlet (separate from POS Billing).
+      counter_qr_enabled: Boolean(
         r.counter_ordering_enabled === 1 ||
         r.counter_ordering_enabled === true ||
         r.counter_ordering_enabled === '1' ||
