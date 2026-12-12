@@ -13793,13 +13793,11 @@ export default function SetupView({
         <button
           type="button"
           role="switch"
-          disabled={resolvedCaps?.counter_ordering_enabled === false}
+          disabled={true}
           aria-checked={Boolean(resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0)}
-          aria-label="Toggle Counter QR Ordering"
-          onClick={() => {
-            if (resolvedCaps?.counter_ordering_enabled === false) return;
-            setSettingsForm({ ...settingsForm, counter_ordering_enabled: !(settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) });
-          }}
+          aria-label="Counter QR Ordering (Managed by Super Admin)"
+          title="Counter QR Ordering access is managed by TouchQR Super Admin"
+          onClick={() => {}}
           style={{
             width: '48px',
             height: '28px',
@@ -13809,7 +13807,8 @@ export default function SetupView({
             borderRadius: '14px',
             border: 'none',
             background: (resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) ? '#059669' : '#CBD5E1',
-            cursor: resolvedCaps?.counter_ordering_enabled === false ? 'not-allowed' : 'pointer',
+            cursor: 'not-allowed',
+            opacity: 0.78,
             position: 'relative',
             transition: 'background-color 0.2s ease',
             display: 'inline-flex',

@@ -2619,20 +2619,8 @@ const handleUpdateSettings = async (req, res) => {
       ? (counter_ordering_enabled === true || counter_ordering_enabled === 1 || counter_ordering_enabled === '1' || counter_ordering_enabled === 'true' ? 1 : 0)
       : null;
 
-    let finalCounterOrdering = cleanCounterOrdering;
-    if (finalCounterOrdering === 1 && req.user?.role !== 'superadmin') {
-      const restoPlanCheck = await query('SELECT * FROM restaurants WHERE id = $1', [targetId]);
-      const currentRestoRow = restoPlanCheck?.[0] || {};
-      if (!isAuthoritativeComplimentaryTenant(currentRestoRow)) {
-        const currentTier = String(currentRestoRow.plan_tier || 'pro').toLowerCase();
-        const planCheck = await query('SELECT counter_ordering_enabled FROM saas_plans WHERE LOWER(key) = $1', [currentTier]);
-        const planPos = planCheck?.[0]?.counter_ordering_enabled;
-        const isPlanAllowed = planPos === 1 || planPos === true || planPos === '1' || planPos === 'true' || (planPos === null && currentTier !== 'basic');
-        if (!isPlanAllowed) {
-          finalCounterOrdering = 0;
-        }
-      }
-    }
+    // Super Admin exclusive control: Tenant Admins cannot self-enable or revoke Counter QR ordering
+    let finalCounterOrdering = req.user?.role === 'superadmin' ? cleanCounterOrdering : null;
 
     let cleanBusinessType = null;
     if (business_type !== undefined && business_type !== null && String(business_type).trim() !== '') {

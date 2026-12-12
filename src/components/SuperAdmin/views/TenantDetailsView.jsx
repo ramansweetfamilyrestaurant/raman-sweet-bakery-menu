@@ -43,6 +43,8 @@ export default function TenantDetailsView({
   const [activityFilter, setActivityFilter] = useState('all');
   const [copiedKey, setCopiedKey] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [counterQrAllowed, setCounterQrAllowed] = useState(true);
+  const [counterQrSaving, setCounterQrSaving] = useState(false);
 
   useEffect(() => {
     let isCurrent = true;
@@ -59,6 +61,8 @@ export default function TenantDetailsView({
           const data = await res.json();
           if (isCurrent) {
             setT360Data(data);
+            const rawFlag = data?.tenant?.counter_ordering_enabled ?? data?.restaurant?.counter_ordering_enabled ?? resto?.counter_ordering_enabled;
+            setCounterQrAllowed(!(rawFlag === 0 || rawFlag === false || rawFlag === '0' || rawFlag === 'false'));
           }
         })
         .catch((err) => {
@@ -595,6 +599,71 @@ export default function TenantDetailsView({
                 })()}
               </strong>
             </div>
+          </div>
+
+          {/* Super Admin Exclusive: Counter QR Ordering Control */}
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+            background: 'var(--sa-surface-subtle)',
+            padding: '12px 14px',
+            borderRadius: '12px',
+            border: '1px solid var(--sa-border)'
+          }}>
+            <div style={{ minWidth: 0 }}>
+              <span style={{ fontSize: '0.70rem', color: 'var(--sa-text-muted)', fontWeight: 800, display: 'block' }}>
+                COUNTER QR ORDERING (SUPER ADMIN ONLY)
+              </span>
+              <strong style={{ fontSize: '0.84rem', color: (counterQrAllowed === false) ? '#DC2626' : '#059669' }}>
+                {(counterQrAllowed === false)
+                  ? '🔒 Blocked (Hidden from Outlet)'
+                  : '✅ Allowed (Active for Outlet)'}
+              </strong>
+            </div>
+            <button
+              type="button"
+              disabled={counterQrSaving}
+              onClick={async () => {
+                const nextVal = counterQrAllowed === false;
+                setCounterQrSaving(true);
+                try {
+                  const authToken = token || safeStorageGet('saas_super_token') || safeStorageGet('touchqr_superadmin_token') || safeStorageGet('token') || safeStorageGet('saas_super_token', null, 'session') || safeStorageGet('touchqr_superadmin_token', null, 'session');
+                  const res = await fetch(`/api/superadmin/restaurants/${tenant.id}`, {
+                    method: 'PUT',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+                    },
+                    body: JSON.stringify({ counter_ordering_enabled: nextVal })
+                  });
+                  if (!res.ok) throw new Error('Failed to update Counter QR access');
+                  setCounterQrAllowed(nextVal);
+                  alert(`Counter QR Ordering ${nextVal ? 'ENABLED' : 'DISABLED'} for ${tenant.name || 'this outlet'}.`);
+                } catch (err) {
+                  alert(err?.message || 'Failed to update Counter QR access');
+                } finally {
+                  setCounterQrSaving(false);
+                }
+              }}
+              style={{
+                padding: '7px 14px',
+                borderRadius: '9px',
+                border: 'none',
+                background: (counterQrAllowed === false) ? '#059669' : '#DC2626',
+                color: '#FFFFFF',
+                fontSize: '0.76rem',
+                fontWeight: 800,
+                cursor: counterQrSaving ? 'wait' : 'pointer',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {counterQrSaving
+                ? 'Saving...'
+                : (counterQrAllowed === false ? 'Enable Counter QR' : 'Disable Counter QR')}
+            </button>
           </div>
 
           {tenant.address && (
