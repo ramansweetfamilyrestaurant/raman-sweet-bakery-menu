@@ -92,7 +92,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
         'Capacity: Up to 20 Guest Rooms',
         'Hotel Amenities, Laundry & Room Service Info',
         'Multi-Language Guest Support (EN + HI)',
-        '⭐ Google Reviews + 1–3★ Private Feedback Shield'
+        '⭐ Google Reviews & Guest Feedback'
       ],
       popular: false
     },

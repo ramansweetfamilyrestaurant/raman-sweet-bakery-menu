@@ -79,7 +79,7 @@ export default function Hero({ trialDays = 16, onStartTrial, onLiveDemo }) {
             </h1>
 
             <p className="km-subtitle" style={{ color: '#CBD5E1' }}>
-              Built for Restaurants, Hotels, Cinemas &amp; Bakeries. Launch smart QR ordering, live KDS, PIN-locked Runner &amp; Hotel Staff Web Apps, and Review Shield in 60 seconds.
+              Built for Restaurants, Hotels, Cinemas &amp; Bakeries. Launch smart QR ordering, live KDS, PIN-locked Runner &amp; Hotel Staff Web Apps, and Google Reviews in 60 seconds.
             </p>
 
             <div className="km-hero-ctas">

@@ -24,8 +24,8 @@ export default function Features() {
     },
     {
       icon: <Star size={24} />,
-      title: 'Smart Google Reviews & Shield',
-      desc: 'Guide 4 and 5-star ratings to Google Maps with AI-assisted drafts, while capturing 1–3 star feedback privately to protect your rating.'
+      title: 'Smart Google Reviews & Feedback',
+      desc: 'Collect direct guest feedback for management and make it easy for customers to share their experience on Google Maps with AI-assisted drafts.'
     },
     {
       icon: <Printer size={24} />,

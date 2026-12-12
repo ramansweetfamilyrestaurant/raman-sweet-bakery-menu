@@ -57,7 +57,7 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
         { feature: 'Staff Call Bell System', basic: false, pro: false, enterprise: true },
         { feature: '5% GST Invoicing & Tax Management', basic: true, pro: true, enterprise: true },
         { feature: 'Thali & Combo Deals Limit', basic: 'Up to 3', pro: 'Up to 10', enterprise: 'Unlimited' },
-        { feature: '1–3★ Private Feedback Shield', basic: true, pro: true, enterprise: true },
+        { feature: 'Direct Guest Feedback Form', basic: true, pro: true, enterprise: true },
         { feature: 'Priority WhatsApp & Call Support', basic: false, pro: false, enterprise: true }
       ]
     },
@@ -75,7 +75,7 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
         { feature: 'PIN Auth & Single-Device Lock (Staff App)', basic: false, pro: false, enterprise: true },
         { feature: 'Charge to Room (Stay Bill) & Printable Check-Out Receipt', basic: false, pro: true, enterprise: true },
         { feature: 'Laundry & Amenity Concierge Requests', basic: true, pro: true, enterprise: true },
-        { feature: 'Google Reviews + 1–3★ Private Feedback Shield', basic: true, pro: true, enterprise: true },
+        { feature: 'Google Reviews & Guest Feedback', basic: true, pro: true, enterprise: true },
         { feature: 'Multi-Language Support (EN + HI)', basic: true, pro: true, enterprise: true },
         { feature: 'Live Kitchen & Service KDS Screen', basic: false, pro: true, enterprise: true },
         { feature: 'Thermal Printer Routing', basic: false, pro: 'Single KOT', enterprise: 'Dual (Kitchen + Desk)' },
