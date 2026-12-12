@@ -138,6 +138,7 @@ const OrdersView = React.memo(function OrdersView({
   const [verifiedPaymentPatches, setVerifiedPaymentPatches] = useState({});
   const [drawerRunnerDraft, setDrawerRunnerDraft] = useState('');
   const [assigningDrawerRunnerId, setAssigningDrawerRunnerId] = useState(null);
+  const [showWaiterPanel, setShowWaiterPanel] = useState(false);
 
   useEffect(() => {
     setVerifiedPaymentPatches({});
@@ -1740,6 +1741,31 @@ const OrdersView = React.memo(function OrdersView({
             </button>
           )}
 
+          {/* Compact Waiter App Toggle Button (Dine-In Verticals • Plan-Gated) */}
+          {!isHotel && !isCinema && capabilities?.waiter_app_enabled === true && (
+            <button
+              type="button"
+              onClick={() => setShowWaiterPanel((v) => !v)}
+              style={{
+                padding: '8px 14px',
+                borderRadius: '10px',
+                border: showWaiterPanel ? '1.5px solid #0284C7' : '1.5px solid #38BDF8',
+                background: showWaiterPanel ? '#0F172A' : '#F0F9FF',
+                color: showWaiterPanel ? '#38BDF8' : '#0369A1',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                transition: 'all 0.15s ease'
+              }}
+              title="Open Waiter App Link, QR & Staff Manager"
+            >
+              <span>🧑‍🍳 Waiters</span>
+            </button>
+          )}
+
           {/* Day Closing Button */}
           {onOpenDayClosing && (
             <button
@@ -2091,7 +2117,7 @@ const OrdersView = React.memo(function OrdersView({
             <HotelStaffManager restaurantSlug={restaurantInfo?.slug || ''} token={token} />
           )}
 
-          {!isHotel && !isCinema && capabilities?.waiter_app_enabled === true && (
+          {!isHotel && !isCinema && capabilities?.waiter_app_enabled === true && showWaiterPanel && (
             <WaiterStaffManager restaurantSlug={restaurantInfo?.slug || ''} token={token} />
           )}
 
