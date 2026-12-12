@@ -1911,6 +1911,7 @@ router.get('/plans', authenticateToken, requireSuperAdmin, async (req, res) => {
       watermark_removal_enabled: isTrue(p.watermark_removal_enabled, false),
       custom_domain_enabled: isTrue(p.custom_domain_enabled, true),
       dual_printer_enabled: isTrue(p.dual_printer_enabled, false),
+      waiter_app_enabled: isTrue(p.waiter_app_enabled, false),
       presence_verification_enabled: isTrue(p.presence_verification_enabled, true),
       seat_assistance_enabled: isTrue(p.seat_assistance_enabled, String(p.industry || '').toLowerCase() !== 'cinema' && !String(p.key || '').toLowerCase().startsWith('cinema_')),
       allowed_verification_modes: p.allowed_verification_modes || 'QR_ONLY,GPS_ONLY,GPS_WITH_STAFF_FALLBACK,STAFF_ONLY',
@@ -1940,7 +1941,7 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
       modifiers_enabled, staff_roles_enabled, audio_alarm_enabled, order_status_whatsapp_enabled,
       kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, ai_review_enabled, stories_enabled,
       gst_invoice_enabled, analytics_export_enabled, multi_language_enabled, watermark_removal_enabled,
-      custom_domain_enabled, amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled
+      custom_domain_enabled, amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled, waiter_app_enabled
     } = req.body;
     if (!name || !name.trim()) return res.status(400).json({ error: 'Plan name is required' });
 
@@ -1980,14 +1981,14 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
         modifiers_enabled, staff_roles_enabled, audio_alarm_enabled, order_status_whatsapp_enabled,
         kds_enabled, bluetooth_kot_enabled, dual_printer_enabled, ai_review_enabled, stories_enabled,
         gst_invoice_enabled, analytics_export_enabled, multi_language_enabled, watermark_removal_enabled,
-        custom_domain_enabled, amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled
+        custom_domain_enabled, amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled, waiter_app_enabled
       )
       VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
         $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
         $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41,
-        $42, $43, $44, $45, $46, $47, $48, $49, $50, $51
+        $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52
       )
     `, [
       cleanKey,
@@ -2040,7 +2041,8 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
       toBoolInt(amenities_booking_enabled, 1),
       toBoolInt(seat_runner_dispatch_enabled, 1),
       toBoolInt(interval_rush_mode_enabled, 1),
-      toBoolInt(seat_assistance_enabled, String(industry || 'restaurant').toLowerCase() === 'cinema' ? 0 : 1)
+      toBoolInt(seat_assistance_enabled, String(industry || 'restaurant').toLowerCase() === 'cinema' ? 0 : 1),
+      toBoolInt(waiter_app_enabled, 0)
     ]);
 
     invalidatePlansCache();
@@ -2094,8 +2096,8 @@ router.put('/plans/batch', authenticateToken, requireSuperAdmin, async (req, res
           tables_enabled = $36, cabins_enabled = $37, max_cabins = $38, vip_enabled = $39, max_vip = $40,
           rooms_enabled = $41, screens_enabled = $42, seats_enabled = $43,
           amenities_booking_enabled = $44, seat_runner_dispatch_enabled = $45, interval_rush_mode_enabled = $46,
-          seat_assistance_enabled = $47, counter_ordering_enabled = $48
-      WHERE id = $49
+          seat_assistance_enabled = $47, counter_ordering_enabled = $48, waiter_app_enabled = $49
+      WHERE id = $50
     `;
     let batchSchemaHealed = false;
     await Promise.all(plans.map(async (p) => {
@@ -2152,6 +2154,7 @@ router.put('/plans/batch', authenticateToken, requireSuperAdmin, async (req, res
         toBoolInt(p.interval_rush_mode_enabled, existingPlan.interval_rush_mode_enabled ?? 1),
         toBoolInt(p.seat_assistance_enabled, existingPlan.seat_assistance_enabled ?? ((String(existingPlan.industry || '').toLowerCase() === 'cinema' || String(existingPlan.key || '').toLowerCase().startsWith('cinema_')) ? 0 : 1)),
         toBoolInt(p.counter_ordering_enabled, existingPlan.counter_ordering_enabled ?? 0),
+        toBoolInt(p.waiter_app_enabled, existingPlan.waiter_app_enabled ?? 0),
         existingPlan.id
       ];
 
@@ -2165,6 +2168,7 @@ router.put('/plans/batch', authenticateToken, requireSuperAdmin, async (req, res
           await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seat_runner_dispatch_enabled INT DEFAULT 1;').catch(() => {});
           await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS interval_rush_mode_enabled INT DEFAULT 1;').catch(() => {});
           await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS counter_ordering_enabled INT DEFAULT 1;').catch(() => {});
+          await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS waiter_app_enabled INT DEFAULT 0;').catch(() => {});
         }
         await query(updateSinglePlanSql, queryParams);
       }
@@ -2211,7 +2215,7 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
       presence_verification_enabled, allowed_verification_modes, theme_color, allowed_themes,
       industry, max_rooms, max_screens, max_seats,
       tables_enabled, cabins_enabled, max_cabins, vip_enabled, max_vip, rooms_enabled, screens_enabled, seats_enabled,
-      amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled, counter_ordering_enabled
+      amenities_booking_enabled, seat_runner_dispatch_enabled, interval_rush_mode_enabled, seat_assistance_enabled, counter_ordering_enabled, waiter_app_enabled
     } = req.body;
 
     const toBoolInt = (val, fallback = 0) => {
@@ -2280,6 +2284,7 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
       toBoolInt(interval_rush_mode_enabled, existingPlan.interval_rush_mode_enabled ?? 1),
       toBoolInt(seat_assistance_enabled, existingPlan.seat_assistance_enabled ?? ((String(existingPlan.industry || '').toLowerCase() === 'cinema' || String(existingPlan.key || '').toLowerCase().startsWith('cinema_')) ? 0 : 1)),
       toBoolInt(counter_ordering_enabled, existingPlan.counter_ordering_enabled ?? 0),
+      toBoolInt(waiter_app_enabled, existingPlan.waiter_app_enabled ?? 0),
       existingPlan.id
     ];
 
@@ -2297,8 +2302,8 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
             tables_enabled = $36, cabins_enabled = $37, max_cabins = $38, vip_enabled = $39, max_vip = $40,
             rooms_enabled = $41, screens_enabled = $42, seats_enabled = $43,
             amenities_booking_enabled = $44, seat_runner_dispatch_enabled = $45, interval_rush_mode_enabled = $46,
-            seat_assistance_enabled = $47, counter_ordering_enabled = $48
-        WHERE id = $49
+            seat_assistance_enabled = $47, counter_ordering_enabled = $48, waiter_app_enabled = $49
+        WHERE id = $50
       `, queryParams);
     } catch (dbErr) {
       console.warn('[SAAS PLAN MATRIX] Auto-healing table schema for missing columns...', dbErr.message);
@@ -2328,6 +2333,7 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
       await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seat_runner_dispatch_enabled INT DEFAULT 1;").catch(() => {});
       await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS interval_rush_mode_enabled INT DEFAULT 1;").catch(() => {});
       await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS counter_ordering_enabled INT DEFAULT 1;").catch(() => {});
+      await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS waiter_app_enabled INT DEFAULT 0;").catch(() => {});
       
       await query(`
         UPDATE saas_plans
@@ -2342,8 +2348,8 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
             tables_enabled = $36, cabins_enabled = $37, max_cabins = $38, vip_enabled = $39, max_vip = $40,
             rooms_enabled = $41, screens_enabled = $42, seats_enabled = $43,
             amenities_booking_enabled = $44, seat_runner_dispatch_enabled = $45, interval_rush_mode_enabled = $46,
-            seat_assistance_enabled = $47, counter_ordering_enabled = $48
-        WHERE id = $49
+            seat_assistance_enabled = $47, counter_ordering_enabled = $48, waiter_app_enabled = $49
+        WHERE id = $50
       `, queryParams);
     }
 

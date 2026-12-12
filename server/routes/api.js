@@ -7158,6 +7158,330 @@ router.patch('/hotel-staff/requests/:id/done', async (req, res) => {
 });
 
 // ======================================================================
+// 🍽️ WAITER WEB APP API (Dine-In Verticals • Plan-Gated • Single-Device)
+// ======================================================================
+async function isWaiterAppAllowedForResto(resto = {}) {
+  const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
+  if (isComplimentary) return true;
+  const planKey = String(resto.plan_tier || 'pro').toLowerCase().trim();
+  const altKey = planKey === 'vip_ultra' ? 'vip_ultra_plan' : (planKey === 'vip_ultra_plan' ? 'vip_ultra' : planKey);
+  try {
+    const pRows = await query('SELECT waiter_app_enabled FROM saas_plans WHERE LOWER(key) IN (LOWER($1), LOWER($2)) LIMIT 1', [planKey, altKey]);
+    if (pRows && pRows.length > 0 && pRows[0].waiter_app_enabled !== undefined && pRows[0].waiter_app_enabled !== null) {
+      return isFlagEnabled(pRows[0].waiter_app_enabled, false);
+    }
+  } catch { }
+  return false;
+}
+
+async function verifyWaiterAccess(req, res) {
+  const slug = String(req.query?.slug || req.body?.slug || '').trim();
+  if (!slug) {
+    res.status(400).json({ error: 'missing_slug', message: 'Business slug is required.' });
+    return null;
+  }
+  const authHeader = req.headers.authorization || '';
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!bearer) {
+    res.status(401).json({ error: 'missing_token', message: 'Please sign in with your Waiter PIN.' });
+    return null;
+  }
+  let decoded;
+  try {
+    decoded = jwt.verify(bearer, JWT_SECRET);
+  } catch {
+    res.status(401).json({ error: 'invalid_token', message: 'Session expired. Please sign in again.' });
+    return null;
+  }
+  if (!decoded || decoded.role !== 'waiter') {
+    res.status(403).json({ error: 'invalid_role', message: 'Invalid waiter session.' });
+    return null;
+  }
+  const rRows = await query('SELECT * FROM restaurants WHERE LOWER(slug) = LOWER($1) LIMIT 1', [slug]);
+  const resto = rRows?.[0] || null;
+  if (!resto || Number(resto.id) !== Number(decoded.restaurant_id)) {
+    res.status(403).json({ error: 'tenant_mismatch', message: 'Session does not match this outlet.' });
+    return null;
+  }
+  if (Number(resto.active) === 0) {
+    res.status(403).json({ error: 'account_suspended', message: 'Business account is inactive.' });
+    return null;
+  }
+  const allowed = await isWaiterAppAllowedForResto(resto);
+  if (!allowed) {
+    res.status(403).json({ error: 'feature_locked', message: 'Waiter App is not enabled in this plan.' });
+    return null;
+  }
+  const wRows = await query('SELECT * FROM waiter_staff WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [Number(decoded.staff_id), resto.id]);
+  const waiter = wRows?.[0] || null;
+  if (!waiter || Number(waiter.is_active) === 0) {
+    res.status(401).json({ error: 'staff_disabled', message: 'Waiter account disabled by Admin.' });
+    return null;
+  }
+  if (Number(waiter.auth_version || 1) !== Number(decoded.auth_version || 1)) {
+    res.status(401).json({ error: 'session_revoked', message: 'Logged out by Admin. Please login again.' });
+    return null;
+  }
+  if (!waiter.active_device_id || String(waiter.active_device_id) !== String(decoded.device_id || '')) {
+    res.status(401).json({ error: 'session_replaced', message: 'Signed in on another device.' });
+    return null;
+  }
+  await query('UPDATE waiter_staff SET last_seen_at = CURRENT_TIMESTAMP WHERE id = $1', [waiter.id]).catch(() => {});
+  return { resto, waiter };
+}
+
+// GET /api/waiter/roster?slug=...
+router.get('/waiter/roster', async (req, res) => {
+  try {
+    const slug = String(req.query?.slug || '').trim();
+    if (!slug) return res.status(400).json({ error: 'missing_slug', message: 'Business slug is required.' });
+    const rows = await query('SELECT id, name, slug, plan_tier, subscription_type, mandate_status, active FROM restaurants WHERE LOWER(slug) = LOWER($1) LIMIT 1', [slug]);
+    const resto = rows?.[0] || null;
+    if (!resto) return res.status(404).json({ error: 'restaurant_not_found', message: 'Business not found.' });
+    const allowed = await isWaiterAppAllowedForResto(resto);
+    if (!allowed) return res.status(403).json({ error: 'feature_locked', message: 'Waiter App is not enabled in this plan.' });
+    const waiters = await query(
+      `SELECT id, name FROM waiter_staff WHERE restaurant_id = $1 AND (is_active IS NULL OR LOWER(CAST(is_active AS TEXT)) IN ('1', 'true', 't')) ORDER BY LOWER(name) ASC`,
+      [resto.id]
+    );
+    return res.json({ success: true, restaurant_name: resto.name, waiters: waiters || [] });
+  } catch (err) {
+    console.error('Waiter roster error:', err);
+    return res.status(500).json({ error: 'Failed to load waiter roster' });
+  }
+});
+
+// POST /api/waiter/auth
+router.post('/waiter/auth', kdsPinRateLimiter, async (req, res) => {
+  try {
+    const { slug, staff_id, name, pin, device_id } = req.body || {};
+    const cleanSlug = String(slug || '').trim();
+    if (!cleanSlug) return res.status(400).json({ error: 'missing_slug', message: 'Business slug is required.' });
+    const cleanPin = String(pin || '').trim();
+    if (!/^\d{4,6}$/.test(cleanPin)) {
+      return res.status(400).json({ error: 'invalid_pin_format', message: 'PIN must be 4 to 6 numeric digits.' });
+    }
+    const rows = await query('SELECT * FROM restaurants WHERE LOWER(slug) = LOWER($1) LIMIT 1', [cleanSlug]);
+    const resto = rows?.[0] || null;
+    if (!resto) return res.status(404).json({ error: 'restaurant_not_found', message: 'Business not found.' });
+    if (Number(resto.active) === 0) return res.status(403).json({ error: 'account_suspended', message: 'Business account is inactive.' });
+    const allowed = await isWaiterAppAllowedForResto(resto);
+    if (!allowed) return res.status(403).json({ error: 'feature_locked', message: 'Waiter App is not enabled in this plan.' });
+
+    let waiter = null;
+    if (staff_id && Number(staff_id) > 0) {
+      const wRows = await query('SELECT * FROM waiter_staff WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [Number(staff_id), resto.id]);
+      waiter = wRows?.[0] || null;
+    } else if (name && String(name).trim()) {
+      const wRows = await query('SELECT * FROM waiter_staff WHERE restaurant_id = $1 AND LOWER(name) = LOWER($2) LIMIT 1', [resto.id, String(name).trim()]);
+      waiter = wRows?.[0] || null;
+    } else {
+      return res.status(400).json({ error: 'staff_required', message: 'Select your name.' });
+    }
+    if (!waiter || Number(waiter.is_active) === 0) {
+      return res.status(401).json({ error: 'INVALID_STAFF', message: 'Waiter profile not found or disabled.' });
+    }
+    if (waiter.locked_until) {
+      const lockTime = new Date(waiter.locked_until).getTime();
+      if (Number.isFinite(lockTime) && lockTime > Date.now()) {
+        const minsLeft = Math.max(1, Math.ceil((lockTime - Date.now()) / 60000));
+        return res.status(423).json({ error: 'STAFF_LOCKED', message: `Locked. Try again in ${minsLeft} min or ask Admin to unlock.` });
+      }
+    }
+    const isMatch = await bcrypt.compare(cleanPin, waiter.pin_hash);
+    if (!isMatch) {
+      const nextAttempts = Number(waiter.failed_attempts || 0) + 1;
+      const shouldLock = nextAttempts >= 5;
+      const lockUntilIso = shouldLock ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null;
+      await query('UPDATE waiter_staff SET failed_attempts = $1, locked_until = $2 WHERE id = $3', [nextAttempts, lockUntilIso, waiter.id]);
+      return res.status(shouldLock ? 423 : 401).json({
+        error: shouldLock ? 'STAFF_LOCKED' : 'INVALID_PIN',
+        message: shouldLock ? 'Locked for 15 minutes after 5 wrong attempts.' : 'Incorrect PIN.'
+      });
+    }
+
+    const cleanDeviceId = String(device_id || '').trim().slice(0, 100) || `wtr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const authVer = Number(waiter.auth_version || 1);
+    await query(
+      `UPDATE waiter_staff SET failed_attempts = 0, locked_until = NULL, active_device_id = $1, last_seen_at = CURRENT_TIMESTAMP WHERE id = $2`,
+      [cleanDeviceId, waiter.id]
+    );
+    const token = jwt.sign(
+      {
+        role: 'waiter',
+        staff_id: waiter.id,
+        staff_name: waiter.name,
+        restaurant_id: resto.id,
+        slug: resto.slug,
+        auth_version: authVer,
+        device_id: cleanDeviceId
+      },
+      JWT_SECRET,
+      { expiresIn: '12h' }
+    );
+    return res.json({
+      success: true,
+      token,
+      waiter: { id: waiter.id, name: waiter.name },
+      restaurant: { id: resto.id, name: resto.name, slug: resto.slug }
+    });
+  } catch (err) {
+    console.error('Waiter auth error:', err);
+    return res.status(500).json({ error: 'Failed to authenticate waiter' });
+  }
+});
+
+// POST /api/waiter/logout?slug=...
+router.post('/waiter/logout', async (req, res) => {
+  try {
+    const access = await verifyWaiterAccess(req, res);
+    if (!access) return;
+    await query(`UPDATE waiter_staff SET active_device_id = '', auth_version = COALESCE(auth_version, 1) + 1 WHERE id = $1`, [access.waiter.id]);
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('Waiter logout error:', err);
+    return res.status(500).json({ error: 'Failed to logout' });
+  }
+});
+
+// GET /api/waiter/queue?slug=...
+router.get('/waiter/queue', async (req, res) => {
+  try {
+    await ensureOrderColumns();
+    const access = await verifyWaiterAccess(req, res);
+    if (!access) return;
+    const { resto, waiter } = access;
+    const todayStr = new Date().toDateString();
+
+    const orderRows = await query(
+      `SELECT id, order_number, table_number, space_type, customer_name, items, status, notes, runner_name, created_at, updated_at, terminal_at
+       FROM orders
+       WHERE restaurant_id = $1
+         AND LOWER(COALESCE(status, '')) IN ('prepared', 'ready', 'served', 'completed')
+       ORDER BY created_at ASC
+       LIMIT 200`,
+      [resto.id]
+    ).catch(() => []);
+
+    const readyOrders = [];
+    const completedOrders = [];
+    for (const o of (orderRows || [])) {
+      const st = String(o.status || '').toLowerCase();
+      let items = [];
+      try { items = Array.isArray(o.items) ? o.items : JSON.parse(o.items || '[]'); } catch { items = []; }
+      const entry = {
+        id: o.id,
+        order_number: o.order_number,
+        table_number: o.table_number,
+        space_type: o.space_type,
+        customer_name: o.customer_name || '',
+        items,
+        status: st,
+        notes: o.notes || '',
+        runner_name: o.runner_name || '',
+        created_at: o.created_at,
+        done_at: o.terminal_at || o.updated_at || o.created_at
+      };
+      if (st === 'prepared' || st === 'ready') {
+        readyOrders.push(entry);
+      } else if (
+        String(o.runner_name || '').trim().toLowerCase() === waiter.name.toLowerCase() &&
+        entry.done_at && new Date(entry.done_at).toDateString() === todayStr
+      ) {
+        completedOrders.push(entry);
+      }
+    }
+
+    const reqRows = await query(
+      `SELECT id, table_number, request_type, message, status, assigned_staff_name, created_at, resolved_at
+       FROM service_requests
+       WHERE restaurant_id = $1
+       ORDER BY created_at ASC
+       LIMIT 200`,
+      [resto.id]
+    ).catch(() => []);
+
+    const requests = [];
+    const completedRequests = [];
+    for (const sr of (reqRows || [])) {
+      const st = String(sr.status || 'pending').toLowerCase();
+      const rt = String(sr.request_type || '').toLowerCase();
+      if (rt.startsWith('system_')) continue;
+      if (st === 'resolved' || st === 'completed' || st === 'done') {
+        const doneAt = sr.resolved_at || sr.created_at;
+        if (
+          String(sr.assigned_staff_name || '').trim().toLowerCase() === waiter.name.toLowerCase() &&
+          doneAt && new Date(doneAt).toDateString() === todayStr
+        ) {
+          completedRequests.push({ ...sr, done_at: doneAt });
+        }
+      } else {
+        requests.push(sr);
+      }
+    }
+
+    return res.json({
+      success: true,
+      waiter: { id: waiter.id, name: waiter.name },
+      readyOrders,
+      requests,
+      completedOrders: completedOrders.reverse(),
+      completedRequests: completedRequests.reverse()
+    });
+  } catch (err) {
+    console.error('Waiter queue error:', err);
+    return res.status(500).json({ error: 'Failed to load waiter queue' });
+  }
+});
+
+// PATCH /api/waiter/orders/:id/serve?slug=...
+router.patch('/waiter/orders/:id/serve', async (req, res) => {
+  try {
+    const access = await verifyWaiterAccess(req, res);
+    if (!access) return;
+    const { resto, waiter } = access;
+    const orderId = parseInt(String(req.params.id || '').trim(), 10);
+    if (!orderId || orderId <= 0) return res.status(400).json({ error: 'invalid_order_id', message: 'Valid order ID required.' });
+    const rows = await query('SELECT id, status FROM orders WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [orderId, resto.id]);
+    if (!rows || rows.length === 0) return res.status(404).json({ error: 'order_not_found', message: 'Order not found.' });
+    const st = String(rows[0].status || '').toLowerCase();
+    if (!['prepared', 'ready', 'accepted', 'kitchen', 'preparing'].includes(st)) {
+      return res.status(409).json({ error: 'invalid_state', message: `Order is already ${st}.` });
+    }
+    await query(
+      `UPDATE orders SET status = 'served', runner_name = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND restaurant_id = $3`,
+      [waiter.name, orderId, resto.id]
+    );
+    return res.json({ success: true, id: orderId, status: 'served', runner_name: waiter.name });
+  } catch (err) {
+    console.error('Waiter serve order error:', err);
+    return res.status(500).json({ error: 'Failed to mark order served' });
+  }
+});
+
+// PATCH /api/waiter/requests/:id/done?slug=...
+router.patch('/waiter/requests/:id/done', async (req, res) => {
+  try {
+    const access = await verifyWaiterAccess(req, res);
+    if (!access) return;
+    const { resto, waiter } = access;
+    const reqId = parseInt(String(req.params.id || '').trim(), 10);
+    if (!reqId || reqId <= 0) return res.status(400).json({ error: 'invalid_request_id', message: 'Valid request ID required.' });
+    const rows = await query('SELECT id, status FROM service_requests WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [reqId, resto.id]);
+    if (!rows || rows.length === 0) return res.status(404).json({ error: 'request_not_found', message: 'Service request not found.' });
+    const nowIso = new Date().toISOString();
+    await query(
+      `UPDATE service_requests SET status = 'resolved', assigned_staff_name = COALESCE(assigned_staff_name, $1), resolved_at = $2 WHERE id = $3 AND restaurant_id = $4`,
+      [waiter.name, nowIso, reqId, resto.id]
+    );
+    return res.json({ success: true, id: reqId, status: 'resolved', assigned_staff_name: waiter.name });
+  } catch (err) {
+    console.error('Waiter complete request error:', err);
+    return res.status(500).json({ error: 'Failed to complete request' });
+  }
+});
+
+// ======================================================================
 // ✨ PUBLIC CUSTOMER AI REVIEW DRAFT (GOOGLE GEMINI + LOCAL SEO)
 // ======================================================================
 

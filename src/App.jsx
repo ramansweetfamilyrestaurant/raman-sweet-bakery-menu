@@ -99,6 +99,7 @@ const OwnerLoginModal = lazyWithRetry(() => import('./components/Landing/compone
 const StandaloneKdsPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneKdsPage'));
 const StandaloneRunnerPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneRunnerPage'));
 const StandaloneHotelStaffPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneHotelStaffPage'));
+const StandaloneWaiterPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneWaiterPage'));
 const StandaloneTokenBoardPage = lazyWithRetry(() => import('./components/StandaloneTokenBoardPage'));
 const PresenceVerificationModal = lazyWithRetry(() => import('./components/PresenceVerificationModal'));
 
@@ -194,6 +195,20 @@ export const isSlugTokensPath = (rawPath) => {
     return !['admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support'].includes(slugCandidate);
   }
   if (parts.length === 3 && parts[0] === 'r' && parts[2] === 'tokens') {
+    return true;
+  }
+  return false;
+};
+
+export const isSlugWaiterPath = (rawPath) => {
+  if (!rawPath) return false;
+  const cleanPath = String(rawPath).toLowerCase().replace(/\/$/, '');
+  const parts = cleanPath.split('/').filter(Boolean);
+  if (parts.length === 2 && parts[1] === 'waiter') {
+    const slugCandidate = parts[0];
+    return !['admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support'].includes(slugCandidate);
+  }
+  if (parts.length === 3 && parts[0] === 'r' && parts[2] === 'waiter') {
     return true;
   }
   return false;
@@ -3868,6 +3883,7 @@ export default function App() {
       const isKitchen = isSlugKitchenPath(path);
       const isRunner = isSlugRunnerPath(path);
       const isHotelStaff = isSlugHotelStaffPath(path);
+      const isWaiterApp = isSlugWaiterPath(path);
       const isTokenBoard = isSlugTokensPath(path);
 
       // Legal & Support Routes
@@ -3886,6 +3902,9 @@ export default function App() {
       } else if (isHotelStaff) {
         setView('hotel-staff');
         document.title = 'Hotel Staff App';
+      } else if (isWaiterApp) {
+        setView('waiter-app');
+        document.title = 'Waiter App';
       } else if (isTokenBoard) {
         setView('token-board');
         document.title = 'Token Display Board';
@@ -5029,6 +5048,17 @@ export default function App() {
       <ErrorBoundary>
         <Suspense fallback={<div style={{ padding: '60px 20px', textAlign: 'center', background: '#0B1120', color: '#F8FAFC', minHeight: '100dvh', boxSizing: 'border-box', fontWeight: 800 }}>🏨 Loading Hotel Staff App...</div>}>
           <StandaloneHotelStaffPage slug={getSlugFromUrl() || new URLSearchParams(window.location.search).get('slug') || ''} />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
+  // Dedicated Waiter Web App (Dine-In Ready Alerts & Table Requests)
+  if (view === 'waiter-app') {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<div style={{ padding: '60px 20px', textAlign: 'center', background: '#020617', color: '#F8FAFC', minHeight: '100dvh', boxSizing: 'border-box', fontWeight: 800 }}>🧑‍🍳 Loading Waiter App...</div>}>
+          <StandaloneWaiterPage slug={getSlugFromUrl() || new URLSearchParams(window.location.search).get('slug') || ''} />
         </Suspense>
       </ErrorBoundary>
     );

@@ -1000,6 +1000,7 @@ async function createTables(options = {}) {
       `ALTER TABLE saas_plans ALTER COLUMN watermark_removal_enabled SET DEFAULT 0;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS custom_domain_enabled INT DEFAULT 1;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS dual_printer_enabled INT DEFAULT 0;`,
+      `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS waiter_app_enabled INT DEFAULT 0;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS industry VARCHAR(50) DEFAULT 'restaurant';`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS max_rooms INT DEFAULT 9999;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS max_screens INT DEFAULT 9999;`,
@@ -1261,6 +1262,20 @@ async function createTables(options = {}) {
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );`,
       `CREATE INDEX IF NOT EXISTS idx_hotel_staff_resto ON hotel_staff(restaurant_id, is_active);`,
+      `CREATE TABLE IF NOT EXISTS waiter_staff (
+        id SERIAL PRIMARY KEY,
+        restaurant_id INT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+        name VARCHAR(100) NOT NULL,
+        pin_hash VARCHAR(255) NOT NULL,
+        is_active INT DEFAULT 1,
+        auth_version INT DEFAULT 1,
+        active_device_id VARCHAR(120) DEFAULT '',
+        failed_attempts INT DEFAULT 0,
+        locked_until TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        last_seen_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_waiter_staff_resto ON waiter_staff(restaurant_id, is_active);`,
       `ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS assigned_staff_name VARCHAR(100) DEFAULT NULL;`,
       `ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP WITH TIME ZONE DEFAULT NULL;`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS phone VARCHAR(40);`,
@@ -2124,6 +2139,7 @@ async function createTables(options = {}) {
       if (!planCols.some(c => c.name === 'max_seats')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN max_seats INTEGER DEFAULT 9999");
       if (!planCols.some(c => c.name === 'amenities_booking_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN amenities_booking_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'seat_runner_dispatch_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN seat_runner_dispatch_enabled INTEGER DEFAULT 1");
+      if (!planCols.some(c => c.name === 'waiter_app_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN waiter_app_enabled INTEGER DEFAULT 0");
       if (!planCols.some(c => c.name === 'interval_rush_mode_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN interval_rush_mode_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'seat_assistance_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN seat_assistance_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'tables_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN tables_enabled INTEGER DEFAULT 1");
@@ -2339,6 +2355,22 @@ async function createTables(options = {}) {
         );
       `);
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_hotel_staff_resto ON hotel_staff(restaurant_id, is_active)");
+      sqliteDb.exec(`
+        CREATE TABLE IF NOT EXISTS waiter_staff (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          pin_hash TEXT NOT NULL,
+          is_active INTEGER DEFAULT 1,
+          auth_version INTEGER DEFAULT 1,
+          active_device_id TEXT DEFAULT '',
+          failed_attempts INTEGER DEFAULT 0,
+          locked_until TEXT DEFAULT NULL,
+          last_seen_at TEXT DEFAULT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_waiter_staff_resto ON waiter_staff(restaurant_id, is_active)");
       try {
         const srCols = sqliteDb.prepare("PRAGMA table_info(service_requests)").all();
         if (!srCols.some(c => c.name === 'assigned_staff_name')) sqliteDb.exec("ALTER TABLE service_requests ADD COLUMN assigned_staff_name TEXT DEFAULT NULL");

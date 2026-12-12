@@ -53,6 +53,12 @@ export const FEATURE_METADATA = Object.freeze({
     icon: '🖨️',
     minTier: 'VIP'
   },
+  waiter_app_enabled: {
+    name: 'Waiter Web App (PIN-Locked)',
+    benefit: 'Mobile web app for dining waiters to receive Ready order alerts, table service requests, and mark items served with 1 tap.',
+    icon: '🧑‍🍳',
+    minTier: 'Pro'
+  },
   gst_invoice_enabled: {
     name: '5% GST Tax Billing',
     benefit: 'Enable 5% GST calculation and professional tax invoice generation on all customer orders.',
@@ -252,6 +258,7 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
     kds_enabled: isBasic ? false : isBoolTrue(actualResto?.kds_enabled ?? perms?.kds_enabled, isUnlimitedPlan || isHotel || isCinema),
     bluetooth_kot_enabled: isBasic ? false : isBoolTrue(actualResto?.bluetooth_kot_enabled ?? perms?.bluetooth_kot_enabled, isUnlimitedPlan || isHotel || isCinema),
     dual_printer_enabled: isBasic ? false : isBoolTrue(actualResto?.dual_printer_enabled ?? perms?.dual_printer_enabled, isUnlimitedPlan),
+    waiter_app_enabled: (isHotel || isCinema) ? false : isBoolTrue(perms?.waiter_app_enabled ?? actualSub?.waiter_app_enabled ?? actualResto?.waiter_app_enabled, false),
     cinema_ordering_enabled: isCinema && !isBasic ? isBoolTrue(perms?.cinema_ordering_enabled ?? actualResto?.cinema_ordering_enabled, isUnlimitedPlan || isCinema) : false,
     room_ordering_enabled: isHotel && !isBasic ? isBoolTrue(perms?.room_ordering_enabled ?? actualResto?.room_ordering_enabled, isUnlimitedPlan || isHotel) : false,
     amenities_booking_enabled: isHotel ? isBoolTrue(perms?.amenities_booking_enabled ?? actualResto?.amenities_booking_enabled, true) : false,

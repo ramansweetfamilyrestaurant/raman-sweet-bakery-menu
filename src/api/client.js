@@ -836,6 +836,56 @@ export async function deleteHotelStaff(id, token) {
   return handleResponse(res, 'Failed to delete hotel staff');
 }
 
+// 🍽️ Waiter Staff Management (Dine-In Verticals)
+export async function fetchWaiters(token) {
+  const res = await fetch(`${API_BASE}/admin/waiters`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to load waiters');
+}
+
+export async function createWaiter(payload, token) {
+  const res = await fetch(`${API_BASE}/admin/waiters`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload)
+  });
+  return handleResponse(res, 'Failed to create waiter');
+}
+
+export async function updateWaiter(id, payload, token) {
+  const res = await fetch(`${API_BASE}/admin/waiters/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload)
+  });
+  return handleResponse(res, 'Failed to update waiter');
+}
+
+export async function forceLogoutWaiter(id, token) {
+  const res = await fetch(`${API_BASE}/admin/waiters/${encodeURIComponent(id)}/logout`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to logout waiter');
+}
+
+export async function forceLogoutAllWaiters(token) {
+  const res = await fetch(`${API_BASE}/admin/waiters/logout-all`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to logout all waiters');
+}
+
+export async function deleteWaiter(id, token) {
+  const res = await fetch(`${API_BASE}/admin/waiters/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to delete waiter');
+}
+
 export async function verifyAdminOrderPayment(id, action, token, paymentReference = '') {
   const res = await fetch(`${API_BASE}/admin/orders/${encodeURIComponent(id)}/verify-payment`, {
     method: 'PATCH',

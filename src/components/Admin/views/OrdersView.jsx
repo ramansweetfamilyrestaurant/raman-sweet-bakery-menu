@@ -32,6 +32,7 @@ import {
 import KdsDisplayView from './KdsDisplayView';
 import CinemaRunnerDispatch from './CinemaRunnerDispatch';
 import HotelStaffManager from './HotelStaffManager';
+import WaiterStaffManager from './WaiterStaffManager';
 import PlanLockedCard from '../components/PlanLockedCard';
 import { resolveBusinessProfile, getBusinessTerminology } from '../../../utils/businessTaxonomy';
 import { formatOrderLabel, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
@@ -2088,6 +2089,10 @@ const OrdersView = React.memo(function OrdersView({
 
           {isHotel && (
             <HotelStaffManager restaurantSlug={restaurantInfo?.slug || ''} token={token} />
+          )}
+
+          {!isHotel && !isCinema && capabilities?.waiter_app_enabled === true && (
+            <WaiterStaffManager restaurantSlug={restaurantInfo?.slug || ''} token={token} />
           )}
 
           {/* ========================================================
