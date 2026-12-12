@@ -2,6 +2,8 @@
 // Covers common Restaurant, Cafe, Bakery, Sweet Shop, Hotel & Cinema terms.
 
 const PHRASE_MAP = [
+  ['non-veg', 'नॉन-वेज'],
+  ['non veg', 'नॉन-वेज'],
   ['paneer butter masala', 'पनीर बटर मसाला'],
   ['kadhai paneer', 'कड़ाही पनीर'],
   ['kadai paneer', 'कड़ाही पनीर'],
@@ -123,6 +125,7 @@ const WORD_MAP = {
   korma: 'कोरमा',
   curry: 'करी',
   gravy: 'ग्रेवी',
+  dry: 'ड्राई',
   handi: 'हांडी',
   tadka: 'तड़का',
   bhurji: 'भुर्जी',
@@ -234,7 +237,7 @@ const WORD_MAP = {
   milkshake: 'मिल्कशेक',
   smoothie: 'स्मूदी',
   mojito: 'मोजितो',
-  mocktail: 'मॉकटेल्स',
+  mocktail: 'मॉकटेल',
   mocktails: 'मॉकटेल्स',
   beverage: 'बेवरेज',
   beverages: 'बेवरेजेस',
@@ -271,7 +274,7 @@ export function translateFoodNameToHindi(input) {
   if (!raw) return '';
   if (/[\u0900-\u097F]/.test(raw)) return raw;
 
-  let working = raw.toLowerCase();
+  let working = raw;
   const placeholders = [];
 
   for (const [phrase, hi] of PHRASE_MAP) {
