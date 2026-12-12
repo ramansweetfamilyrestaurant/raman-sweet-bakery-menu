@@ -6978,11 +6978,15 @@ router.patch('/hotel-staff/orders/:id/deliver', async (req, res) => {
     const orderId = parseInt(String(req.params.id || '').trim(), 10);
     if (!orderId || orderId <= 0) return res.status(400).json({ error: 'invalid_order_id', message: 'Valid order ID required.' });
 
-    const rows = await query('SELECT id, table_number, status, is_settled, session_id, parent_order_id FROM orders WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [orderId, resto.id]);
+    const rows = await query('SELECT id, table_number, status, is_settled, runner_name, session_id, parent_order_id FROM orders WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [orderId, resto.id]);
     if (!rows || rows.length === 0) return res.status(404).json({ error: 'order_not_found', message: 'Order not found.' });
     const ord = rows[0];
     if (['completed', 'cancelled', 'rejected'].includes(String(ord.status || '').toLowerCase())) {
       return res.status(400).json({ error: 'order_closed', message: 'Order is already closed.' });
+    }
+    const curClaimer = String(ord.runner_name || '').trim();
+    if (curClaimer && curClaimer.toLowerCase() !== staff.name.toLowerCase()) {
+      return res.status(409).json({ error: 'already_claimed', message: `Already accepted by ${curClaimer}.` });
     }
     const isSettled = ord.is_settled === 1 || ord.is_settled === true || ord.is_settled === '1';
     const nextStatus = isSettled ? 'completed' : 'served';
@@ -7046,11 +7050,15 @@ router.patch('/hotel-staff/requests/:id/done', async (req, res) => {
     const reqId = parseInt(String(req.params.id || '').trim(), 10);
     if (!reqId || reqId <= 0) return res.status(400).json({ error: 'invalid_request_id', message: 'Valid request ID required.' });
 
-    const rows = await query('SELECT id, table_number, request_type, status FROM service_requests WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [reqId, resto.id]);
+    const rows = await query('SELECT id, table_number, request_type, status, assigned_staff_name FROM service_requests WHERE id = $1 AND restaurant_id = $2 LIMIT 1', [reqId, resto.id]);
     if (!rows || rows.length === 0) return res.status(404).json({ error: 'request_not_found', message: 'Service request not found.' });
     const sr = rows[0];
     if (!isHotelRequestAllowedForRole(staff.role, sr.request_type)) {
       return res.status(403).json({ error: 'role_not_allowed', message: 'This request belongs to another department.' });
+    }
+    const curAssignee = String(sr.assigned_staff_name || '').trim();
+    if (curAssignee && curAssignee.toLowerCase() !== staff.name.toLowerCase()) {
+      return res.status(409).json({ error: 'already_claimed', message: `Already accepted by ${curAssignee}.` });
     }
     const nowIso = new Date().toISOString();
     await query(

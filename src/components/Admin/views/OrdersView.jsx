@@ -4159,8 +4159,8 @@ const OrdersView = React.memo(function OrdersView({
                     <div style={{ minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
                         <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 900, overflowWrap: 'anywhere' }}>{label}</strong>
-                        <span style={{ background: '#FEF3C7', color: '#B45309', padding: '2px 8px', borderRadius: '6px', fontSize: '0.66rem', fontWeight: 800 }}>
-                          🛎️ Active Call
+                        <span style={{ background: req.assigned_staff_name ? '#DCFCE7' : '#FEF3C7', color: req.assigned_staff_name ? '#166534' : '#B45309', padding: '2px 8px', borderRadius: '6px', fontSize: '0.66rem', fontWeight: 800 }}>
+                          {req.assigned_staff_name ? `✓ ${req.assigned_staff_name}` : '🛎️ Active Call'}
                         </span>
                       </div>
 
