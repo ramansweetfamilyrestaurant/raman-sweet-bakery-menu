@@ -39,7 +39,6 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
             <TqSquareBadge size={36} />
           )}
           <TouchQrWordmark darkBg={false} className="km-logo-text" />
-          <span className="km-logo-tag">SaaS</span>
         </button>
 
         {/* Desktop Links */}

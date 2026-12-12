@@ -111,13 +111,12 @@ export default function Hero({ trialDays = 16, onStartTrial, onLiveDemo }) {
           {/* Right Column: Realistic Multi-Business Product Preview Composition */}
           <div className="km-hero-preview">
             <div className="km-mockup-window">
-              <div className="km-mockup-header">
-                <div className="km-mockup-dots">
-                  <div className="km-mockup-dot red" />
-                  <div className="km-mockup-dot yellow" />
-                  <div className="km-mockup-dot green" />
-                </div>
-                <span className="km-mockup-title">TouchQR Multi-Business Operations Hub</span>
+              <div className="km-mockup-header" style={{ justifyContent: 'space-between' }}>
+                <span className="km-mockup-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10B981', display: 'inline-block' }} />
+                  Live Order Preview
+                </span>
+                <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#94A3B8' }}>Interactive Demo</span>
               </div>
 
               {/* Multi-Vertical Interactive Selector Tabs */}

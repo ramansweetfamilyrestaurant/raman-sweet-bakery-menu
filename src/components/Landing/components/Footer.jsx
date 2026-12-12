@@ -47,7 +47,6 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
                 <TqSquareBadge size={32} />
               )}
               <TouchQrWordmark darkBg={true} className="km-logo-text" />
-              <span className="km-logo-tag">SaaS</span>
             </button>
             <p>
               India’s Premier Smart QR Ordering & Operations Platform for Restaurants, Hotels, Cinemas, Bakeries & Retail.
@@ -72,7 +71,7 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
             <ul className="km-footer-links">
               <li><button type="button" onClick={onOpenLogin} style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer' }}>Owner Login</button></li>
               <li><a href="/register" onClick={(e) => { e.preventDefault(); onStartTrial(); }}>Start Free Trial</a></li>
-              <li><a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>View SaaS Plans</a></li>
+              <li><a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>View Plans</a></li>
               <li><a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a></li>
             </ul>
           </div>
@@ -92,7 +91,7 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
 
         <div className="km-footer-bottom">
           <div>
-            © {new Date().getFullYear()} TouchQR SaaS. All rights reserved. Built for Indian Restaurant Growth.
+            © {new Date().getFullYear()} TouchQR. All rights reserved. Built for Indian Hospitality.
           </div>
 
           <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
