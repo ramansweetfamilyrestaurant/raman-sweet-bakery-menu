@@ -836,7 +836,8 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       watermark_removal_enabled: isValTrue(saasPlan.watermark_removal_enabled, false),
       custom_domain_enabled: isComplimentary ? true : isValTrue(saasPlan.custom_domain_enabled, isUnlimitedPlan),
       dual_printer_enabled: isComplimentary ? true : isValTrue(saasPlan.dual_printer_enabled, isUnlimitedPlan),
-      waiter_app_enabled: isComplimentary ? true : isValTrue(saasPlan.waiter_app_enabled, false),
+      // Strictly controlled by Super Admin SaaS Plan checkbox (even for Complimentary/VIP).
+      waiter_app_enabled: isValTrue(saasPlan.waiter_app_enabled, false),
       max_rooms: isUnlimitedPlan ? 9999 : ((r.max_rooms !== undefined && r.max_rooms !== null) ? Number(r.max_rooms) : ((saasPlan.max_rooms !== undefined && saasPlan.max_rooms !== null) ? Number(saasPlan.max_rooms) : 9999)),
       max_screens: isUnlimitedPlan ? 9999 : ((r.max_screens !== undefined && r.max_screens !== null) ? Number(r.max_screens) : ((saasPlan.max_screens !== undefined && saasPlan.max_screens !== null) ? Number(saasPlan.max_screens) : 9999)),
       max_seats: isUnlimitedPlan ? 9999 : ((r.max_seats !== undefined && r.max_seats !== null) ? Number(r.max_seats) : ((saasPlan.max_seats !== undefined && saasPlan.max_seats !== null) ? Number(saasPlan.max_seats) : 9999)),
@@ -4673,8 +4674,28 @@ function sanitizeWaiterRow(w) {
 }
 
 // GET /api/admin/waiters
+async function assertWaiterAppPlanEnabled(req, res) {
+  const targetId = req.user?.restaurant_id;
+  const rRows = await query('SELECT plan_tier FROM restaurants WHERE id = $1 LIMIT 1', [targetId]);
+  const planKey = String(rRows?.[0]?.plan_tier || 'pro').toLowerCase().trim();
+  const altKey = planKey === 'vip_ultra' ? 'vip_ultra_plan' : (planKey === 'vip_ultra_plan' ? 'vip_ultra' : planKey);
+  const pRows = await query('SELECT waiter_app_enabled FROM saas_plans WHERE LOWER(key) IN (LOWER($1), LOWER($2)) LIMIT 1', [planKey, altKey]);
+  const enabled = Boolean(pRows && pRows.length > 0 && isFlagEnabled(pRows[0].waiter_app_enabled, false));
+  if (!enabled) {
+    res.status(403).json({
+      success: false,
+      error: 'feature_locked',
+      feature: 'waiter_app_enabled',
+      message: 'Waiter Web App is disabled in your current SaaS plan.'
+    });
+    return false;
+  }
+  return true;
+}
+
 router.get('/waiters', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
+    if (!(await assertWaiterAppPlanEnabled(req, res))) return;
     const targetId = req.user?.restaurant_id;
     const rows = await query(
       `SELECT id, name, is_active, auth_version, active_device_id, failed_attempts, locked_until, last_seen_at, created_at
@@ -4719,6 +4740,7 @@ router.get('/waiters', authenticateToken, requireActiveSubscription, async (req,
 // POST /api/admin/waiters
 router.post('/waiters', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
+    if (!(await assertWaiterAppPlanEnabled(req, res))) return;
     const targetId = req.user?.restaurant_id;
     const cleanName = String(req.body?.name || '').trim().slice(0, 60);
     const cleanPin = String(req.body?.pin || '').trim();
@@ -4745,6 +4767,7 @@ router.post('/waiters', authenticateToken, requireActiveSubscription, async (req
 // PATCH /api/admin/waiters/:id
 router.patch('/waiters/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
+    if (!(await assertWaiterAppPlanEnabled(req, res))) return;
     const targetId = req.user?.restaurant_id;
     const waiterId = parsePositiveInt(req.params.id);
     if (!waiterId) return res.status(400).json({ error: 'Valid waiter ID is required' });
@@ -4793,6 +4816,7 @@ router.patch('/waiters/:id', authenticateToken, requireActiveSubscription, async
 // POST /api/admin/waiters/:id/logout
 router.post('/waiters/:id/logout', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
+    if (!(await assertWaiterAppPlanEnabled(req, res))) return;
     const targetId = req.user?.restaurant_id;
     const waiterId = parsePositiveInt(req.params.id);
     if (!waiterId) return res.status(400).json({ error: 'Valid waiter ID is required' });
@@ -4813,6 +4837,7 @@ router.post('/waiters/:id/logout', authenticateToken, requireActiveSubscription,
 // POST /api/admin/waiters/logout-all
 router.post('/waiters/logout-all', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
+    if (!(await assertWaiterAppPlanEnabled(req, res))) return;
     const targetId = req.user?.restaurant_id;
     await query(
       `UPDATE waiter_staff SET active_device_id = '', auth_version = COALESCE(auth_version, 1) + 1 WHERE restaurant_id = $1`,
@@ -4828,6 +4853,7 @@ router.post('/waiters/logout-all', authenticateToken, requireActiveSubscription,
 // DELETE /api/admin/waiters/:id
 router.delete('/waiters/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
   try {
+    if (!(await assertWaiterAppPlanEnabled(req, res))) return;
     const targetId = req.user?.restaurant_id;
     const waiterId = parsePositiveInt(req.params.id);
     if (!waiterId) return res.status(400).json({ error: 'Valid waiter ID is required' });

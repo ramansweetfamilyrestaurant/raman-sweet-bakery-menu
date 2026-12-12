@@ -7161,8 +7161,7 @@ router.patch('/hotel-staff/requests/:id/done', async (req, res) => {
 // 🍽️ WAITER WEB APP API (Dine-In Verticals • Plan-Gated • Single-Device)
 // ======================================================================
 async function isWaiterAppAllowedForResto(resto = {}) {
-  const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
-  if (isComplimentary) return true;
+  // Strictly controlled by Super Admin SaaS Plan checkbox (even for Complimentary/VIP).
   const planKey = String(resto.plan_tier || 'pro').toLowerCase().trim();
   const altKey = planKey === 'vip_ultra' ? 'vip_ultra_plan' : (planKey === 'vip_ultra_plan' ? 'vip_ultra' : planKey);
   try {
