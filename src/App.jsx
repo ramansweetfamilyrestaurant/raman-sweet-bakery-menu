@@ -1018,7 +1018,6 @@ export default function App() {
   const [deliverySlotChoice, setDeliverySlotChoice] = useState('now'); // Cinema: 'now' | 'interval'
   const [cinemaPaymentChoice, setCinemaPaymentChoice] = useState('auto'); // 'auto' | 'cashfree_pg' | 'upi_direct' | 'pay_at_seat' | 'room_folio'
   const [hotelScheduleSlot, setHotelScheduleSlot] = useState(''); // '' = Deliver Now, or '08:00 AM', etc.
-  const [copiedHotelWifi, setCopiedHotelWifi] = useState(false);
   const [showRoomFolioModal, setShowRoomFolioModal] = useState(false);
   const [roomFolioData, setRoomFolioData] = useState(null);
   const [roomFolioLoading, setRoomFolioLoading] = useState(false);
@@ -5273,123 +5272,53 @@ export default function App() {
         onOpenReviewModal={handleRateUsClick}
       />
 
-      {/* Hotel Guest Wi-Fi & Stay Quick-Info Card */}
-      {isHotelVenue && !isCounterSpace && (info?.hotel_wifi_ssid || info?.hotel_reception_phone || info?.hotel_breakfast_hours || info?.hotel_checkin_time || info?.hotel_checkout_time || info?.hotel_facilities_hours || info?.hotel_nearby_places) && (
+      {/* Compact Room Stay Bill Trigger (Full Wi-Fi & Stay Info lives in Info Modal) */}
+      {isHotelVenue && !isCounterSpace && effectiveTableNum && (currentTableToken || initialSpaceInfo.token) && (
         <div style={{
           maxWidth: '776px',
           width: 'calc(100% - 24px)',
-          margin: '10px auto 2px',
-          padding: '10px 14px',
-          borderRadius: '14px',
-          background: 'linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 100%)',
-          border: '1px solid #BFDBFE',
+          margin: '8px auto 0',
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '8px',
+          justifyContent: 'flex-end',
           boxSizing: 'border-box'
         }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center', fontSize: '0.75rem', color: '#1E3A8A', fontWeight: 700 }}>
-            {info?.hotel_wifi_ssid && (
-              <span>📶 Wi-Fi: <strong>{info.hotel_wifi_ssid}</strong></span>
-            )}
-            {info?.hotel_breakfast_hours && (
-              <span>🍳 {lang === 'hi' ? 'नाश्ता:' : 'Breakfast:'} <strong>{info.hotel_breakfast_hours}</strong></span>
-            )}
-            {info?.hotel_checkin_time && (
-              <span>🛎️ {lang === 'hi' ? 'चेक-इन:' : 'Check-in:'} <strong>{info.hotel_checkin_time}</strong></span>
-            )}
-            {info?.hotel_checkout_time && (
-              <span>🏨 {lang === 'hi' ? 'चेक-आउट:' : 'Check-out:'} <strong>{info.hotel_checkout_time}</strong></span>
-            )}
-            {info?.hotel_facilities_hours && (
-              <span>🏊 {lang === 'hi' ? 'सुविधाएं:' : 'Facilities:'} <strong>{info.hotel_facilities_hours}</strong></span>
-            )}
-            {info?.hotel_nearby_places && (
-              <span>🗺️ {lang === 'hi' ? 'नज़दीक:' : 'Nearby:'} <strong>{info.hotel_nearby_places}</strong></span>
-            )}
-          </div>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {info?.hotel_wifi_password && (
-              <button
-                type="button"
-                onClick={async () => {
-                  try { await navigator.clipboard.writeText(info.hotel_wifi_password); } catch {}
-                  setCopiedHotelWifi(true);
-                  setTimeout(() => setCopiedHotelWifi(false), 2000);
-                }}
-                style={{
-                  padding: '5px 10px',
-                  borderRadius: '999px',
-                  border: '1px solid #93C5FD',
-                  background: copiedHotelWifi ? '#DCFCE7' : '#FFFFFF',
-                  color: copiedHotelWifi ? '#166534' : '#1D4ED8',
-                  fontSize: '0.71rem',
-                  fontWeight: 800,
-                  cursor: 'pointer'
-                }}
-              >
-                {copiedHotelWifi ? '✓ Wi-Fi Password Copied' : `🔑 Copy Wi-Fi (${info.hotel_wifi_password})`}
-              </button>
-            )}
-            {info?.hotel_reception_phone && (
-              <a
-                href={`tel:${info.hotel_reception_phone}`}
-                style={{
-                  padding: '5px 10px',
-                  borderRadius: '999px',
-                  border: '1px solid #CBD5E1',
-                  background: '#FFFFFF',
-                  color: '#0F172A',
-                  fontSize: '0.71rem',
-                  fontWeight: 800,
-                  textDecoration: 'none'
-                }}
-              >
-                📞 {lang === 'hi' ? 'रिसेप्शन' : 'Reception'}
-              </a>
-            )}
-            {effectiveTableNum && (currentTableToken || initialSpaceInfo.token) && (
-              <button
-                type="button"
-                onClick={async () => {
-                  setShowRoomFolioModal(true);
-                  setRoomFolioLoading(true);
-                  setRoomFolioError('');
-                  try {
-                    const tok = currentTableToken || initialSpaceInfo.token || '';
-                    const params = new URLSearchParams({
-                      slug: info?.slug || '',
-                      table_number: String(effectiveTableNum),
-                      space_type: currentSpaceType || 'room',
-                      tkn: tok
-                    });
-                    const res = await fetch(`/api/hotel/room-folio?${params.toString()}`);
-                    const data = await res.json().catch(() => ({}));
-                    if (!res.ok) throw new Error(data?.message || 'Could not load room bill');
-                    setRoomFolioData(data);
-                  } catch (e) {
-                    setRoomFolioError(e?.message || 'Could not load room bill');
-                  } finally {
-                    setRoomFolioLoading(false);
-                  }
-                }}
-                style={{
-                  padding: '5px 10px',
-                  borderRadius: '999px',
-                  border: '1px solid #93C5FD',
-                  background: '#1D4ED8',
-                  color: '#FFFFFF',
-                  fontSize: '0.71rem',
-                  fontWeight: 800,
-                  cursor: 'pointer'
-                }}
-              >
-                🧾 {lang === 'hi' ? 'कमरे का बिल' : 'Stay Bill'}
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              setShowRoomFolioModal(true);
+              setRoomFolioLoading(true);
+              setRoomFolioError('');
+              try {
+                const tok = currentTableToken || initialSpaceInfo.token || '';
+                const params = new URLSearchParams({
+                  slug: info?.slug || '',
+                  table_number: String(effectiveTableNum),
+                  space_type: currentSpaceType || 'room',
+                  tkn: tok
+                });
+                const res = await fetch(`/api/hotel/room-folio?${params.toString()}`);
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data?.message || 'Could not load room bill');
+                setRoomFolioData(data);
+              } catch (e) {
+                setRoomFolioError(e?.message || 'Could not load room bill');
+              } finally {
+                setRoomFolioLoading(false);
+              }
+            }}
+            style={{
+              padding: '5px 12px',
+              borderRadius: '999px',
+              border: '1px solid #93C5FD',
+              background: '#1D4ED8',
+              color: '#FFFFFF',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              cursor: 'pointer'
+            }}
+          >
+            🧾 {lang === 'hi' ? 'कमरे का बिल' : 'Stay Bill'}
+          </button>
         </div>
       )}
 
