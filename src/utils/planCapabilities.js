@@ -219,9 +219,7 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
     })(),
     counter_ordering_enabled: (() => {
       // 1. Authoritative SaaS plan permission from Super Admin (via permissions or matrixPermissions)
-      if (isComplimentary && actualResto?.counter_ordering_enabled !== undefined && actualResto?.counter_ordering_enabled !== null) {
-        return isBoolTrue(actualResto.counter_ordering_enabled, true);
-      }
+      // Must take precedence over restaurants.counter_ordering_enabled (which also gates opt-in Counter QR standee).
       if (perms?.counter_ordering_enabled !== undefined && perms?.counter_ordering_enabled !== null) {
         return isBoolTrue(perms.counter_ordering_enabled, false);
       }
@@ -230,6 +228,9 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
       }
       if (actualResto?.permissions?.counter_ordering_enabled !== undefined && actualResto?.permissions?.counter_ordering_enabled !== null) {
         return isBoolTrue(actualResto.permissions.counter_ordering_enabled, false);
+      }
+      if (isComplimentary) {
+        return true;
       }
 
       // 2. If no SaaS plan permissions provided, check fallback restaurant-level flag
