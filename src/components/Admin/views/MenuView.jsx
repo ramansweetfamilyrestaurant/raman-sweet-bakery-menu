@@ -45,6 +45,7 @@ import { createDish } from '../../../api/client';
 import { getBusinessTerminology, getComboTerminology, isAuthoritativePureVeg } from '../../../utils/businessTaxonomy';
 import { resolveComboMeta } from '../../../utils/comboHelper';
 import { isFlagEnabled } from '../../../utils/customerHelpers';
+import { translateFoodNameToHindi } from '../../../utils/hindiFoodTranslator';
 
 export default function MenuView({
   token = '',
@@ -97,6 +98,54 @@ export default function MenuView({
   const [showAddMenuDropdown, setShowAddMenuDropdown] = useState(false);
   const [showMobileAddDropdown, setShowMobileAddDropdown] = useState(false);
   const [openDishMenuId, setOpenDishMenuId] = useState(null);
+  const [bulkHindiRunning, setBulkHindiRunning] = useState(false);
+
+  const handleBulkAutoHindi = async () => {
+    if (!token || bulkHindiRunning) return;
+    const missingDishes = (Array.isArray(dishes) ? dishes : [])
+      .filter((d) => d && !String(d.name_hi || '').trim() && translateFoodNameToHindi(d.name));
+    const missingCats = (Array.isArray(categories) ? categories : [])
+      .filter((c) => c && !String(c.name_hi || '').trim() && translateFoodNameToHindi(c.name));
+    if (missingDishes.length === 0 && missingCats.length === 0) {
+      window.alert('Saare matching dishes aur categories ka Hindi naam already filled hai!');
+      return;
+    }
+    const ok = window.confirm(
+      `Free offline dictionary se ${missingDishes.length} items aur ${missingCats.length} categories ka Hindi naam auto-fill karein?\n(Existing Hindi names touch nahi honge.)`
+    );
+    if (!ok) return;
+    setBulkHindiRunning(true);
+    let updatedDishes = 0;
+    let updatedCats = 0;
+    try {
+      for (const d of missingDishes) {
+        const hi = translateFoodNameToHindi(d.name);
+        if (!hi) continue;
+        const res = await fetch(`/api/admin/dishes/${encodeURIComponent(d.id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ name_hi: hi })
+        });
+        if (res.ok) updatedDishes++;
+      }
+      for (const c of missingCats) {
+        const hi = translateFoodNameToHindi(c.name);
+        if (!hi) continue;
+        const res = await fetch(`/api/admin/categories/${encodeURIComponent(c.id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ name_hi: hi })
+        });
+        if (res.ok) updatedCats++;
+      }
+      if (typeof onRefreshData === 'function') await onRefreshData();
+      window.alert(`Done! ${updatedDishes} items aur ${updatedCats} categories ka Hindi naam fill ho gaya.`);
+    } catch {
+      window.alert('Kuch items update nahi ho sake. Please try again.');
+    } finally {
+      setBulkHindiRunning(false);
+    }
+  };
 
   // Multi-Select Bulk Actions State
   const [selectedDishIds, setSelectedDishIds] = useState([]);
@@ -2753,6 +2802,7 @@ export default function MenuView({
                 {[
                   { label: `+ Add ${terminology.dishSingular || 'Item'}`, icon: Plus, color: '#16A34A', onClick: onOpenAddDish, isDisabled: Boolean(dishQuota.isAtLimit) },
                   { label: 'Bulk Upload', icon: UploadCloud, color: '#0284C7', onClick: () => setShowBulkUploadModal(true), isDisabled: Boolean(dishQuota.isAtLimit) },
+                  { label: bulkHindiRunning ? 'Filling Hindi...' : '🌐 Auto-Fill Hindi (Free)', icon: Sparkles, color: '#059669', onClick: handleBulkAutoHindi, isDisabled: bulkHindiRunning },
                   { label: 'Manage Categories', icon: FolderPlus, color: '#D97706', onClick: () => setActiveSubTab && setActiveSubTab('categories') },
                   { label: 'Create Combo', icon: Package, color: '#9333EA', onClick: onOpenAddCombo, isDisabled: Boolean(comboQuota.isAtLimit) },
                   {
