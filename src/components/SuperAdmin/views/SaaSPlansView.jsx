@@ -42,6 +42,7 @@ const buildPlanPayload = (plan, overrideField = null, overrideVal = null) => {
     max_seats: toIntOrDefault(updated.max_seats, 9999),
     direct_ordering_enabled: directOrderingVal,
     counter_ordering_enabled: overrideField === 'counter_ordering_enabled' ? (overrideVal ? 1 : 0) : toBoolInt(updated.counter_ordering_enabled, 0),
+    waiter_app_enabled: overrideField === 'waiter_app_enabled' ? (overrideVal ? 1 : 0) : toBoolInt(updated.waiter_app_enabled, 0),
     presence_verification_enabled: updated.presence_verification_enabled !== undefined ? toBoolInt(updated.presence_verification_enabled, directOrderingVal) : directOrderingVal,
     amenities_booking_enabled: toBoolInt(updated.amenities_booking_enabled),
     seat_runner_dispatch_enabled: toBoolInt(updated.seat_runner_dispatch_enabled),
@@ -349,6 +350,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         max_seats: toIntOrDefault(createForm.max_seats, 800),
         direct_ordering_enabled: directOrderingVal,
         counter_ordering_enabled: toBoolInt(createForm.counter_ordering_enabled, 1),
+        waiter_app_enabled: toBoolInt(createForm.waiter_app_enabled, 0),
         presence_verification_enabled: createForm.presence_verification_enabled !== undefined ? toBoolInt(createForm.presence_verification_enabled, directOrderingVal) : directOrderingVal,
         amenities_booking_enabled: toBoolInt(createForm.amenities_booking_enabled),
         seat_runner_dispatch_enabled: toBoolInt(createForm.seat_runner_dispatch_enabled),
@@ -1207,6 +1209,11 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                             🍳 KDS Screen
                           </span>
                         ) : null}
+                        {p.waiter_app_enabled ? (
+                          <span style={{ fontSize: '0.66rem', fontWeight: 800, background: '#F0F9FF', color: '#0369A1', padding: '2px 6px', borderRadius: '4px', border: '1px solid #7DD3FC' }}>
+                            🧑‍🍳 Waiter App
+                          </span>
+                        ) : null}
                         {p.dual_printer_enabled ? (
                           <span style={{ fontSize: '0.66rem', fontWeight: 800, background: '#FEF3C7', color: '#B45309', padding: '2px 6px', borderRadius: '4px', border: '1px solid #FCD34D' }}>
                             ⚡ Dual Print
@@ -1705,6 +1712,16 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.80rem', fontWeight: 700 }}>
                   <input
                     type="checkbox"
+                    checked={Boolean(editingPlan.waiter_app_enabled && editingPlan.waiter_app_enabled !== 0 && editingPlan.waiter_app_enabled !== '0')}
+                    onChange={e => setEditingPlan({ ...editingPlan, waiter_app_enabled: e.target.checked ? 1 : 0 })}
+                    style={{ accentColor: 'var(--sa-primary)' }}
+                  />
+                  <span>🧑‍🍳 Waiter Web App (Ready Alerts &amp; Table Requests)</span>
+                </label>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.80rem', fontWeight: 700 }}>
+                  <input
+                    type="checkbox"
                     checked={editingPlan.direct_ordering_enabled !== 0 && editingPlan.direct_ordering_enabled !== false}
                     onChange={e => setEditingPlan({ ...editingPlan, direct_ordering_enabled: e.target.checked ? 1 : 0 })}
                     style={{ accentColor: 'var(--sa-primary)' }}
@@ -2075,6 +2092,16 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                     style={{ accentColor: 'var(--sa-primary)' }}
                   />
                   <span>⚡ Counter Quick POS & Instant Token Billing</span>
+                </label>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.80rem', fontWeight: 700 }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(createForm.waiter_app_enabled && createForm.waiter_app_enabled !== 0 && createForm.waiter_app_enabled !== '0')}
+                    onChange={e => setCreateForm({ ...createForm, waiter_app_enabled: e.target.checked ? 1 : 0 })}
+                    style={{ accentColor: 'var(--sa-primary)' }}
+                  />
+                  <span>🧑‍🍳 Waiter Web App (Ready Alerts &amp; Table Requests)</span>
                 </label>
 
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.80rem', fontWeight: 700 }}>
