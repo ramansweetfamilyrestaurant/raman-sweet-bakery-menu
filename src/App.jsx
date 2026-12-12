@@ -5270,7 +5270,7 @@ export default function App() {
       />
 
       {/* Hotel Guest Wi-Fi & Stay Quick-Info Card */}
-      {isHotelVenue && !isCounterSpace && (info?.hotel_wifi_ssid || info?.hotel_reception_phone || info?.hotel_breakfast_hours || info?.hotel_checkout_time) && (
+      {isHotelVenue && !isCounterSpace && (info?.hotel_wifi_ssid || info?.hotel_reception_phone || info?.hotel_breakfast_hours || info?.hotel_checkin_time || info?.hotel_checkout_time || info?.hotel_facilities_hours || info?.hotel_nearby_places) && (
         <div style={{
           maxWidth: '776px',
           width: 'calc(100% - 24px)',
@@ -5293,8 +5293,17 @@ export default function App() {
             {info?.hotel_breakfast_hours && (
               <span>🍳 {lang === 'hi' ? 'नाश्ता:' : 'Breakfast:'} <strong>{info.hotel_breakfast_hours}</strong></span>
             )}
+            {info?.hotel_checkin_time && (
+              <span>🛎️ {lang === 'hi' ? 'चेक-इन:' : 'Check-in:'} <strong>{info.hotel_checkin_time}</strong></span>
+            )}
             {info?.hotel_checkout_time && (
               <span>🏨 {lang === 'hi' ? 'चेक-आउट:' : 'Check-out:'} <strong>{info.hotel_checkout_time}</strong></span>
+            )}
+            {info?.hotel_facilities_hours && (
+              <span>🏊 {lang === 'hi' ? 'सुविधाएं:' : 'Facilities:'} <strong>{info.hotel_facilities_hours}</strong></span>
+            )}
+            {info?.hotel_nearby_places && (
+              <span>🗺️ {lang === 'hi' ? 'नज़दीक:' : 'Nearby:'} <strong>{info.hotel_nearby_places}</strong></span>
             )}
           </div>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>

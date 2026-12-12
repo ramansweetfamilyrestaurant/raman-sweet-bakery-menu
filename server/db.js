@@ -902,6 +902,9 @@ async function createTables(options = {}) {
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS hotel_reception_phone VARCHAR(40) DEFAULT '';`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS hotel_breakfast_hours VARCHAR(80) DEFAULT '';`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS hotel_checkout_time VARCHAR(60) DEFAULT '';`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS hotel_checkin_time VARCHAR(60) DEFAULT '';`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS hotel_facilities_hours VARCHAR(255) DEFAULT '';`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS hotel_nearby_places VARCHAR(300) DEFAULT '';`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS instagram_url VARCHAR(500) DEFAULT '';`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS facebook_url VARCHAR(500) DEFAULT '';`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS website_url VARCHAR(500) DEFAULT '';`,
@@ -1946,6 +1949,9 @@ async function createTables(options = {}) {
       if (!restoCols.some(c => c.name === 'hotel_reception_phone')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN hotel_reception_phone TEXT DEFAULT ''");
       if (!restoCols.some(c => c.name === 'hotel_breakfast_hours')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN hotel_breakfast_hours TEXT DEFAULT ''");
       if (!restoCols.some(c => c.name === 'hotel_checkout_time')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN hotel_checkout_time TEXT DEFAULT ''");
+      if (!restoCols.some(c => c.name === 'hotel_checkin_time')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN hotel_checkin_time TEXT DEFAULT ''");
+      if (!restoCols.some(c => c.name === 'hotel_facilities_hours')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN hotel_facilities_hours TEXT DEFAULT ''");
+      if (!restoCols.some(c => c.name === 'hotel_nearby_places')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN hotel_nearby_places TEXT DEFAULT ''");
       if (!restoCols.some(c => c.name === 'instagram_url')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN instagram_url TEXT DEFAULT ''");
       if (!restoCols.some(c => c.name === 'facebook_url')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN facebook_url TEXT DEFAULT ''");
       if (!restoCols.some(c => c.name === 'website_url')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN website_url TEXT DEFAULT ''");

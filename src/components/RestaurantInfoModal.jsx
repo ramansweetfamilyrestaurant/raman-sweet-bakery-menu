@@ -265,7 +265,11 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
         </div>
 
         {/* Independent Quick Action Footer (Always accessible even if address is blank) */}
-        {(phoneText || safeMapsUrl || hasReviewsBtn) && (
+        {(() => {
+          const waRaw = String(info?.whatsapp_number || phoneText || '').replace(/\D/g, '');
+          const waHref = waRaw.length >= 10 ? `https://wa.me/${waRaw.length === 10 ? '91' + waRaw : waRaw}` : '';
+          if (!phoneText && !waHref && !safeMapsUrl && !hasReviewsBtn) return null;
+          return (
           <div style={{
             padding: '12px 16px calc(14px + env(safe-area-inset-bottom, 0px))',
             borderTop: '1px solid var(--border-light, #E2E8F0)',
@@ -299,6 +303,34 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
               >
                 <Phone size={14} />
                 <span>{lang === 'hi' ? 'कॉल करें' : 'Call Outlet'}</span>
+              </a>
+            )}
+
+            {waHref && (
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tq-tap"
+                onClick={() => triggerHaptic('light')}
+                style={{
+                  flex: '1 1 auto',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  background: '#16A34A',
+                  color: '#FFFFFF',
+                  padding: '9px 14px',
+                  minHeight: '42px',
+                  borderRadius: 'var(--radius-pill)',
+                  fontSize: '0.80rem',
+                  fontWeight: 800,
+                  textDecoration: 'none',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                <span>💬 {lang === 'hi' ? 'WhatsApp करें' : 'WhatsApp Us'}</span>
               </a>
             )}
 
@@ -366,7 +398,8 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
               </button>
             )}
           </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

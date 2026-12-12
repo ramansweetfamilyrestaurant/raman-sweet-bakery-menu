@@ -3228,7 +3228,10 @@ const handleUpdateSettings = async (req, res) => {
       req.body?.hotel_wifi_password !== undefined ||
       req.body?.hotel_reception_phone !== undefined ||
       req.body?.hotel_breakfast_hours !== undefined ||
-      req.body?.hotel_checkout_time !== undefined
+      req.body?.hotel_checkout_time !== undefined ||
+      req.body?.hotel_checkin_time !== undefined ||
+      req.body?.hotel_facilities_hours !== undefined ||
+      req.body?.hotel_nearby_places !== undefined
     ) {
       await query(
         `UPDATE restaurants SET
@@ -3236,14 +3239,20 @@ const handleUpdateSettings = async (req, res) => {
           hotel_wifi_password = COALESCE($2, hotel_wifi_password),
           hotel_reception_phone = COALESCE($3, hotel_reception_phone),
           hotel_breakfast_hours = COALESCE($4, hotel_breakfast_hours),
-          hotel_checkout_time = COALESCE($5, hotel_checkout_time)
-         WHERE id = $6`,
+          hotel_checkout_time = COALESCE($5, hotel_checkout_time),
+          hotel_checkin_time = COALESCE($6, hotel_checkin_time),
+          hotel_facilities_hours = COALESCE($7, hotel_facilities_hours),
+          hotel_nearby_places = COALESCE($8, hotel_nearby_places)
+         WHERE id = $9`,
         [
           req.body?.hotel_wifi_ssid !== undefined ? String(req.body.hotel_wifi_ssid || '').trim().slice(0, 100) : null,
           req.body?.hotel_wifi_password !== undefined ? String(req.body.hotel_wifi_password || '').trim().slice(0, 100) : null,
           req.body?.hotel_reception_phone !== undefined ? String(req.body.hotel_reception_phone || '').trim().slice(0, 40) : null,
           req.body?.hotel_breakfast_hours !== undefined ? String(req.body.hotel_breakfast_hours || '').trim().slice(0, 80) : null,
           req.body?.hotel_checkout_time !== undefined ? String(req.body.hotel_checkout_time || '').trim().slice(0, 60) : null,
+          req.body?.hotel_checkin_time !== undefined ? String(req.body.hotel_checkin_time || '').trim().slice(0, 60) : null,
+          req.body?.hotel_facilities_hours !== undefined ? String(req.body.hotel_facilities_hours || '').trim().slice(0, 255) : null,
+          req.body?.hotel_nearby_places !== undefined ? String(req.body.hotel_nearby_places || '').trim().slice(0, 300) : null,
           targetId
         ]
       ).catch(() => {});

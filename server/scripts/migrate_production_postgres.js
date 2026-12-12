@@ -330,6 +330,30 @@ export const VERTICAL_ENHANCEMENTS_MIGRATION_DDL = Object.freeze([
     sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS hotel_checkout_time VARCHAR(60) DEFAULT '';"
   },
   {
+    name: 'column:restaurants.hotel_checkin_time',
+    type: 'column',
+    table: 'restaurants',
+    column: 'hotel_checkin_time',
+    target: 'restaurants.hotel_checkin_time',
+    sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS hotel_checkin_time VARCHAR(60) DEFAULT '';"
+  },
+  {
+    name: 'column:restaurants.hotel_facilities_hours',
+    type: 'column',
+    table: 'restaurants',
+    column: 'hotel_facilities_hours',
+    target: 'restaurants.hotel_facilities_hours',
+    sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS hotel_facilities_hours VARCHAR(255) DEFAULT '';"
+  },
+  {
+    name: 'column:restaurants.hotel_nearby_places',
+    type: 'column',
+    table: 'restaurants',
+    column: 'hotel_nearby_places',
+    target: 'restaurants.hotel_nearby_places',
+    sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS hotel_nearby_places VARCHAR(300) DEFAULT '';"
+  },
+  {
     name: 'column:restaurants.instagram_url',
     type: 'column',
     table: 'restaurants',

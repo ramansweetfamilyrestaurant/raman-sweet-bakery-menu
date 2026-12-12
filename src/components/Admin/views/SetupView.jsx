@@ -2881,7 +2881,10 @@ export default function SetupView({
             hotel_wifi_password: settingsForm.hotel_wifi_password || '',
             hotel_reception_phone: settingsForm.hotel_reception_phone || '',
             hotel_breakfast_hours: settingsForm.hotel_breakfast_hours || '',
-            hotel_checkout_time: settingsForm.hotel_checkout_time || ''
+            hotel_checkin_time: settingsForm.hotel_checkin_time || '',
+            hotel_checkout_time: settingsForm.hotel_checkout_time || '',
+            hotel_facilities_hours: settingsForm.hotel_facilities_hours || '',
+            hotel_nearby_places: settingsForm.hotel_nearby_places || ''
           } : {})
         };
         if (handleSaveSettings) {
@@ -3344,12 +3347,42 @@ export default function SetupView({
                     />
                   </div>
                   <div>
+                    <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Check-In Time</label>
+                    <input
+                      type="text"
+                      value={settingsForm.hotel_checkin_time || ''}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, hotel_checkin_time: e.target.value })}
+                      placeholder="e.g. 12:00 PM"
+                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
                     <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Check-Out Time</label>
                     <input
                       type="text"
                       value={settingsForm.hotel_checkout_time || ''}
                       onChange={(e) => setSettingsForm({ ...settingsForm, hotel_checkout_time: e.target.value })}
                       placeholder="e.g. 11:00 AM"
+                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Facilities Timings</label>
+                    <input
+                      type="text"
+                      value={settingsForm.hotel_facilities_hours || ''}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, hotel_facilities_hours: e.target.value })}
+                      placeholder="e.g. Pool: 7 AM–8 PM • Gym: 6 AM–10 PM"
+                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Nearby Places</label>
+                    <input
+                      type="text"
+                      value={settingsForm.hotel_nearby_places || ''}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, hotel_nearby_places: e.target.value })}
+                      placeholder="e.g. Airport: 12 km • Station: 4 km"
                       style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
                     />
                   </div>
