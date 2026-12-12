@@ -2,7 +2,7 @@ import express from 'express';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { query, withTransaction } from '../db.js';
+import { query, withTransaction, getDbType } from '../db.js';
 import { authenticateToken, requireAdminRole, clearSubStatusCache } from '../middleware/auth.js';
 import { createCashfreeSubscriptionSession, fetchCashfreeSubscriptionStatus, getCashfreeConfig, getCashfreeConfigAsync, verifyCashfreeWebhookSignature, verifyCashfreeWebhookSignatureAsync } from '../services/cashfree.js';
 import { getPhonePeConfigForRestaurant, createPhonePePayment, fetchPhonePeOrderStatus, verifyPhonePeWebhookAuth } from '../services/phonepe.js';
@@ -15,6 +15,32 @@ import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../servic
 import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
 import { publishOrderLiveEvent } from '../utils/orderLiveBus.js';
 import { dispatchRestaurantPushSafe } from '../services/pushService.js';
+import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
+
+async function ensureSettledCounterToken(orderId, restaurantId) {
+  try {
+    const rows = await query(
+      'SELECT id, order_type, table_number, token_number, token_display FROM orders WHERE id = $1 AND restaurant_id = $2 LIMIT 1',
+      [orderId, restaurantId]
+    );
+    const o = rows && rows[0];
+    if (!o) return;
+    const isTakeaway = String(o.order_type || '').toLowerCase() === 'takeaway' || String(o.table_number || '').trim().toLowerCase() === 'counter';
+    if (!isTakeaway || o.token_number || o.token_display) return;
+    const { tokenNumber, tokenDisplay } = await allocateRestaurantOrderNumbers(query, restaurantId, {
+      isTakeaway: true,
+      dbType: getDbType()
+    });
+    if (tokenNumber || tokenDisplay) {
+      await query(
+        'UPDATE orders SET token_number = $1, token_display = $2 WHERE id = $3 AND restaurant_id = $4 AND token_number IS NULL',
+        [tokenNumber, tokenDisplay, orderId, restaurantId]
+      );
+    }
+  } catch (e) {
+    console.error('[Payment] ensureSettledCounterToken error:', e?.message || e);
+  }
+}
 
 const router = express.Router();
 
@@ -1270,6 +1296,7 @@ export const handleCashfreeWebhook = async (req, res) => {
                WHERE id = $4 AND restaurant_id = $5 AND (is_settled = 0 OR is_settled IS NULL) AND status NOT IN ('cancelled', 'rejected')`,
               [paymentId || String(gatewayOrderId), nextStatusWebhook, nextKdsWebhook, custOrder.id, custOrder.restaurant_id]
             );
+            await ensureSettledCounterToken(custOrder.id, custOrder.restaurant_id);
             const tblStr = String(custOrder.table_number || '').trim();
             const whSpaceType = String(custOrder.order_type || '').toLowerCase() === 'takeaway' || tblStr.toLowerCase() === 'counter'
               ? 'counter'
@@ -2238,6 +2265,7 @@ router.post('/customer-order/create', publicTrackingRateLimiter, async (req, res
             [ppTxnRef, order.id, order.restaurant_id, prevNextStatus, prevNextKds]
           );
           if (prevUpdatedRows && prevUpdatedRows.length > 0) {
+            await ensureSettledCounterToken(order.id, order.restaurant_id);
             const rawT = String(order.table_number || '').trim();
             const prevSpType = String(order.order_type || '').toLowerCase() === 'takeaway' || rawT.toLowerCase() === 'counter'
               ? 'counter'
@@ -2435,6 +2463,7 @@ router.post('/customer-order/verify', publicTrackingRateLimiter, async (req, res
       return res.status(409).json({ error: 'order_state_changed', message: 'Order was closed or already settled.' });
     }
     const verifiedStatus = updatedPaidRows[0].status || nextStatusOnVerify;
+    await ensureSettledCounterToken(order.id, order.restaurant_id);
     const verifiedSentToKds = Number(updatedPaidRows[0].sent_to_kds ?? nextSentToKdsOnVerify) || 0;
 
     await logPaymentAudit(order.restaurant_id, 'CUSTOMER_ORDER_PG_VERIFIED', {
@@ -2545,6 +2574,7 @@ router.post('/phonepe-webhook', async (req, res) => {
            WHERE id = $2 AND (is_settled = 0 OR is_settled IS NULL)`,
           [ppTxnRef, custOrder.id, nextStatus, nextKds]
         );
+        await ensureSettledCounterToken(custOrder.id, custOrder.restaurant_id);
         publishOrderLiveEvent(custOrder.restaurant_id, {
           orderId: custOrder.id,
           primaryOrderId: custOrder.parent_order_id || custOrder.id,

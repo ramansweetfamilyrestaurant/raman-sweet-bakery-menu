@@ -3752,7 +3752,10 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
         const isCinemaSeatOrder = resolvedSpaceType === 'cinema_seat';
 
         const rawPayIntentPre = String(payment_intent || '').trim().toLowerCase();
-        const deferCounterTokenForPg = Boolean(isPureCounterOrder && (rawPayIntentPre === 'phonepe_pg' || rawPayIntentPre === 'cashfree_pg'));
+        const ppStatusPre = (isPureCounterOrder && (rawPayIntentPre === 'phonepe_pg' || rawPayIntentPre === 'cashfree_pg'))
+          ? await getPhonePeConfigForRestaurant(resto).catch(() => ({ isConfigured: false }))
+          : { isConfigured: false };
+        const deferCounterTokenForPg = Boolean(isPureCounterOrder && (rawPayIntentPre === 'phonepe_pg' || rawPayIntentPre === 'cashfree_pg') && ppStatusPre?.isConfigured);
 
         // 🎟️ Atomic Per-Business Sequential Order Number + IST Midnight Daily Takeaway Token
         const { orderNumber, tokenNumber, tokenDisplay } = await allocateRestaurantOrderNumbers(txQuery, targetId, {
