@@ -113,7 +113,13 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
 
   const rawTier = actualResto?.plan_tier || actualSub?.plan_tier || actualSettings?.plan_tier || '';
   const planTier = (rawTier || 'pro').toLowerCase();
-  const perms = actualResto?.permissions || actualSub?.permissions || actualSub?.matrixPermissions || {};
+  // Merge public restaurant permissions with authenticated subscription-status permissions,
+  // ensuring authoritative SaaS plan permissions (actualSub) always override public /api/info flags.
+  const perms = {
+    ...(actualResto?.permissions || {}),
+    ...(actualSub?.matrixPermissions || {}),
+    ...(actualSub?.permissions || {})
+  };
   const rawPrice = actualResto?.plan_price !== undefined && actualResto?.plan_price !== null && actualResto?.plan_price !== ''
     ? actualResto.plan_price
     : (actualSub?.plan_price !== undefined && actualSub?.plan_price !== null && actualSub?.plan_price !== ''
