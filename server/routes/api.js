@@ -2700,7 +2700,8 @@ router.post('/orders/presence/request-staff', locationVerifyRateLimiter, async (
     }
 
     // 9. Prevent Duplicate Pending Requests for Same Table & QR Context
-    const recentPendingRows = await query(
+    // NEVER share a single pending STAFF token across Counter customers (many guests scan 1 shared Counter QR).
+    const recentPendingRows = resolvedSpaceType === 'counter' ? [] : await query(
       `SELECT * FROM table_location_verifications 
        WHERE restaurant_id = $1 AND space_type = $2 AND space_number = $3 
          AND qr_context_hash = $4 AND verification_method = 'STAFF' 
