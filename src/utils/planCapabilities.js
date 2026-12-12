@@ -229,9 +229,6 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
       if (actualResto?.permissions?.counter_ordering_enabled !== undefined && actualResto?.permissions?.counter_ordering_enabled !== null) {
         return isBoolTrue(actualResto.permissions.counter_ordering_enabled, false);
       }
-      if (isComplimentary) {
-        return true;
-      }
 
       // 2. If no SaaS plan permissions provided, check fallback restaurant-level flag
       if (actualResto?.counter_ordering_enabled !== undefined && actualResto?.counter_ordering_enabled !== null) {

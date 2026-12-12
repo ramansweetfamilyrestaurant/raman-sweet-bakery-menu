@@ -5437,17 +5437,12 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
       if (pr && pr.length > 0) planRow = pr[0];
     } catch (pErr) { }
 
-    const isExplicitlyDisabledAtResto =
-      resto.counter_ordering_enabled === 0 ||
-      resto.counter_ordering_enabled === false ||
-      resto.counter_ordering_enabled === '0' ||
-      resto.counter_ordering_enabled === 'false';
     const isPlanPosEnabled = planRow
       ? isFlagEnabled(planRow.counter_ordering_enabled, false)
       : (planTierKey !== 'basic');
 
-    // SaaS Plan & restaurant opt-out control POS access
-    const isPosAllowed = !isExplicitlyDisabledAtResto && Boolean(isComplimentary || isPlanPosEnabled);
+    // Super Admin SaaS Plan strictly controls Counter Quick POS access (decoupled from opt-in Counter QR standee).
+    const isPosAllowed = Boolean(isComplimentary || isPlanPosEnabled);
     const isModifiersEnabled = isComplimentary || (planRow ? isFlagEnabled(planRow.modifiers_enabled, true) : true);
 
     if (!isPosAllowed) {
