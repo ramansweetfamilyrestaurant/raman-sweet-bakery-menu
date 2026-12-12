@@ -209,12 +209,159 @@ export const SEAT_ASSISTANCE_MIGRATION_DDL = Object.freeze([
   }
 ]);
 
+export const VERTICAL_ENHANCEMENTS_MIGRATION_DDL = Object.freeze([
+  {
+    name: 'table:private_feedback',
+    type: 'table',
+    target: 'private_feedback',
+    sql: `CREATE TABLE IF NOT EXISTS public.private_feedback (
+      id SERIAL PRIMARY KEY,
+      restaurant_id INT NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+      rating INT NOT NULL,
+      feedback_text TEXT NOT NULL,
+      customer_name VARCHAR(100) DEFAULT '',
+      customer_phone VARCHAR(40) DEFAULT '',
+      space_label VARCHAR(100) DEFAULT '',
+      ordered_items TEXT DEFAULT '',
+      status VARCHAR(30) DEFAULT 'new',
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );`
+  },
+  {
+    name: 'table:cinema_runners',
+    type: 'table',
+    target: 'cinema_runners',
+    sql: `CREATE TABLE IF NOT EXISTS public.cinema_runners (
+      id SERIAL PRIMARY KEY,
+      restaurant_id INT NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+      name VARCHAR(100) NOT NULL,
+      pin_hash VARCHAR(255) NOT NULL,
+      assigned_screens VARCHAR(120) DEFAULT 'all',
+      is_active INT DEFAULT 1,
+      auth_version INT DEFAULT 1,
+      active_device_id VARCHAR(120) DEFAULT '',
+      failed_attempts INT DEFAULT 0,
+      locked_until TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+      last_seen_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );`
+  },
+  {
+    name: 'table:hotel_staff',
+    type: 'table',
+    target: 'hotel_staff',
+    sql: `CREATE TABLE IF NOT EXISTS public.hotel_staff (
+      id SERIAL PRIMARY KEY,
+      restaurant_id INT NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+      name VARCHAR(100) NOT NULL,
+      pin_hash VARCHAR(255) NOT NULL,
+      role VARCHAR(30) DEFAULT 'all',
+      is_active INT DEFAULT 1,
+      auth_version INT DEFAULT 1,
+      active_device_id VARCHAR(120) DEFAULT '',
+      failed_attempts INT DEFAULT 0,
+      locked_until TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+      last_seen_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );`
+  },
+  {
+    name: 'column:orders.runner_flag',
+    type: 'column',
+    table: 'orders',
+    column: 'runner_flag',
+    target: 'orders.runner_flag',
+    sql: 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS runner_flag VARCHAR(60) DEFAULT NULL;'
+  },
+  {
+    name: 'column:service_requests.assigned_staff_name',
+    type: 'column',
+    table: 'service_requests',
+    column: 'assigned_staff_name',
+    target: 'service_requests.assigned_staff_name',
+    sql: 'ALTER TABLE public.service_requests ADD COLUMN IF NOT EXISTS assigned_staff_name VARCHAR(100) DEFAULT NULL;'
+  },
+  {
+    name: 'column:service_requests.resolved_at',
+    type: 'column',
+    table: 'service_requests',
+    column: 'resolved_at',
+    target: 'service_requests.resolved_at',
+    sql: 'ALTER TABLE public.service_requests ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP WITH TIME ZONE DEFAULT NULL;'
+  },
+  {
+    name: 'column:restaurants.hotel_wifi_ssid',
+    type: 'column',
+    table: 'restaurants',
+    column: 'hotel_wifi_ssid',
+    target: 'restaurants.hotel_wifi_ssid',
+    sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS hotel_wifi_ssid VARCHAR(100) DEFAULT '';"
+  },
+  {
+    name: 'column:restaurants.hotel_wifi_password',
+    type: 'column',
+    table: 'restaurants',
+    column: 'hotel_wifi_password',
+    target: 'restaurants.hotel_wifi_password',
+    sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS hotel_wifi_password VARCHAR(100) DEFAULT '';"
+  },
+  {
+    name: 'column:restaurants.hotel_reception_phone',
+    type: 'column',
+    table: 'restaurants',
+    column: 'hotel_reception_phone',
+    target: 'restaurants.hotel_reception_phone',
+    sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS hotel_reception_phone VARCHAR(40) DEFAULT '';"
+  },
+  {
+    name: 'column:restaurants.hotel_breakfast_hours',
+    type: 'column',
+    table: 'restaurants',
+    column: 'hotel_breakfast_hours',
+    target: 'restaurants.hotel_breakfast_hours',
+    sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS hotel_breakfast_hours VARCHAR(80) DEFAULT '';"
+  },
+  {
+    name: 'column:restaurants.hotel_checkout_time',
+    type: 'column',
+    table: 'restaurants',
+    column: 'hotel_checkout_time',
+    target: 'restaurants.hotel_checkout_time',
+    sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS hotel_checkout_time VARCHAR(60) DEFAULT '';"
+  },
+  {
+    name: 'column:restaurants.instagram_url',
+    type: 'column',
+    table: 'restaurants',
+    column: 'instagram_url',
+    target: 'restaurants.instagram_url',
+    sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS instagram_url VARCHAR(500) DEFAULT '';"
+  },
+  {
+    name: 'column:restaurants.facebook_url',
+    type: 'column',
+    table: 'restaurants',
+    column: 'facebook_url',
+    target: 'restaurants.facebook_url',
+    sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS facebook_url VARCHAR(500) DEFAULT '';"
+  },
+  {
+    name: 'column:restaurants.website_url',
+    type: 'column',
+    table: 'restaurants',
+    column: 'website_url',
+    target: 'restaurants.website_url',
+    sql: "ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS website_url VARCHAR(500) DEFAULT '';"
+  }
+]);
+
 export const PRODUCTION_MIGRATION_DDL = Object.freeze([
   ...SUPPORT_TICKET_MIGRATION_DDL,
   ...ORDERS_NOTES_MIGRATION_DDL,
   ...CONTACT_REQUESTS_MIGRATION_DDL,
   ...CINEMA_ORDERS_MIGRATION_DDL,
-  ...SEAT_ASSISTANCE_MIGRATION_DDL
+  ...SEAT_ASSISTANCE_MIGRATION_DDL,
+  ...VERTICAL_ENHANCEMENTS_MIGRATION_DDL
 ]);
 
 /**
