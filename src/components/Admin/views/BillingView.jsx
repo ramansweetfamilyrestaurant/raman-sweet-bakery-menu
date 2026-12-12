@@ -482,8 +482,17 @@ export default function BillingView({
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+    const parsedInvDate = parseSafeDate(invoice.paid_at || invoice.created_at);
+    const invYear = parsedInvDate ? parsedInvDate.getFullYear() : new Date().getFullYear();
+    const invMonth = parsedInvDate ? parsedInvDate.getMonth() : new Date().getMonth();
+    const fyStart = invMonth >= 3 ? invYear : invYear - 1;
+    const fyLabel = `FY${String(fyStart).slice(-2)}-${String(fyStart + 1).slice(-2)}`;
+    const seqNo = String(invoice.id ?? '0').replace(/\D/g, '').padStart(4, '0');
+    const safeInvCode = escapeHtml(`TQ-${fyLabel}-${seqNo}`);
     const safeInvId = escapeHtml(invoice.id);
-    const invDate = escapeHtml(parseSafeDate(invoice.paid_at || invoice.created_at)?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) || 'Recent');
+    const safePayRef = escapeHtml(invoice.gateway_payment_id || '');
+    const safePayMethod = escapeHtml(invoice.payment_method || 'AutoPay Mandate / Online UPI');
+    const invDate = escapeHtml(parsedInvDate?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) || 'Recent');
     const bizName = escapeHtml(restaurantInfo?.name || 'Business Partner');
     const bizPhone = escapeHtml(restaurantInfo?.phone || '');
     const bizGst = escapeHtml(restaurantInfo?.gstin_number || '');
@@ -501,7 +510,7 @@ export default function BillingView({
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Tax Invoice #INV-${safeInvId} - TouchQR</title>
+  <title>Invoice ${safeInvCode} - TouchQR</title>
   <style>
     @page { size: A4 portrait; margin: 20mm 15mm; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0F172A; margin: 0; padding: 24px; font-size: 13px; line-height: 1.5; }
@@ -533,8 +542,8 @@ export default function BillingView({
     </div>
     <div class="invoice-title">
       <span class="badge">Paid</span>
-      <h2>TAX INVOICE</h2>
-      <div class="inv-num">#INV-${safeInvId}</div>
+      <h2>INVOICE / RECEIPT</h2>
+      <div class="inv-num">${safeInvCode}</div>
     </div>
   </div>
 
@@ -549,7 +558,8 @@ export default function BillingView({
     <div style="text-align: right;">
       <strong>Invoice Details:</strong>
       <div>Date: ${invDate}</div>
-      <div>Payment Method: AutoPay Mandate / Online UPI</div>
+      <div>Ref ID: #${safeInvId}${safePayRef ? ` • ${safePayRef}` : ''}</div>
+      <div>Payment Method: ${safePayMethod}</div>
       <div>Status: <strong>PAID</strong></div>
     </div>
   </div>
@@ -558,6 +568,7 @@ export default function BillingView({
     <thead>
       <tr>
         <th>Description</th>
+        <th style="text-align: center; width: 90px;">SAC</th>
         <th style="text-align: right; width: 120px;">Amount</th>
       </tr>
     </thead>
@@ -565,14 +576,15 @@ export default function BillingView({
       <tr>
         <td>
           <div style="font-weight: 700; color: #0F172A;">TouchQR ${planName} Subscription</div>
-          <div style="font-size: 11px; color: #64748B; margin-top: 2px;">Monthly Cloud SaaS access for QR menus, POS billing, KDS and reports</div>
+          <div style="font-size: 11px; color: #64748B; margin-top: 2px;">Cloud SaaS access for QR menus, POS billing, KDS, Waiter App and reports</div>
         </td>
+        <td style="text-align: center; color: #475569; font-weight: 600;">998314</td>
         <td style="text-align: right; font-weight: 700;">${safeSym}${formattedAmount}</td>
       </tr>
     </tbody>
     <tfoot>
       <tr>
-        <td>Total Amount Paid:</td>
+        <td colspan="2">Total Amount Paid:</td>
         <td style="text-align: right;">${safeSym}${formattedAmount}</td>
       </tr>
     </tfoot>
@@ -580,7 +592,7 @@ export default function BillingView({
 
   <div class="footer">
     Thank you for partnering with TouchQR Technologies.<br/>
-    This is an authentic computer-generated tax receipt. For queries, contact support@touchqr.in
+    This is a computer-generated subscription payment receipt (no signature required). For queries, contact support@touchqr.in
   </div>
 
   <script>
