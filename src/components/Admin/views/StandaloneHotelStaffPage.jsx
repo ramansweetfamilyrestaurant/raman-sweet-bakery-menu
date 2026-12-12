@@ -380,9 +380,9 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
   }
 
   return (
-    <div style={{ minHeight: '100dvh', background: '#0B1120', color: '#F8FAFC', padding: '14px', fontFamily: 'system-ui, sans-serif', boxSizing: 'border-box' }}>
-      <div style={{ maxWidth: '680px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div style={{ position: 'sticky', top: '8px', zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', background: 'rgba(17,24,39,0.96)', backdropFilter: 'blur(8px)', border: '1px solid #1E293B', borderRadius: '14px', padding: '12px 14px', boxShadow: '0 8px 24px rgba(0,0,0,0.35)' }}>
+    <div style={{ minHeight: '100dvh', background: '#0B1120', color: '#F8FAFC', padding: '10px', fontFamily: 'system-ui, sans-serif', boxSizing: 'border-box' }}>
+      <div style={{ maxWidth: '640px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ position: 'sticky', top: '6px', zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', background: 'rgba(17,24,39,0.96)', backdropFilter: 'blur(8px)', border: '1px solid #1E293B', borderRadius: '13px', padding: '10px 12px', boxShadow: '0 8px 24px rgba(0,0,0,0.35)' }}>
           <div>
             <div style={{ fontSize: '0.96rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <span>🏨 {venueName || slug} · Staff</span>
@@ -394,7 +394,7 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
               <strong style={{ color: '#93C5FD' }}>{staffName}</strong> · {ROLE_LABELS[staffRole] || staffRole}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: '6px' }}>
+          <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
             {installPrompt && (
               <button type="button" onClick={handleInstall} style={{ padding: '7px 10px', borderRadius: '9px', border: '1px solid #10B981', background: 'rgba(16,185,129,0.14)', color: '#6EE7B7', fontSize: '0.73rem', fontWeight: 800, cursor: 'pointer' }}>
                 📲 Install
@@ -487,7 +487,7 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <span style={{ fontSize: '0.9rem', fontWeight: 900 }}>{currencySym}{Number(ord.grand_total_amount || ord.total_amount || 0).toFixed(0)}</span>
-                    <div style={{ display: 'flex', gap: '6px' }}>
+                    <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
                       {!isMine && (
                         claimedByOther ? (
                           <span style={{ padding: '8px 11px', borderRadius: '10px', border: '1px solid #334155', background: '#0F172A', color: '#94A3B8', fontSize: '0.74rem', fontWeight: 800 }}>

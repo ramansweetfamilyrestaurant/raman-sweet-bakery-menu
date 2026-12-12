@@ -5568,23 +5568,67 @@ const OrdersView = React.memo(function OrdersView({
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              disabled={hotelCheckoutLoading}
-              onClick={() => setHotelCheckoutModalRoom(null)}
-              style={{
-                padding: '8px',
-                borderRadius: '10px',
-                border: '1px solid #E2E8F0',
-                background: '#F8FAFC',
-                color: '#475569',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              Cancel
-            </button>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                  const win = window.open('', '_blank', 'width=420,height=640');
+                  if (!win) {
+                    alert('Popup blocked by browser. Please allow popups to print receipt.');
+                    return;
+                  }
+                  const activeList = hotelCheckoutModalRoom.activeOrders || [];
+                  const totalAmt = activeList.reduce((s, o) => s + Number(o.grand_total_amount || o.total_amount || 0), 0);
+                  const rowsHtml = activeList.map((o) => {
+                    let items = [];
+                    try { items = typeof o.items === 'string' ? JSON.parse(o.items) : (o.items || []); } catch { items = []; }
+                    const itemStr = Array.isArray(items) && items.length > 0
+                      ? items.map((it) => `${Number(it.quantity || it.qty || 1)}x ${esc(it.name || it.dish_name || 'Item')}`).join(', ')
+                      : '';
+                    const amt = Number(o.grand_total_amount || o.total_amount || 0).toFixed(2);
+                    return `<tr><td style="padding:6px 0;border-bottom:1px dashed #cbd5e1;"><strong>#${esc(o.order_number || o.id)}</strong>${itemStr ? `<div style="font-size:11px;color:#475569;">${itemStr}</div>` : ''}</td><td style="padding:6px 0;text-align:right;border-bottom:1px dashed #cbd5e1;white-space:nowrap;">${esc(currencySymbol)}${amt}</td></tr>`;
+                  }).join('');
+                  const venueTitle = esc(restaurantInfo?.name || 'Hotel');
+                  const venueAddr = restaurantInfo?.address ? `<div style="font-size:11px;color:#475569;">${esc(restaurantInfo.address)}</div>` : '';
+                  const venueGst = restaurantInfo?.gstin_number ? `<div style="font-size:11px;color:#475569;">GSTIN: ${esc(restaurantInfo.gstin_number)}</div>` : '';
+                  const nowStr = new Date().toLocaleString('en-IN');
+                  win.document.write(`<!doctype html><html><head><title>Room ${esc(hotelCheckoutModalRoom.roomNumber)} Receipt</title><style>body{font-family:system-ui,sans-serif;max-width:340px;margin:0 auto;padding:16px;color:#0f172a;}table{width:100%;border-collapse:collapse;font-size:13px;}@media print{button{display:none;}}</style></head><body><div style="text-align:center;margin-bottom:12px;"><h2 style="margin:0;font-size:18px;">${venueTitle}</h2>${venueAddr}${venueGst}<div style="margin-top:6px;font-weight:800;font-size:13px;">Room ${esc(hotelCheckoutModalRoom.roomNumber)} Stay Folio Receipt</div><div style="font-size:11px;color:#64748b;">${esc(nowStr)}</div></div><table>${rowsHtml}<tfoot><tr><td style="padding-top:10px;font-weight:900;font-size:15px;">Total</td><td style="padding-top:10px;text-align:right;font-weight:900;font-size:15px;">${esc(currencySymbol)}${totalAmt.toFixed(2)}</td></tr></tfoot></table><div style="text-align:center;font-size:11px;color:#64748b;margin-top:16px;">Thank you for staying with us!</div><button onclick="window.print()" style="margin-top:14px;width:100%;padding:10px;border:none;border-radius:8px;background:#1d4ed8;color:#fff;font-weight:800;cursor:pointer;">Print Receipt</button></body></html>`);
+                  win.document.close();
+                }}
+                style={{
+                  flex: 1,
+                  padding: '8px',
+                  borderRadius: '10px',
+                  border: '1px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#0F172A',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                🖨️ Print Receipt
+              </button>
+              <button
+                type="button"
+                disabled={hotelCheckoutLoading}
+                onClick={() => setHotelCheckoutModalRoom(null)}
+                style={{
+                  flex: 1,
+                  padding: '8px',
+                  borderRadius: '10px',
+                  border: '1px solid #E2E8F0',
+                  background: '#F8FAFC',
+                  color: '#475569',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       )}
