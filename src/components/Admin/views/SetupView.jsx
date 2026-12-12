@@ -1675,6 +1675,7 @@ export default function SetupView({
           upi_id: settingsForm.upi_id || '',
           upi_payee_name: settingsForm.upi_payee_name || '',
           counter_ordering_enabled: isSetupFlagOn(settingsForm.counter_ordering_enabled, true) ? 1 : 0,
+          counter_payment_mode: settingsForm.counter_payment_mode || settingsForm.menu_preferences?.counter_payment_mode || 'allow_pay_later',
           filters_visibility: settingsForm.filters_visibility
         };
       } else {
@@ -13830,6 +13831,31 @@ export default function SetupView({
           />
         </button>
       </div>
+      {resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0 && (
+        <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155' }}>Counter Payment Mode:</label>
+            <select
+              value={settingsForm.counter_payment_mode || settingsForm.menu_preferences?.counter_payment_mode || 'allow_pay_later'}
+              onChange={(e) => setSettingsForm({ ...settingsForm, counter_payment_mode: e.target.value })}
+              style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.76rem', fontWeight: 700, background: '#FFFFFF', color: '#0F172A' }}
+            >
+              <option value="allow_pay_later">Allow Pay at Counter</option>
+              <option value="prepaid_only">Prepaid Only (Online / UPI)</option>
+            </select>
+          </div>
+          {restaurantInfo?.slug && (
+            <a
+              href={`/${encodeURIComponent(restaurantInfo.slug)}/tokens`}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #A7F3D0', background: '#ECFDF5', color: '#047857', fontSize: '0.75rem', fontWeight: 800, textDecoration: 'none', whiteSpace: 'nowrap' }}
+            >
+              📺 Open Token Display Board ↗
+            </a>
+          )}
+        </div>
+      )}
     </div>
 
     {/* Card 4: Dish Filter Visibility Toggles */}

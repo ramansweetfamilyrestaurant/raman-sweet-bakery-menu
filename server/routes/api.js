@@ -1278,6 +1278,8 @@ router.get('/menu-bundle', async (req, res) => {
     ]);
     const rawCinemaPayMode = String(menuPrefs.cinema_payment_mode || 'prepaid_only').trim().toLowerCase();
     const resolvedCinemaPaymentMode = ['prepaid_preferred', 'prepaid_only', 'pay_at_seat'].includes(rawCinemaPayMode) ? rawCinemaPayMode : 'prepaid_only';
+    const rawCounterPayMode = String(menuPrefs.counter_payment_mode || 'allow_pay_later').trim().toLowerCase();
+    const resolvedCounterPaymentMode = ['allow_pay_later', 'prepaid_only'].includes(rawCounterPayMode) ? rawCounterPayMode : 'allow_pay_later';
 
     const infoObj = {
       ...menuPrefs,
@@ -1373,6 +1375,7 @@ router.get('/menu-bundle', async (req, res) => {
       phonepe_pg_enabled: Boolean(ppConfigStatus?.isConfigured),
       cashfree_pg_enabled: false,
       cinema_payment_mode: resolvedCinemaPaymentMode,
+      counter_payment_mode: resolvedCounterPaymentMode,
       active: true,
       suspended: false,
       permissions: {
@@ -1558,6 +1561,8 @@ router.get('/info', async (req, res) => {
     ]);
     const rawInfoCinemaPayMode = String(menuPrefs.cinema_payment_mode || 'prepaid_only').trim().toLowerCase();
     const resolvedInfoCinemaPayMode = ['prepaid_preferred', 'prepaid_only', 'pay_at_seat'].includes(rawInfoCinemaPayMode) ? rawInfoCinemaPayMode : 'prepaid_only';
+    const rawInfoCounterPayMode = String(menuPrefs.counter_payment_mode || 'allow_pay_later').trim().toLowerCase();
+    const resolvedInfoCounterPayMode = ['allow_pay_later', 'prepaid_only'].includes(rawInfoCounterPayMode) ? rawInfoCounterPayMode : 'allow_pay_later';
 
     const privateAdminFields = isAuthorizedAdminForResto ? {
       owner_name: resto.owner_name || '',
@@ -1671,6 +1676,7 @@ router.get('/info', async (req, res) => {
       phonepe_pg_enabled: Boolean(ppInfoConfig?.isConfigured),
       cashfree_pg_enabled: false,
       cinema_payment_mode: resolvedInfoCinemaPayMode,
+      counter_payment_mode: resolvedInfoCounterPayMode,
       counter_ordering_enabled: effectiveCounterOrdering,
       custom_domain: resto.custom_domain || '',
       table_verification_mode: resto.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
@@ -3742,18 +3748,21 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
         }
 
         const rawOrderType = rawOrderTypePre;
+        const isPureCounterOrder = resolvedSpaceType === 'counter' || String(cleanTable).toUpperCase() === 'COUNTER';
+        const isCinemaSeatOrder = resolvedSpaceType === 'cinema_seat';
+
+        const rawPayIntentPre = String(payment_intent || '').trim().toLowerCase();
+        const deferCounterTokenForPg = Boolean(isPureCounterOrder && (rawPayIntentPre === 'phonepe_pg' || rawPayIntentPre === 'cashfree_pg'));
 
         // 🎟️ Atomic Per-Business Sequential Order Number + IST Midnight Daily Takeaway Token
         const { orderNumber, tokenNumber, tokenDisplay } = await allocateRestaurantOrderNumbers(txQuery, targetId, {
-          isTakeaway: isTakeawayOrder,
+          isTakeaway: isTakeawayOrder && !deferCounterTokenForPg,
           dbType: getDbType()
         });
 
         let sessionId = null;
         let roundNumber = 1;
         let parentOrderId = null;
-        const isPureCounterOrder = resolvedSpaceType === 'counter' || String(cleanTable).toUpperCase() === 'COUNTER';
-        const isCinemaSeatOrder = resolvedSpaceType === 'cinema_seat';
         let defaultCustomerName = isPureCounterOrder
           ? (tokenDisplay ? `Takeaway Guest (${tokenDisplay})` : 'Counter Customer')
           : isCinemaSeatOrder
@@ -3847,6 +3856,13 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           effectivePaymentStatus = 'awaiting_pg';
         } else if (isCinemaSeatOrder && (hasMerchantUpi || hasOnlinePg)) {
           const preErr = new Error('Prepaid online payment is required for cinema seat orders.');
+          preErr.httpStatus = 400;
+          preErr.code = 'payment_required_prepaid';
+          throw preErr;
+        }
+        const counterPayModePolicy = String(parsedOrderRestoPrefs.counter_payment_mode || 'allow_pay_later').trim().toLowerCase();
+        if (isPureCounterOrder && counterPayModePolicy === 'prepaid_only' && (hasMerchantUpi || hasOnlinePg) && effectivePaymentStatus !== 'awaiting_pg' && effectivePaymentStatus !== 'awaiting_verification') {
+          const preErr = new Error('Online / UPI payment is required for counter orders.');
           preErr.httpStatus = 400;
           preErr.code = 'payment_required_prepaid';
           throw preErr;
@@ -7496,6 +7512,49 @@ router.get('/hotel/room-folio', async (req, res) => {
   } catch (err) {
     console.error('[Hotel Room Folio] Error:', err);
     return res.status(500).json({ error: 'internal_error', message: 'Failed to load room bill.' });
+  }
+});
+
+// GET /api/tokens?slug=... - Public Counter Token Display Board (Zero PII)
+router.get('/tokens', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  try {
+    const slug = String(req.query?.slug || '').trim();
+    const resto = await resolveRestaurant(req, slug);
+    if (!resto) return res.status(404).json({ error: 'Restaurant not found' });
+    if (isRestoSuspended(resto) || (await isPublicSubscriptionBlocked(resto))) {
+      return res.status(403).json({ error: 'restaurant_inactive', message: 'Venue is currently inactive.' });
+    }
+    const rows = await query(
+      `SELECT token_display, token_number, status, kitchen_prepared
+       FROM orders
+       WHERE restaurant_id = $1
+         AND (token_display IS NOT NULL OR token_number IS NOT NULL)
+         AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled', 'rejected', 'served')
+         AND (payment_status IS NULL OR payment_status != 'awaiting_pg')
+       ORDER BY id ASC
+       LIMIT 60`,
+      [resto.id]
+    );
+    const preparing = [];
+    const ready = [];
+    for (const r of (rows || [])) {
+      const tok = r.token_display || (r.token_number ? `TK-${String(r.token_number).padStart(2, '0')}` : '');
+      if (!tok) continue;
+      const st = String(r.status || '').toLowerCase();
+      const isReady = st === 'ready' || r.kitchen_prepared === 1 || r.kitchen_prepared === true || r.kitchen_prepared === '1';
+      if (isReady) ready.push(tok);
+      else preparing.push(tok);
+    }
+    return res.json({
+      restaurant_name: resto.name || '',
+      preparing: preparing.slice(-24),
+      ready: ready.slice(-24),
+      updated_at: new Date().toISOString()
+    });
+  } catch (err) {
+    console.error('[Tokens Board] Error:', err);
+    return res.status(500).json({ error: 'internal_error', message: 'Failed to load token board.' });
   }
 });
 

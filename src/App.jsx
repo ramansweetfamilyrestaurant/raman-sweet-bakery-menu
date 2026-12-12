@@ -99,6 +99,7 @@ const OwnerLoginModal = lazyWithRetry(() => import('./components/Landing/compone
 const StandaloneKdsPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneKdsPage'));
 const StandaloneRunnerPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneRunnerPage'));
 const StandaloneHotelStaffPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneHotelStaffPage'));
+const StandaloneTokenBoardPage = lazyWithRetry(() => import('./components/StandaloneTokenBoardPage'));
 const PresenceVerificationModal = lazyWithRetry(() => import('./components/PresenceVerificationModal'));
 
 // Pure URL helper functions declared at module level
@@ -179,6 +180,20 @@ export const isSlugHotelStaffPath = (rawPath) => {
     return !['admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support'].includes(slugCandidate);
   }
   if (parts.length === 3 && parts[0] === 'r' && parts[2] === 'staff') {
+    return true;
+  }
+  return false;
+};
+
+export const isSlugTokensPath = (rawPath) => {
+  if (!rawPath) return false;
+  const cleanPath = String(rawPath).toLowerCase().replace(/\/$/, '');
+  const parts = cleanPath.split('/').filter(Boolean);
+  if (parts.length === 2 && parts[1] === 'tokens') {
+    const slugCandidate = parts[0];
+    return !['admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets', 'register', 'billing', 'privacy', 'terms', 'privacy-policy', 'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support'].includes(slugCandidate);
+  }
+  if (parts.length === 3 && parts[0] === 'r' && parts[2] === 'tokens') {
     return true;
   }
   return false;
@@ -2763,19 +2778,22 @@ export default function App() {
   const hasUpiOptGlobal = Boolean(info?.upi_available || (info?.upi_id && String(info.upi_id).trim()));
   const isCinemaSeatPayCtx = Boolean(isCinemaVenue && !isCounterSpace);
   const cinPolicyGlobal = String(info?.cinema_payment_mode || 'prepaid_only').toLowerCase();
-  const allowPayLaterGlobal = !isCinemaSeatPayCtx;
+  const counterPolicyGlobal = String(info?.counter_payment_mode || 'allow_pay_later').toLowerCase();
+  const isCounterPrepaidOnly = Boolean(isCounterSpace && counterPolicyGlobal === 'prepaid_only' && (hasPgOptGlobal || hasUpiOptGlobal));
+  const allowPayLaterGlobal = !isCinemaSeatPayCtx && !isCounterPrepaidOnly;
+  const defaultPayLaterId = isCounterSpace ? 'pay_at_counter' : 'pay_at_seat';
   const resolvedCartPaymentChoice = (() => {
     if (cinemaPaymentChoice === 'phonepe_pg' && hasPgOptGlobal) return 'phonepe_pg';
     if (cinemaPaymentChoice === 'upi_direct' && hasUpiOptGlobal) return 'upi_direct';
     if (cinemaPaymentChoice === 'room_folio' && isHotelVenue && !isCounterSpace) return 'room_folio';
-    if (cinemaPaymentChoice === 'pay_at_seat' && allowPayLaterGlobal) return 'pay_at_seat';
-    if (isCinemaSeatPayCtx) {
+    if ((cinemaPaymentChoice === 'pay_at_counter' || cinemaPaymentChoice === 'pay_at_seat') && allowPayLaterGlobal) return defaultPayLaterId;
+    if (isCinemaSeatPayCtx || isCounterPrepaidOnly) {
       if (hasPgOptGlobal) return 'phonepe_pg';
       if (hasUpiOptGlobal) return 'upi_direct';
       return '';
     }
     if (isHotelVenue && !isCounterSpace) return 'room_folio';
-    return 'pay_at_seat';
+    return defaultPayLaterId;
   })();
   const cleanPrepaidUpiRef = String(upiPrepaidRefInput || '').trim().replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64);
   const cartPaySubtotal = cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
@@ -2995,6 +3013,14 @@ export default function App() {
     const effectiveDeliverySlot = (isCinemaVenue && !isCounterSpace && intervalRushAllowed && deliverySlotChoice === 'interval') ? 'interval' : 'now';
 
     const resolvedCinemaPaymentIntent = resolvedCartPaymentChoice;
+    if (isCounterSpace && String(customerNameInput || '').trim().length < 2) {
+      alert(lang === 'hi'
+        ? 'कृपया काउंटर ऑर्डर के लिए अपना नाम (कम से कम 2 अक्षर) लिखें।'
+        : 'Please enter your name (at least 2 letters) for counter pickup.');
+      setPlacingOrder(false);
+      isPlacingOrderRef.current = false;
+      return;
+    }
     const isPrepaidIntentSelected = resolvedCinemaPaymentIntent === 'phonepe_pg' || resolvedCinemaPaymentIntent === 'upi_direct';
     if (resolvedCinemaPaymentIntent === 'upi_direct' && !upiPrepaidConfirmed && cleanPrepaidUpiRef.length < 4) {
       alert(lang === 'hi'
@@ -3846,6 +3872,7 @@ export default function App() {
       const isKitchen = isSlugKitchenPath(path);
       const isRunner = isSlugRunnerPath(path);
       const isHotelStaff = isSlugHotelStaffPath(path);
+      const isTokenBoard = isSlugTokensPath(path);
 
       // Legal & Support Routes
       const isPrivacy = path === '/privacy-policy' || path === '/privacy';
@@ -3863,6 +3890,9 @@ export default function App() {
       } else if (isHotelStaff) {
         setView('hotel-staff');
         document.title = 'Hotel Staff App';
+      } else if (isTokenBoard) {
+        setView('token-board');
+        document.title = 'Token Display Board';
       } else if (isPrivacy) {
         setView('privacy-policy');
         document.title = 'TouchQR - Privacy Policy';
@@ -5003,6 +5033,17 @@ export default function App() {
       <ErrorBoundary>
         <Suspense fallback={<div style={{ padding: '60px 20px', textAlign: 'center', background: '#0B1120', color: '#F8FAFC', minHeight: '100dvh', boxSizing: 'border-box', fontWeight: 800 }}>🏨 Loading Hotel Staff App...</div>}>
           <StandaloneHotelStaffPage slug={getSlugFromUrl() || new URLSearchParams(window.location.search).get('slug') || ''} />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
+  // Dedicated Public Counter Token Display Board (/<slug>/tokens)
+  if (view === 'token-board') {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<div style={{ padding: '60px 20px', textAlign: 'center', background: '#07120C', color: '#F8FAFC', minHeight: '100dvh', boxSizing: 'border-box', fontWeight: 800 }}>🎟️ Loading Token Display...</div>}>
+          <StandaloneTokenBoardPage slug={getSlugFromUrl() || new URLSearchParams(window.location.search).get('slug') || ''} />
         </Suspense>
       </ErrorBoundary>
     );
@@ -8112,8 +8153,10 @@ export default function App() {
                             )}
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                               <div style={{ minWidth: 0 }}>
-                                <label style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>
-                                  {lang === 'hi' ? 'नाम (वैकल्पिक)' : 'NAME (OPTIONAL)'}
+                                <label style={{ fontSize: '0.68rem', fontWeight: 800, color: isCounterSpace ? '#B45309' : 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>
+                                  {isCounterSpace
+                                    ? (lang === 'hi' ? 'नाम * (ज़रूरी)' : 'NAME * (REQUIRED)')
+                                    : (lang === 'hi' ? 'नाम (वैकल्पिक)' : 'NAME (OPTIONAL)')}
                                 </label>
                                 <input
                                   type="text"
@@ -8274,7 +8317,7 @@ export default function App() {
                           }
                           if (allowPayLaterGlobal) {
                             opts.push({
-                              id: isHotelRoomPayCtx ? 'room_folio' : 'pay_at_seat',
+                              id: isHotelRoomPayCtx ? 'room_folio' : (isCounterSpace ? 'pay_at_counter' : 'pay_at_seat'),
                               title: payLaterTitle,
                               sub: payLaterSub
                             });
