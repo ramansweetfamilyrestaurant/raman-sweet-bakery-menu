@@ -10,8 +10,8 @@ import {
   deleteWaiter
 } from '../../../api/client';
 
-export default function WaiterStaffManager({ restaurantSlug = '', token = null }) {
-  const [open, setOpen] = useState(false);
+export default function WaiterStaffManager({ restaurantSlug = '', token = null, defaultOpen = false }) {
+  const [open, setOpen] = useState(Boolean(defaultOpen));
   const [showQr, setShowQr] = useState(false);
   const [qrUrl, setQrUrl] = useState('');
   const [copied, setCopied] = useState(false);

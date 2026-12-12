@@ -2118,7 +2118,7 @@ const OrdersView = React.memo(function OrdersView({
           )}
 
           {!isHotel && !isCinema && capabilities?.waiter_app_enabled === true && showWaiterPanel && (
-            <WaiterStaffManager restaurantSlug={restaurantInfo?.slug || ''} token={token} />
+            <WaiterStaffManager restaurantSlug={restaurantInfo?.slug || ''} token={token} defaultOpen />
           )}
 
           {/* ========================================================
