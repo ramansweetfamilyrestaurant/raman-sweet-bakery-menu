@@ -3346,6 +3346,53 @@ export default function SetupView({
                 </div>
               </div>
             )}
+
+            <div style={{
+              marginTop: '12px',
+              padding: '14px',
+              borderRadius: '12px',
+              background: '#F8FAFC',
+              border: '1px solid #E2E8F0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px'
+            }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#0F172A' }}>
+                Social Media &amp; Website Links (Optional)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px' }}>
+                <div>
+                  <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Instagram URL</label>
+                  <input
+                    type="text"
+                    value={settingsForm.instagram_url || ''}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, instagram_url: e.target.value })}
+                    placeholder="https://instagram.com/yourpage"
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Facebook URL</label>
+                  <input
+                    type="text"
+                    value={settingsForm.facebook_url || ''}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, facebook_url: e.target.value })}
+                    placeholder="https://facebook.com/yourpage"
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Website / YouTube URL</label>
+                  <input
+                    type="text"
+                    value={settingsForm.website_url || ''}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, website_url: e.target.value })}
+                    placeholder="https://yourwebsite.com"
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 

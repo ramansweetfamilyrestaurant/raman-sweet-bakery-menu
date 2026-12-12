@@ -3249,6 +3249,40 @@ const handleUpdateSettings = async (req, res) => {
       ).catch(() => {});
     }
 
+    if (
+      req.body?.instagram_url !== undefined ||
+      req.body?.facebook_url !== undefined ||
+      req.body?.website_url !== undefined
+    ) {
+      const normalizeSocialUrl = (raw) => {
+        if (raw === undefined) return null;
+        const s = String(raw || '').trim();
+        if (!s) return '';
+        if (/^(javascript|data|vbscript):/i.test(s)) return '';
+        const withProto = /^https?:\/\//i.test(s) ? s : `https://${s}`;
+        try {
+          const parsed = new URL(withProto);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+          return parsed.toString().slice(0, 500);
+        } catch {
+          return '';
+        }
+      };
+      await query(
+        `UPDATE restaurants SET
+          instagram_url = COALESCE($1, instagram_url),
+          facebook_url = COALESCE($2, facebook_url),
+          website_url = COALESCE($3, website_url)
+         WHERE id = $4`,
+        [
+          normalizeSocialUrl(req.body?.instagram_url),
+          normalizeSocialUrl(req.body?.facebook_url),
+          normalizeSocialUrl(req.body?.website_url),
+          targetId
+        ]
+      ).catch(() => {});
+    }
+
     if (kdsAuditAction) {
       query(
         'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',

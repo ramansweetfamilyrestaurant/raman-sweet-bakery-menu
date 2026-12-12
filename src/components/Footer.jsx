@@ -106,6 +106,36 @@ export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewMod
           </button>
         )}
 
+        {(() => {
+          const safeUrl = (u) => {
+            const s = String(u || '').trim();
+            return /^https?:\/\//i.test(s) ? s : '';
+          };
+          const ig = safeUrl(info?.instagram_url);
+          const fb = safeUrl(info?.facebook_url);
+          const web = safeUrl(info?.website_url);
+          if (!ig && !fb && !web) return null;
+          return (
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '2px' }}>
+              {ig && (
+                <a href={ig} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid rgba(255,255,255,0.22)', background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, textDecoration: 'none' }}>
+                  Instagram ↗
+                </a>
+              )}
+              {fb && (
+                <a href={fb} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid rgba(255,255,255,0.22)', background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, textDecoration: 'none' }}>
+                  Facebook ↗
+                </a>
+              )}
+              {web && (
+                <a href={web} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid rgba(255,255,255,0.22)', background: 'rgba(255,255,255,0.08)', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, textDecoration: 'none' }}>
+                  Website ↗
+                </a>
+              )}
+            </div>
+          );
+        })()}
+
         <div style={{
           display: 'flex',
           flexWrap: 'wrap',

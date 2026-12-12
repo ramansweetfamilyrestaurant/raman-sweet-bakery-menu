@@ -232,6 +232,36 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
               </p>
             </div>
           )}
+
+          {(() => {
+            const safeUrl = (u) => {
+              const s = String(u || '').trim();
+              return /^https?:\/\//i.test(s) ? s : '';
+            };
+            const ig = safeUrl(info?.instagram_url);
+            const fb = safeUrl(info?.facebook_url);
+            const web = safeUrl(info?.website_url);
+            if (!ig && !fb && !web) return null;
+            return (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px' }}>
+                {ig && (
+                  <a href={ig} target="_blank" rel="noopener noreferrer" style={{ padding: '7px 12px', borderRadius: '999px', border: '1px solid var(--border-light, #E2E8F0)', background: 'var(--bg-secondary, #F8FAFC)', color: '#C13584', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
+                    Instagram ↗
+                  </a>
+                )}
+                {fb && (
+                  <a href={fb} target="_blank" rel="noopener noreferrer" style={{ padding: '7px 12px', borderRadius: '999px', border: '1px solid var(--border-light, #E2E8F0)', background: 'var(--bg-secondary, #F8FAFC)', color: '#1877F2', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
+                    Facebook ↗
+                  </a>
+                )}
+                {web && (
+                  <a href={web} target="_blank" rel="noopener noreferrer" style={{ padding: '7px 12px', borderRadius: '999px', border: '1px solid var(--border-light, #E2E8F0)', background: 'var(--bg-secondary, #F8FAFC)', color: 'var(--text-dark, #0F172A)', fontSize: '0.76rem', fontWeight: 800, textDecoration: 'none' }}>
+                    Website ↗
+                  </a>
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Independent Quick Action Footer (Always accessible even if address is blank) */}
