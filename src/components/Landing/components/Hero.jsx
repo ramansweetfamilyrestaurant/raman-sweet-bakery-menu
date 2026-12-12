@@ -58,28 +58,28 @@ export default function Hero({ trialDays = 16, onStartTrial, onLiveDemo }) {
   const activeData = verticals[selectedVertical] || verticals.dine_in;
 
   return (
-    <section className="km-hero-section">
+    <section className="km-hero-section km-hero-dark">
       <div className="km-container">
         <div className="km-hero-grid">
           
           {/* Left Column: Headline & Action */}
           <div className="km-hero-content">
-            <div className="km-badge">
-              <Sparkles size={14} color="#D4AF37" />
-              <span>ALL-IN-ONE SMART QR ORDERING & OPERATIONS PLATFORM</span>
+            <div className="km-badge km-badge-dark">
+              <Sparkles size={14} color="#FBBF24" />
+              <span>0% COMMISSION · QR ORDERING &amp; STAFF OPERATIONS</span>
             </div>
 
-            <h1 className="km-title-lg">
-              Restaurants, Hotels, Cinemas & Bakeries.<br />
+            <h1 className="km-title-lg" style={{ color: '#F8FAFC' }}>
+              0% Commission.<br />
               <span style={{ 
-                background: 'linear-gradient(135deg, #0A2315 0%, #10B981 100%)',
+                background: 'linear-gradient(135deg, #34D399 0%, #FBBF24 100%)',
                 WebkitBackgroundClip: 'text',
                 WebkitTextFillColor: 'transparent'
-              }}>One Smart QR System.</span>
+              }}>Faster Tables, Rooms &amp; Seats.</span>
             </h1>
 
-            <p className="km-subtitle">
-              From Dine-in Tables & Hotel Room Service to Cinema Seat Delivery and Bakery Takeaway Counters — empower your customers to scan, order, and pay with zero delays.
+            <p className="km-subtitle" style={{ color: '#CBD5E1' }}>
+              Built for Restaurants, Hotels, Cinemas &amp; Bakeries. Launch smart QR ordering, live KDS, PIN-locked Runner &amp; Hotel Staff Web Apps, and Review Shield in 60 seconds.
             </p>
 
             <div className="km-hero-ctas">
@@ -87,20 +87,23 @@ export default function Hero({ trialDays = 16, onStartTrial, onLiveDemo }) {
                 Start {trialDays}-Day Free Trial <ArrowRight size={18} />
               </button>
 
-              <button className="km-btn-secondary" onClick={onLiveDemo}>
+              <button className="km-btn-secondary km-btn-glass" onClick={onLiveDemo}>
                 <Play size={16} fill="currentColor" /> View Live Demo
               </button>
             </div>
 
-            <div className="km-hero-proof-list">
+            <div className="km-hero-proof-list km-hero-proof-dark">
               <div className="km-hero-proof-item">
-                <span>✓</span> ₹0 Plan Fee During Trial
+                <span>✓</span> ₹0 Trial Fee
               </div>
               <div className="km-hero-proof-item">
-                <span>✓</span> Instant 60-Sec Setup
+                <span>✓</span> UPI · PhonePe · Cashfree
               </div>
               <div className="km-hero-proof-item">
-                <span>✓</span> Built for All Business Types
+                <span>✓</span> No App Download
+              </div>
+              <div className="km-hero-proof-item">
+                <span>✓</span> EN + हिंदी
               </div>
             </div>
           </div>

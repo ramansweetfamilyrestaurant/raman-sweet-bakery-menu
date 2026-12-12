@@ -2067,3 +2067,261 @@
 }
 
 
+
+
+/* ==========================================================================
+   2026 Emerald & Gold Dark-Light Hybrid Redesign
+   ========================================================================== */
+
+/* Dark Luxury Hero */
+.km-hero-dark {
+  background:
+    radial-gradient(circle at 18% 20%, rgba(16, 185, 129, 0.22), transparent 44%),
+    radial-gradient(circle at 86% 18%, rgba(212, 175, 55, 0.16), transparent 40%),
+    linear-gradient(160deg, #05130A 0%, #0A2315 55%, #0F321E 100%) !important;
+  color: #F8FAFC;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.km-btn-glass {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #F8FAFC !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  backdrop-filter: blur(8px);
+}
+
+.km-btn-glass:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+}
+
+.km-hero-proof-dark .km-hero-proof-item {
+  color: #CBD5E1 !important;
+  font-weight: 700;
+}
+
+.km-hero-proof-dark .km-hero-proof-item span {
+  color: #34D399 !important;
+}
+
+/* Modern Bento Grid Features */
+.km-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.km-bento-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 20px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.km-bento-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px rgba(10, 35, 21, 0.09);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.km-bento-featured {
+  grid-column: span 2;
+  background:
+    radial-gradient(circle at 90% 10%, rgba(16, 185, 129, 0.24), transparent 50%),
+    linear-gradient(145deg, #07190E 0%, #0E2F1B 100%);
+  border-color: rgba(212, 175, 55, 0.35);
+  color: #F8FAFC;
+}
+
+.km-bento-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ECFDF5;
+  color: #059669;
+  border: 1px solid #A7F3D0;
+}
+
+.km-bento-featured .km-bento-icon {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34D399;
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.km-bento-title {
+  margin: 0 0 8px 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #0F172A;
+  letter-spacing: -0.01em;
+}
+
+.km-bento-featured .km-bento-title {
+  color: #F8FAFC;
+  font-size: 1.24rem;
+}
+
+.km-bento-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: #475569;
+}
+
+.km-bento-featured .km-bento-desc {
+  color: #CBD5E1;
+}
+
+.km-bento-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.km-bento-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #FDE68A;
+}
+
+/* Interactive ROI Savings Calculator */
+.km-roi-section {
+  padding: 64px 0;
+  background:
+    radial-gradient(circle at 12% 80%, rgba(16, 185, 129, 0.2), transparent 46%),
+    radial-gradient(circle at 88% 15%, rgba(212, 175, 55, 0.16), transparent 42%),
+    linear-gradient(155deg, #05130A 0%, #0A2315 100%);
+}
+
+.km-roi-card {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 32px;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 24px;
+  padding: 36px;
+  backdrop-filter: blur(8px);
+}
+
+.km-roi-slider-group {
+  margin-bottom: 18px;
+}
+
+.km-roi-slider-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 0.86rem;
+  color: #CBD5E1;
+}
+
+.km-roi-slider-label strong {
+  color: #F8FAFC;
+  font-weight: 800;
+}
+
+.km-roi-range {
+  width: 100%;
+  accent-color: #10B981;
+  cursor: pointer;
+}
+
+.km-roi-right {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.km-roi-stat-box {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.km-roi-highlight {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+.km-roi-stat-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #94A3B8;
+}
+
+.km-roi-stat-value {
+  font-size: 1.4rem;
+  font-weight: 900;
+  color: #FCA5A5;
+}
+
+.km-roi-strike {
+  text-decoration: line-through;
+  opacity: 0.85;
+}
+
+.km-roi-big {
+  font-size: clamp(1.9rem, 3.2vw, 2.5rem);
+  font-weight: 900;
+  color: #34D399;
+  letter-spacing: -0.02em;
+}
+
+.km-roi-note {
+  font-size: 0.74rem;
+  color: #CBD5E1;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 960px) {
+  .km-bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .km-bento-featured {
+    grid-column: span 2;
+  }
+  .km-roi-card {
+    grid-template-columns: 1fr;
+    padding: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .km-bento-grid {
+    grid-template-columns: 1fr;
+  }
+  .km-bento-featured {
+    grid-column: span 1;
+  }
+  .km-bento-grid.collapsed-mobile .mobile-hidden-card {
+    display: none;
+  }
+  .km-roi-section {
+    padding: 44px 0;
+  }
+  .km-roi-card {
+    padding: 18px;
+  }
+}

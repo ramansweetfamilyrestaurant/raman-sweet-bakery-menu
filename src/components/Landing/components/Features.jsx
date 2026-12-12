@@ -6,19 +6,21 @@ export default function Features() {
 
   const featureList = [
     {
+      icon: <Flame size={24} />,
+      title: 'Live KDS, Runner & Staff Web Apps',
+      desc: 'Real-time kitchen display, Cinema Runner App, and Hotel Staff App (Room Service & Housekeeping) with audio alerts, PIN login, single-device lock, and zero app download.',
+      featured: true,
+      tags: ['PIN Auth', 'Single-Device Lock', 'Audio Alerts', 'Row / Room Grouping']
+    },
+    {
       icon: <Smartphone size={24} />,
       title: 'Smart QR Catalogs & Menus',
-      desc: 'Instant 0.3s smartphone loading with rich images, half/full or weight-based pricing (250g/500g/1kg), categories, and luxury themes. No app download needed.'
+      desc: '0.3s mobile loading with rich images, half/full or weight pricing (250g/500g/1kg), luxury themes, and EN + हिंदी support.'
     },
     {
       icon: <MessageSquare size={24} />,
-      title: 'Multi-Space Ordering',
-      desc: 'Native QR ordering configured for Dining Tables, Hotel Rooms, Cinema Audi Seats, Private Cabins, or Takeaway Counters.'
-    },
-    {
-      icon: <Flame size={24} />,
-      title: 'Live KDS, Runner & Staff Web Apps',
-      desc: 'Real-time kitchen display, Cinema Runner App, and Hotel Staff App with audio alerts, PIN login, single-device lock, and zero app download.'
+      title: 'Tables, Rooms, Seats & Counters',
+      desc: 'Purpose-built ordering flows including Charge to Room (Stay Bill), Interval Rush Auto-Fire, and takeaway token queues.'
     },
     {
       icon: <Star size={24} />,
@@ -27,13 +29,13 @@ export default function Features() {
     },
     {
       icon: <Printer size={24} />,
-      title: 'Thermal Printing & KOT',
-      desc: 'Connect 2-inch and 3-inch Bluetooth or USB thermal printers from your mobile or PC for instant order tickets and GST tax invoices.'
+      title: 'Thermal KOT & Check-Out Receipts',
+      desc: 'Connect Bluetooth or USB thermal printers for kitchen KOTs, 5% GST tax invoices, and 1-click printable Hotel Stay Folio receipts.'
     },
     {
       icon: <BarChart3 size={24} />,
       title: 'Business Sales Analytics',
-      desc: 'Track daily sales revenue, top-selling items, peak ordering hours, and customer order history from any device.'
+      desc: 'Track daily revenue, top-selling items, peak hours, runner dispatch breakdowns, and export CSV/Excel reports anytime.'
     }
   ];
 
@@ -50,15 +52,22 @@ export default function Features() {
           </p>
         </div>
 
-        <div className={`km-features-grid ${showAllMobile ? 'expanded-mobile' : 'collapsed-mobile'}`}>
+        <div className={`km-bento-grid ${showAllMobile ? 'expanded-mobile' : 'collapsed-mobile'}`}>
           {featureList.map((item, index) => (
-            <div key={index} className={`km-feature-card ${index >= 4 ? 'mobile-hidden-card' : ''}`}>
-              <div className="km-feature-icon">
+            <div key={index} className={`km-bento-card ${item.featured ? 'km-bento-featured' : ''} ${index >= 4 ? 'mobile-hidden-card' : ''}`}>
+              <div className="km-bento-icon">
                 {item.icon}
               </div>
               <div style={{ flex: 1 }}>
-                <h3 className="km-feature-title">{item.title}</h3>
-                <p className="km-feature-desc">{item.desc}</p>
+                <h3 className="km-bento-title">{item.title}</h3>
+                <p className="km-bento-desc">{item.desc}</p>
+                {Array.isArray(item.tags) && (
+                  <div className="km-bento-tags">
+                    {item.tags.map((t) => (
+                      <span key={t} className="km-bento-tag">{t}</span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           ))}

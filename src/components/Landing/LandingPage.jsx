@@ -8,6 +8,7 @@ import Features from './components/Features';
 import HowItWorks from './components/HowItWorks';
 import StandeePreview from './components/StandeePreview';
 import ProductShowcase from './components/ProductShowcase';
+import RoiCalculator from './components/RoiCalculator';
 import Pricing from './components/Pricing';
 import Comparison from './components/Comparison';
 import FAQ from './components/FAQ';
@@ -137,6 +138,12 @@ export default function LandingPage({
       <ProductShowcase 
         selectedIndustry={selectedIndustry}
         onSelectIndustry={setSelectedIndustry}
+      />
+
+      {/* Interactive Commission Savings Calculator */}
+      <RoiCalculator
+        trialDays={trialDays}
+        onStartTrial={() => handleStartTrial('')}
       />
 
       {/* Dynamic Database SaaS Pricing */}
