@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Crown, Zap, Rocket, Utensils, Building, Film } from 'lucide-react';
 
-export default function Comparison({ selectedIndustry: propIndustry, setSelectedIndustry: propSetIndustry }) {
+export default function Comparison({ selectedIndustry: propIndustry, setSelectedIndustry: propSetIndustry, onSelectIndustry: propOnSelectIndustry }) {
   const [internalIndustry, setInternalIndustry] = useState('restaurant');
   const selectedIndustry = propIndustry || internalIndustry;
-  const setSelectedIndustry = propSetIndustry || setInternalIndustry;
+  const setSelectedIndustry = propOnSelectIndustry || propSetIndustry || setInternalIndustry;
 
   const [activeMobileTab, setActiveMobileTab] = useState('pro');
   const [livePlanPrices, setLivePlanPrices] = useState({});
@@ -57,7 +57,8 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
         { feature: 'Staff Call Bell System', basic: false, pro: false, enterprise: true },
         { feature: '5% GST Invoicing & Tax Management', basic: true, pro: true, enterprise: true },
         { feature: 'Thali & Combo Deals Limit', basic: 'Up to 3', pro: 'Up to 10', enterprise: 'Unlimited' },
-        { feature: 'Dedicated VIP 24/7 Account Manager', basic: false, pro: false, enterprise: true }
+        { feature: '1–3★ Private Feedback Shield', basic: true, pro: true, enterprise: true },
+        { feature: 'Priority WhatsApp & Call Support', basic: false, pro: false, enterprise: true }
       ]
     },
     hotel: {
@@ -68,18 +69,18 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
       ],
       rows: [
         { feature: 'Guest Rooms Capacity', basic: 'Up to 20 Rooms', pro: 'Up to 60 Rooms', enterprise: 'Unlimited Rooms & Villas' },
-        { feature: 'In-Room Digital QR Directory & Services', basic: true, pro: true, enterprise: true },
-        { feature: 'Menu & Amenities Items Limit', basic: 'Up to 50 Items', pro: 'Up to 500 Items', enterprise: 'Unlimited' },
-        { feature: 'Direct In-Room Food & Drink Ordering', basic: false, pro: true, enterprise: true },
-        { feature: 'Room Service Call & Butler System', basic: false, pro: true, enterprise: true },
-        { feature: 'Hotel Room Bill & Folio Invoicing', basic: true, pro: true, enterprise: true },
-        { feature: 'TripAdvisor & Google AI Reviews Booster', basic: false, pro: true, enterprise: true },
-        { feature: 'Multi-Language International Guests', basic: true, pro: true, enterprise: true },
+        { feature: 'In-Room QR Menu & Stay Info (Wi-Fi, Check-in/out)', basic: true, pro: true, enterprise: true },
+        { feature: 'Direct In-Room Ordering & Scheduled Delivery', basic: false, pro: true, enterprise: true },
+        { feature: 'Hotel Staff Web App (Room Service & Housekeeping)', basic: false, pro: true, enterprise: true },
+        { feature: 'PIN Auth & Single-Device Lock (Staff App)', basic: false, pro: false, enterprise: true },
+        { feature: 'Charge to Room (Stay Bill) & Printable Check-Out Receipt', basic: false, pro: true, enterprise: true },
+        { feature: 'Laundry & Amenity Concierge Requests', basic: true, pro: true, enterprise: true },
+        { feature: 'Google Reviews + 1–3★ Private Feedback Shield', basic: true, pro: true, enterprise: true },
+        { feature: 'Multi-Language Support (EN + HI)', basic: true, pro: true, enterprise: true },
         { feature: 'Live Kitchen & Service KDS Screen', basic: false, pro: true, enterprise: true },
-        { feature: 'Thermal Printer Routing', basic: false, pro: 'Single Room KOT', enterprise: 'Dual (Front Desk + Kitchen)' },
-        { feature: 'Multi-Floor & Room Map Layout', basic: false, pro: false, enterprise: true },
+        { feature: 'Thermal Printer Routing', basic: false, pro: 'Single KOT', enterprise: 'Dual (Kitchen + Desk)' },
         { feature: 'WhatsApp Guest Order Updates', basic: false, pro: true, enterprise: true },
-        { feature: 'Dedicated VIP Hospitality Manager', basic: false, pro: false, enterprise: true }
+        { feature: 'Priority WhatsApp & Call Support', basic: false, pro: false, enterprise: true }
       ]
     },
     cinema: {
@@ -91,16 +92,16 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
       rows: [
         { feature: 'Audi Screens & Seats Capacity', basic: '1 Screen (200 Seats)', pro: 'Up to 3 Screens (800 Seats)', enterprise: 'Unlimited Screens & Seats' },
         { feature: 'Concessions & Canteen Digital QR Menu', basic: true, pro: true, enterprise: true },
-        { feature: 'Snacks & Popcorn Catalog Limit', basic: 'Up to 50 Items', pro: 'Up to 500 Items', enterprise: 'Unlimited' },
-        { feature: 'In-Seat Direct Delivery (Row + Seat QR)', basic: false, pro: true, enterprise: true },
+        { feature: 'In-Seat Direct Delivery (4-Digit Delivery Code)', basic: false, pro: true, enterprise: true },
+        { feature: 'Cinema Runner Web App (Row-Wise + Double-Claim Lock)', basic: false, pro: true, enterprise: true },
+        { feature: 'PIN Auth, Single-Device Lock & Not-at-Seat Alert', basic: false, pro: false, enterprise: true },
         { feature: 'Live Concessions KDS Display Screen', basic: false, pro: true, enterprise: true },
-        { feature: 'Interval Rush Fast Checkout Mode', basic: false, pro: true, enterprise: true },
-        { feature: 'Dual Dispatch Printers (Kitchen + Runner)', basic: false, pro: false, enterprise: true },
-        { feature: 'Interactive Audi & Row Seat Layout Matrix', basic: false, pro: false, enterprise: true },
+        { feature: 'Auto-Fire Interval Rush Management', basic: false, pro: true, enterprise: true },
+        { feature: 'Dual Dispatch Printers (Kitchen + Counter)', basic: false, pro: false, enterprise: true },
         { feature: 'WhatsApp Order Ticket & Seat Updates', basic: false, pro: true, enterprise: true },
         { feature: 'GST F&B Invoicing & Tax Bills', basic: false, pro: true, enterprise: true },
         { feature: 'Popcorn & Beverage Combos', basic: 'Up to 5', pro: 'Up to 20', enterprise: 'Unlimited' },
-        { feature: 'Dedicated Multiplex Operations Manager', basic: false, pro: false, enterprise: true }
+        { feature: 'Priority WhatsApp & Call Support', basic: false, pro: false, enterprise: true }
       ]
     }
   };
@@ -150,11 +151,11 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
                   style={{
                     padding: '8px 16px',
                     borderRadius: '24px',
-                    border: isActive ? '1px solid #D4AF37' : '1px solid rgba(255, 255, 255, 0.1)',
-                    background: isActive ? 'rgba(212, 175, 55, 0.12)' : 'rgba(255, 255, 255, 0.03)',
-                    color: isActive ? '#D4AF37' : 'var(--km-muted, #94A3B8)',
-                    fontSize: '0.85rem',
-                    fontWeight: isActive ? 700 : 500,
+                    border: isActive ? '1px solid #0A2315' : '1px solid #CBD5E1',
+                    background: isActive ? '#0A2315' : '#FFFFFF',
+                    color: isActive ? '#FDE68A' : '#334155',
+                    fontSize: '0.84rem',
+                    fontWeight: isActive ? 800 : 600,
                     cursor: 'pointer',
                     transition: 'all 0.2s ease',
                     display: 'flex',
