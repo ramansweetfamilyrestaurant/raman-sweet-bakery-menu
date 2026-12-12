@@ -6,16 +6,16 @@ export default function TrustStats({ trialDays = 16 }) {
       <div className="km-container">
         <div className="km-trust-grid">
           <div className="km-trust-item">
-            <div className="km-trust-val">10,000+</div>
-            <div className="km-trust-lbl">QR Menus Created</div>
+            <div className="km-trust-val" style={{ color: '#059669' }}>0%</div>
+            <div className="km-trust-lbl">Order Commission</div>
           </div>
           <div className="km-trust-item">
-            <div className="km-trust-val" style={{ color: '#F59E0B' }}>⭐ 4.9 / 5</div>
-            <div className="km-trust-lbl">Customer Rating</div>
+            <div className="km-trust-val" style={{ color: '#D97706' }}>4 APPS</div>
+            <div className="km-trust-lbl">Waiter • KDS • Hotel • Runner</div>
           </div>
           <div className="km-trust-item">
-            <div className="km-trust-val" style={{ color: '#10B981' }}>0.3 SEC</div>
-            <div className="km-trust-lbl">QR Menu Load Speed</div>
+            <div className="km-trust-val" style={{ color: '#0F172A' }}>EN + हिंदी</div>
+            <div className="km-trust-lbl">Bilingual QR Menu</div>
           </div>
           <div className="km-trust-item">
             <div className="km-trust-val" style={{ color: '#6366F1' }}>{trialDays} DAYS</div>

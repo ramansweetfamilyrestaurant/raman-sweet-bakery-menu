@@ -183,12 +183,12 @@ export default function PosBillingView({
           : 0;
         const normalizedLookup = item.dish?.isCombo
           ? {
-              ...lookup,
-              id: item.dish.id,
-              comboId: lookup.id,
-              isCombo: true,
-              comboIncludes: item.dish.comboIncludes || ''
-            }
+            ...lookup,
+            id: item.dish.id,
+            comboId: lookup.id,
+            isCombo: true,
+            comboIncludes: item.dish.comboIncludes || ''
+          }
           : lookup;
         const basePrice = getDishBasePrice(normalizedLookup, item.selectedVariant || 'full');
         const nextPrice = Math.round((basePrice + extraPrice) * 100) / 100;

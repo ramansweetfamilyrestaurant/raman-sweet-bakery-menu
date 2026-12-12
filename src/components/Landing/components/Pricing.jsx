@@ -130,7 +130,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
         '🔒 PIN Staff App (Single-Device Lock + 1-Click Logout)',
         '📺 Kitchen Display System (KDS)',
         '🖨️ Dual / Multi-Department Printer Routing',
-        'Dedicated 24/7 VIP Hospitality Manager'
+        'Priority VIP Hospitality Manager'
       ],
       popular: false
     },
@@ -187,7 +187,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
         '🔒 PIN Runner App (Single-Device Lock + Not-at-Seat Alert)',
         '⚡ VIP Luxury Lounge & Recliner Service',
         '🖨️ Dual / Multi-Counter Dispatch Printers',
-        '24/7 Dedicated Cinema Operations Support'
+        'Priority Cinema Operations Support'
       ],
       popular: false
     }
@@ -260,7 +260,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
         }
         featuresList.push(
           p.key === 'hotel_enterprise' || p.key?.includes('enterprise')
-            ? 'Dedicated VIP 24/7 Hospitality Account Manager' 
+            ? 'Priority VIP Hospitality Account Manager' 
             : 'Priority Phone & WhatsApp Support'
         );
       } else if (isCinema) {
@@ -299,7 +299,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
         );
         featuresList.push(
           p.key === 'cinema_enterprise' || p.key?.includes('enterprise')
-            ? 'Dedicated VIP 24/7 Multiplex Operations Support' 
+            ? 'Priority VIP Multiplex Operations Support' 
             : 'Priority Phone & WhatsApp Support'
         );
       } else {
@@ -347,7 +347,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
         );
         featuresList.push(
           p.key === 'enterprise' || p.key?.includes('enterprise')
-            ? 'Dedicated VIP 24/7 Account Manager' 
+            ? 'Priority VIP Account Manager' 
             : 'Priority Phone & WhatsApp Support'
         );
       }

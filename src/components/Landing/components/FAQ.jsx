@@ -11,7 +11,7 @@ export default function FAQ({ trialDays = 16 }) {
     },
     {
       q: 'Do customers need to download an app to scan the QR Code?',
-      a: 'No app download is required! Customers simply scan the QR code on a dining table, hotel room standee, cinema seat, or counter using their smartphone camera, and your digital catalog loads in less than 0.3 seconds.'
+      a: 'No app download is required! Customers simply scan the QR code on a dining table, hotel room standee, cinema seat, or counter using their smartphone camera, and your digital menu opens directly in their browser.'
     },
     {
       q: 'Does TouchQR work for Hotels, Cinemas, and Bakeries too?',
@@ -23,7 +23,7 @@ export default function FAQ({ trialDays = 16 }) {
     },
     {
       q: 'Can I connect Bluetooth or USB Thermal Receipt Printers?',
-      a: 'Yes! TouchQR supports 2-inch and 3-inch Bluetooth and USB thermal printers directly from mobile phones or desktop PCs for instant 0.5-second order chits & GST billing.'
+      a: 'Yes! TouchQR supports 2-inch and 3-inch Bluetooth and USB thermal printers directly from mobile phones or desktop PCs for fast order chits & GST billing.'
     },
     {
       q: 'Can I change or upgrade my plan anytime?',

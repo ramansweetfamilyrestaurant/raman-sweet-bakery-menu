@@ -7,20 +7,20 @@ export default function Features() {
   const featureList = [
     {
       icon: <Flame size={24} />,
-      title: 'Live KDS, Runner & Staff Web Apps',
-      desc: 'Real-time kitchen display, Cinema Runner App, and Hotel Staff App (Room Service & Housekeeping) with audio alerts, PIN login, single-device lock, and zero app download.',
+      title: 'Waiter, KDS, Runner & Hotel Staff Apps',
+      desc: 'Real-time kitchen display, Dine-In Waiter App (Ready alerts & table calls), Cinema Runner App, and Hotel Staff App (Room Service & Housekeeping) with sound alerts, PIN login, and single-device lock.',
       featured: true,
-      tags: ['PIN Auth', 'Single-Device Lock', 'Audio Alerts', 'Row / Room Grouping']
+      tags: ['Waiter App', 'PIN Auth', 'Single-Device Lock', 'Audio Alerts']
     },
     {
       icon: <Smartphone size={24} />,
       title: 'Smart QR Catalogs & Menus',
-      desc: '0.3s mobile loading with rich images, half/full or weight pricing (250g/500g/1kg), luxury themes, and EN + हिंदी support.'
+      desc: 'Fast mobile-first loading with rich images, half/full or weight pricing (250g/500g/1kg), luxury themes, and instant EN + हिंदी language switch.'
     },
     {
       icon: <MessageSquare size={24} />,
       title: 'Tables, Rooms, Seats & Counters',
-      desc: 'Purpose-built ordering flows including Charge to Room (Stay Bill), Interval Rush Auto-Fire, and takeaway token queues.'
+      desc: 'Purpose-built ordering flows including Charge to Room (Stay Bill), Interval Rush Auto-Fire, Counter Quick POS, and Live Token Display Board.'
     },
     {
       icon: <Star size={24} />,
