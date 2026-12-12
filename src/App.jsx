@@ -2772,18 +2772,21 @@ export default function App() {
   const isCinemaSeatPayCtx = Boolean(isCinemaVenue && !isCounterSpace);
   const cinPolicyGlobal = String(info?.cinema_payment_mode || 'prepaid_only').toLowerCase();
   const counterPolicyGlobal = String(info?.counter_payment_mode || 'allow_pay_later').toLowerCase();
-  const isCounterPrepaidOnly = Boolean(isCounterSpace && counterPolicyGlobal === 'prepaid_only' && (hasPgOptGlobal || hasUpiOptGlobal));
+  const isCounterPrepaidOnly = Boolean(isCounterSpace && counterPolicyGlobal === 'prepaid_only' && hasPgOptGlobal);
   const allowPayLaterGlobal = !isCinemaSeatPayCtx && !isCounterPrepaidOnly;
   const defaultPayLaterId = isCounterSpace ? 'pay_at_counter' : 'pay_at_seat';
   const resolvedCartPaymentChoice = (() => {
     if (cinemaPaymentChoice === 'phonepe_pg' && hasPgOptGlobal) return 'phonepe_pg';
-    if (cinemaPaymentChoice === 'upi_direct' && hasUpiOptGlobal) return 'upi_direct';
+    if (cinemaPaymentChoice === 'upi_direct' && hasUpiOptGlobal && !isCounterSpace && !isCinemaSeatPayCtx) return 'upi_direct';
     if (cinemaPaymentChoice === 'room_folio' && isHotelVenue && !isCounterSpace) return 'room_folio';
     if ((cinemaPaymentChoice === 'pay_at_counter' || cinemaPaymentChoice === 'pay_at_seat') && allowPayLaterGlobal) return defaultPayLaterId;
-    if (isCinemaSeatPayCtx || isCounterPrepaidOnly) {
+    if (isCinemaSeatPayCtx) {
       if (hasPgOptGlobal) return 'phonepe_pg';
       if (hasUpiOptGlobal) return 'upi_direct';
       return '';
+    }
+    if (isCounterPrepaidOnly) {
+      return hasPgOptGlobal ? 'phonepe_pg' : '';
     }
     if (isHotelVenue && !isCounterSpace) return 'room_folio';
     return defaultPayLaterId;
@@ -8301,7 +8304,7 @@ export default function App() {
                               sub: lang === 'hi' ? 'UPI, कार्ड, वॉलेट (PhonePe)' : 'UPI, Cards, Wallets'
                             });
                           }
-                          if (hasUpiOptGlobal && !isCinemaSeatPayCtx) {
+                          if (hasUpiOptGlobal && !isCinemaSeatPayCtx && !isCounterSpace) {
                             opts.push({
                               id: 'upi_direct',
                               title: lang === 'hi' ? '📲 UPI से पे करें' : '📲 Pay via UPI',

@@ -3844,6 +3844,12 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           pgOnlyErr.code = 'payment_required_online_pg';
           throw pgOnlyErr;
         }
+        if (isPureCounterOrder && rawPayIntent === 'upi_direct') {
+          const noManualUpiErr = new Error('Manual UPI is disabled for counter QR orders. Please pay online via PhonePe or at the counter.');
+          noManualUpiErr.httpStatus = 400;
+          noManualUpiErr.code = 'manual_upi_disabled_counter';
+          throw noManualUpiErr;
+        }
 
         if (rawPayIntent === 'room_folio' && resolvedSpaceType === 'room') {
           effectivePaymentMethod = 'room_folio';
