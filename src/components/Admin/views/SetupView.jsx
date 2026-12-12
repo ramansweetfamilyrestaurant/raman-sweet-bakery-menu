@@ -2866,13 +2866,23 @@ export default function SetupView({
           fssai_lic_no: settingsForm.fssai_lic_no,
           google_maps_url: settingsForm.google_maps_url,
           google_review_url: settingsForm.google_review_url,
+          instagram_url: settingsForm.instagram_url || '',
+          facebook_url: settingsForm.facebook_url || '',
+          website_url: settingsForm.website_url || '',
           cuisines: settingsForm.cuisines,
           is_gst_registered: isGstRegistered,
           gst_enabled: isGstRegistered ? 1 : 0,
           gstin_number: isGstRegistered ? rawGstin : '',
           gst_number: isGstRegistered ? rawGstin : '',
           ...((isCustomDomainPlanAllowed || nextDomain !== prevDomain) ? { custom_domain: nextDomain } : {}),
-          ...(isHotel ? { total_rooms: settingsForm.total_rooms !== undefined && settingsForm.total_rooms !== '' ? Math.max(0, parseInt(settingsForm.total_rooms, 10) || 0) : 0 } : {})
+          ...(isHotel ? {
+            total_rooms: settingsForm.total_rooms !== undefined && settingsForm.total_rooms !== '' ? Math.max(0, parseInt(settingsForm.total_rooms, 10) || 0) : 0,
+            hotel_wifi_ssid: settingsForm.hotel_wifi_ssid || '',
+            hotel_wifi_password: settingsForm.hotel_wifi_password || '',
+            hotel_reception_phone: settingsForm.hotel_reception_phone || '',
+            hotel_breakfast_hours: settingsForm.hotel_breakfast_hours || '',
+            hotel_checkout_time: settingsForm.hotel_checkout_time || ''
+          } : {})
         };
         if (handleSaveSettings) {
           await handleSaveSettings(profilePatch);
