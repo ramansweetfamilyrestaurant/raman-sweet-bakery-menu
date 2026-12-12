@@ -3,6 +3,7 @@ import { X, Upload, Trash2, FolderOpen, ArrowUpDown, Globe, Sparkles } from 'luc
 import { uploadImage, deleteImageApi } from '../../api/client';
 import { resolveImageUrl, getCategoryImageUrl, hasCustomCategoryImage } from '../../utils/imageHelper';
 import { resolveBusinessProfile } from '../../utils/businessTaxonomy';
+import { translateFoodNameToHindi } from '../../utils/hindiFoodTranslator';
 
 const CATEGORY_SUGGESTIONS_BY_PROFILE = {
   cinema_theatre: [
@@ -159,7 +160,7 @@ export default function CategoryFormModal({ category, token, onSave, onClose, re
       const numericSortOrder = Number.isFinite(Number(sortOrder)) ? Math.max(0, Math.trunc(Number(sortOrder))) : 0;
       await onSave({
         name: name.trim(),
-        name_hi: nameHi.trim(),
+        name_hi: nameHi.trim() || translateFoodNameToHindi(name.trim()),
         image,
         sort_order: numericSortOrder
       });
@@ -383,10 +384,24 @@ export default function CategoryFormModal({ category, token, onSave, onClose, re
 
             {/* 2. Category Name Hindi */}
             <div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
-                <Globe size={11} color="#64748B" />
-                Category Name in Hindi (हिंदी नाम)
-              </label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', fontWeight: 700, color: '#334155', margin: 0 }}>
+                  <Globe size={11} color="#64748B" />
+                  Category Name in Hindi (हिंदी नाम)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const hi = translateFoodNameToHindi(name);
+                    if (hi) setNameHi(hi);
+                  }}
+                  disabled={!name.trim()}
+                  style={{ padding: '2px 8px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0369A1', fontSize: '0.68rem', fontWeight: 800, cursor: name.trim() ? 'pointer' : 'not-allowed', opacity: name.trim() ? 1 : 0.5 }}
+                  title="Auto-fill Hindi from English name (Free & instant)"
+                >
+                  🌐 Auto Hindi
+                </button>
+              </div>
               <input
                 type="text"
                 value={nameHi}
