@@ -1610,10 +1610,11 @@ export const handleCashfreeWebhook = async (req, res) => {
       else if (eventType === 'SUBSCRIPTION_PAYMENT_FAILED' || eventType === 'SUBSCRIPTION_PAYMENT_DECLINED') {
         if (restoId) {
           await txQuery("UPDATE subscriptions SET status = 'payment_failed' WHERE gateway_subscription_id = $1", [subscriptionId]);
+          const failedAmt = Number(data.payment_details?.payment_amount || data.payment_amount || data.plan_details?.plan_amount || subDbRecord?.amount || 0);
           postCommitBillingEmail = {
             type: 'failed',
             restaurantId: restoId,
-            amount: payAmount || Number(subDbRecord?.amount || 0)
+            amount: Number.isFinite(failedAmt) ? failedAmt : 0
           };
         }
       }
@@ -1668,9 +1669,9 @@ export const handleCashfreeWebhook = async (req, res) => {
       const em = result._postCommitBillingEmail;
       (async () => {
         try {
-          const rRows = await query('SELECT name, owner_email, email, plan_tier FROM restaurants WHERE id = $1 LIMIT 1', [em.restaurantId]);
+          const rRows = await query('SELECT name, owner_email, plan_tier FROM restaurants WHERE id = $1 LIMIT 1', [em.restaurantId]);
           const rInfo = rRows?.[0];
-          const toEmail = rInfo?.owner_email || rInfo?.email || '';
+          const toEmail = rInfo?.owner_email || '';
           if (!toEmail) return;
           if (em.type === 'success') {
             await sendPaymentSuccessEmail({
