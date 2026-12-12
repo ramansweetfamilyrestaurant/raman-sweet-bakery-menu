@@ -46,14 +46,14 @@ test('Customer Reviews: no fabricated aggregate rating (4.7) or review count (24
   assert.ok(!reviewViewContent.includes("metrics.responseRate || '92%'"), 'Must not claim fake 92% response rate');
 });
 
-test('Customer Reviews: displays transparency notice that live review sync is not connected', () => {
-  assert.ok(reviewViewContent.includes('Direct live synchronization of incoming Google reviews is not currently integrated'), 'Must explain live reviews are not synced');
-  assert.ok(reviewViewContent.includes('Demonstration Review Templates'), 'Must label sample reviews as demonstration templates');
+test('Customer Reviews: shows real private feedback & Google Reviews link (no sample/fake reviews)', () => {
+  assert.ok(reviewViewContent.includes('fetchPrivateFeedback'), 'Must fetch real private feedback from backend');
+  assert.ok(reviewViewContent.includes('Anonymous 1-3 star customer feedback'), 'Must explain real private feedback section honestly');
 });
 
-test('Customer Reviews: sample reviews are explicitly marked with SAMPLE badge', () => {
-  assert.ok(reviewViewContent.includes('>SAMPLE</span>'), 'Each review template must have SAMPLE indicator');
-  assert.ok(reviewViewContent.includes('Sample Templates for Testing AI Replies (Not Real Customer Feedback)'), 'Subtitle must clarify templates are not real feedback');
+test('Customer Reviews: does not reintroduce fabricated sample review templates', () => {
+  assert.ok(!reviewViewContent.includes('>SAMPLE</span>'), 'Should not render old fake SAMPLE review templates');
+  assert.ok(reviewViewContent.includes('Open Google Reviews'), 'Must link out to real Google Reviews');
 });
 
 test('Customer Reviews: Google Review URL points to real tenant business setting', () => {

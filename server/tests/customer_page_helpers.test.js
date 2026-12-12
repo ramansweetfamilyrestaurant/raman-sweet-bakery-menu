@@ -543,7 +543,7 @@ async function runTests() {
     assert.equal(billDetails.grandTotal, 100);
 
     assert.ok(
-      appSrc.includes('isDirectOrderingActive && (hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx)') &&
+      appSrc.includes('isDirectOrderingActive && (hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx || isHotelVenue)') &&
       appSrc.includes('isUpiGatedWait') &&
       appSrc.includes('_autoLaunchPg: true') &&
       appSrc.includes('finalizePrepaidOrderPlacement(') &&
@@ -602,7 +602,7 @@ async function runTests() {
     assert.ok(
       appSrc.includes('if (submittedItems.length === 0)') &&
       appSrc.includes('const closingOrder = cinemaPrepaidOrder;') &&
-      appSrc.includes('(hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx)') &&
+      appSrc.includes('(hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx || isHotelVenue)') &&
       appSrc.includes('isCinemaMissingPrepaid'),
       'App.jsx guards CinemaPrepaidModal onClose, in-place finalizePrepaidOrderPlacement, and missing-prepaid Cart notice'
     );
