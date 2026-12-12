@@ -281,9 +281,30 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                       className="tq-tap"
                       onClick={async () => {
                         triggerHaptic('light');
-                        try { await navigator.clipboard.writeText(info.hotel_wifi_password); } catch {}
-                        setCopiedWifi(true);
-                        setTimeout(() => setCopiedWifi(false), 2000);
+                        const pwd = String(info.hotel_wifi_password || '');
+                        let copied = false;
+                        try {
+                          if (navigator.clipboard && window.isSecureContext) {
+                            await navigator.clipboard.writeText(pwd);
+                            copied = true;
+                          }
+                        } catch {}
+                        if (!copied) {
+                          try {
+                            const ta = document.createElement('textarea');
+                            ta.value = pwd;
+                            ta.style.position = 'fixed';
+                            ta.style.opacity = '0';
+                            document.body.appendChild(ta);
+                            ta.select();
+                            copied = document.execCommand('copy');
+                            document.body.removeChild(ta);
+                          } catch {}
+                        }
+                        if (copied) {
+                          setCopiedWifi(true);
+                          setTimeout(() => setCopiedWifi(false), 2000);
+                        }
                       }}
                       style={{
                         flexShrink: 0,
@@ -305,7 +326,7 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
               )}
 
               {(info?.hotel_checkin_time || info?.hotel_checkout_time) && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
                   {info?.hotel_checkin_time && (
                     <div style={{ background: '#FFFFFF', border: '1px solid #DBEAFE', borderRadius: '11px', padding: '8px 10px' }}>
                       <div style={{ fontSize: '0.65rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
@@ -343,13 +364,24 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                       <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>
                         📞 {lang === 'hi' ? 'रिसेप्शन' : 'Reception'}
                       </span>
-                      <a
-                        href={`tel:${String(info.hotel_reception_phone).replace(/[^\d+]/g, '') || info.hotel_reception_phone}`}
-                        onClick={() => triggerHaptic('light')}
-                        style={{ fontSize: '0.78rem', fontWeight: 800, color: '#1D4ED8', textDecoration: 'none', textAlign: 'right', overflowWrap: 'anywhere' }}
-                      >
-                        {info.hotel_reception_phone}
-                      </a>
+                      {(() => {
+                        const rawRec = String(info.hotel_reception_phone || '');
+                        const m = rawRec.match(/\+?\d[\d\s-]{5,14}\d/);
+                        const dialRec = m ? m[0].replace(/[\s-]/g, '') : rawRec.replace(/[^\d+]/g, '');
+                        return dialRec ? (
+                          <a
+                            href={`tel:${dialRec}`}
+                            onClick={() => triggerHaptic('light')}
+                            style={{ fontSize: '0.78rem', fontWeight: 800, color: '#1D4ED8', textDecoration: 'none', textAlign: 'right', overflowWrap: 'anywhere' }}
+                          >
+                            {rawRec}
+                          </a>
+                        ) : (
+                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A', textAlign: 'right', overflowWrap: 'anywhere' }}>
+                            {rawRec}
+                          </span>
+                        );
+                      })()}
                     </div>
                   )}
                   {info?.hotel_breakfast_hours && (
