@@ -231,7 +231,7 @@ export default function HotelStaffManager({ restaurantSlug = '', token = null })
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="4-6 digit PIN"
-                style={{ width: '108px', padding: '7px 10px', borderRadius: '8px', border: '1px solid #334155', background: '#111827', color: '#F8FAFC', fontSize: '0.76rem', fontWeight: 800 }}
+                style={{ width: '132px', padding: '7px 10px', borderRadius: '8px', border: '1px solid #334155', background: '#111827', color: '#F8FAFC', fontSize: '0.76rem', fontWeight: 800 }}
               />
               <button
                 type="button"
