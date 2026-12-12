@@ -30,6 +30,17 @@ const REQ_LABELS = {
   cutlery: { icon: '🍴', label: 'Cutlery / Napkins' }
 };
 
+function formatSpaceLabel(num, spaceType) {
+  const s = String(num || '').trim();
+  if (!s) return 'Table';
+  if (/^(table|cabin|vip|room|seat|screen|counter)\b/i.test(s)) return s;
+  const st = String(spaceType || '').toLowerCase();
+  if (st === 'cabin') return `Cabin ${s}`;
+  if (st === 'vip') return `VIP ${s}`;
+  if (st === 'counter') return s;
+  return `Table ${s}`;
+}
+
 function getDeviceId(slug) {
   const key = `touchqr_waiter_device_${slug || 'default'}`;
   try {
@@ -103,15 +114,15 @@ export default function StandaloneWaiterPage({ slug = '' }) {
         }
         setRestaurantName(data.restaurant_name || cleanSlug);
         setRoster(Array.isArray(data.waiters) ? data.waiters : []);
-        if (Array.isArray(data.waiters) && data.waiters.length > 0 && !selectedStaffId) {
-          setSelectedStaffId(String(data.waiters[0].id));
+        if (Array.isArray(data.waiters) && data.waiters.length > 0) {
+          setSelectedStaffId((prev) => prev || String(data.waiters[0].id));
         }
       })
       .catch(() => {
         if (active) setAuthError('Network error loading waiter list.');
       });
     return () => { active = false; };
-  }, [cleanSlug, token, selectedStaffId]);
+  }, [cleanSlug, token]);
 
   const fetchQueue = useCallback(async () => {
     if (!token || !cleanSlug) return;
@@ -346,7 +357,7 @@ export default function StandaloneWaiterPage({ slug = '' }) {
                 <div key={sr.id} style={{ background: '#0F172A', border: '1.5px solid #F59E0B', borderRadius: '14px', padding: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#FDE68A' }}>
-                      {meta.icon} Table {sr.table_number}
+                      {meta.icon} {formatSpaceLabel(sr.table_number)}
                     </div>
                     <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#F8FAFC', marginTop: '2px' }}>{meta.label}</div>
                     {sr.message && <div style={{ fontSize: '0.74rem', color: '#94A3B8', marginTop: '3px' }}>{sr.message}</div>}
@@ -377,7 +388,7 @@ export default function StandaloneWaiterPage({ slug = '' }) {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
                   <div>
                     <span style={{ fontSize: '1rem', fontWeight: 900, color: '#6EE7B7' }}>
-                      Table {o.table_number}
+                      {formatSpaceLabel(o.table_number, o.space_type)}
                     </span>
                     <span style={{ fontSize: '0.76rem', color: '#94A3B8', marginLeft: '8px' }}>
                       #{o.order_number || o.id}
@@ -425,13 +436,13 @@ export default function StandaloneWaiterPage({ slug = '' }) {
             )}
             {completedOrders.map((o) => (
               <div key={`do:${o.id}`} style={{ padding: '10px 12px', borderRadius: '10px', background: '#0F172A', border: '1px solid #1E293B', fontSize: '0.80rem', color: '#CBD5E1', display: 'flex', justifyContent: 'space-between' }}>
-                <span>✅ Table {o.table_number} • #{o.order_number || o.id}</span>
+                <span>✅ {formatSpaceLabel(o.table_number, o.space_type)} • #{o.order_number || o.id}</span>
                 <span style={{ color: '#64748B', fontSize: '0.72rem' }}>Served</span>
               </div>
             ))}
             {completedRequests.map((sr) => (
               <div key={`dr:${sr.id}`} style={{ padding: '10px 12px', borderRadius: '10px', background: '#0F172A', border: '1px solid #1E293B', fontSize: '0.80rem', color: '#CBD5E1', display: 'flex', justifyContent: 'space-between' }}>
-                <span>🛎️ Table {sr.table_number} • {sr.request_type}</span>
+                <span>🛎️ {formatSpaceLabel(sr.table_number)} • {sr.request_type}</span>
                 <span style={{ color: '#64748B', fontSize: '0.72rem' }}>Done</span>
               </div>
             ))}
