@@ -1702,15 +1702,8 @@ export default function App() {
         return;
       }
       const resolvedType = activeOrderTrack.space_type || currentSpaceType || initialSpaceInfo.type || 'table';
-      const canReuseForOrderAgain = Boolean(
-        resolvedType === 'counter' ||
-        resolvedType === 'room' ||
-        resolvedType === 'cinema_seat' ||
-        resolvedType === 'cinema' ||
-        isCounterSpace ||
-        isHotelVenue ||
-        isCinemaVenue
-      );
+      // Always lock into ?view=1 View-Only mode after an order completes/settles so users must re-scan QR to order again (prevents duplicate/spam orders).
+      const canReuseForOrderAgain = false;
       const tokenForReuse = currentTableToken || initialSpaceInfo.token || '';
       const numForReuse = currentTableNum || activeOrderTrack.table_number || '';
       const reuseSnapshot = (canReuseForOrderAgain && numForReuse && tokenForReuse)
