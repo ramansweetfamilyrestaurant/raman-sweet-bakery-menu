@@ -3305,7 +3305,7 @@ export default function SetupView({
                 <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#1E3A8A' }}>
                   📶 Hotel Wi-Fi &amp; Guest Stay Info (Shown on Room QR Menu)
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
                   <div>
                     <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Wi-Fi Name</label>
                     <input
@@ -3366,6 +3366,8 @@ export default function SetupView({
                       style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
                     />
                   </div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px' }}>
                   <div>
                     <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Facilities Timings</label>
                     <input
@@ -3430,7 +3432,7 @@ export default function SetupView({
                     type="text"
                     value={settingsForm.website_url || ''}
                     onChange={(e) => setSettingsForm({ ...settingsForm, website_url: e.target.value })}
-                    placeholder="https://yourwebsite.com"
+                    placeholder="https://yourwebsite.com or YouTube link"
                     style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
                   />
                 </div>
