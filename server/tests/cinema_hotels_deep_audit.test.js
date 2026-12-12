@@ -1778,6 +1778,75 @@ async function reqJson(baseUrl, method, urlPath, token, body, extraHeaders = {})
 
     await reqJson(baseUrl, 'PUT', '/api/admin/phonepe-settings', cinemaToken, { clear: true });
 
+    // Hotel Wi-Fi & Stay Info, Room Folio, 1-Click Room Check-Out & Amenities
+    const hotelSetWifi = await reqJson(baseUrl, 'PUT', '/api/admin/settings', hotelToken, {
+      hotel_wifi_ssid: 'RoyalPalace_5G',
+      hotel_wifi_password: 'stay@2026',
+      hotel_reception_phone: '9876543210',
+      hotel_breakfast_hours: '7:30 AM - 10:30 AM',
+      hotel_checkout_time: '11:00 AM'
+    });
+    assert(hotelSetWifi.status === 200, 'PUT /admin/settings saves Hotel Wi-Fi & stay info');
+
+    const hotelInfoRes = await reqJson(baseUrl, 'GET', `/api/info?slug=${hotSlug}`);
+    assert(
+      hotelInfoRes.status === 200 &&
+      hotelInfoRes.data?.hotel_wifi_ssid === 'RoyalPalace_5G' &&
+      hotelInfoRes.data?.hotel_wifi_password === 'stay@2026' &&
+      hotelInfoRes.data?.hotel_checkout_time === '11:00 AM',
+      'GET /api/info exposes Hotel Wi-Fi & stay info'
+    );
+
+    const tokRoom1 = generateHmacQrToken(hotSlug, 'room', '1', hotSecret);
+    const room1PresTok = generatePresenceToken({
+      verificationToken: `vt_${ts}_r1`,
+      restaurantId: hotelId,
+      slug: hotSlug,
+      spaceType: 'room',
+      spaceNumber: '1',
+      verificationMethod: 'QR',
+      qrContextHash: generateQrContextHash(hotSlug, 'room', '1', tokRoom1)
+    });
+    const folioOrder = await reqJson(baseUrl, 'POST', '/api/orders', null, {
+      slug: hotSlug,
+      space_type: 'room',
+      table_number: '1',
+      tkn: tokRoom1,
+      presence_token: room1PresTok,
+      payment_intent: 'room_folio',
+      notes: '[⏰ Deliver at 08:00 AM (Breakfast)] Less sugar',
+      idempotency_key: `hot_folio_${ts}`,
+      items: [{ dish_id: hotDish[0].id, name: 'Club Sandwich', price: 240, quantity: 1 }]
+    });
+    assert(
+      folioOrder.status === 200 && folioOrder.data?.payment_method === 'room_folio',
+      'Hotel guest order with payment_intent=room_folio saves payment_method=room_folio'
+    );
+
+    const checkoutRoomRes = await reqJson(baseUrl, 'POST', '/api/admin/hotel/checkout-room', hotelToken, {
+      room_number: '1',
+      payment_method: 'upi'
+    });
+    assert(
+      checkoutRoomRes.status === 200 && Number(checkoutRoomRes.data?.orders_settled) >= 1,
+      'POST /admin/hotel/checkout-room settles active Room 1 orders'
+    );
+    const settledCheck = (await query(`SELECT status, is_settled, payment_status FROM orders WHERE id = $1`, [folioOrder.data.order_id]))[0];
+    assert(
+      settledCheck?.status === 'completed' && settledCheck?.is_settled === 1 && settledCheck?.payment_status === 'paid',
+      'Checked-out room order transitions to completed + is_settled=1 + paid'
+    );
+
+    const laundryReq = await reqJson(baseUrl, 'POST', '/api/service-requests', null, {
+      slug: hotSlug,
+      space_type: 'room',
+      table_number: '1',
+      table_token: tokRoom1,
+      request_type: 'laundry',
+      note: '2 shirts for pressing'
+    });
+    assert(laundryReq.status === 200 || laundryReq.status === 201, 'POST /api/service-requests accepts Hotel laundry request');
+
     console.log(`\n🎉 ALL ${results.passed}/${results.total} CINEMA & HOTELS DEEP AUDIT CHECKS PASSED!`);
     process.exit(0);
   } catch (err) {

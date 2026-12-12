@@ -155,9 +155,24 @@ export default function ServiceRequestModal({ tableNum, slug, onClose, onSuccess
     },
     ...(isHotel ? [{
       id: 'amenities',
-      label: isHi ? 'होटल सुविधाएं और टॉवल 🪥' : 'Hotel Amenities & Toiletries 🪥',
+      label: isHi ? 'तौलिया और टॉयलेटरीज़ 🪥' : 'Extra Towels & Toiletries 🪥',
       icon: <Sparkles size={20} color="#0D9488" />,
-      desc: isHi ? 'ताज़ा तौलिया, डेंटल किट, साबुन आदि' : 'Fresh towels, dental kit, slippers, soap'
+      desc: isHi ? 'ताज़ा तौलिया, तकिया, डेंटल किट, साबुन' : 'Fresh towels, pillows, dental kit, soap'
+    }, {
+      id: 'laundry',
+      label: isHi ? 'लॉन्ड्री पिकअप 👔' : 'Laundry Pickup 👔',
+      icon: <Sparkles size={20} color="#2563EB" />,
+      desc: isHi ? 'कपड़े धुलवाने / प्रेस के लिए पिकअप' : 'Send clothes for washing or pressing'
+    }, {
+      id: 'maintenance',
+      label: isHi ? 'रूम मेंटेनेंस / AC-TV 🔧' : 'Room Maintenance / AC-TV 🔧',
+      icon: <BellRing size={20} color="#EA580C" />,
+      desc: isHi ? 'AC, लाइट, गीज़र या TV की समस्या' : 'Report AC, light, geyser, or TV issue'
+    }, {
+      id: 'cab',
+      label: isHi ? 'कैब / ट्रैवल डेस्क 🚕' : 'Cab / Travel Desk 🚕',
+      icon: <UserCheck size={20} color="#0F766E" />,
+      desc: isHi ? 'एयरपोर्ट / स्टेशन टैक्सी या ट्रैवल मदद' : 'Book airport / station taxi or travel help'
     }] : []),
     {
       id: 'waiter',

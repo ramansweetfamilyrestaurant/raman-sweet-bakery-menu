@@ -777,6 +777,18 @@ export async function deleteCinemaRunner(id, token) {
   return handleResponse(res, 'Failed to delete runner');
 }
 
+export async function checkoutHotelRoom(roomNumber, paymentMethod, token) {
+  const res = await fetch(`${API_BASE}/admin/hotel/checkout-room`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ room_number: roomNumber, payment_method: paymentMethod || 'cash' })
+  });
+  return handleResponse(res, 'Failed to check out room');
+}
+
 export async function verifyAdminOrderPayment(id, action, token, paymentReference = '') {
   const res = await fetch(`${API_BASE}/admin/orders/${encodeURIComponent(id)}/verify-payment`, {
     method: 'PATCH',

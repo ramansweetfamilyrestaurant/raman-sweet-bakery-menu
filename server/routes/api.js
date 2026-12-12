@@ -1344,6 +1344,11 @@ router.get('/menu-bundle', async (req, res) => {
       total_tables: resto.total_tables !== undefined && resto.total_tables !== null ? Number(resto.total_tables) : 0,
       total_cabins: resto.total_cabins !== undefined && resto.total_cabins !== null ? Number(resto.total_cabins) : 0,
       total_rooms: resto.total_rooms !== undefined && resto.total_rooms !== null ? Number(resto.total_rooms) : 0,
+      hotel_wifi_ssid: resto.hotel_wifi_ssid || '',
+      hotel_wifi_password: resto.hotel_wifi_password || '',
+      hotel_reception_phone: resto.hotel_reception_phone || '',
+      hotel_breakfast_hours: resto.hotel_breakfast_hours || '',
+      hotel_checkout_time: resto.hotel_checkout_time || '',
       total_vip: resto.total_vip !== undefined && resto.total_vip !== null ? Number(resto.total_vip) : 0,
       total_screens: resto.total_screens !== undefined && resto.total_screens !== null ? Number(resto.total_screens) : 0,
       total_seats: resto.total_seats !== undefined && resto.total_seats !== null ? Number(resto.total_seats) : 0,
@@ -1631,6 +1636,11 @@ router.get('/info', async (req, res) => {
       total_tables: resto.total_tables !== undefined && resto.total_tables !== null ? Number(resto.total_tables) : 0,
       total_cabins: resto.total_cabins !== undefined && resto.total_cabins !== null ? Number(resto.total_cabins) : 0,
       total_rooms: resto.total_rooms !== undefined && resto.total_rooms !== null ? Number(resto.total_rooms) : 0,
+      hotel_wifi_ssid: resto.hotel_wifi_ssid || '',
+      hotel_wifi_password: resto.hotel_wifi_password || '',
+      hotel_reception_phone: resto.hotel_reception_phone || '',
+      hotel_breakfast_hours: resto.hotel_breakfast_hours || '',
+      hotel_checkout_time: resto.hotel_checkout_time || '',
       total_vip: resto.total_vip !== undefined && resto.total_vip !== null ? Number(resto.total_vip) : 0,
       total_screens: resto.total_screens !== undefined && resto.total_screens !== null ? Number(resto.total_screens) : 0,
       total_seats: resto.total_seats !== undefined && resto.total_seats !== null ? Number(resto.total_seats) : 0,
@@ -3810,7 +3820,10 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           throw pgOnlyErr;
         }
 
-        if (rawPayIntent === 'upi_direct' && hasMerchantUpi) {
+        if (rawPayIntent === 'room_folio' && resolvedSpaceType === 'room') {
+          effectivePaymentMethod = 'room_folio';
+          effectivePaymentStatus = 'unpaid';
+        } else if (rawPayIntent === 'upi_direct' && hasMerchantUpi) {
           effectivePaymentMethod = 'upi_direct';
           effectivePaymentStatus = 'awaiting_verification';
           if (typeof payment_reference === 'string') {

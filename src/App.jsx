@@ -1000,7 +1000,9 @@ export default function App() {
   const [orderNotesInput, setOrderNotesInput] = useState('');
   const [showCartNotes, setShowCartNotes] = useState(false);
   const [deliverySlotChoice, setDeliverySlotChoice] = useState('now'); // Cinema: 'now' | 'interval'
-  const [cinemaPaymentChoice, setCinemaPaymentChoice] = useState('auto'); // 'auto' | 'cashfree_pg' | 'upi_direct' | 'pay_at_seat'
+  const [cinemaPaymentChoice, setCinemaPaymentChoice] = useState('auto'); // 'auto' | 'cashfree_pg' | 'upi_direct' | 'pay_at_seat' | 'room_folio'
+  const [hotelScheduleSlot, setHotelScheduleSlot] = useState(''); // '' = Deliver Now, or '08:00 AM', etc.
+  const [copiedHotelWifi, setCopiedHotelWifi] = useState(false);
   const [upiPrepaidRefInput, setUpiPrepaidRefInput] = useState('');
   const [upiPrepaidConfirmed, setUpiPrepaidConfirmed] = useState(false);
   const [upiPrepaidQrUrl, setUpiPrepaidQrUrl] = useState('');
@@ -2746,12 +2748,14 @@ export default function App() {
   const resolvedCartPaymentChoice = (() => {
     if (cinemaPaymentChoice === 'phonepe_pg' && hasPgOptGlobal) return 'phonepe_pg';
     if (cinemaPaymentChoice === 'upi_direct' && hasUpiOptGlobal) return 'upi_direct';
+    if (cinemaPaymentChoice === 'room_folio' && isHotelVenue && !isCounterSpace) return 'room_folio';
     if (cinemaPaymentChoice === 'pay_at_seat' && allowPayLaterGlobal) return 'pay_at_seat';
     if (isCinemaSeatPayCtx) {
       if (hasPgOptGlobal) return 'phonepe_pg';
       if (hasUpiOptGlobal) return 'upi_direct';
       return '';
     }
+    if (isHotelVenue && !isCounterSpace) return 'room_folio';
     return 'pay_at_seat';
   })();
   const cleanPrepaidUpiRef = String(upiPrepaidRefInput || '').trim().replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64);
@@ -2962,7 +2966,11 @@ export default function App() {
     }));
     const grandTotal = cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
     const effectiveOrderType = isCounterSpace ? 'takeaway' : ((isCinemaVenue || isHotelVenue) ? 'dine_in' : orderTypeChoice);
-    const trimmedNotes = String(orderNotesInput || '').trim().slice(0, 240);
+    const rawTrimmedNotes = String(orderNotesInput || '').trim();
+    const trimmedNotes = (isHotelVenue && !isCounterSpace && hotelScheduleSlot
+      ? `[⏰ Deliver at ${hotelScheduleSlot}] ${rawTrimmedNotes}`
+      : rawTrimmedNotes
+    ).trim().slice(0, 240);
     const intervalRushAllowed = info?.interval_rush_mode_enabled !== false && info?.permissions?.interval_rush_mode_enabled !== false;
     const effectiveDeliverySlot = (isCinemaVenue && !isCounterSpace && intervalRushAllowed && deliverySlotChoice === 'interval') ? 'interval' : 'now';
 
@@ -3007,7 +3015,7 @@ export default function App() {
       total_amount: grandTotal,
       idempotency_key: attemptIdempKey,
       ...(isCinemaVenue && !isCounterSpace ? { delivery_slot: effectiveDeliverySlot } : {}),
-      ...((isCinemaVenue && !isCounterSpace) || isPrepaidIntentSelected ? { payment_intent: resolvedCinemaPaymentIntent } : {}),
+      ...((isCinemaVenue && !isCounterSpace) || isPrepaidIntentSelected || resolvedCinemaPaymentIntent === 'room_folio' ? { payment_intent: resolvedCinemaPaymentIntent } : {}),
       ...(resolvedCinemaPaymentIntent === 'upi_direct' && cleanPrepaidUpiRef.length >= 4 ? { payment_reference: cleanPrepaidUpiRef } : {}),
       ...(trimmedNotes ? { notes: trimmedNotes } : {}),
       ...(presenceTokenRef.current ? { presence_token: presenceTokenRef.current } : {})
@@ -5226,6 +5234,78 @@ export default function App() {
         onCallStaff={!isCurrentSpacePaused && !(currentTableNum && info && !isTableValid) && isFlagEnabled(info?.permissions?.seat_assistance_enabled, true) && isFlagEnabled(info?.seat_assistance_enabled, true) ? () => setShowServiceModal(true) : null}
         onOpenReviewModal={handleRateUsClick}
       />
+
+      {/* Hotel Guest Wi-Fi & Stay Quick-Info Card */}
+      {isHotelVenue && !isCounterSpace && (info?.hotel_wifi_ssid || info?.hotel_reception_phone || info?.hotel_breakfast_hours || info?.hotel_checkout_time) && (
+        <div style={{
+          maxWidth: '776px',
+          width: 'calc(100% - 24px)',
+          margin: '10px auto 2px',
+          padding: '10px 14px',
+          borderRadius: '14px',
+          background: 'linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 100%)',
+          border: '1px solid #BFDBFE',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '8px',
+          boxSizing: 'border-box'
+        }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center', fontSize: '0.75rem', color: '#1E3A8A', fontWeight: 700 }}>
+            {info?.hotel_wifi_ssid && (
+              <span>📶 Wi-Fi: <strong>{info.hotel_wifi_ssid}</strong></span>
+            )}
+            {info?.hotel_breakfast_hours && (
+              <span>🍳 {lang === 'hi' ? 'नाश्ता:' : 'Breakfast:'} <strong>{info.hotel_breakfast_hours}</strong></span>
+            )}
+            {info?.hotel_checkout_time && (
+              <span>🏨 {lang === 'hi' ? 'चेक-आउट:' : 'Check-out:'} <strong>{info.hotel_checkout_time}</strong></span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {info?.hotel_wifi_password && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try { await navigator.clipboard.writeText(info.hotel_wifi_password); } catch {}
+                  setCopiedHotelWifi(true);
+                  setTimeout(() => setCopiedHotelWifi(false), 2000);
+                }}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '999px',
+                  border: '1px solid #93C5FD',
+                  background: copiedHotelWifi ? '#DCFCE7' : '#FFFFFF',
+                  color: copiedHotelWifi ? '#166534' : '#1D4ED8',
+                  fontSize: '0.71rem',
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                {copiedHotelWifi ? '✓ Wi-Fi Password Copied' : `🔑 Copy Wi-Fi (${info.hotel_wifi_password})`}
+              </button>
+            )}
+            {info?.hotel_reception_phone && (
+              <a
+                href={`tel:${info.hotel_reception_phone}`}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '999px',
+                  border: '1px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#0F172A',
+                  fontSize: '0.71rem',
+                  fontWeight: 800,
+                  textDecoration: 'none'
+                }}
+              >
+                📞 {lang === 'hi' ? 'रिसेप्शन' : 'Reception'}
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Inactive / Paused Space Customer Banner */}
       {isCurrentSpacePaused && (
@@ -8107,18 +8187,61 @@ export default function App() {
                           );
                         })()}
 
-                        {/* 💳 Payment Options (All Spaces: Online PG / Merchant UPI / Pay Later) */}
-                        {isDirectOrderingActive && (hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx) && (() => {
+                        {/* 🏨 Hotel Room Delivery Schedule (Deliver Now vs Scheduled Time) */}
+                        {isHotelVenue && !isCounterSpace && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)' }}>
+                              ⏰ {lang === 'hi' ? 'डिलीवरी का समय (वैकल्पिक)' : 'ROOM DELIVERY TIME'}
+                            </label>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              {[
+                                { val: '', label: lang === 'hi' ? '⚡ अभी लाएं' : '⚡ Deliver Now' },
+                                { val: '08:00 AM (Breakfast)', label: '🌅 8:00 AM' },
+                                { val: '01:00 PM (Lunch)', label: '☀️ 1:00 PM' },
+                                { val: '08:00 PM (Dinner)', label: '🌙 8:00 PM' }
+                              ].map((slot) => {
+                                const active = hotelScheduleSlot === slot.val;
+                                return (
+                                  <button
+                                    key={slot.val || 'now'}
+                                    type="button"
+                                    onClick={() => setHotelScheduleSlot(slot.val)}
+                                    style={{
+                                      padding: '6px 10px',
+                                      borderRadius: '999px',
+                                      border: active ? '1.5px solid var(--primary)' : '1px solid var(--border-light, #CBD5E1)',
+                                      background: active ? 'var(--primary)' : 'var(--theme-input-bg, #FFFFFF)',
+                                      color: active ? '#FFFFFF' : 'var(--text-dark, #0F172A)',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 800,
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    {slot.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 💳 Payment Options (All Spaces: Online PG / Merchant UPI / Room Folio / Pay Later) */}
+                        {isDirectOrderingActive && (hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx || isHotelVenue) && (() => {
+                          const isHotelRoomPayCtx = Boolean(isHotelVenue && !isCounterSpace);
                           const payLaterTitle = isCinemaSeatPayCtx
                             ? (lang === 'hi' ? '🪑 सीट पर भुगतान' : '🪑 Pay at Seat')
-                            : isCounterSpace
-                              ? (lang === 'hi' ? '🏪 काउंटर पर भुगतान' : '🏪 Pay at Counter')
-                              : (lang === 'hi' ? '💵 बाद में / कैश' : '💵 Pay Later / Cash');
+                            : isHotelRoomPayCtx
+                              ? (lang === 'hi' ? '🏨 रूम बिल में जोड़ें' : '🏨 Add to Room Bill')
+                              : isCounterSpace
+                                ? (lang === 'hi' ? '🏪 काउंटर पर भुगतान' : '🏪 Pay at Counter')
+                                : (lang === 'hi' ? '💵 बाद में / कैश' : '💵 Pay Later / Cash');
                           const payLaterSub = isCinemaSeatPayCtx
                             ? (lang === 'hi' ? 'डिलीवरी पर कैश/कार्ड' : 'Pay runner on delivery')
-                            : isCounterSpace
-                              ? (lang === 'hi' ? 'काउंटर पर भुगतान करें' : 'Cash or QR at counter')
-                              : (lang === 'hi' ? 'बिल पर भुगतान करें' : 'Pay on final bill');
+                            : isHotelRoomPayCtx
+                              ? (lang === 'hi' ? 'चेक-आउट पर एक साथ पे करें' : 'Pay at check-out')
+                              : isCounterSpace
+                                ? (lang === 'hi' ? 'काउंटर पर भुगतान करें' : 'Cash or QR at counter')
+                                : (lang === 'hi' ? 'बिल पर भुगतान करें' : 'Pay on final bill');
                           const opts = [];
                           if (hasPgOptGlobal) {
                             opts.push({
@@ -8136,7 +8259,7 @@ export default function App() {
                           }
                           if (allowPayLaterGlobal) {
                             opts.push({
-                              id: 'pay_at_seat',
+                              id: isHotelRoomPayCtx ? 'room_folio' : 'pay_at_seat',
                               title: payLaterTitle,
                               sub: payLaterSub
                             });

@@ -34,7 +34,7 @@ import CinemaRunnerDispatch from './CinemaRunnerDispatch';
 import PlanLockedCard from '../components/PlanLockedCard';
 import { resolveBusinessProfile, getBusinessTerminology } from '../../../utils/businessTaxonomy';
 import { formatOrderLabel, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
-import { fetchCinemaScreens, fetchCinemaSeats, verifyAdminOrderPayment, assignOrderRunner, refundAdminOrder } from '../../../api/client';
+import { fetchCinemaScreens, fetchCinemaSeats, verifyAdminOrderPayment, assignOrderRunner, refundAdminOrder, checkoutHotelRoom } from '../../../api/client';
 import { isIntervalOrder, getOrderPaymentBadge, parseCinemaSeatLocation } from '../../../utils/cinemaOrderHelpers';
 import { triggerBillAction, safeParseModifiers, safeParseItems, calculateBillDetails } from '../../../utils/billingHelper';
 import { getCurrencySymbol, formatPriceNumber } from '../../../utils/currencyHelper';
@@ -272,6 +272,22 @@ const OrdersView = React.memo(function OrdersView({
   const [cinemaSeats, setCinemaSeats] = useState([]);
   const [loadingCinema, setLoadingCinema] = useState(false);
   const [cinemaQueueMode, setCinemaQueueMode] = useState('queue'); // 'queue' | 'runner'
+  const [hotelCheckoutModalRoom, setHotelCheckoutModalRoom] = useState(null);
+  const [hotelCheckoutLoading, setHotelCheckoutLoading] = useState(false);
+
+  const handleConfirmHotelCheckout = async (payMethod = 'cash') => {
+    if (!hotelCheckoutModalRoom || !token || hotelCheckoutLoading) return;
+    setHotelCheckoutLoading(true);
+    try {
+      await checkoutHotelRoom(hotelCheckoutModalRoom.roomNumber, payMethod, token);
+      setHotelCheckoutModalRoom(null);
+      if (typeof onRefreshOrders === 'function') await onRefreshOrders();
+    } catch (err) {
+      alert(err?.message || 'Failed to check out room');
+    } finally {
+      setHotelCheckoutLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!isCinema || !token) return;
@@ -3932,6 +3948,31 @@ const OrdersView = React.memo(function OrdersView({
                         </>
                       )}
 
+                      {isHotel && space.category === 'room' && (isOrder || isCall) && (
+                        <button
+                          type="button"
+                          onClick={() => setHotelCheckoutModalRoom({
+                            roomNumber: String(space.spaceNumber || space.label || '').replace(/^room\s*#?\s*/i, '').trim(),
+                            activeOrders: space.activeOrders || (space.activeOrder ? [space.activeOrder] : [])
+                          })}
+                          style={{
+                            width: '100%',
+                            padding: '6px 10px',
+                            minHeight: '32px',
+                            borderRadius: '8px',
+                            background: '#EFF6FF',
+                            border: '1px solid #BFDBFE',
+                            color: '#1D4ED8',
+                            fontSize: '0.70rem',
+                            fontWeight: 800,
+                            cursor: 'pointer'
+                          }}
+                          title="Settle all room orders & reset room for next guest"
+                        >
+                          🏨 Check-Out Room
+                        </button>
+                      )}
+
                       {isCall && space.serviceRequest && (
                         space.serviceRequest.request_type === 'presence_verification' ? (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', width: '100%' }}>
@@ -5433,6 +5474,96 @@ const OrdersView = React.memo(function OrdersView({
                 Confirm Reject / Cancel
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {hotelCheckoutModalRoom && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !hotelCheckoutLoading && setHotelCheckoutModalRoom(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.58)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+            zIndex: 1300
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '380px',
+              background: '#FFFFFF',
+              borderRadius: '18px',
+              padding: '20px',
+              boxShadow: '0 20px 50px rgba(15,23,42,0.22)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px'
+            }}
+          >
+            <div style={{ fontSize: '1rem', fontWeight: 900, color: '#0F172A' }}>
+              🏨 Room {hotelCheckoutModalRoom.roomNumber} Check-Out
+            </div>
+            <div style={{ fontSize: '0.8rem', color: '#475569', lineHeight: 1.45 }}>
+              Settles <strong>{hotelCheckoutModalRoom.activeOrders.length}</strong> active order(s) (Total:{' '}
+              <strong>
+                {currencySymbol}
+                {hotelCheckoutModalRoom.activeOrders
+                  .reduce((s, o) => s + Number(o.grand_total_amount || o.total_amount || 0), 0)
+                  .toFixed(0)}
+              </strong>
+              ) and resets Room {hotelCheckoutModalRoom.roomNumber} for the next guest.
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+              {[
+                { id: 'cash', label: '💵 Cash' },
+                { id: 'upi', label: '📲 UPI' },
+                { id: 'card', label: '💳 Card' }
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  disabled={hotelCheckoutLoading}
+                  onClick={() => handleConfirmHotelCheckout(m.id)}
+                  style={{
+                    padding: '10px 8px',
+                    borderRadius: '10px',
+                    border: '1px solid #BFDBFE',
+                    background: '#EFF6FF',
+                    color: '#1D4ED8',
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
+                    cursor: hotelCheckoutLoading ? 'wait' : 'pointer'
+                  }}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={hotelCheckoutLoading}
+              onClick={() => setHotelCheckoutModalRoom(null)}
+              style={{
+                padding: '8px',
+                borderRadius: '10px',
+                border: '1px solid #E2E8F0',
+                background: '#F8FAFC',
+                color: '#475569',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}

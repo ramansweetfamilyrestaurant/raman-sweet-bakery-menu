@@ -3223,6 +3223,32 @@ const handleUpdateSettings = async (req, res) => {
       }
     }
 
+    if (
+      req.body?.hotel_wifi_ssid !== undefined ||
+      req.body?.hotel_wifi_password !== undefined ||
+      req.body?.hotel_reception_phone !== undefined ||
+      req.body?.hotel_breakfast_hours !== undefined ||
+      req.body?.hotel_checkout_time !== undefined
+    ) {
+      await query(
+        `UPDATE restaurants SET
+          hotel_wifi_ssid = COALESCE($1, hotel_wifi_ssid),
+          hotel_wifi_password = COALESCE($2, hotel_wifi_password),
+          hotel_reception_phone = COALESCE($3, hotel_reception_phone),
+          hotel_breakfast_hours = COALESCE($4, hotel_breakfast_hours),
+          hotel_checkout_time = COALESCE($5, hotel_checkout_time)
+         WHERE id = $6`,
+        [
+          req.body?.hotel_wifi_ssid !== undefined ? String(req.body.hotel_wifi_ssid || '').trim().slice(0, 100) : null,
+          req.body?.hotel_wifi_password !== undefined ? String(req.body.hotel_wifi_password || '').trim().slice(0, 100) : null,
+          req.body?.hotel_reception_phone !== undefined ? String(req.body.hotel_reception_phone || '').trim().slice(0, 40) : null,
+          req.body?.hotel_breakfast_hours !== undefined ? String(req.body.hotel_breakfast_hours || '').trim().slice(0, 80) : null,
+          req.body?.hotel_checkout_time !== undefined ? String(req.body.hotel_checkout_time || '').trim().slice(0, 60) : null,
+          targetId
+        ]
+      ).catch(() => {});
+    }
+
     if (kdsAuditAction) {
       query(
         'INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, $2, $3, $4)',
@@ -4316,6 +4342,80 @@ router.post('/cinema/run-auto-fire', authenticateToken, requireActiveSubscriptio
   const targetId = req.user?.restaurant_id;
   const result = await runCinemaIntervalAutoFire(targetId);
   return res.json({ success: true, ...result });
+});
+
+// POST /api/admin/hotel/checkout-room - 1-Click Room Folio Check-Out & Session Reset
+router.post('/hotel/checkout-room', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const rawRoom = String(req.body?.room_number || '').trim();
+    const roomNum = rawRoom.replace(/^room\s*#?\s*/i, '').trim();
+    if (!roomNum) {
+      return res.status(400).json({ error: 'room_number_required', message: 'Room number is required.' });
+    }
+    const cleanPayMethod = String(req.body?.payment_method || 'cash').trim().toLowerCase();
+    const allowedMethods = new Set(['cash', 'upi', 'card', 'room_folio', 'other']);
+    const settleMethod = allowedMethods.has(cleanPayMethod) ? cleanPayMethod : 'cash';
+
+    const varA = roomNum;
+    const varB = `Room ${roomNum}`;
+    const varC = `room_${roomNum}`;
+    const openOrders = await query(
+      `SELECT id, grand_total_amount, total_amount, payment_method, is_settled, status, table_number, session_id, parent_order_id
+       FROM orders
+       WHERE restaurant_id = $1
+         AND (LOWER(TRIM(table_number)) = LOWER($2) OR LOWER(TRIM(table_number)) = LOWER($3) OR LOWER(TRIM(table_number)) = LOWER($4))
+         AND LOWER(COALESCE(status, 'pending')) NOT IN ('completed', 'cancelled', 'rejected')`,
+      [targetId, varA, varB, varC]
+    );
+
+    const nowIso = new Date().toISOString();
+    let totalSettledAmount = 0;
+    for (const o of (openOrders || [])) {
+      totalSettledAmount += Number(o.grand_total_amount || o.total_amount || 0);
+      await query(
+        `UPDATE orders
+         SET status = 'completed',
+             is_settled = 1,
+             payment_status = 'paid',
+             payment_method = CASE WHEN COALESCE(is_settled, 0) = 1 THEN payment_method ELSE $1 END,
+             terminal_at = COALESCE(terminal_at, $2),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $3 AND restaurant_id = $4`,
+        [settleMethod, nowIso, o.id, targetId]
+      );
+      publishOrderLiveEvent(targetId, {
+        orderId: o.id,
+        primaryOrderId: o.parent_order_id || o.id,
+        sessionId: o.session_id || null,
+        tableNumber: o.table_number || varB,
+        spaceType: 'room',
+        status: 'completed',
+        is_settled: 1,
+        payment_status: 'paid'
+      });
+    }
+
+    await query(
+      `UPDATE service_requests
+       SET status = 'resolved'
+       WHERE restaurant_id = $1
+         AND (LOWER(TRIM(table_number)) = LOWER($2) OR LOWER(TRIM(table_number)) = LOWER($3) OR LOWER(TRIM(table_number)) = LOWER($4))
+         AND LOWER(COALESCE(status, 'pending')) = 'pending'`,
+      [targetId, varA, varB, varC]
+    ).catch(() => {});
+
+    return res.json({
+      success: true,
+      room_number: roomNum,
+      orders_settled: (openOrders || []).length,
+      total_amount: Math.round(totalSettledAmount * 100) / 100,
+      payment_method: settleMethod
+    });
+  } catch (err) {
+    console.error('Hotel room checkout error:', err);
+    return res.status(500).json({ error: 'Failed to check out room' });
+  }
 });
 
 function normalizeAssignedScreens(raw) {

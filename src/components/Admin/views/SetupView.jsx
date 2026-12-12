@@ -3277,6 +3277,75 @@ export default function SetupView({
                 )}
               </div>
             </div>
+
+            {isHotel && (
+              <div style={{
+                marginTop: '12px',
+                padding: '14px',
+                borderRadius: '12px',
+                background: '#EFF6FF',
+                border: '1px solid #BFDBFE',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px'
+              }}>
+                <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#1E3A8A' }}>
+                  📶 Hotel Wi-Fi &amp; Guest Stay Info (Shown on Room QR Menu)
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Wi-Fi Name</label>
+                    <input
+                      type="text"
+                      value={settingsForm.hotel_wifi_ssid || ''}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, hotel_wifi_ssid: e.target.value })}
+                      placeholder="e.g. RoyalPalace_Guest"
+                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Wi-Fi Password</label>
+                    <input
+                      type="text"
+                      value={settingsForm.hotel_wifi_password || ''}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, hotel_wifi_password: e.target.value })}
+                      placeholder="e.g. stay@2026"
+                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Reception Phone</label>
+                    <input
+                      type="text"
+                      value={settingsForm.hotel_reception_phone || ''}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, hotel_reception_phone: e.target.value })}
+                      placeholder="e.g. 9876543210 or Ext 100"
+                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Breakfast Hours</label>
+                    <input
+                      type="text"
+                      value={settingsForm.hotel_breakfast_hours || ''}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, hotel_breakfast_hours: e.target.value })}
+                      placeholder="e.g. 7:30 AM – 10:30 AM"
+                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Check-Out Time</label>
+                    <input
+                      type="text"
+                      value={settingsForm.hotel_checkout_time || ''}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, hotel_checkout_time: e.target.value })}
+                      placeholder="e.g. 11:00 AM"
+                      style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
