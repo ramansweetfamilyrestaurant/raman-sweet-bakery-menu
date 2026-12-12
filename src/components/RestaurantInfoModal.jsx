@@ -25,7 +25,21 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
   const mapsUrl = String(info?.google_maps_url || '').trim();
   const safeMapsUrl = sanitizeHttpUrl(mapsUrl);
   const hasReviewsBtn = isFlagEnabled(info?.google_reviews_enabled, false) && Boolean(onOpenReviewModal || sanitizeHttpUrl(info?.google_review_url) || safeMapsUrl);
-  const hasAnyInfo = Boolean(fssaiText || openingHoursText || phoneText || addressText || safeMapsUrl || hasReviewsBtn);
+  const hasSocialLinks = Boolean(
+    sanitizeHttpUrl(info?.instagram_url) ||
+    sanitizeHttpUrl(info?.facebook_url) ||
+    sanitizeHttpUrl(info?.website_url)
+  );
+  const hasHotelStayInfo = Boolean(
+    info?.hotel_wifi_ssid ||
+    info?.hotel_reception_phone ||
+    info?.hotel_breakfast_hours ||
+    info?.hotel_checkin_time ||
+    info?.hotel_checkout_time ||
+    info?.hotel_facilities_hours ||
+    info?.hotel_nearby_places
+  );
+  const hasAnyInfo = Boolean(fssaiText || openingHoursText || phoneText || addressText || safeMapsUrl || hasReviewsBtn || hasSocialLinks || hasHotelStayInfo);
 
   const infoRowStyle = {
     background: 'var(--bg-secondary, #F8FAFC)',
@@ -216,6 +230,47 @@ export default function RestaurantInfoModal({ info, lang = 'en', onClose, onOpen
                   {addressText}
                 </p>
               </div>
+            </div>
+          )}
+
+          {/* Hotel Stay & Wi-Fi Info */}
+          {hasHotelStayInfo && (
+            <div style={{
+              background: '#EFF6FF',
+              border: '1px solid #BFDBFE',
+              borderRadius: '14px',
+              padding: '11px 13px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+              fontSize: '0.78rem',
+              color: '#1E3A8A',
+              fontWeight: 600
+            }}>
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.4px', color: '#1D4ED8' }}>
+                {lang === 'hi' ? 'होटल ठहरने की जानकारी' : 'Hotel Stay Information'}
+              </div>
+              {info?.hotel_wifi_ssid && (
+                <div>📶 Wi-Fi: <strong>{info.hotel_wifi_ssid}</strong>{info?.hotel_wifi_password ? ` • Pass: ${info.hotel_wifi_password}` : ''}</div>
+              )}
+              {info?.hotel_reception_phone && (
+                <div>📞 {lang === 'hi' ? 'रिसेप्शन:' : 'Reception:'} <strong>{info.hotel_reception_phone}</strong></div>
+              )}
+              {info?.hotel_breakfast_hours && (
+                <div>🍳 {lang === 'hi' ? 'नाश्ता:' : 'Breakfast:'} <strong>{info.hotel_breakfast_hours}</strong></div>
+              )}
+              {info?.hotel_checkin_time && (
+                <div>🛎️ {lang === 'hi' ? 'चेक-इन:' : 'Check-in:'} <strong>{info.hotel_checkin_time}</strong></div>
+              )}
+              {info?.hotel_checkout_time && (
+                <div>🏨 {lang === 'hi' ? 'चेक-आउट:' : 'Check-out:'} <strong>{info.hotel_checkout_time}</strong></div>
+              )}
+              {info?.hotel_facilities_hours && (
+                <div>🏊 {lang === 'hi' ? 'सुविधाएं:' : 'Facilities:'} <strong>{info.hotel_facilities_hours}</strong></div>
+              )}
+              {info?.hotel_nearby_places && (
+                <div>🗺️ {lang === 'hi' ? 'नज़दीक:' : 'Nearby:'} <strong>{info.hotel_nearby_places}</strong></div>
+              )}
             </div>
           )}
 

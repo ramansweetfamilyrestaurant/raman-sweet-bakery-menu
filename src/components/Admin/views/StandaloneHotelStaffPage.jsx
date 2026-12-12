@@ -30,6 +30,27 @@ function getOrCreateStaffDeviceId() {
   }
 }
 
+function playStaffChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.36);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.38);
+    setTimeout(() => { ctx.close().catch(() => {}); }, 500);
+  } catch {}
+}
+
 export default function StandaloneHotelStaffPage({ slug = '' }) {
   const storagePrefix = `tq_hstaff_${slug || 'default'}`;
   const [token, setToken] = useState(() => {
@@ -60,6 +81,11 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
   const [busyKey, setBusyKey] = useState('');
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [tab, setTab] = useState(() => (staffRole === 'housekeeping' ? 'requests' : 'food'));
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    try { return localStorage.getItem(`${storagePrefix}_sound`) !== '0'; } catch { return true; }
+  });
+  const soundEnabledRef = useRef(soundEnabled);
+  useEffect(() => { soundEnabledRef.current = soundEnabled; }, [soundEnabled]);
   const prevAlertIdsRef = useRef(null);
 
   const canSeeFood = staffRole === 'all' || staffRole === 'room_service';
@@ -154,6 +180,7 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
         ...nextReqs.map((r) => `r_${r.id}`)
       ];
       if (prevAlertIdsRef.current !== null && ids.some((id) => !prevAlertIdsRef.current.has(id))) {
+        if (soundEnabledRef.current) playStaffChime();
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
           navigator.vibrate([150, 80, 150]);
         }
@@ -364,6 +391,18 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
                 📲 Install
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                try { localStorage.setItem(`${storagePrefix}_sound`, next ? '1' : '0'); } catch {}
+                if (next) playStaffChime();
+              }}
+              style={{ padding: '7px 10px', borderRadius: '9px', border: soundEnabled ? '1px solid #3B82F6' : '1px solid #475569', background: soundEnabled ? 'rgba(59,130,246,0.18)' : '#1E293B', color: soundEnabled ? '#93C5FD' : '#94A3B8', fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer' }}
+            >
+              {soundEnabled ? '🔔 Sound' : '🔇 Muted'}
+            </button>
             <button type="button" onClick={() => fetchQueue(false)} style={{ padding: '7px 11px', borderRadius: '9px', border: '1px solid #334155', background: '#1E293B', color: '#F8FAFC', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
               {loading ? '...' : '🔄 Refresh'}
             </button>

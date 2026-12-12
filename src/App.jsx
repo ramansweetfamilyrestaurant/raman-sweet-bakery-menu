@@ -1019,6 +1019,10 @@ export default function App() {
   const [cinemaPaymentChoice, setCinemaPaymentChoice] = useState('auto'); // 'auto' | 'cashfree_pg' | 'upi_direct' | 'pay_at_seat' | 'room_folio'
   const [hotelScheduleSlot, setHotelScheduleSlot] = useState(''); // '' = Deliver Now, or '08:00 AM', etc.
   const [copiedHotelWifi, setCopiedHotelWifi] = useState(false);
+  const [showRoomFolioModal, setShowRoomFolioModal] = useState(false);
+  const [roomFolioData, setRoomFolioData] = useState(null);
+  const [roomFolioLoading, setRoomFolioLoading] = useState(false);
+  const [roomFolioError, setRoomFolioError] = useState('');
   const [upiPrepaidRefInput, setUpiPrepaidRefInput] = useState('');
   const [upiPrepaidConfirmed, setUpiPrepaidConfirmed] = useState(false);
   const [upiPrepaidQrUrl, setUpiPrepaidQrUrl] = useState('');
@@ -5346,6 +5350,45 @@ export default function App() {
                 📞 {lang === 'hi' ? 'रिसेप्शन' : 'Reception'}
               </a>
             )}
+            {effectiveTableNum && (currentTableToken || initialSpaceInfo.token) && (
+              <button
+                type="button"
+                onClick={async () => {
+                  setShowRoomFolioModal(true);
+                  setRoomFolioLoading(true);
+                  setRoomFolioError('');
+                  try {
+                    const tok = currentTableToken || initialSpaceInfo.token || '';
+                    const params = new URLSearchParams({
+                      slug: info?.slug || '',
+                      table_number: String(effectiveTableNum),
+                      space_type: currentSpaceType || 'room',
+                      tkn: tok
+                    });
+                    const res = await fetch(`${API_BASE}/hotel/room-folio?${params.toString()}`);
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data?.message || 'Could not load room bill');
+                    setRoomFolioData(data);
+                  } catch (e) {
+                    setRoomFolioError(e?.message || 'Could not load room bill');
+                  } finally {
+                    setRoomFolioLoading(false);
+                  }
+                }}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '999px',
+                  border: '1px solid #93C5FD',
+                  background: '#1D4ED8',
+                  color: '#FFFFFF',
+                  fontSize: '0.71rem',
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                🧾 {lang === 'hi' ? 'कमरे का बिल' : 'Stay Bill'}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -9638,6 +9681,86 @@ export default function App() {
           />
         );
       })()}
+
+      {/* Hotel Guest Stay Bill Modal */}
+      {showRoomFolioModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowRoomFolioModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10030,
+            background: 'rgba(15, 23, 42, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '14px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: '#FFFFFF',
+              color: '#0F172A',
+              borderRadius: '18px',
+              width: '100%',
+              maxWidth: '400px',
+              maxHeight: '80dvh',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 20px 44px rgba(0,0,0,0.3)'
+            }}
+          >
+            <div style={{ padding: '14px 16px', background: '#1E3A8A', color: '#FFFFFF', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontWeight: 900, fontSize: '0.96rem' }}>
+                🧾 {lang === 'hi' ? `रूम ${effectiveTableNum} का बिल` : `Room ${effectiveTableNum} Stay Bill`}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRoomFolioModal(false)}
+                style={{ border: 'none', background: 'rgba(255,255,255,0.2)', color: '#FFFFFF', borderRadius: '999px', width: '28px', height: '28px', cursor: 'pointer', fontWeight: 900 }}
+              >
+                ×
+              </button>
+            </div>
+            <div style={{ padding: '14px 16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {roomFolioLoading && <div style={{ textAlign: 'center', padding: '18px', color: '#64748B', fontSize: '0.82rem', fontWeight: 700 }}>{lang === 'hi' ? 'बिल लोड हो रहा है...' : 'Loading stay bill...'}</div>}
+              {!roomFolioLoading && roomFolioError && <div style={{ color: '#DC2626', fontSize: '0.8rem', fontWeight: 700 }}>{roomFolioError}</div>}
+              {!roomFolioLoading && !roomFolioError && roomFolioData && (
+                roomFolioData.orders?.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '18px', color: '#64748B', fontSize: '0.82rem', fontWeight: 700 }}>
+                    {lang === 'hi' ? 'अभी कोई बकाया रूम बिल नहीं है।' : 'No unpaid room charges right now.'}
+                  </div>
+                ) : (
+                  <>
+                    {roomFolioData.orders.map((o) => (
+                      <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 11px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: '0.8rem' }}>
+                        <div>
+                          <div style={{ fontWeight: 800 }}>Order #{o.order_number}</div>
+                          <div style={{ fontSize: '0.7rem', color: '#64748B', textTransform: 'capitalize' }}>
+                            {o.status}{o.payment_method === 'room_folio' ? ' • Charged to Room' : ''}
+                          </div>
+                        </div>
+                        <div style={{ fontWeight: 900, color: '#0F172A' }}>
+                          {roomFolioData.currency_symbol || '₹'}{Number(o.total || 0).toFixed(2)}
+                        </div>
+                      </div>
+                    ))}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 11px 4px', borderTop: '1.5px solid #CBD5E1', marginTop: '4px', fontSize: '0.95rem', fontWeight: 900, color: '#1E3A8A' }}>
+                      <span>{lang === 'hi' ? 'कुल बकाया' : 'Total Unpaid'}</span>
+                      <span>{roomFolioData.currency_symbol || '₹'}{Number(roomFolioData.total || 0).toFixed(2)}</span>
+                    </div>
+                  </>
+                )
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Restaurant Information Modal */}
       {showInfoModal && (

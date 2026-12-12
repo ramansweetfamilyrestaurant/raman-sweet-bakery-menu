@@ -7372,4 +7372,76 @@ router.post('/private-feedback', serviceRequestRateLimiter, async (req, res) => 
   }
 });
 
+// GET /api/hotel/room-folio - Guest Stay Bill / Unpaid Room Folio Summary
+router.get('/hotel/room-folio', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  try {
+    const { slug, table_number, space_type, tkn, token, table_token } = req.query;
+    const rawTable = String(table_number || '').trim();
+    if (!rawTable) return res.status(400).json({ error: 'room_required', message: 'Room number is required.' });
+    const resto = await resolveRestaurant(req, slug);
+    if (!resto) return res.status(404).json({ error: 'Restaurant not found' });
+    if (isRestoSuspended(resto) || (await isPublicSubscriptionBlocked(resto))) {
+      return res.status(403).json({ error: 'restaurant_inactive', message: 'Venue is currently inactive.' });
+    }
+
+    const resolvedSpaceType = resolveRequestSpaceType(space_type || 'room', rawTable, resto);
+    const resolvedSpaceNum = normalizeSpaceNumber(rawTable);
+    const receivedQrToken = String(tkn || token || table_token || '').trim();
+    if (!receivedQrToken) {
+      return res.status(403).json({ error: 'unauthorized_room_access', message: 'Valid Room QR token is required.' });
+    }
+    const qrResult = verifyQrToken(
+      resto.slug,
+      resolvedSpaceType,
+      resolvedSpaceNum,
+      resto.qr_secret,
+      receivedQrToken,
+      {
+        restaurantId: resto.id,
+        requireHmac: true,
+        rawSpaceNumber: rawTable,
+        previousSecret: resto.previous_qr_secret,
+        secretRotatedAt: resto.qr_secret_rotated_at
+      }
+    );
+    if (!qrResult || !qrResult.valid) {
+      return res.status(403).json({ error: 'unauthorized_room_access', message: 'Invalid or expired Room QR token.' });
+    }
+
+    const roomNum = rawTable.replace(/^room\s*#?\s*/i, '').trim();
+    const rows = await query(
+      `SELECT id, order_number, status, payment_method, is_settled, grand_total_amount, total_amount, created_at
+       FROM orders
+       WHERE restaurant_id = $1
+         AND (LOWER(TRIM(table_number)) = LOWER($2) OR LOWER(TRIM(table_number)) = LOWER($3) OR LOWER(TRIM(table_number)) = LOWER($4))
+         AND LOWER(COALESCE(status, 'pending')) NOT IN ('cancelled', 'rejected')
+         AND COALESCE(is_settled, 0) = 0
+         AND (LOWER(COALESCE(payment_method, '')) = 'room_folio' OR LOWER(COALESCE(status, 'pending')) != 'completed')
+       ORDER BY created_at DESC`,
+      [resto.id, roomNum, `Room ${roomNum}`, `room_${roomNum}`]
+    );
+
+    const orders = (rows || []).map((o) => ({
+      id: o.id,
+      order_number: o.order_number || o.id,
+      status: o.status || 'pending',
+      payment_method: o.payment_method || '',
+      total: Number(o.grand_total_amount || o.total_amount || 0),
+      created_at: o.created_at
+    }));
+    const total = orders.reduce((acc, o) => acc + (Number.isFinite(o.total) ? o.total : 0), 0);
+    return res.json({
+      room: roomNum,
+      count: orders.length,
+      total: Math.round(total * 100) / 100,
+      currency_symbol: resto.currency_symbol || '₹',
+      orders
+    });
+  } catch (err) {
+    console.error('[Hotel Room Folio] Error:', err);
+    return res.status(500).json({ error: 'internal_error', message: 'Failed to load room bill.' });
+  }
+});
+
 export default router;
