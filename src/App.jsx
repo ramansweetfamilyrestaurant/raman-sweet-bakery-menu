@@ -8522,7 +8522,9 @@ export default function App() {
                                     ? (isCinemaVenue
                                       ? ['एक्स्ट्रा बटर', 'चीज़ डिप', 'पेरी-पेरी', 'बिना बर्फ', 'गरम रखें']
                                       : isBakery
-                                        ? ['केक पर नाम लिखें', 'एगलेस', 'गिफ्ट पैकिंग', 'कम मीठा', 'नैपकिन/चम्मच दें']
+                                        ? (isPureVegResto
+                                          ? ['केक पर नाम लिखें', 'गिफ्ट पैकिंग', 'कम मीठा', 'नैपकिन/चम्मच दें']
+                                          : ['केक पर नाम लिखें', 'एगलेस', 'गिफ्ट पैकिंग', 'कम मीठा', 'नैपकिन/चम्मच दें'])
                                         : isSweetShop
                                           ? ['गिफ्ट पैकिंग', 'कम मीठा', 'नैपकिन/चम्मच दें', 'ताज़ा पैक करें']
                                           : isBeverageOrCafe
@@ -8531,7 +8533,9 @@ export default function App() {
                                     : (isCinemaVenue
                                       ? ['Extra Butter', 'Cheese Dip', 'Peri-Peri', 'No Ice', 'Keep Hot']
                                       : isBakery
-                                        ? ['Message on Cake', 'Eggless', 'Gift Packing', 'Less Sweet', 'Add Cutlery/Napkins']
+                                        ? (isPureVegResto
+                                          ? ['Message on Cake', 'Gift Packing', 'Less Sweet', 'Add Cutlery/Napkins']
+                                          : ['Message on Cake', 'Eggless', 'Gift Packing', 'Less Sweet', 'Add Cutlery/Napkins'])
                                         : isSweetShop
                                           ? ['Gift Packing', 'Less Sweet', 'Add Cutlery/Napkins', 'Pack Fresh']
                                           : isBeverageOrCafe
