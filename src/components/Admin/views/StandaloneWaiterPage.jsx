@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Bell, CheckCircle2, LogOut, RefreshCw, Utensils } from 'lucide-react';
+import { Bell, CheckCircle2, LogOut, RefreshCw, Utensils, Volume2, VolumeX } from 'lucide-react';
 
 function playWaiterChime() {
   try {
@@ -81,6 +81,31 @@ export default function StandaloneWaiterPage({ slug = '' }) {
 
   const prevAlertIdsRef = useRef(new Set());
   const firstLoadRef = useRef(true);
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    try { return localStorage.getItem('touchqr_waiter_sound') !== '0'; } catch { return true; }
+  });
+  const soundEnabledRef = useRef(soundEnabled);
+  useEffect(() => { soundEnabledRef.current = soundEnabled; }, [soundEnabled]);
+
+  const toggleSound = () => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('touchqr_waiter_sound', next ? '1' : '0'); } catch { }
+      if (next) playWaiterChime();
+      return next;
+    });
+  };
+
+  const formatDoneTime = (ts) => {
+    if (!ts) return '';
+    try {
+      const d = new Date(ts);
+      if (!Number.isFinite(d.getTime())) return '';
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  };
 
   const resetSessionState = useCallback(() => {
     prevAlertIdsRef.current = new Set();
@@ -167,7 +192,7 @@ export default function StandaloneWaiterPage({ slug = '' }) {
           }
         }
         if (hasNew) {
-          playWaiterChime();
+          if (soundEnabledRef.current) playWaiterChime();
           try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch { }
         }
       }
@@ -327,7 +352,15 @@ export default function StandaloneWaiterPage({ slug = '' }) {
           </div>
           <div style={{ fontSize: '0.68rem', color: '#4ADE80', fontWeight: 700 }}>● Live • {restaurantName || cleanSlug}</div>
         </div>
-        <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={toggleSound}
+            style={{ padding: '8px', borderRadius: '9px', border: soundEnabled ? '1px solid rgba(74,222,128,0.45)' : '1px solid #334155', background: soundEnabled ? 'rgba(16,185,129,0.14)' : '#1E293B', color: soundEnabled ? '#4ADE80' : '#94A3B8', cursor: 'pointer', display: 'inline-flex' }}
+            title={soundEnabled ? 'Sound Alerts ON (tap to mute)' : 'Sound Muted (tap to enable & test)'}
+          >
+            {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+          </button>
           <button type="button" onClick={fetchQueue} style={{ padding: '8px', borderRadius: '9px', border: '1px solid #334155', background: '#1E293B', color: '#E2E8F0', cursor: 'pointer', display: 'inline-flex' }} title="Refresh">
             <RefreshCw size={16} />
           </button>
@@ -437,13 +470,13 @@ export default function StandaloneWaiterPage({ slug = '' }) {
             {completedOrders.map((o) => (
               <div key={`do:${o.id}`} style={{ padding: '10px 12px', borderRadius: '10px', background: '#0F172A', border: '1px solid #1E293B', fontSize: '0.80rem', color: '#CBD5E1', display: 'flex', justifyContent: 'space-between' }}>
                 <span>✅ {formatSpaceLabel(o.table_number, o.space_type)} • #{o.order_number || o.id}</span>
-                <span style={{ color: '#64748B', fontSize: '0.72rem' }}>Served</span>
+                <span style={{ color: '#64748B', fontSize: '0.72rem' }}>Served{formatDoneTime(o.done_at) ? ` • ${formatDoneTime(o.done_at)}` : ''}</span>
               </div>
             ))}
             {completedRequests.map((sr) => (
               <div key={`dr:${sr.id}`} style={{ padding: '10px 12px', borderRadius: '10px', background: '#0F172A', border: '1px solid #1E293B', fontSize: '0.80rem', color: '#CBD5E1', display: 'flex', justifyContent: 'space-between' }}>
                 <span>🛎️ {formatSpaceLabel(sr.table_number)} • {sr.request_type}</span>
-                <span style={{ color: '#64748B', fontSize: '0.72rem' }}>Done</span>
+                <span style={{ color: '#64748B', fontSize: '0.72rem' }}>Done{formatDoneTime(sr.done_at) ? ` • ${formatDoneTime(sr.done_at)}` : ''}</span>
               </div>
             ))}
           </>
