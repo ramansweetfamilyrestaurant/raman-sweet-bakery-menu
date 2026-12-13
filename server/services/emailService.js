@@ -20,7 +20,7 @@ export function isEmailConfigured() {
   return Boolean(String(process.env.RESEND_API_KEY || '').trim());
 }
 
-export async function sendEmail({ to, subject, html }) {
+export async function sendEmail({ to, subject, html, fromOverride, replyTo }) {
   const apiKey = String(process.env.RESEND_API_KEY || '').trim();
   const recipient = String(to || '').trim();
   if (!apiKey) {
@@ -30,15 +30,18 @@ export async function sendEmail({ to, subject, html }) {
     return { sent: false, skipped: true, reason: 'INVALID_RECIPIENT' };
   }
 
-  const from = String(process.env.EMAIL_FROM || DEFAULT_FROM).trim();
+  const from = String(fromOverride || process.env.EMAIL_FROM || DEFAULT_FROM).trim();
+  const resolvedReplyTo = String(replyTo || process.env.EMAIL_REPLY_TO || '').trim();
   try {
+    const payload = { from, to: [recipient], subject, html };
+    if (resolvedReplyTo && resolvedReplyTo.includes('@')) payload.reply_to = resolvedReplyTo;
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ from, to: [recipient], subject, html })
+      body: JSON.stringify(payload)
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -112,6 +115,125 @@ export async function sendPaymentFailedEmail({ to, businessName, planName, amoun
           <p>Please update your AutoPay mandate or renew manually to keep your QR menus, orders, KDS, and staff apps active without interruption.</p>
           <a href="${billingUrl}" style="display: inline-block; background: #DC2626; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 10px 18px; border-radius: 8px;">Update Payment Method →</a>
           <p style="font-size: 12px; color: #64748B; margin-top: 20px;">Need help? Contact support@touchqr.in</p>
+        </div>
+      </div>
+    `
+  });
+}
+
+export async function sendWelcomeEmail({ to, businessName, slug, trialDays }) {
+  const safeBiz = escapeHtml(businessName || 'Partner');
+  const safeSlug = encodeURIComponent(String(slug || '').trim());
+  const appUrl = String(process.env.APP_BASE_URL || DEFAULT_APP_URL).replace(/\/+$/, '');
+  const menuUrl = safeSlug ? `${appUrl}/${safeSlug}` : appUrl;
+  const adminUrl = safeSlug ? `${appUrl}/${safeSlug}/admin/login` : `${appUrl}/admin`;
+  const daysNum = Number(trialDays) > 0 ? Math.trunc(Number(trialDays)) : 0;
+
+  return sendEmail({
+    to,
+    fromOverride: process.env.EMAIL_FROM_WELCOME || 'TouchQR <welcome@touchqr.in>',
+    subject: `Welcome to TouchQR, ${businessName || 'Partner'}! 🎉`,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
+        <div style="background: #064E3B; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
+          <strong style="font-size: 20px;">Touch<span style="color: #FBBF24;">QR</span></strong>
+          <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Welcome Aboard — 0% Commission QR Platform</div>
+        </div>
+        <div style="border: 1px solid #E2E8F0; border-top: none; padding: 22px; border-radius: 0 0 12px 12px;">
+          <p style="margin-top: 0;">Hi <strong>${safeBiz}</strong>,</p>
+          <p>Your TouchQR account is live${daysNum ? ` with your <strong>${daysNum}-day free trial</strong>` : ''}!</p>
+          <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 14px; font-size: 13px; margin: 16px 0;">
+            <div style="margin-bottom: 6px;"><strong>Digital Menu URL:</strong> <a href="${escapeHtml(menuUrl)}" style="color: #059669;">${escapeHtml(menuUrl)}</a></div>
+            <div><strong>Admin Dashboard:</strong> <a href="${escapeHtml(adminUrl)}" style="color: #059669;">${escapeHtml(adminUrl)}</a></div>
+          </div>
+          <p style="margin-bottom: 6px;"><strong>Quick 3-Step Start:</strong></p>
+          <ol style="margin: 0 0 16px 18px; padding: 0; font-size: 13px; color: #334155;">
+            <li>Add your categories, items, and prices (use <strong>Auto Hindi</strong> for free bilingual menus).</li>
+            <li>Download &amp; print your Table / Room / Seat QR standees.</li>
+            <li>Open Orders &amp; KDS (and Waiter/Staff App if included in your plan).</li>
+          </ol>
+          <a href="${escapeHtml(adminUrl)}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 10px 18px; border-radius: 8px;">Open Admin Dashboard →</a>
+          <p style="font-size: 12px; color: #64748B; margin-top: 20px;">Questions? Contact support@touchqr.in</p>
+        </div>
+      </div>
+    `
+  });
+}
+
+export async function sendSubscriptionCancelledEmail({ to, businessName, planName, accessUntil }) {
+  const safeBiz = escapeHtml(businessName || 'Partner');
+  const safePlan = escapeHtml(planName || 'TouchQR');
+  const safeDate = accessUntil
+    ? escapeHtml(new Date(accessUntil).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))
+    : '';
+  const appUrl = String(process.env.APP_BASE_URL || DEFAULT_APP_URL).replace(/\/+$/, '');
+  const billingUrl = `${escapeHtml(appUrl)}/admin?tab=billing`;
+
+  return sendEmail({
+    to,
+    subject: `Subscription Cancelled — TouchQR ${safePlan}`,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
+        <div style="background: #1E293B; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
+          <strong style="font-size: 20px;">Touch<span style="color: #FBBF24;">QR</span></strong>
+          <div style="font-size: 12px; color: #CBD5E1; margin-top: 2px;">Subscription Cancellation Confirmation</div>
+        </div>
+        <div style="border: 1px solid #E2E8F0; border-top: none; padding: 22px; border-radius: 0 0 12px 12px;">
+          <p style="margin-top: 0;">Hi <strong>${safeBiz}</strong>,</p>
+          <p>Your automatic renewal for <strong>${safePlan}</strong> has been cancelled as requested.</p>
+          ${safeDate ? `<p>Your access remains active until <strong>${safeDate}</strong>. No further automatic charges will be made.</p>` : '<p>No further automatic charges will be made.</p>'}
+          <p>You can reactivate your plan anytime from your Billing dashboard:</p>
+          <a href="${billingUrl}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 10px 18px; border-radius: 8px;">Reactivate Plan →</a>
+          <p style="font-size: 12px; color: #64748B; margin-top: 20px;">Need help? Contact support@touchqr.in</p>
+        </div>
+      </div>
+    `
+  });
+}
+
+export async function sendSupportReplyEmail({ to, businessName, ticketRef, ticketSubject, replyText }) {
+  const safeBiz = escapeHtml(businessName || 'Partner');
+  const safeRef = escapeHtml(ticketRef || 'Support');
+  const safeSubj = escapeHtml(ticketSubject || 'Your Support Ticket');
+  const safeReply = escapeHtml(String(replyText || '').slice(0, 2000)).replace(/\n/g, '<br/>');
+  const appUrl = String(process.env.APP_BASE_URL || DEFAULT_APP_URL).replace(/\/+$/, '');
+  const supportUrl = `${escapeHtml(appUrl)}/admin?tab=support`;
+
+  return sendEmail({
+    to,
+    fromOverride: process.env.EMAIL_FROM_SUPPORT || 'TouchQR Support <support@touchqr.in>',
+    subject: `Reply on [${safeRef}] ${safeSubj}`,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
+        <div style="background: #0F172A; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
+          <strong style="font-size: 20px;">Touch<span style="color: #FBBF24;">QR</span> Support</strong>
+          <div style="font-size: 12px; color: #94A3B8; margin-top: 2px;">Ticket ${safeRef}</div>
+        </div>
+        <div style="border: 1px solid #E2E8F0; border-top: none; padding: 22px; border-radius: 0 0 12px 12px;">
+          <p style="margin-top: 0;">Hi <strong>${safeBiz}</strong>,</p>
+          <p>Our team replied to your ticket <strong>${safeSubj}</strong>:</p>
+          <div style="background: #F8FAFC; border-left: 4px solid #059669; border-radius: 6px; padding: 12px 14px; font-size: 13px; margin: 14px 0; color: #1E293B;">
+            ${safeReply}
+          </div>
+          <a href="${supportUrl}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 10px 18px; border-radius: 8px;">View Ticket &amp; Reply →</a>
+        </div>
+      </div>
+    `
+  });
+}
+
+export async function sendTestEmail({ to }) {
+  return sendEmail({
+    to,
+    subject: 'TouchQR Email Test — Setup Verified ✅',
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #0F172A;">
+        <div style="background: #064E3B; color: #FFFFFF; padding: 16px 20px; border-radius: 10px 10px 0 0;">
+          <strong>Touch<span style="color: #FBBF24;">QR</span></strong> — Email Test
+        </div>
+        <div style="border: 1px solid #E2E8F0; border-top: none; padding: 20px; border-radius: 0 0 10px 10px;">
+          <p style="margin-top: 0;">✅ Your Resend email configuration is working properly!</p>
+          <p style="font-size: 12px; color: #64748B;">Sent at: ${escapeHtml(new Date().toISOString())}</p>
         </div>
       </div>
     `

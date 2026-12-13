@@ -19,6 +19,7 @@ import { fetchPlatformAuditLogs } from '../services/auditLogService.js';
 import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug } from '../utils/qrSecurity.js';
 import { normalizeVerificationMode } from '../utils/presenceVerification.js';
 import auditArchivesRouter from './auditArchives.js';
+import { sendSupportReplyEmail, sendTestEmail, isEmailConfigured } from '../services/emailService.js';
 
 const parsePositiveInt = (val) => {
   const s = String(val ?? '').trim();
@@ -3649,6 +3650,25 @@ router.post('/support/tickets/:id/reply', authenticateToken, requireSuperAdmin, 
       `Super Admin '${senderName}' replied on ticket ${ticket.ticket_ref}`
     );
 
+    if (ticket.restaurant_id) {
+      (async () => {
+        try {
+          const rRows = await query('SELECT name, owner_email FROM restaurants WHERE id = $1 LIMIT 1', [ticket.restaurant_id]);
+          const rInfo = rRows?.[0];
+          if (!rInfo?.owner_email) return;
+          await sendSupportReplyEmail({
+            to: rInfo.owner_email,
+            businessName: rInfo.name,
+            ticketRef: ticket.ticket_ref,
+            ticketSubject: ticket.subject,
+            replyText
+          });
+        } catch (eErr) {
+          console.warn('[EMAIL] Support reply email warning:', eErr?.message || eErr);
+        }
+      })();
+    }
+
     res.status(201).json({
       success: true,
       message: replyResult,
@@ -3660,6 +3680,27 @@ router.post('/support/tickets/:id/reply', authenticateToken, requireSuperAdmin, 
     }
     console.error('Super Admin post reply error:', err.message);
     res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to post reply.' });
+  }
+});
+
+// POST /api/superadmin/email/test - Verify Resend/DNS setup
+router.post('/email/test', authenticateToken, requireSuperAdmin, async (req, res) => {
+  try {
+    const to = String(req.body?.to || '').trim();
+    if (!to || !to.includes('@')) {
+      return res.status(400).json({ error: 'INVALID_EMAIL', message: 'Valid recipient email is required.' });
+    }
+    if (!isEmailConfigured()) {
+      return res.status(400).json({ error: 'EMAIL_NOT_CONFIGURED', message: 'RESEND_API_KEY is not set in environment.' });
+    }
+    const result = await sendTestEmail({ to });
+    if (!result.sent) {
+      return res.status(502).json({ error: 'EMAIL_SEND_FAILED', message: result.error || 'Failed to send test email.' });
+    }
+    return res.json({ success: true, id: result.id, message: `Test email sent to ${to}` });
+  } catch (err) {
+    console.error('Super Admin test email error:', err.message);
+    return res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to send test email.' });
   }
 });
 
