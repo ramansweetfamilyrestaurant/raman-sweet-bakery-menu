@@ -625,7 +625,7 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
         restaurant_id, plan_id, gateway, gateway_subscription_id, gateway_customer_id, status, amount, currency, billing_cycle, trial_start, trial_end, current_period_start, current_period_end, subscription_type
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
     `, [
-      newRestoId, dbPlan.id, 'cashfree', targetSubId || null, cfCustomerId, subStatus, regPayload.plan_price || dbPlan.price, 'INR', regPayload.billing_cycle || 'monthly', trialStartedAt, trialEndsAt, nowISO, expiryDateISO, subType
+      newRestoId, dbPlan.id, 'cashfree', targetSubId || null, cfCustomerId, subStatus, regData.plan_price || dbPlan.price, 'INR', regData.billing_cycle || 'monthly', trialStartedAt, trialEndsAt, nowISO, expiryDateISO, subType
     ]);
 
     let hash = regRecord.password_hash || regData.password_hash;
