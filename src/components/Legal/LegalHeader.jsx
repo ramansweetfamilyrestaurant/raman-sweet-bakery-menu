@@ -93,7 +93,6 @@ export default function LegalHeader({ onOpenLogin, merchantInfo }) {
             <TqSquareBadge size={30} />
           )}
           <TouchQrWordmark darkBg={false} className="km-legal-logo-text" />
-          <span className="km-legal-logo-badge">SaaS</span>
         </div>
 
         <ul className="km-legal-nav-links">

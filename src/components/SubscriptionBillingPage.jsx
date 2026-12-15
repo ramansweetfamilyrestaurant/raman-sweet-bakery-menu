@@ -563,7 +563,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
             <TqSquareBadge size={34} />
           )}
           <span style={{ fontSize: '1.05rem', fontWeight: 900, letterSpacing: '-0.2px' }}>
-            <TouchQrWordmark darkBg={true} /> <span style={{ color: '#DFBA67', fontSize: '0.78rem', fontWeight: 800 }}>SaaS</span>
+            <TouchQrWordmark darkBg={true} />
           </span>
         </div>
         <button

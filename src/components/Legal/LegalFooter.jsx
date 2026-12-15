@@ -87,7 +87,7 @@ export default function LegalFooter({ onOpenLogin, onStartTrial, merchantInfo })
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px', cursor: 'pointer' }} onClick={() => navigateRoute('/')}>
               <TqSquareBadge size={30} />
-              <strong style={{ fontSize: '1.1rem', fontWeight: 900 }}><TouchQrWordmark darkBg={true} /> <span style={{ color: '#D4AF37' }}>SaaS</span></strong>
+              <strong style={{ fontSize: '1.1rem', fontWeight: 900 }}><TouchQrWordmark darkBg={true} /></strong>
             </div>
             <p style={{ fontSize: '0.82rem', color: '#94A3B8', lineHeight: 1.5, margin: 0 }}>
               India’s Premier Smart Digital Menu, Live Kitchen KOT, and Restaurant Management SaaS Platform.

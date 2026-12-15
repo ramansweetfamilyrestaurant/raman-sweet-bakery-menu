@@ -425,7 +425,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
             <TqSquareBadge size={34} />
           )}
           <span style={{ fontSize: '1.2rem', fontWeight: 900, letterSpacing: '-0.3px' }}>
-            <TouchQrWordmark darkBg={true} /> <span style={{ color: '#D4AF37', fontSize: '0.75rem', fontWeight: 800 }}>SaaS</span>
+            <TouchQrWordmark darkBg={true} />
           </span>
         </button>
 
