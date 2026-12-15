@@ -475,7 +475,8 @@ export default function AdminSidebar({
           <button
             type="button"
             title={collapsed ? 'View Live Menu' : undefined}
-            onClick={onReturnToMenu}
+            aria-label="View Live Menu"
+            onClick={() => onReturnToMenu(restaurantInfo?.slug)}
             className="sidebar-nav-item"
             style={{
               display: 'flex',
@@ -503,6 +504,7 @@ export default function AdminSidebar({
         <button
           type="button"
           title={collapsed ? 'Logout' : undefined}
+          aria-label="Logout"
           onClick={onLogout}
           className="sidebar-logout-btn"
           style={{
