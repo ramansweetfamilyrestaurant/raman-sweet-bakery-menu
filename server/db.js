@@ -1299,7 +1299,7 @@ async function createTables(options = {}) {
         expires_at TIMESTAMP NULL,
         is_active INT DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );`
+      );`,
       `ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS assigned_staff_name VARCHAR(100) DEFAULT NULL;`,
       `ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP WITH TIME ZONE DEFAULT NULL;`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS phone VARCHAR(40);`,
