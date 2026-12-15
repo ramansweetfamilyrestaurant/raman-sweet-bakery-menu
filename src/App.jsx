@@ -893,7 +893,7 @@ export default function App() {
           idx === existingIndex
             ? {
               ...item,
-              dish: { id: `combo_${combo.id}`, name: combo.name, image: combo.image },
+              dish: { id: `combo_${combo.id}`, name: combo.name, name_hi: combo.name_hi || '', image: combo.image },
               price: effectivePrice,
               regular_price: regularPrice,
               discount_amount: discountAmount,
@@ -906,7 +906,7 @@ export default function App() {
       }
       return [...prev, {
         key: cartKey,
-        dish: { id: `combo_${combo.id}`, name: combo.name, image: combo.image },
+        dish: { id: `combo_${combo.id}`, name: combo.name, name_hi: combo.name_hi || '', image: combo.image },
         portion: 'Combo',
         price: effectivePrice,
         regular_price: regularPrice,
@@ -948,7 +948,7 @@ export default function App() {
             changed = true;
             next.push({
               ...item,
-              dish: { id: `combo_${freshCombo.id}`, name: freshCombo.name, image: freshCombo.image },
+              dish: { id: `combo_${freshCombo.id}`, name: freshCombo.name, name_hi: freshCombo.name_hi || '', image: freshCombo.image },
               price: effPrice,
               regular_price: regPrice,
               discount_amount: discAmt,
@@ -3308,7 +3308,12 @@ export default function App() {
         return;
       }
 
-      if (errCode === 'invalid_qr' || errMsg.toLowerCase().includes('qr')) {
+      if (errCode === 'store_paused') {
+        setInfo(prev => (prev ? { ...prev, accepting_orders: false } : prev));
+        alert(lang === 'hi'
+          ? 'स्टोर अभी अस्थायी रूप से रोका गया है और नए ऑर्डर स्वीकार नहीं कर रहा है। कृपया स्टाफ से संपर्क करें।'
+          : (errMsg || 'This store is temporarily paused and not accepting new QR orders right now.'));
+      } else if (errCode === 'invalid_qr' || errMsg.toLowerCase().includes('qr')) {
         const spaceAlertName = targetSpaceType === 'room' ? 'room' : targetSpaceType === 'cinema_seat' ? 'seat' : targetSpaceType === 'counter' ? 'counter' : 'table';
         alert(errMsg || `Invalid or unverified QR code. Please scan the official QR code at your ${spaceAlertName}.`);
       } else {
