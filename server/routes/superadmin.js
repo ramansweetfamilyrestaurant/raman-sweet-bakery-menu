@@ -75,7 +75,7 @@ function matchesPlanSubscriber(resto, plan) {
   return false;
 }
 
-function projectTenantSummary(r, sub, countMap, adminMap, planMap, paidSub = null, todayScansMap = {}) {
+function projectTenantSummary(r, sub, countMap, adminMap, planMap, paidSub = null, todayScansMap = {}, orders14dMap = {}) {
   const isSuspended = r.active === false || r.active === 0 || r.active === '0' || r.active === 'false';
   const effectiveSub = (sub && (sub.subscription_type === 'ADMIN_GRANTED' || sub.gateway === 'admin_granted') && sub.status !== 'active' && paidSub && paidSub.status === 'active')
     ? paidSub
@@ -169,7 +169,8 @@ function projectTenantSummary(r, sub, countMap, adminMap, planMap, paidSub = nul
     has_underlying_paid_subscription: hasUnderlyingPaidSub,
     scheduled_plan_key: sub?.scheduled_plan_key || null,
     plan_change_effective_at: sub?.plan_change_effective_at || null,
-    cancellation_reason: sub?.cancellation_reason || null
+    cancellation_reason: sub?.cancellation_reason || null,
+    orders_14d_count: orders14dMap[r.id] || 0
   };
 }
 
@@ -275,19 +276,23 @@ router.get('/restaurants', authenticateToken, requireSuperAdmin, async (req, res
       sqlParams.push(limit, offset);
 
       const todayISTMidnight = `${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())} 00:00:00`;
-      const [restaurants, dishesCount, adminsList, subsList, saasPlans, todayScansRows] = await Promise.all([
+      const fourteenDaysAgoIso = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+      const [restaurants, dishesCount, adminsList, subsList, saasPlans, todayScansRows, orders14dRows] = await Promise.all([
         query(restoSql, sqlParams),
         query('SELECT restaurant_id, COUNT(*) as count FROM dishes GROUP BY restaurant_id'),
         query("SELECT id, restaurant_id, username FROM admins WHERE role = 'restaurant_admin'"),
         query('SELECT * FROM subscriptions ORDER BY id DESC').catch(() => []),
         query('SELECT * FROM saas_plans ORDER BY price ASC').catch(() => []),
-        query('SELECT restaurant_id, COUNT(*) as count FROM qr_scan_events WHERE created_at >= $1 GROUP BY restaurant_id', [todayISTMidnight]).catch(() => [])
+        query('SELECT restaurant_id, COUNT(*) as count FROM qr_scan_events WHERE created_at >= $1 GROUP BY restaurant_id', [todayISTMidnight]).catch(() => []),
+        query('SELECT restaurant_id, COUNT(*) as count FROM orders WHERE created_at >= $1 GROUP BY restaurant_id', [fourteenDaysAgoIso]).catch(() => [])
       ]);
 
       const countMap = {};
       dishesCount.forEach(row => { countMap[row.restaurant_id] = parseInt(row.count || 0, 10); });
       const todayScansMap = {};
       (todayScansRows || []).forEach(row => { todayScansMap[row.restaurant_id] = parseInt(row.count || 0, 10); });
+      const orders14dMap = {};
+      (orders14dRows || []).forEach(row => { orders14dMap[row.restaurant_id] = parseInt(row.count || 0, 10); });
       const adminMap = {};
       adminsList.forEach(a => { adminMap[a.restaurant_id] = a.username; });
       const subsByResto = {};
@@ -300,7 +305,7 @@ router.get('/restaurants', authenticateToken, requireSuperAdmin, async (req, res
 
       const result = restaurants.map(r => {
         const { effectiveSub, paidSub } = resolveTenantSubscriptions(subsByResto[r.id] || [], r);
-        return projectTenantSummary(r, effectiveSub, countMap, adminMap, planMap, paidSub, todayScansMap);
+        return projectTenantSummary(r, effectiveSub, countMap, adminMap, planMap, paidSub, todayScansMap, orders14dMap);
       });
 
       return res.json({
@@ -316,19 +321,23 @@ router.get('/restaurants', authenticateToken, requireSuperAdmin, async (req, res
 
     // Default backward-compatible unpaginated list
     const todayISTMidnight = `${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())} 00:00:00`;
-    const [restaurants, dishesCount, adminsList, subsList, saasPlans, todayScansRows] = await Promise.all([
+    const fourteenDaysAgoIso = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+    const [restaurants, dishesCount, adminsList, subsList, saasPlans, todayScansRows, orders14dRows] = await Promise.all([
       query('SELECT * FROM restaurants ORDER BY id DESC'),
       query('SELECT restaurant_id, COUNT(*) as count FROM dishes GROUP BY restaurant_id'),
       query("SELECT id, restaurant_id, username FROM admins WHERE role = 'restaurant_admin'"),
       query('SELECT * FROM subscriptions ORDER BY id DESC').catch(() => []),
       query('SELECT * FROM saas_plans ORDER BY price ASC').catch(() => []),
-      query('SELECT restaurant_id, COUNT(*) as count FROM qr_scan_events WHERE created_at >= $1 GROUP BY restaurant_id', [todayISTMidnight]).catch(() => [])
+      query('SELECT restaurant_id, COUNT(*) as count FROM qr_scan_events WHERE created_at >= $1 GROUP BY restaurant_id', [todayISTMidnight]).catch(() => []),
+      query('SELECT restaurant_id, COUNT(*) as count FROM orders WHERE created_at >= $1 GROUP BY restaurant_id', [fourteenDaysAgoIso]).catch(() => [])
     ]);
 
     const countMap = {};
     dishesCount.forEach(row => { countMap[row.restaurant_id] = parseInt(row.count || 0, 10); });
     const todayScansMap = {};
     (todayScansRows || []).forEach(row => { todayScansMap[row.restaurant_id] = parseInt(row.count || 0, 10); });
+    const orders14dMap = {};
+    (orders14dRows || []).forEach(row => { orders14dMap[row.restaurant_id] = parseInt(row.count || 0, 10); });
     const adminMap = {};
     adminsList.forEach(a => { adminMap[a.restaurant_id] = a.username; });
     const subsByResto = {};
@@ -341,7 +350,7 @@ router.get('/restaurants', authenticateToken, requireSuperAdmin, async (req, res
 
     const result = restaurants.map(r => {
       const { effectiveSub, paidSub } = resolveTenantSubscriptions(subsByResto[r.id] || [], r);
-      return projectTenantSummary(r, effectiveSub, countMap, adminMap, planMap, paidSub, todayScansMap);
+      return projectTenantSummary(r, effectiveSub, countMap, adminMap, planMap, paidSub, todayScansMap, orders14dMap);
     });
 
     res.json(result);

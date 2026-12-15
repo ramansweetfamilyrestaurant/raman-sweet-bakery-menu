@@ -846,6 +846,12 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     if (filter === 'scheduled') {
       return Boolean(r.scheduled_plan_key) && !isVipTenant(r);
     }
+    if (filter === 'zero_dishes') {
+      return isTenantActiveFlag(r.active) && Number(r.dishes_count || 0) === 0;
+    }
+    if (filter === 'dormant_paid') {
+      return isTenantActiveFlag(r.active) && !isVipTenant(r) && getTenantStatus(r) === 'active' && Number(r.orders_14d_count || 0) === 0;
+    }
     return getTenantStatus(r) === filter;
   };
 
@@ -2077,6 +2083,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                       const autoRenewOffCount = restaurants.filter(r => matchesStatusFilter(r, 'autorenew_off')).length;
                       const expiringCount = restaurants.filter(r => matchesStatusFilter(r, 'expiring')).length;
                       const suspendedAccountsCount = restaurants.filter(r => matchesStatusFilter(r, 'suspended')).length;
+                      const zeroDishesCount = restaurants.filter(r => matchesStatusFilter(r, 'zero_dishes')).length;
+                      const dormantPaidCount = restaurants.filter(r => matchesStatusFilter(r, 'dormant_paid')).length;
 
                       return (
                         <div className="sa-attention-list">
@@ -2192,6 +2200,52 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                               style={{ opacity: suspendedAccountsCount === 0 ? 0.6 : 1 }}
                             >
                               Review
+                            </button>
+                          </div>
+
+                          {/* Row 5: Stuck Onboarding (0 Dishes Added) */}
+                          <div className="sa-attention-row" style={{ opacity: zeroDishesCount === 0 ? 0.75 : 1 }}>
+                            <div className="sa-attention-left">
+                              <div className="sa-attention-icon-box" style={{ background: zeroDishesCount > 0 ? '#FEF3C7' : '#F1F5F9', color: zeroDishesCount > 0 ? '#D97706' : '#64748B' }}>
+                                <Utensils size={14} />
+                              </div>
+                              <div className="sa-attention-info">
+                                <span className="sa-attention-name" style={{ color: zeroDishesCount > 0 ? 'var(--sa-text-main)' : '#64748B' }}>Stuck Onboarding (0 Dishes)</span>
+                                <span className="sa-attention-count" style={{ color: zeroDishesCount > 0 ? '#D97706' : '#94A3B8', fontWeight: zeroDishesCount > 0 ? 800 : 600 }}>
+                                  {zeroDishesCount} shops need menu help
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => { setActiveView('tenants'); setStatusFilter('zero_dishes'); setIndustryFilter('all'); setSearchQuery(''); }}
+                              className="sa-attention-action-btn"
+                              style={{ opacity: zeroDishesCount === 0 ? 0.6 : 1 }}
+                            >
+                              Follow Up
+                            </button>
+                          </div>
+
+                          {/* Row 6: Dormant Paid Shops (0 Orders in 14 Days) */}
+                          <div className="sa-attention-row" style={{ opacity: dormantPaidCount === 0 ? 0.75 : 1 }}>
+                            <div className="sa-attention-left">
+                              <div className="sa-attention-icon-box" style={{ background: dormantPaidCount > 0 ? '#FFF7ED' : '#F1F5F9', color: dormantPaidCount > 0 ? '#EA580C' : '#64748B' }}>
+                                <Activity size={14} />
+                              </div>
+                              <div className="sa-attention-info">
+                                <span className="sa-attention-name" style={{ color: dormantPaidCount > 0 ? 'var(--sa-text-main)' : '#64748B' }}>Dormant Paid (0 Orders / 14d)</span>
+                                <span className="sa-attention-count" style={{ color: dormantPaidCount > 0 ? '#EA580C' : '#94A3B8', fontWeight: dormantPaidCount > 0 ? 800 : 600 }}>
+                                  {dormantPaidCount} churn-risk shops
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => { setActiveView('tenants'); setStatusFilter('dormant_paid'); setIndustryFilter('all'); setSearchQuery(''); }}
+                              className="sa-attention-action-btn"
+                              style={{ opacity: dormantPaidCount === 0 ? 0.6 : 1 }}
+                            >
+                              Prevent Churn
                             </button>
                           </div>
                         </div>
