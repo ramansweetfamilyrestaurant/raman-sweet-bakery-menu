@@ -3570,6 +3570,11 @@ export default function AdminDashboard({
         if (res?.status === 400 || res?.status === 403 || res?.status === 404) {
           disableStreamReconnect = true;
           hasLiveStream = false;
+          if (res?.status === 403) {
+            cancelled = true;
+            if (ordersTimerId) clearTimeout(ordersTimerId);
+            if (serviceReqTimerId) clearTimeout(serviceReqTimerId);
+          }
           return;
         }
         const streamCt = String(res?.headers?.get?.('content-type') || '').toLowerCase();
