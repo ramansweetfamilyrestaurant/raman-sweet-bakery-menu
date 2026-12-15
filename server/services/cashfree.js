@@ -160,12 +160,19 @@ export async function createCashfreeSubscriptionSession({
   const cleanEmail = (customerEmail || `owner_${restaurantId}@touchqr.app`).trim();
 
   // Cashfree enforces subscription_first_charge_time >= next calendar day (+24h)
+  // Also ensure IST hour >= 06:00 so both IST and UTC calendar dates are >= tomorrow (avoids 00:00-05:29 IST UTC-day mismatch).
   const minChargeMs = Date.now() + 25 * 60 * 60 * 1000;
   const parsedTrialMs = trialEndISO ? new Date(trialEndISO).getTime() : NaN;
-  const safeFirstChargeISO = (Number.isFinite(parsedTrialMs) && parsedTrialMs > minChargeMs)
-    ? new Date(parsedTrialMs).toISOString()
-    : new Date(minChargeMs).toISOString();
-  const firstChargeTime = formatISTISO(safeFirstChargeISO);
+  let safeChargeMs = (Number.isFinite(parsedTrialMs) && parsedTrialMs > minChargeMs)
+    ? parsedTrialMs
+    : minChargeMs;
+  const istOffsetMs = 5.5 * 60 * 60 * 1000;
+  const istCheck = new Date(safeChargeMs + istOffsetMs);
+  if (istCheck.getUTCHours() < 6) {
+    istCheck.setUTCHours(6, 0, 0, 0);
+    safeChargeMs = istCheck.getTime() - istOffsetMs;
+  }
+  const firstChargeTime = formatISTISO(new Date(safeChargeMs).toISOString());
   const amount = Number(planPrice) || 999;
   const maxAmount = Math.max(amount * 5, 5000);
 

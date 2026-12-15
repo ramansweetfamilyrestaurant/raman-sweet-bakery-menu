@@ -220,7 +220,20 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
 
   // Dynamic Trial Duration Calculation
   const activeResto = currentResto || restoInfo;
-  const isRenewalRequired = Boolean(activeResto?.mandate_status === 'cancelled' || (!activeResto?.active && activeResto?.subscription_type === 'PAID'));
+  const isTrialEnded = Boolean(
+    activeResto?.billing_required ||
+    String(activeResto?.status || '').toLowerCase() === 'expired' ||
+    (activeResto?.trial_ends_at && new Date(activeResto.trial_ends_at).getTime() <= Date.now())
+  );
+  const isVipEnded = Boolean(
+    activeResto?.subscription_type === 'ADMIN_GRANTED' ||
+    activeResto?.mandate_status === 'revoked'
+  );
+  const isRenewalRequired = Boolean(
+    isTrialEnded ||
+    activeResto?.mandate_status === 'cancelled' ||
+    (!activeResto?.active && activeResto?.subscription_type === 'PAID')
+  );
   const now = new Date();
   
   // Calculate dynamic trial days: from DB trial dates if present, else dynamic trialSettingDays
@@ -563,10 +576,12 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         {isRenewalRequired ? (
           <>
             <h1 style={{ fontSize: '1.45rem', fontWeight: 900, color: '#FFFFFF', margin: '0 0 4px 0', letterSpacing: '-0.3px' }}>
-              🎁 Complimentary VIP Access Has Ended
+              {isVipEnded ? '🎁 Complimentary VIP Access Has Ended' : '⏳ Your Free Trial Has Ended'}
             </h1>
             <p style={{ fontSize: '0.84rem', color: '#A7F3D0', margin: '0 0 14px 0', lineHeight: 1.4 }}>
-              Your complimentary access has been removed. Your restaurant data is safe. Choose a plan below to continue.
+              {isVipEnded
+                ? 'Your complimentary access has been removed. Your restaurant data is safe. Choose a plan below to continue.'
+                : 'Your trial period is complete. Renew your subscription below to unlock your dashboard and live orders.'}
             </p>
             <div style={{
               background: 'rgba(16, 185, 129, 0.12)',
@@ -723,22 +738,33 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               <span style={{ color: '#E2E8F0', fontWeight: 700 }}>₹{monthlyPrice}/month</span>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#86EFAC', fontWeight: 800 }}>
-              <span>Charge Today:</span>
-              <span>₹0 (FREE TODAY)</span>
-            </div>
+            {!isRenewalRequired ? (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#86EFAC', fontWeight: 800 }}>
+                  <span>Charge Today:</span>
+                  <span>₹0 (FREE TODAY)</span>
+                </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#94A3B8' }}>
-              <span>Free Trial Period:</span>
-              <span style={{ color: '#86EFAC', fontWeight: 800 }}>{calcDays} Days (Until {formatDate(trialEnd)})</span>
-            </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#94A3B8' }}>
+                  <span>Free Trial Period:</span>
+                  <span style={{ color: '#86EFAC', fontWeight: 800 }}>{calcDays} Days (Until {formatDate(trialEnd)})</span>
+                </div>
 
-            <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
-              <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Monthly Charge After Trial:</span>
-              <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
-                ₹{monthlyPrice}/month
-              </span>
-            </div>
+                <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
+                  <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Monthly Charge After Trial:</span>
+                  <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
+                    ₹{monthlyPrice}/month
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
+                <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Plan Renewal Rate:</span>
+                <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
+                  ₹{monthlyPrice}/month
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Clear Visual Payment Timeline */}
@@ -934,7 +960,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               }}
             >
               <ShieldCheck size={20} />
-              <span>{authorizing ? 'Opening Cashfree...' : isRenewalRequired ? '🚀 Choose Plan & Continue' : `🚀 Authorize UPI AutoPay & Activate ${calcDays}-Day Trial`}</span>
+              <span>{authorizing ? 'Opening Cashfree...' : isRenewalRequired ? '🚀 Renew Plan & Continue' : `🚀 Authorize UPI AutoPay & Activate ${calcDays}-Day Trial`}</span>
             </button>
           </div>
         )}
