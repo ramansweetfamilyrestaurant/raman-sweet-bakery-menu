@@ -912,9 +912,22 @@ await test('Catalog audit details sanitize passwords, tokens, QR secrets and cre
   }
 });
 
-await test('admin.js routes trace catalog mutations with logAudit and enforce tenant isolation', () => {
+function readAdminRoutesBundle() {
   const adminRoutesPath = path.join(rootDir, 'server/routes/admin.js');
-  const content = fs.readFileSync(adminRoutesPath, 'utf8');
+  let combined = fs.readFileSync(adminRoutesPath, 'utf8');
+  const subDir = path.join(rootDir, 'server/routes/admin');
+  if (fs.existsSync(subDir)) {
+    for (const file of fs.readdirSync(subDir).sort()) {
+      if (file.endsWith('.js')) {
+        combined += '\n' + fs.readFileSync(path.join(subDir, file), 'utf8');
+      }
+    }
+  }
+  return combined;
+}
+
+await test('admin.js routes trace catalog mutations with logAudit and enforce tenant isolation', () => {
+  const content = readAdminRoutesBundle();
 
   // Verify all 13 audit actions are wired in admin.js
   for (const act of CATALOG_AUDIT_EVENTS) {
@@ -1072,8 +1085,7 @@ await test('Step 5B audit details enforce zero-logging of passwords, tokens, has
 });
 
 await test('admin.js routes trace Step 5B security, QR, settings and login events', () => {
-  const adminRoutesPath = path.join(rootDir, 'server/routes/admin.js');
-  const content = fs.readFileSync(adminRoutesPath, 'utf8');
+  const content = readAdminRoutesBundle();
 
   for (const act of STEP_5B_EVENTS) {
     assert.ok(content.includes(act), `admin.js must wire audit event '${act}'`);

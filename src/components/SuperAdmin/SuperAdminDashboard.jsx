@@ -131,6 +131,9 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   const [showNewPass, setShowNewPass] = useState(false);
   const [showConfPass, setShowConfPass] = useState(false);
   const [showSecretKey, setShowSecretKey] = useState(false);
+  const [testEmailTo, setTestEmailTo] = useState('');
+  const [testEmailSending, setTestEmailSending] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState(null);
 
   // Security Credentials Modal State
   const [showSecurityModal, setShowSecurityModal] = useState(false);
@@ -3581,6 +3584,95 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                       >
                         {keysSaving ? 'Saving Support Channels...' : '💾 Save Support Channels'}
                       </button>
+
+                      {/* 1-Click Test Email Verification (Resend / DNS Check) */}
+                      <div
+                        style={{
+                          marginTop: '12px',
+                          padding: '18px',
+                          borderRadius: '12px',
+                          border: '1px solid var(--sa-border, #E2E8F0)',
+                          background: 'var(--sa-surface-subtle, #F8FAFC)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '12px'
+                        }}
+                      >
+                        <div>
+                          <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 900, color: 'var(--sa-text-main, #0F172A)' }}>
+                            📧 Test Email Delivery (Resend)
+                          </h4>
+                          <p style={{ margin: '4px 0 0 0', fontSize: '0.78rem', color: 'var(--sa-text-muted, #64748B)' }}>
+                            Verify that RESEND_API_KEY and DNS records are working by sending a quick test email.
+                          </p>
+                        </div>
+
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+                          <input
+                            type="email"
+                            placeholder={paymentKeys.support_email || 'you@domain.com'}
+                            value={testEmailTo}
+                            onChange={(e) => setTestEmailTo(e.target.value)}
+                            className="sa-settings-input"
+                            style={{ flex: '1 1 240px', margin: 0 }}
+                          />
+                          <button
+                            type="button"
+                            disabled={testEmailSending}
+                            onClick={async () => {
+                              const recipient = (testEmailTo || paymentKeys.support_email || '').trim();
+                              if (!recipient || !recipient.includes('@')) {
+                                setTestEmailResult({ ok: false, text: 'Please enter a valid recipient email address.' });
+                                return;
+                              }
+                              setTestEmailSending(true);
+                              setTestEmailResult(null);
+                              try {
+                                const res = await fetch('/api/superadmin/email/test', {
+                                  method: 'POST',
+                                  headers: {
+                                    'Content-Type': 'application/json',
+                                    Authorization: `Bearer ${token}`
+                                  },
+                                  body: JSON.stringify({ to: recipient })
+                                });
+                                const data = await res.json().catch(() => ({}));
+                                if (res.ok && data.success) {
+                                  setTestEmailResult({ ok: true, text: `✅ ${data.message || `Test email sent to ${recipient}`}` });
+                                } else if (data.error === 'EMAIL_NOT_CONFIGURED') {
+                                  setTestEmailResult({ ok: false, text: '⚠️ RESEND_API_KEY is not configured in server environment yet.' });
+                                } else {
+                                  setTestEmailResult({ ok: false, text: `⚠️ ${data.message || data.error || 'Failed to send test email.'}` });
+                                }
+                              } catch {
+                                setTestEmailResult({ ok: false, text: '⚠️ Network error while sending test email.' });
+                              } finally {
+                                setTestEmailSending(false);
+                              }
+                            }}
+                            className="sa-btn sa-btn-primary"
+                            style={{ padding: '10px 18px', fontWeight: 800, whiteSpace: 'nowrap' }}
+                          >
+                            {testEmailSending ? 'Sending...' : '📤 Send Test Email'}
+                          </button>
+                        </div>
+
+                        {testEmailResult && (
+                          <div
+                            style={{
+                              padding: '10px 12px',
+                              borderRadius: '8px',
+                              fontSize: '0.8rem',
+                              fontWeight: 700,
+                              background: testEmailResult.ok ? 'rgba(22, 163, 74, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+                              color: testEmailResult.ok ? '#15803D' : '#B91C1C',
+                              border: `1px solid ${testEmailResult.ok ? 'rgba(22, 163, 74, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`
+                            }}
+                          >
+                            {testEmailResult.text}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
 
