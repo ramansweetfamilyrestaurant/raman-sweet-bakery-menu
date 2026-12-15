@@ -37,7 +37,11 @@ export default function CouponsView({ token }) {
   };
 
   useEffect(() => {
-    if (authToken) fetchCoupons();
+    if (authToken) {
+      fetchCoupons();
+    } else {
+      setLoading(false);
+    }
   }, [authToken]);
 
   const handleCreate = async (e) => {

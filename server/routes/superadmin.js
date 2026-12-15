@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { query, runAutoDataSummarization, logAudit, saveR2ImageToDb, saveImageToDb, purgeLocalR2DiskCache, withTransaction, getDbType } from '../db.js';
+import { query, runAutoDataSummarization, logAudit, saveR2ImageToDb, saveImageToDb, purgeLocalR2DiskCache, withTransaction, getDbType, ensureSaasCouponsTable } from '../db.js';
 import { authenticateToken, clearSubStatusCache } from '../middleware/auth.js';
 import { clearRestoResolveCache, clearMenuBundleCache } from './api.js';
 import { fetchBoundedExternalImageBuffer } from './admin.js';
@@ -3714,37 +3714,6 @@ router.post('/email/test', authenticateToken, requireSuperAdmin, async (req, res
 });
 
 // ==================== SAAS PROMO COUPONS MANAGEMENT ====================
-let _couponsTableEnsured = false;
-async function ensureSaasCouponsTable() {
-  if (_couponsTableEnsured) return;
-  const isPg = getDbType() === 'postgres';
-  await query(isPg
-    ? `CREATE TABLE IF NOT EXISTS saas_coupons (
-        id SERIAL PRIMARY KEY,
-        code VARCHAR(40) UNIQUE NOT NULL,
-        discount_type VARCHAR(20) NOT NULL DEFAULT 'percent',
-        discount_value NUMERIC(10,2) NOT NULL DEFAULT 0,
-        max_uses INT DEFAULT 0,
-        used_count INT DEFAULT 0,
-        expires_at TIMESTAMP NULL,
-        is_active INT DEFAULT 1,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )`
-    : `CREATE TABLE IF NOT EXISTS saas_coupons (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        code TEXT UNIQUE NOT NULL,
-        discount_type TEXT NOT NULL DEFAULT 'percent',
-        discount_value REAL NOT NULL DEFAULT 0,
-        max_uses INTEGER DEFAULT 0,
-        used_count INTEGER DEFAULT 0,
-        expires_at TEXT,
-        is_active INTEGER DEFAULT 1,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-      )`
-  );
-  _couponsTableEnsured = true;
-}
-
 router.get('/coupons', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
     await ensureSaasCouponsTable();
@@ -3799,6 +3768,7 @@ router.post('/coupons', authenticateToken, requireSuperAdmin, async (req, res) =
 
 router.patch('/coupons/:id/toggle', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
+    await ensureSaasCouponsTable();
     const id = parseInt(req.params.id, 10);
     if (!id || id <= 0) return res.status(400).json({ error: 'Invalid coupon id' });
     const rows = await query('SELECT id, is_active FROM saas_coupons WHERE id = $1', [id]);
@@ -3814,6 +3784,7 @@ router.patch('/coupons/:id/toggle', authenticateToken, requireSuperAdmin, async 
 
 router.delete('/coupons/:id', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
+    await ensureSaasCouponsTable();
     const id = parseInt(req.params.id, 10);
     if (!id || id <= 0) return res.status(400).json({ error: 'Invalid coupon id' });
     await query('DELETE FROM saas_coupons WHERE id = $1', [id]);

@@ -2,7 +2,7 @@ import express from 'express';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { query, withTransaction, getDbType } from '../db.js';
+import { query, withTransaction, getDbType, ensureSaasCouponsTable } from '../db.js';
 import { authenticateToken, requireAdminRole, clearSubStatusCache } from '../middleware/auth.js';
 import { createCashfreeSubscriptionSession, fetchCashfreeSubscriptionStatus, getCashfreeConfig, getCashfreeConfigAsync, verifyCashfreeWebhookSignature, verifyCashfreeWebhookSignatureAsync } from '../services/cashfree.js';
 import { getPhonePeConfigForRestaurant, createPhonePePayment, fetchPhonePeOrderStatus, verifyPhonePeWebhookAuth } from '../services/phonepe.js';
@@ -698,6 +698,7 @@ router.all('/register-return', registrationRateLimiter, async (req, res) => {
 });
 
 async function resolveValidSaasCoupon(rawCode, basePrice) {
+  await ensureSaasCouponsTable();
   const cleanCode = String(rawCode || '').trim().toUpperCase();
   if (!cleanCode) return { error: 'Please enter a coupon code.' };
   const rows = await query('SELECT * FROM saas_coupons WHERE UPPER(code) = $1 LIMIT 1', [cleanCode]);

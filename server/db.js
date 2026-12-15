@@ -3825,4 +3825,35 @@ function configurePgPoolForTesting(mockPool, activeDbType = 'postgres') {
   };
 }
 
-export { initDb, query, logAudit, runAutoDataSummarization, withTransaction, getDbType, closeDbPool, pingDb, resetDbForTesting, getPaymentIndexStatus, isDatabaseInitialized, getRawDb, configurePgPoolForTesting, isDemoSeedPermitted, bootstrapSuperAdminUser, seedData };
+let _saasCouponsEnsured = false;
+async function ensureSaasCouponsTable() {
+  if (_saasCouponsEnsured) return;
+  const isPg = getDbType() === 'postgres';
+  await query(isPg
+    ? `CREATE TABLE IF NOT EXISTS saas_coupons (
+        id SERIAL PRIMARY KEY,
+        code VARCHAR(40) UNIQUE NOT NULL,
+        discount_type VARCHAR(20) NOT NULL DEFAULT 'percent',
+        discount_value NUMERIC(10,2) NOT NULL DEFAULT 0,
+        max_uses INT DEFAULT 0,
+        used_count INT DEFAULT 0,
+        expires_at TIMESTAMP NULL,
+        is_active INT DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )`
+    : `CREATE TABLE IF NOT EXISTS saas_coupons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT UNIQUE NOT NULL,
+        discount_type TEXT NOT NULL DEFAULT 'percent',
+        discount_value REAL NOT NULL DEFAULT 0,
+        max_uses INTEGER DEFAULT 0,
+        used_count INTEGER DEFAULT 0,
+        expires_at TEXT,
+        is_active INTEGER DEFAULT 1,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )`
+  );
+  _saasCouponsEnsured = true;
+}
+
+export { initDb, query, logAudit, runAutoDataSummarization, withTransaction, getDbType, closeDbPool, pingDb, resetDbForTesting, getPaymentIndexStatus, isDatabaseInitialized, getRawDb, configurePgPoolForTesting, isDemoSeedPermitted, bootstrapSuperAdminUser, seedData, ensureSaasCouponsTable };
