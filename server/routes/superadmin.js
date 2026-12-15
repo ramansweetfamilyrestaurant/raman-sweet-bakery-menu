@@ -276,7 +276,7 @@ router.get('/restaurants', authenticateToken, requireSuperAdmin, async (req, res
       sqlParams.push(limit, offset);
 
       const todayISTMidnight = `${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())} 00:00:00`;
-      const fourteenDaysAgoIso = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+      const fourteenDaysAgoIso = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ');
       const [restaurants, dishesCount, adminsList, subsList, saasPlans, todayScansRows, orders14dRows] = await Promise.all([
         query(restoSql, sqlParams),
         query('SELECT restaurant_id, COUNT(*) as count FROM dishes GROUP BY restaurant_id'),
@@ -321,7 +321,7 @@ router.get('/restaurants', authenticateToken, requireSuperAdmin, async (req, res
 
     // Default backward-compatible unpaginated list
     const todayISTMidnight = `${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())} 00:00:00`;
-    const fourteenDaysAgoIso = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+    const fourteenDaysAgoIso = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ');
     const [restaurants, dishesCount, adminsList, subsList, saasPlans, todayScansRows, orders14dRows] = await Promise.all([
       query('SELECT * FROM restaurants ORDER BY id DESC'),
       query('SELECT restaurant_id, COUNT(*) as count FROM dishes GROUP BY restaurant_id'),
