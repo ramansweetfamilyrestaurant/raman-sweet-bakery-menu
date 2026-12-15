@@ -97,8 +97,9 @@ export default function AdminSidebar({
         flexDirection: 'column',
         gap: '16px',
         overflowY: 'auto',
+        overflowX: 'hidden',
         flex: 1,
-        paddingRight: '2px',
+        paddingRight: collapsed ? '0' : '2px',
         zIndex: 2
       }}>
         

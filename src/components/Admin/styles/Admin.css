@@ -175,8 +175,8 @@
 /* POS Viewport Lock Mode for Desktop & Tablet Landscape */
 @media (min-width: 901px) {
   .adm-dashboard-container.pos-active-dashboard {
-    height: 100vh !important;
-    max-height: 100vh !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
     overflow: hidden !important;
   }
   .adm-main-canvas.pos-active-main {
