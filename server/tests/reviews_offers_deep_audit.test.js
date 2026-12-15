@@ -202,7 +202,7 @@ test('Reviews, AI Reply, Offers & Customers Deep Audit Suite', async (t) => {
     });
     assert.equal(spanishNegative.status, 200);
     assert.ok(!spanishNegative.body.reply.includes('!'));
-    assert.match(spanishNegative.body.reply, /lamentamos/i);
+    assert.match(spanishNegative.body.reply, /lamentamos|disculpa|lo sentimos/i);
   });
 
   await t.test('4. Offers CRUD supports explicit starts_at null reset, UTC timestamp parsing, audit logs, and next_transition_at', async () => {

@@ -134,7 +134,7 @@ runTest('AdminHeader portals modal/drawer, wires Ctrl+K search, handles touch/fo
   assert.match(src, /if \(showLogoutConfirm \|\| showMobileDrawer\) return/);
   assert.match(src, /aria-label="Quick navigation search"/);
   assert.match(src, /id: 'notifications'/);
-  assert.match(src, /window\.open\(`\/r\/\$\{restaurantInfo\.slug\}`\s*,\s*'_blank'\s*,\s*'noopener,noreferrer'\)/);
+  assert.match(src, /window\.open\(`\$\{window\.location\.origin\}\/\$\{encodeURIComponent\(restaurantInfo\.slug\)\}`\s*,\s*'_blank'\s*,\s*'noopener,noreferrer'\)/);
   assert.match(src, /document\.addEventListener\('mousedown'\s*,\s*handlePointerDown\)/);
   assert.match(src, /document\.addEventListener\('touchstart'\s*,\s*handlePointerDown\)/);
   assert.match(src, /document\.addEventListener\('focusin'\s*,\s*handleFocusIn\)/);

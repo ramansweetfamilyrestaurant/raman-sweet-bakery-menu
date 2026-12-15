@@ -294,9 +294,9 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
       assert.equal(shrinkData.error, 'active_orders_exist');
     });
 
-    await t.test('5. Table verification mode (QR_ONLY, STAFF_ONLY, GPS_ONLY) & Counter NULL fix on verify-location', async () => {
-      // Counter with counter_ordering_enabled = NULL on Pro plan is valid on verify-location,
-      // while direct Table verify-location on Pro plan is blocked with 403 ordering_disabled
+    await t.test('5. Table verification mode (QR_ONLY, STAFF_ONLY, GPS_ONLY) & Counter opt-in on verify-location', async () => {
+      // Direct Table verify-location on Pro plan (direct_ordering_enabled=0) is blocked with 403 ordering_disabled,
+      // while Counter with counter_ordering_enabled = NULL (strict opt-in) is rejected (400) until explicitly enabled (1 -> 200)
       const proTableQrToken = generateHmacQrToken(`audit-qronly-${ts}`, 'table', '1', 'qronly_secret_0002');
       const proTableVerifyRes = await fetch(`${baseUrl}/api/orders/verify-location`, {
         method: 'POST',
@@ -315,7 +315,7 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
       assert.equal(proTableVerifyData.error, 'ordering_disabled');
 
       const counterQrToken = generateHmacQrToken(`audit-qronly-${ts}`, 'counter', 'COUNTER', 'qronly_secret_0002');
-      const counterVerifyRes = await fetch(`${baseUrl}/api/orders/verify-location`, {
+      const counterBlockedRes = await fetch(`${baseUrl}/api/orders/verify-location`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -327,7 +327,7 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
           longitude: 0
         })
       });
-      assert.equal(counterVerifyRes.status, 200);
+      assert.equal(counterBlockedRes.status, 400);
 
       // QR_ONLY even with GPS coordinates configured issues signed QR presence token (on Enterprise plan with direct ordering)
       const entQrSlug = `audit-qronly-ent-${ts}`;
