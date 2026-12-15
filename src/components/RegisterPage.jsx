@@ -28,6 +28,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
   const [couponChecking, setCouponChecking] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponErr, setCouponErr] = useState('');
+  const [showCouponBox, setShowCouponBox] = useState(false);
 
   useEffect(() => {
     setAppliedCoupon(null);
@@ -500,18 +501,18 @@ export default function RegisterPage({ onRegisterSuccess }) {
         <div style={{
           minWidth: 0,
           boxSizing: 'border-box',
-          background: 'rgba(17, 24, 39, 0.85)',
-          backdropFilter: 'blur(16px)',
-          border: '1.5px solid rgba(255,255,255,0.12)',
-          borderRadius: '24px',
-          padding: '24px 18px',
-          boxShadow: '0 20px 50px rgba(0,0,0,0.6)'
+          background: 'rgba(15, 23, 42, 0.88)',
+          backdropFilter: 'blur(20px)',
+          border: '1px solid rgba(255,255,255,0.12)',
+          borderRadius: '20px',
+          padding: '26px 24px',
+          boxShadow: '0 24px 60px rgba(0,0,0,0.55)'
         }}>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 900, color: '#FFFFFF', margin: '0 0 4px 0', textAlign: 'center' }}>
-            Create Business Account 🚀
+          <h2 style={{ fontSize: '1.3rem', fontWeight: 900, color: '#FFFFFF', margin: '0 0 4px 0', textAlign: 'center', letterSpacing: '-0.01em' }}>
+            Create Business Account
           </h2>
-          <p style={{ fontSize: '0.8rem', color: '#9CA3AF', textAlign: 'center', margin: '0 0 20px 0' }}>
-            Instant setup • {trialDays ? `${trialDays}-day ` : ''}trial · AutoPay mandate · Cancel anytime
+          <p style={{ fontSize: '0.78rem', color: '#94A3B8', textAlign: 'center', margin: '0 0 18px 0' }}>
+            Instant setup · {trialDays ? `${trialDays}-day ` : ''}free trial · Cancel anytime
           </p>
 
           {error && (
@@ -551,95 +552,97 @@ export default function RegisterPage({ onRegisterSuccess }) {
               </div>
             </div>
 
-            {/* Owner Full Name */}
-            <div>
-              <label htmlFor="reg-owner-name" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
-                OWNER FULL NAME *
-              </label>
-              <div style={{ position: 'relative' }}>
-                <User size={16} color="#9CA3AF" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
-                <input
-                  id="reg-owner-name"
-                  type="text"
-                  required
-                  placeholder="e.g. Rahul Sharma"
-                  value={formData.owner_name}
-                  onChange={e => setFormData({ ...formData, owner_name: e.target.value })}
-                  style={{
-                    width: '100%', padding: '11px 12px 11px 38px', borderRadius: '12px',
-                    border: '1px solid rgba(255,255,255,0.15)', background: '#1F2937',
-                    color: '#FFFFFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
-                  }}
-                />
+            {/* Owner Full Name + Mobile/WhatsApp Grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '10px' }}>
+              <div style={{ minWidth: 0 }}>
+                <label htmlFor="reg-owner-name" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
+                  OWNER FULL NAME *
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <User size={15} color="#9CA3AF" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)' }} />
+                  <input
+                    id="reg-owner-name"
+                    type="text"
+                    required
+                    placeholder="e.g. Rahul Sharma"
+                    value={formData.owner_name}
+                    onChange={e => setFormData({ ...formData, owner_name: e.target.value })}
+                    style={{
+                      width: '100%', padding: '10px 10px 10px 34px', borderRadius: '10px',
+                      border: '1px solid rgba(255,255,255,0.14)', background: '#1E293B',
+                      color: '#FFFFFF', fontSize: '0.9rem', outline: 'none', boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ minWidth: 0 }}>
+                <label htmlFor="reg-phone" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
+                  MOBILE / WHATSAPP *
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <Phone size={15} color="#9CA3AF" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)' }} />
+                  <input
+                    id="reg-phone"
+                    type="tel"
+                    required
+                    maxLength={10}
+                    placeholder="10-digit mobile"
+                    value={formData.phone}
+                    onChange={e => setFormData({ ...formData, phone: e.target.value.replace(/[^0-9]/g, '') })}
+                    style={{
+                      width: '100%', padding: '10px 10px 10px 34px', borderRadius: '10px',
+                      border: '1px solid rgba(255,255,255,0.14)', background: '#1E293B',
+                      color: '#FFFFFF', fontSize: '0.9rem', outline: 'none', boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Phone Number */}
-            <div>
-              <label htmlFor="reg-phone" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
-                MOBILE / WHATSAPP NUMBER *
-              </label>
-              <div style={{ position: 'relative' }}>
-                <Phone size={16} color="#9CA3AF" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
-                <input
-                  id="reg-phone"
-                  type="tel"
-                  required
-                  maxLength={10}
-                  placeholder="10-digit mobile (e.g. 9876543210)"
-                  value={formData.phone}
-                  onChange={e => setFormData({ ...formData, phone: e.target.value.replace(/[^0-9]/g, '') })}
-                  style={{
-                    width: '100%', padding: '11px 12px 11px 38px', borderRadius: '12px',
-                    border: '1px solid rgba(255,255,255,0.15)', background: '#1F2937',
-                    color: '#FFFFFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
-                  }}
-                />
+            {/* Email (Optional) + Admin Username Grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '10px' }}>
+              <div style={{ minWidth: 0 }}>
+                <label htmlFor="reg-email" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
+                  EMAIL <span style={{ color: '#94A3B8', fontWeight: 600, fontSize: '0.66rem' }}>(OPT.)</span>
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <Mail size={15} color="#9CA3AF" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)' }} />
+                  <input
+                    id="reg-email"
+                    type="email"
+                    placeholder="owner@example.com"
+                    value={formData.owner_email || ''}
+                    onChange={e => setFormData({ ...formData, owner_email: e.target.value })}
+                    style={{
+                      width: '100%', padding: '10px 10px 10px 34px', borderRadius: '10px',
+                      border: '1px solid rgba(255,255,255,0.14)', background: '#1E293B',
+                      color: '#FFFFFF', fontSize: '0.9rem', outline: 'none', boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
               </div>
-            </div>
 
-            {/* Owner Email Address (Optional) */}
-            <div>
-              <label htmlFor="reg-email" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
-                EMAIL ADDRESS <span style={{ color: '#9CA3AF', fontWeight: 600, fontSize: '0.7rem' }}>(OPTIONAL)</span>
-              </label>
-              <div style={{ position: 'relative' }}>
-                <Mail size={16} color="#9CA3AF" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
-                <input
-                  id="reg-email"
-                  type="email"
-                  placeholder="e.g. owner@example.com"
-                  value={formData.owner_email || ''}
-                  onChange={e => setFormData({ ...formData, owner_email: e.target.value })}
-                  style={{
-                    width: '100%', padding: '11px 12px 11px 38px', borderRadius: '12px',
-                    border: '1px solid rgba(255,255,255,0.15)', background: '#1F2937',
-                    color: '#FFFFFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Owner Username */}
-            <div>
-              <label htmlFor="reg-username" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
-                ADMIN LOGIN USERNAME *
-              </label>
-              <div style={{ position: 'relative' }}>
-                <User size={16} color="#9CA3AF" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
-                <input
-                  id="reg-username"
-                  type="text"
-                  required
-                  placeholder="Choose admin username (e.g. royalsweets)"
-                  value={formData.owner_username}
-                  onChange={e => setFormData({ ...formData, owner_username: e.target.value })}
-                  style={{
-                    width: '100%', padding: '11px 12px 11px 38px', borderRadius: '12px',
-                    border: '1px solid rgba(255,255,255,0.15)', background: '#1F2937',
-                    color: '#FFFFFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
-                  }}
-                />
+              <div style={{ minWidth: 0 }}>
+                <label htmlFor="reg-username" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
+                  ADMIN USERNAME *
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <User size={15} color="#9CA3AF" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)' }} />
+                  <input
+                    id="reg-username"
+                    type="text"
+                    required
+                    placeholder="e.g. royalsweets"
+                    value={formData.owner_username}
+                    onChange={e => setFormData({ ...formData, owner_username: e.target.value })}
+                    style={{
+                      width: '100%', padding: '10px 10px 10px 34px', borderRadius: '10px',
+                      border: '1px solid rgba(255,255,255,0.14)', background: '#1E293B',
+                      color: '#FFFFFF', fontSize: '0.9rem', outline: 'none', boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
               </div>
             </div>
 
@@ -833,57 +836,79 @@ export default function RegisterPage({ onRegisterSuccess }) {
 
             </div>
 
-            {/* Promo Coupon Code Box */}
-            <div style={{
-              background: 'rgba(0,0,0,0.28)',
-              borderRadius: '10px',
-              padding: '10px',
-              border: '1px solid rgba(223,186,103,0.25)'
-            }}>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <input
-                  type="text"
-                  value={couponInput}
-                  onChange={e => { setCouponInput(e.target.value.toUpperCase()); if (couponErr) setCouponErr(''); }}
-                  placeholder="Promo coupon code (optional, e.g. SAVE50)"
-                  disabled={Boolean(appliedCoupon) || couponChecking}
+            {/* Collapsible Promo Coupon Code */}
+            {!showCouponBox && !appliedCoupon ? (
+              <div style={{ textAlign: 'left' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowCouponBox(true)}
                   style={{
-                    flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: '8px',
-                    background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.16)',
-                    color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 700, outline: 'none'
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    color: '#DFBA67',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                    textUnderlineOffset: '3px'
                   }}
-                />
-                {appliedCoupon ? (
-                  <button
-                    type="button"
-                    onClick={() => { setAppliedCoupon(null); setCouponInput(''); setCouponErr(''); }}
-                    style={{ background: 'rgba(239,68,68,0.2)', border: '1px solid #EF4444', color: '#FCA5A5', borderRadius: '8px', padding: '8px 12px', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
-                  >
-                    Remove
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleApplyCoupon}
-                    disabled={couponChecking || !couponInput.trim()}
+                >
+                  🎟️ Have a promo coupon code?
+                </button>
+              </div>
+            ) : (
+              <div style={{
+                background: 'rgba(0,0,0,0.28)',
+                borderRadius: '10px',
+                padding: '9px 10px',
+                border: '1px solid rgba(223,186,103,0.25)'
+              }}>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={e => { setCouponInput(e.target.value.toUpperCase()); if (couponErr) setCouponErr(''); }}
+                    placeholder="Enter coupon code (e.g. SAVE50)"
+                    disabled={Boolean(appliedCoupon) || couponChecking}
                     style={{
-                      background: couponInput.trim() ? '#DFBA67' : 'rgba(255,255,255,0.1)',
-                      border: 'none', color: couponInput.trim() ? '#0A2315' : '#64748B',
-                      borderRadius: '8px', padding: '8px 14px', fontSize: '0.74rem', fontWeight: 900,
-                      cursor: couponChecking || !couponInput.trim() ? 'not-allowed' : 'pointer'
+                      flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: '8px',
+                      background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.16)',
+                      color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 700, outline: 'none'
                     }}
-                  >
-                    {couponChecking ? '...' : 'Apply'}
-                  </button>
+                  />
+                  {appliedCoupon ? (
+                    <button
+                      type="button"
+                      onClick={() => { setAppliedCoupon(null); setCouponInput(''); setCouponErr(''); }}
+                      style={{ background: 'rgba(239,68,68,0.2)', border: '1px solid #EF4444', color: '#FCA5A5', borderRadius: '8px', padding: '8px 12px', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleApplyCoupon}
+                      disabled={couponChecking || !couponInput.trim()}
+                      style={{
+                        background: couponInput.trim() ? '#DFBA67' : 'rgba(255,255,255,0.1)',
+                        border: 'none', color: couponInput.trim() ? '#0A2315' : '#64748B',
+                        borderRadius: '8px', padding: '8px 14px', fontSize: '0.74rem', fontWeight: 900,
+                        cursor: couponChecking || !couponInput.trim() ? 'not-allowed' : 'pointer'
+                      }}
+                    >
+                      {couponChecking ? '...' : 'Apply'}
+                    </button>
+                  )}
+                </div>
+                {couponErr && <div style={{ color: '#FCA5A5', fontSize: '0.72rem', fontWeight: 700, marginTop: '5px' }}>⚠️ {couponErr}</div>}
+                {appliedCoupon && (
+                  <div style={{ color: '#86EFAC', fontSize: '0.72rem', fontWeight: 800, marginTop: '5px' }}>
+                    ✅ Coupon <strong>{appliedCoupon.code}</strong> applied — After trial: ₹{appliedCoupon.final_price}/{billingCycle === 'yearly' ? 'yr' : 'mo'} (Saved ₹{appliedCoupon.discount_amount}!)
+                  </div>
                 )}
               </div>
-              {couponErr && <div style={{ color: '#FCA5A5', fontSize: '0.72rem', fontWeight: 700, marginTop: '5px' }}>⚠️ {couponErr}</div>}
-              {appliedCoupon && (
-                <div style={{ color: '#86EFAC', fontSize: '0.72rem', fontWeight: 800, marginTop: '5px' }}>
-                  ✅ Coupon <strong>{appliedCoupon.code}</strong> applied — After trial: ₹{appliedCoupon.final_price}/{billingCycle === 'yearly' ? 'yr' : 'mo'} (Saved ₹{appliedCoupon.discount_amount}!)
-                </div>
-              )}
-            </div>
+            )}
 
             {/* Terms and Conditions Checkbox */}
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginTop: '2px' }}>
