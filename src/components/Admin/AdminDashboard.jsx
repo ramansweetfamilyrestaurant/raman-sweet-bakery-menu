@@ -349,36 +349,6 @@ export default function AdminDashboard({
       return next;
     });
   }, []);
-  const acceptingOrders = restaurantInfo?.accepting_orders === undefined || restaurantInfo?.accepting_orders === null
-    ? true
-    : (restaurantInfo.accepting_orders !== 0 && restaurantInfo.accepting_orders !== false && restaurantInfo.accepting_orders !== '0' && String(restaurantInfo.accepting_orders).toLowerCase() !== 'false');
-  const handleToggleStoreStatus = useCallback(async () => {
-    if (storeStatusSaving || !token) return;
-    const nextAccepting = !acceptingOrders;
-    setStoreStatusSaving(true);
-    try {
-      const res = await fetch('/api/admin/store-status', {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ accepting_orders: nextAccepting })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.success) {
-        setRestaurantInfo(prev => (prev ? { ...prev, accepting_orders: data.accepting_orders } : prev));
-        setSettingsForm(prev => (prev ? { ...prev, accepting_orders: data.accepting_orders } : prev));
-        setToastMessage(data.accepting_orders ? '✅ Store is now OPEN for QR orders.' : '⏸️ Store PAUSED — new QR orders disabled.');
-      } else {
-        setToastMessage(`⚠️ ${data.message || data.error || 'Could not update store status.'}`);
-      }
-    } catch (_) {
-      setToastMessage('⚠️ Network error while updating store status.');
-    } finally {
-      setStoreStatusSaving(false);
-    }
-  }, [storeStatusSaving, token, acceptingOrders]);
   const [initialSetupDrawer, setInitialSetupDrawer] = useState(null);
   const [activeSubPage, setActiveSubPage] = useState(() => (
     getInitialAdminTabFromUrl() === 'settings' ? getInitialSetupSectionFromUrl() : null
@@ -520,6 +490,38 @@ export default function AdminDashboard({
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showPrinterModal, setShowPrinterModal] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+
+  const acceptingOrders = restaurantInfo?.accepting_orders === undefined || restaurantInfo?.accepting_orders === null
+    ? true
+    : (restaurantInfo.accepting_orders !== 0 && restaurantInfo.accepting_orders !== false && restaurantInfo.accepting_orders !== '0' && String(restaurantInfo.accepting_orders).toLowerCase() !== 'false');
+
+  const handleToggleStoreStatus = useCallback(async () => {
+    if (storeStatusSaving || !token) return;
+    const nextAccepting = !acceptingOrders;
+    setStoreStatusSaving(true);
+    try {
+      const res = await fetch('/api/admin/store-status', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ accepting_orders: nextAccepting })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setRestaurantInfo(prev => (prev ? { ...prev, accepting_orders: data.accepting_orders } : prev));
+        setSettingsForm(prev => (prev ? { ...prev, accepting_orders: data.accepting_orders } : prev));
+        setToastMessage(data.accepting_orders ? '✅ Store is now OPEN for QR orders.' : '⏸️ Store PAUSED — new QR orders disabled.');
+      } else {
+        setToastMessage(`⚠️ ${data.message || data.error || 'Could not update store status.'}`);
+      }
+    } catch (_) {
+      setToastMessage('⚠️ Network error while updating store status.');
+    } finally {
+      setStoreStatusSaving(false);
+    }
+  }, [storeStatusSaving, token, acceptingOrders]);
 
   useEffect(() => {
     if (!showPrinterModal) return;
