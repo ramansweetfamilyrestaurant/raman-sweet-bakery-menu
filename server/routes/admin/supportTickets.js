@@ -312,10 +312,10 @@ router.post('/support/tickets/:id/reply', authenticateToken, supportTicketReplyR
 router.get('/push/vapid-public-key', authenticateToken, async (req, res) => {
   try {
     const publicKey = await getVapidPublicKey();
-    res.json({ publicKey });
+    return res.json({ publicKey: publicKey || null, configured: Boolean(publicKey) });
   } catch (err) {
     console.error('Get VAPID public key error:', err.message);
-    res.status(500).json({ error: 'Failed to load push public key' });
+    return res.json({ publicKey: null, configured: false });
   }
 });
 
