@@ -1,5 +1,5 @@
 import express from 'express';
-import { sendNewTicketAlertEmail } from '../services/emailService.js';
+import { sendPasswordResetEmail, isEmailConfigured } from '../services/emailService.js';
 import hotelStaffRouter from './admin/hotelStaff.js';
 import waitersRouter from './admin/waiters.js';
 import cinemaRunnersRouter from './admin/cinemaRunners.js';
@@ -628,12 +628,99 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
   }
 });
 
-// POST /api/admin/forgot-password - Unauthenticated password reset disabled for production security
-router.post('/forgot-password', async (req, res) => {
-  return res.status(410).json({
-    error: 'PASSWORD_RESET_DISABLED',
-    message: 'Direct password reset via this endpoint is disabled for account security. Please contact Super Admin support via WhatsApp or email to request account recovery.'
-  });
+// POST /api/admin/forgot-password - Secure SHA-256 hashed, single-use, 15-min email reset link (non-enumerating)
+router.post('/forgot-password', adminLoginRateLimiter, async (req, res) => {
+  try {
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'INVALID_EMAIL', message: 'Please enter a valid registered email address.' });
+    }
+    if (!isEmailConfigured()) {
+      return res.status(503).json({
+        error: 'EMAIL_NOT_CONFIGURED',
+        message: 'Email reset is not active yet. Please contact Super Admin support on WhatsApp to reset your password.'
+      });
+    }
+
+    const genericMsg = 'If an account matches that email, a password reset link has been sent (valid for 15 minutes).';
+    const rRows = await query(
+      `SELECT a.id AS admin_id, a.restaurant_id, r.name, r.slug, r.owner_email
+       FROM restaurants r
+       JOIN admins a ON a.restaurant_id = r.id
+       WHERE LOWER(r.owner_email) = LOWER($1) AND a.role = 'restaurant_admin'
+       LIMIT 1`,
+      [cleanEmail]
+    );
+    const match = rRows?.[0];
+    if (!match) {
+      return res.json({ success: true, message: genericMsg });
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const expiresAtIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+    await query(
+      'DELETE FROM password_reset_tokens WHERE admin_id = $1 AND used_at IS NULL',
+      [match.admin_id]
+    ).catch(() => {});
+    await query(
+      `INSERT INTO password_reset_tokens (admin_id, restaurant_id, token_hash, expires_at)
+       VALUES ($1, $2, $3, $4)`,
+      [match.admin_id, match.restaurant_id, tokenHash, expiresAtIso]
+    );
+
+    const appBase = String(process.env.APP_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const resetUrl = `${appBase}/${encodeURIComponent(match.slug)}/admin/login?reset_token=${rawToken}`;
+    sendPasswordResetEmail({
+      to: match.owner_email,
+      businessName: match.name,
+      resetUrl
+    }).catch((err) => console.warn('[EMAIL] Password reset send warning:', err?.message || err));
+
+    return res.json({ success: true, message: genericMsg });
+  } catch (err) {
+    console.error('Forgot password error:', err.message);
+    return res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Unable to process password reset request.' });
+  }
+});
+
+// POST /api/admin/reset-password - Consume single-use SHA-256 reset token
+router.post('/reset-password', adminLoginRateLimiter, async (req, res) => {
+  try {
+    const rawToken = String(req.body?.token || '').trim();
+    const newPassword = String(req.body?.new_password || '');
+    if (!rawToken || rawToken.length < 32) {
+      return res.status(400).json({ error: 'INVALID_TOKEN', message: 'Invalid or missing reset token.' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'WEAK_PASSWORD', message: 'Password must be at least 6 characters.' });
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const rows = await query(
+      'SELECT id, admin_id, restaurant_id, expires_at, used_at FROM password_reset_tokens WHERE token_hash = $1 LIMIT 1',
+      [tokenHash]
+    );
+    const rec = rows?.[0];
+    if (!rec || rec.used_at) {
+      return res.status(400).json({ error: 'TOKEN_INVALID_OR_USED', message: 'This reset link is invalid or has already been used.' });
+    }
+    const expMs = new Date(rec.expires_at).getTime();
+    if (!Number.isFinite(expMs) || expMs <= Date.now()) {
+      return res.status(400).json({ error: 'TOKEN_EXPIRED', message: 'This reset link has expired. Please request a new one.' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await query('UPDATE admins SET password_hash = $1 WHERE id = $2', [passwordHash, rec.admin_id]);
+    await query('UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = $1', [rec.id]);
+    await logAudit(rec.restaurant_id, 'tenant_admin', 'PASSWORD_RESET_VIA_EMAIL', `Admin password reset via email token (admin_id: ${rec.admin_id})`);
+
+    return res.json({ success: true, message: 'Password updated successfully! You can now sign in with your new password.' });
+  } catch (err) {
+    console.error('Reset password error:', err.message);
+    return res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to reset password.' });
+  }
 });
 
 // =========================================================================

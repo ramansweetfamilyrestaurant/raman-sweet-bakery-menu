@@ -307,3 +307,30 @@ export async function sendNewTicketAlertEmail({ businessName, ticketRef, subject
     `
   });
 }
+
+export async function sendPasswordResetEmail({ to, businessName, resetUrl }) {
+  const safeBiz = escapeHtml(businessName || 'Partner');
+  const safeUrl = escapeHtml(resetUrl || DEFAULT_APP_URL);
+
+  return sendEmail({
+    to,
+    fromOverride: process.env.EMAIL_FROM_SUPPORT || 'TouchQR Support <support@touchqr.in>',
+    subject: 'Reset Your TouchQR Admin Password',
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 540px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
+        <div style="background: #064E3B; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
+          <strong style="font-size: 20px;">Touch<span style="color: #FBBF24;">QR</span></strong>
+          <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Password Reset Request</div>
+        </div>
+        <div style="border: 1px solid #E2E8F0; border-top: none; padding: 22px; border-radius: 0 0 12px 12px;">
+          <p style="margin-top: 0;">Hi <strong>${safeBiz}</strong>,</p>
+          <p>We received a request to reset the Admin password for your TouchQR account. Click the button below to set a new password:</p>
+          <div style="margin: 18px 0;">
+            <a href="${safeUrl}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 11px 20px; border-radius: 8px;">Reset Password →</a>
+          </div>
+          <p style="font-size: 12px; color: #64748B;">This link expires in <strong>15 minutes</strong> and can only be used once. If you didn't request this, you can safely ignore this email.</p>
+        </div>
+      </div>
+    `
+  });
+}

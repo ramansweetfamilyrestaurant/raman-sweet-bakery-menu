@@ -1278,6 +1278,16 @@ async function createTables(options = {}) {
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );`,
       `CREATE INDEX IF NOT EXISTS idx_waiter_staff_resto ON waiter_staff(restaurant_id, is_active);`,
+      `CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id SERIAL PRIMARY KEY,
+        admin_id INT NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+        restaurant_id INT REFERENCES restaurants(id) ON DELETE CASCADE,
+        token_hash VARCHAR(128) NOT NULL UNIQUE,
+        expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        used_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_password_reset_hash ON password_reset_tokens(token_hash);`,
       `ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS assigned_staff_name VARCHAR(100) DEFAULT NULL;`,
       `ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP WITH TIME ZONE DEFAULT NULL;`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS phone VARCHAR(40);`,
@@ -2374,6 +2384,18 @@ async function createTables(options = {}) {
         );
       `);
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_waiter_staff_resto ON waiter_staff(restaurant_id, is_active)");
+      sqliteDb.exec(`
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+          restaurant_id INTEGER REFERENCES restaurants(id) ON DELETE CASCADE,
+          token_hash TEXT NOT NULL UNIQUE,
+          expires_at TEXT NOT NULL,
+          used_at TEXT DEFAULT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_password_reset_hash ON password_reset_tokens(token_hash)");
       try {
         const comboCols = sqliteDb.prepare("PRAGMA table_info(combos)").all();
         if (!comboCols.some(c => c.name === 'name_hi')) sqliteDb.exec("ALTER TABLE combos ADD COLUMN name_hi TEXT DEFAULT ''");

@@ -267,7 +267,7 @@ async function run() {
     }
 
     // ====================================================================
-    // VERIFICATION 4: POST /api/admin/forgot-password remains public 410
+    // VERIFICATION 4: POST /api/admin/forgot-password remains public & strictly validates email
     // ====================================================================
     console.log('\n--- 4. Public Forgot Password Accessibility ---');
 
@@ -277,10 +277,10 @@ async function run() {
       body: JSON.stringify({ username: 'p0_owner' })
     });
     const dataForgot = await resForgot.json();
-    if (resForgot.status === 410 && dataForgot.error === 'PASSWORD_RESET_DISABLED') {
-      record('FORGOT_PASSWORD_410', 'PASS', 'POST /api/admin/forgot-password returned public HTTP 410 PASSWORD_RESET_DISABLED');
+    if (resForgot.status === 400 && dataForgot.error === 'INVALID_EMAIL') {
+      record('FORGOT_PASSWORD_EMAIL_VALIDATION', 'PASS', 'POST /api/admin/forgot-password is public and strictly requires a valid email (400 INVALID_EMAIL)');
     } else {
-      record('FORGOT_PASSWORD_410', 'FAIL', `Expected 410, got ${resForgot.status}: ${JSON.stringify(dataForgot)}`);
+      record('FORGOT_PASSWORD_EMAIL_VALIDATION', 'FAIL', `Expected 400 INVALID_EMAIL, got ${resForgot.status}: ${JSON.stringify(dataForgot)}`);
     }
 
     // ====================================================================

@@ -4,7 +4,8 @@ import { adminLogin } from '../../api/client';
 import { TqSquareBadge, TouchQrWordmark } from '../Common/TouchQrBrandLogo';
 
 export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, targetSlug }) {
-  const [mode, setMode] = useState('login'); // 'login' | 'forgot'
+  const [mode, setMode] = useState('login'); // 'login' | 'forgot' | 'reset'
+  const [resetToken, setResetToken] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -16,6 +17,13 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
   const [supportPhone, setSupportPhone] = useState('919876543210');
 
   useEffect(() => {
+    try {
+      const rt = new URLSearchParams(window.location.search).get('reset_token');
+      if (rt && rt.trim().length >= 32) {
+        setResetToken(rt.trim());
+        setMode('reset');
+      }
+    } catch { }
     fetch('/api/settings')
       .then(res => res.json())
       .then(data => {
@@ -30,11 +38,68 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
     setSuccessMsg('');
 
     if (mode === 'forgot') {
-      const targetIdentifier = username.trim() || 'My Registered Account';
-      const cleanWa = (supportPhone || '919876543210').replace(/[^0-9]/g, '');
-      const msg = `Hello Super Admin, I am requesting password recovery assistance for business: ${restaurantName || targetSlug || 'My Business'}. Registered Username / Mobile: ${targetIdentifier}`;
-      window.open(`https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
-      setSuccessMsg('Opening WhatsApp support for password recovery...');
+      const email = username.trim();
+      if (!email || !email.includes('@')) {
+        setError('Please enter your registered email address.');
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await fetch('/api/admin/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setError(data?.message || 'Unable to send reset link. You can use WhatsApp support below.');
+          return;
+        }
+        setSuccessMsg(data?.message || 'If an account matches that email, a reset link has been sent (valid for 15 minutes).');
+      } catch {
+        setError('Network error. Please try again or contact WhatsApp support.');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    if (mode === 'reset') {
+      if (newPassword.length < 6) {
+        setError('Password must be at least 6 characters.');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await fetch('/api/admin/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: resetToken, new_password: newPassword })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setError(data?.message || 'Reset link is invalid or expired.');
+          return;
+        }
+        setSuccessMsg(data?.message || 'Password updated! Please sign in with your new password.');
+        setNewPassword('');
+        setConfirmPassword('');
+        setResetToken('');
+        setMode('login');
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('reset_token');
+          window.history.replaceState({}, '', url.toString());
+        } catch { }
+      } catch {
+        setError('Network error resetting password.');
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
@@ -177,6 +242,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {mode !== 'reset' && (
           <div>
             <label
               htmlFor="admin-username-input"
@@ -190,18 +256,18 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 textTransform: 'uppercase'
               }}
             >
-              {mode === 'forgot' ? 'Username or Registered Phone' : 'BUSINESS ADMIN USERNAME / EMAIL'}
+              {mode === 'forgot' ? 'Registered Owner Email' : 'BUSINESS ADMIN USERNAME / EMAIL'}
             </label>
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
               <User size={18} color="#94A3B8" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
               <input
                 id="admin-username-input"
-                type="text"
+                type={mode === 'forgot' ? 'email' : 'text'}
                 required
-                autoComplete="username"
+                autoComplete={mode === 'forgot' ? 'email' : 'username'}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder={mode === 'forgot' ? 'e.g. admin or 9876543210' : 'Enter admin username or email'}
+                placeholder={mode === 'forgot' ? 'you@yourbusiness.com' : 'Enter admin username or email'}
                 style={{
                   width: '100%',
                   height: '46px',
@@ -228,21 +294,69 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
               />
             </div>
           </div>
+          )}
 
-          {mode === 'forgot' ? (
+          {mode === 'reset' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '6px' }}>NEW PASSWORD</label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={e => setNewPassword(e.target.value)}
+                  placeholder="Minimum 6 characters"
+                  required
+                  style={{ width: '100%', padding: '12px 14px', borderRadius: '12px', border: '1.5px solid #CBD5E1', fontSize: '0.92rem', boxSizing: 'border-box', outline: 'none' }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '6px' }}>CONFIRM PASSWORD</label>
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={e => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  required
+                  style={{ width: '100%', padding: '12px 14px', borderRadius: '12px', border: '1.5px solid #CBD5E1', fontSize: '0.92rem', boxSizing: 'border-box', outline: 'none' }}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                style={{ width: '100%', padding: '12px', borderRadius: '12px', border: 'none', background: '#059669', color: '#FFFFFF', fontWeight: 800, fontSize: '0.92rem', cursor: loading ? 'wait' : 'pointer' }}
+              >
+                {loading ? 'Updating...' : 'Save New Password'}
+              </button>
+            </div>
+          ) : mode === 'forgot' ? (
             <div style={{
               background: '#F0FDF4',
               border: '1.5px solid #A7F3D0',
               borderRadius: '14px',
               padding: '16px',
-              textAlign: 'center'
+              textAlign: 'center',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px'
             }}>
-              <div style={{ fontWeight: 800, color: '#065F46', fontSize: '0.92rem', marginBottom: '6px' }}>
-                🔒 Account Recovery Support
-              </div>
-              <p style={{ fontSize: '0.80rem', color: '#047857', lineHeight: 1.5, margin: '0 0 14px 0' }}>
-                For account protection, please contact Super Admin support via WhatsApp with your registered business details to verify and reset your credentials.
-              </p>
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  width: '100%',
+                  padding: '11px 18px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: '#064E3B',
+                  color: '#FFFFFF',
+                  fontWeight: 800,
+                  fontSize: '0.86rem',
+                  cursor: loading ? 'wait' : 'pointer'
+                }}
+              >
+                {loading ? 'Sending...' : '📧 Send Reset Link via Email'}
+              </button>
+              <div style={{ fontSize: '0.72rem', color: '#047857' }}>or contact Super Admin directly:</div>
               <a
                 href={`https://wa.me/${(supportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my business: ' + (restaurantName || targetSlug || ''))}`}
                 target="_blank"
@@ -250,18 +364,18 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   gap: '6px',
-                  padding: '10px 18px',
+                  padding: '9px 16px',
                   borderRadius: '12px',
                   background: '#059669',
                   color: '#FFFFFF',
                   fontWeight: 800,
-                  fontSize: '0.82rem',
-                  textDecoration: 'none',
-                  boxShadow: '0 2px 8px rgba(5, 150, 105, 0.25)'
+                  fontSize: '0.80rem',
+                  textDecoration: 'none'
                 }}
               >
-                💬 Contact Support on WhatsApp
+                💬 WhatsApp Support
               </a>
             </div>
           ) : (
@@ -349,32 +463,6 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 </button>
               </div>
             </div>
-          )}
-
-          {mode === 'forgot' && (
-            <button
-              type="submit"
-              style={{
-                width: '100%',
-                height: '48px',
-                marginTop: '4px',
-                borderRadius: '12px',
-                background: '#059669',
-                color: '#FFFFFF',
-                border: 'none',
-                fontSize: '0.92rem',
-                fontWeight: 900,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 16px rgba(5, 150, 105, 0.25)',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <span>💬 Open WhatsApp to Recover Password</span>
-            </button>
           )}
 
           {mode === 'login' && (
