@@ -228,10 +228,10 @@ async function runTests() {
     );
     record('UI_CODE', 'Payment modal subtitle displays "Session Total: ₹{total} • {rounds} Rounds" for multi-round session', true);
 
-    // 2.4: Verify payment modal preserves single order display
+    // 2.4: Verify payment modal preserves single order display (per-business order_number with id fallback)
     assert.ok(
-      adminDashboardCode.includes('Order {billOrderModal.id} • Total: {currency}{billOrderModal.total_amount}'),
-      'Payment modal must preserve "Order {billOrderModal.id} • Total: {currency}{billOrderModal.total_amount}" for single orders'
+      adminDashboardCode.includes('Order No: {resolveBusinessOrderNumber(billOrderModal) || billOrderModal.id} • Total: {currency}{billOrderModal.total_amount}'),
+      'Payment modal must display "Order No: {resolveBusinessOrderNumber(billOrderModal) || billOrderModal.id} • Total: {currency}{billOrderModal.total_amount}" for single orders'
     );
     record('UI_CODE', 'Payment modal preserves single-order display when not multi-round', true);
 
