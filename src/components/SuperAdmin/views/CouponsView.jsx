@@ -23,10 +23,14 @@ export default function CouponsView({ token }) {
         headers: { Authorization: `Bearer ${authToken}` },
         cache: 'no-store'
       });
-      const data = await res.json();
-      if (Array.isArray(data)) setCoupons(data);
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data)) {
+        setCoupons(data);
+      } else {
+        setMsg(`⚠️ ${(data && (data.error || data.message)) || `Failed to load coupons (HTTP ${res.status}). Restart backend server if newly updated.`}`);
+      }
     } catch {
-      setMsg('⚠️ Failed to load promo coupons.');
+      setMsg('⚠️ Network error loading promo coupons.');
     } finally {
       setLoading(false);
     }
@@ -228,10 +232,15 @@ export default function CouponsView({ token }) {
                     <button
                       type="button"
                       onClick={async () => {
-                        await fetch(`/api/superadmin/coupons/${c.id}/toggle`, {
+                        const res = await fetch(`/api/superadmin/coupons/${c.id}/toggle`, {
                           method: 'PATCH',
                           headers: { Authorization: `Bearer ${authToken}` }
                         });
+                        if (!res.ok) {
+                          const d = await res.json().catch(() => ({}));
+                          setMsg(`⚠️ ${d.error || 'Failed to toggle coupon.'}`);
+                          return;
+                        }
                         fetchCoupons();
                       }}
                       className="sa-btn sa-btn-secondary sa-btn-sm"
@@ -243,10 +252,15 @@ export default function CouponsView({ token }) {
                       type="button"
                       onClick={async () => {
                         if (!window.confirm(`Delete coupon ${c.code}?`)) return;
-                        await fetch(`/api/superadmin/coupons/${c.id}`, {
+                        const res = await fetch(`/api/superadmin/coupons/${c.id}`, {
                           method: 'DELETE',
                           headers: { Authorization: `Bearer ${authToken}` }
                         });
+                        if (!res.ok) {
+                          const d = await res.json().catch(() => ({}));
+                          setMsg(`⚠️ ${d.error || 'Failed to delete coupon.'}`);
+                          return;
+                        }
                         fetchCoupons();
                       }}
                       style={{
