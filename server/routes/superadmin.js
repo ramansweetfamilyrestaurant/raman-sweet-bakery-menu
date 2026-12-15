@@ -3713,5 +3713,76 @@ router.post('/email/test', authenticateToken, requireSuperAdmin, async (req, res
   }
 });
 
+// ==================== SAAS PROMO COUPONS MANAGEMENT ====================
+router.get('/coupons', authenticateToken, requireSuperAdmin, async (req, res) => {
+  try {
+    const rows = await query('SELECT * FROM saas_coupons ORDER BY id DESC');
+    return res.json(rows || []);
+  } catch (err) {
+    console.error('Fetch coupons error:', err.message);
+    return res.status(500).json({ error: 'Failed to fetch coupons' });
+  }
+});
+
+router.post('/coupons', authenticateToken, requireSuperAdmin, async (req, res) => {
+  try {
+    const cleanCode = String(req.body?.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const discountType = String(req.body?.discount_type || 'percent').toLowerCase() === 'flat' ? 'flat' : 'percent';
+    const discountVal = Number(req.body?.discount_value);
+    const maxUses = Math.max(0, parseInt(req.body?.max_uses || 0, 10) || 0);
+    const expiresAtRaw = String(req.body?.expires_at || '').trim();
+    const expiresAt = expiresAtRaw ? new Date(expiresAtRaw).toISOString() : null;
+
+    if (!cleanCode || cleanCode.length < 3 || cleanCode.length > 32) {
+      return res.status(400).json({ error: 'Coupon code must be 3–32 alphanumeric characters.' });
+    }
+    if (!Number.isFinite(discountVal) || discountVal <= 0 || (discountType === 'percent' && discountVal > 95)) {
+      return res.status(400).json({ error: discountType === 'percent' ? 'Percent discount must be between 1 and 95.' : 'Flat discount must be greater than 0.' });
+    }
+
+    const existing = await query('SELECT id FROM saas_coupons WHERE UPPER(code) = $1', [cleanCode]);
+    if (existing && existing.length > 0) {
+      return res.status(409).json({ error: `Coupon '${cleanCode}' already exists.` });
+    }
+
+    const ins = await query(
+      `INSERT INTO saas_coupons (code, discount_type, discount_value, max_uses, expires_at, is_active)
+       VALUES ($1, $2, $3, $4, $5, 1) RETURNING id`,
+      [cleanCode, discountType, discountVal, maxUses, expiresAt]
+    );
+    return res.status(201).json({ success: true, id: ins?.[0]?.id || ins?.lastInsertRowid, code: cleanCode });
+  } catch (err) {
+    console.error('Create coupon error:', err.message);
+    return res.status(500).json({ error: 'Failed to create coupon' });
+  }
+});
+
+router.patch('/coupons/:id/toggle', authenticateToken, requireSuperAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!id || id <= 0) return res.status(400).json({ error: 'Invalid coupon id' });
+    const rows = await query('SELECT id, is_active FROM saas_coupons WHERE id = $1', [id]);
+    if (!rows || rows.length === 0) return res.status(404).json({ error: 'Coupon not found' });
+    const nextActive = Number(rows[0].is_active) === 1 ? 0 : 1;
+    await query('UPDATE saas_coupons SET is_active = $1 WHERE id = $2', [nextActive, id]);
+    return res.json({ success: true, is_active: nextActive });
+  } catch (err) {
+    console.error('Toggle coupon error:', err.message);
+    return res.status(500).json({ error: 'Failed to toggle coupon' });
+  }
+});
+
+router.delete('/coupons/:id', authenticateToken, requireSuperAdmin, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!id || id <= 0) return res.status(400).json({ error: 'Invalid coupon id' });
+    await query('DELETE FROM saas_coupons WHERE id = $1', [id]);
+    return res.json({ success: true });
+  } catch (err) {
+    console.error('Delete coupon error:', err.message);
+    return res.status(500).json({ error: 'Failed to delete coupon' });
+  }
+});
+
 export default router;
 

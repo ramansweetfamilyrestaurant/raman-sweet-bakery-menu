@@ -8,6 +8,10 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [couponChecking, setCouponChecking] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponErr, setCouponErr] = useState('');
   const [livePlans, setLivePlans] = useState([]);
 
   useEffect(() => {
@@ -38,6 +42,37 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
     : (liveDbPlan?.price !== undefined && liveDbPlan?.price !== null
       ? Number(liveDbPlan.price)
       : (planDetails?.price ?? Number(restoInfo?.plan_price) ?? 999));
+  const effectiveCheckoutPrice = appliedCoupon ? Number(appliedCoupon.final_price) : resolvedPlanPrice;
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setCouponChecking(true);
+    setCouponErr('');
+    try {
+      const authToken = propToken || localStorage.getItem('touchqr_admin_token') || localStorage.getItem('adminToken');
+      const res = await fetch('/api/payment/validate-coupon', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+        },
+        body: JSON.stringify({ code, plan_tier: planTier })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.valid) {
+        setAppliedCoupon(data);
+        setCouponInput(data.code);
+      } else {
+        setAppliedCoupon(null);
+        setCouponErr(data.error || 'Invalid coupon code.');
+      }
+    } catch {
+      setCouponErr('Network error checking coupon.');
+    } finally {
+      setCouponChecking(false);
+    }
+  };
 
   const handleSetupSubscription = async () => {
     setLoading(true);
@@ -50,7 +85,7 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
         throw new Error('Admin session token missing. Please log in again.');
       }
 
-      const data = await createCashfreeSubscription(planTier, authToken);
+      const data = await createCashfreeSubscription(planTier, authToken, undefined, appliedCoupon?.code);
 
       if (!data.configured) {
         setErrorMsg('⚠️ Cashfree payment gateway is not configured on the server. Please configure gateway credentials in Super Admin Settings.');
@@ -244,8 +279,65 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
                 Selected Plan Rate:
               </span>
               <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0F172A' }}>
-                {sym}{resolvedPlanPrice} / month
+                {appliedCoupon && (
+                  <span style={{ textDecoration: 'line-through', color: '#94A3B8', fontSize: '0.88rem', marginRight: '6px' }}>
+                    {sym}{resolvedPlanPrice}
+                  </span>
+                )}
+                {sym}{effectiveCheckoutPrice} / month
               </span>
+            </div>
+
+            {/* Promo Coupon Input */}
+            <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed #CBD5E1' }}>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  placeholder="Promo code (e.g. LAUNCH50)"
+                  value={couponInput}
+                  onChange={(e) => {
+                    setCouponInput(e.target.value.toUpperCase());
+                    if (couponErr) setCouponErr('');
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: '7px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #CBD5E1',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    textTransform: 'uppercase'
+                  }}
+                />
+                {appliedCoupon ? (
+                  <button
+                    type="button"
+                    onClick={() => { setAppliedCoupon(null); setCouponInput(''); setCouponErr(''); }}
+                    style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#B91C1C', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={couponChecking || !couponInput.trim()}
+                    onClick={handleApplyCoupon}
+                    style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#0F172A', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 800, cursor: couponChecking ? 'wait' : 'pointer' }}
+                  >
+                    {couponChecking ? '...' : 'Apply'}
+                  </button>
+                )}
+              </div>
+              {appliedCoupon && (
+                <div style={{ marginTop: '6px', fontSize: '0.74rem', fontWeight: 800, color: '#15803D' }}>
+                  🎟️ {appliedCoupon.code} applied — you save {sym}{appliedCoupon.discount_amount}!
+                </div>
+              )}
+              {couponErr && (
+                <div style={{ marginTop: '6px', fontSize: '0.74rem', fontWeight: 700, color: '#DC2626' }}>
+                  {couponErr}
+                </div>
+              )}
             </div>
 
             <div style={{

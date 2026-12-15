@@ -1168,6 +1168,23 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     window.open(waUrl, '_blank', 'noopener,noreferrer');
   };
 
+  const getSmartWhatsAppFollowUpUrl = (r) => {
+    const digits = String(r?.phone || '').replace(/[^0-9]/g, '');
+    if (!digits) return null;
+    const waDigits = digits.length === 10 ? `91${digits}` : digits;
+    const shop = r?.name || 'your shop';
+    const st = getTenantStatus(r);
+    let msg = `Hi! TouchQR support check-in for "${shop}" — let us know if you need any help with your digital menu or QR setup!`;
+    if (Number(r?.dishes_count || 0) === 0) {
+      msg = `Hi! Your TouchQR account for "${shop}" is ready. Would you like quick help uploading your menu items so customers can start scanning?`;
+    } else if (st === 'failed') {
+      msg = `Hi! Your TouchQR subscription payment for "${shop}" is currently pending. Please retry from your Admin -> Billing tab to avoid any menu interruption.`;
+    } else if (!isVipTenant(r) && st === 'active' && Number(r?.orders_10d_count || 0) === 0) {
+      msg = `Hi! We noticed "${shop}" has not received any QR orders in the last 10 days. Need any help setting up table QR standees or kitchen alerts?`;
+    }
+    return `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`;
+  };
+
   const renderDirectorySection = () => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }} onClick={() => setOpenMoreId(null)}>
       {/* 👑 1. DIRECTORY SECTION HEADER */}
@@ -1572,6 +1589,21 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                         >
                           🔍 360°
                         </button>
+                        {(() => {
+                          const waUrl = getSmartWhatsAppFollowUpUrl(r);
+                          return waUrl ? (
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="sa-btn sa-btn-sm"
+                              style={{ padding: '4px 8px', fontSize: '0.72rem', fontWeight: 800, background: '#DCFCE7', color: '#15803D', border: '1px solid #86EFAC', textDecoration: 'none' }}
+                              title="1-Click Smart WhatsApp Follow-Up"
+                            >
+                              💬
+                            </a>
+                          ) : null;
+                        })()}
                         <button
                           type="button"
                           onClick={() => handleImpersonate(r.id, r.name)}
@@ -1802,6 +1834,21 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                   >
                     <Search size={13} /> 360° Profile
                   </button>
+                  {(() => {
+                    const waUrl = getSmartWhatsAppFollowUpUrl(r);
+                    return waUrl ? (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="sa-btn sa-btn-sm"
+                        style={{ fontWeight: 800, fontSize: '0.75rem', padding: '7px 10px', background: '#DCFCE7', color: '#15803D', border: '1px solid #86EFAC', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        title="1-Click Smart WhatsApp Follow-Up"
+                      >
+                        💬 WhatsApp
+                      </a>
+                    ) : null;
+                  })()}
 
                   <button
                     type="button"

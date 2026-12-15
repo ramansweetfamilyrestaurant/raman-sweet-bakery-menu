@@ -697,6 +697,62 @@ router.all('/register-return', registrationRateLimiter, async (req, res) => {
   }
 });
 
+async function resolveValidSaasCoupon(rawCode, basePrice) {
+  const cleanCode = String(rawCode || '').trim().toUpperCase();
+  if (!cleanCode) return { error: 'Please enter a coupon code.' };
+  const rows = await query('SELECT * FROM saas_coupons WHERE UPPER(code) = $1 LIMIT 1', [cleanCode]);
+  const coupon = rows?.[0];
+  if (!coupon || Number(coupon.is_active) === 0 || coupon.is_active === false) {
+    return { error: 'Invalid or inactive coupon code.' };
+  }
+  if (coupon.expires_at && new Date(coupon.expires_at).getTime() <= Date.now()) {
+    return { error: 'This coupon has expired.' };
+  }
+  const maxUses = Number(coupon.max_uses || 0);
+  const usedCount = Number(coupon.used_count || 0);
+  if (maxUses > 0 && usedCount >= maxUses) {
+    return { error: 'This coupon has reached its maximum usage limit.' };
+  }
+  const dVal = Number(coupon.discount_value || 0);
+  const rawDiscount = coupon.discount_type === 'flat'
+    ? dVal
+    : Math.round((Number(basePrice) * dVal) / 100);
+  const discountAmount = Math.max(0, Math.min(Number(basePrice) - 1, Math.round(rawDiscount)));
+  const finalPrice = Math.max(1, Number(basePrice) - discountAmount);
+  return {
+    coupon,
+    code: coupon.code,
+    discount_type: coupon.discount_type,
+    discount_value: dVal,
+    discount_amount: discountAmount,
+    final_price: finalPrice
+  };
+}
+
+// POST /api/payment/validate-coupon - Preview discounted SaaS plan price before checkout
+router.post('/validate-coupon', authenticateToken, requireAdminRole, async (req, res) => {
+  try {
+    const planKey = String(req.body?.plan_tier || 'pro').trim().toLowerCase();
+    const planRows = await query('SELECT price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
+    const basePrice = Number(planRows?.[0]?.price || 999);
+    const result = await resolveValidSaasCoupon(req.body?.code, basePrice);
+    if (result.error) {
+      return res.status(400).json({ valid: false, error: result.error });
+    }
+    return res.json({
+      valid: true,
+      code: result.code,
+      discount_type: result.discount_type,
+      discount_value: result.discount_value,
+      original_price: basePrice,
+      discount_amount: result.discount_amount,
+      final_price: result.final_price
+    });
+  } catch (err) {
+    return res.status(500).json({ valid: false, error: 'Failed to validate coupon.' });
+  }
+});
+
 // ==========================================
 // 1. CREATE CASHFREE SANDBOX SUBSCRIPTION
 // ==========================================
@@ -707,7 +763,7 @@ const handleCreateSubscription = async (req, res) => {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
 
-    const { plan_tier, return_url } = req.body;
+    const { plan_tier, return_url, coupon_code } = req.body;
     const requestedPlanKey = (plan_tier || 'pro').toLowerCase().trim();
 
     // Fetch Restaurant & existing sub details first to validate vertical & VIP status
@@ -754,6 +810,16 @@ const handleCreateSubscription = async (req, res) => {
     }
 
     const originalPrice = Number(dbPlan.price) || 999;
+    let appliedCoupon = null;
+    let checkoutPrice = originalPrice;
+    if (coupon_code && String(coupon_code).trim()) {
+      const cRes = await resolveValidSaasCoupon(coupon_code, originalPrice);
+      if (cRes.error) {
+        return res.status(400).json({ error: 'INVALID_COUPON', message: cRes.error });
+      }
+      appliedCoupon = cRes;
+      checkoutPrice = cRes.final_price;
+    }
 
     // Validate client-supplied return_url against trusted origins; default to backend callback
     const defaultReturnUrl = `${getAppBaseUrl(req)}/api/payment/subscription-return`;
@@ -776,12 +842,12 @@ const handleCreateSubscription = async (req, res) => {
       ? candidateTrialEnd.toISOString()
       : new Date(nowMs + 5 * 60 * 1000).toISOString();
 
-    // 2. Call Cashfree Sandbox Client Service — planPrice = ORIGINAL FULL PRICE for recurring billing
+    // 2. Call Cashfree Sandbox Client Service
     const cfResult = await createCashfreeSubscriptionSession({
       restaurantId: targetRestoId,
       planKey: dbPlan.key,
       planName: dbPlan.name,
-      planPrice: originalPrice,
+      planPrice: checkoutPrice,
       trialEndISO,
       customerName: resto.name,
       customerPhone: resto.phone,
@@ -805,6 +871,10 @@ const handleCreateSubscription = async (req, res) => {
         error: cfResult.error || 'CASHFREE_CREATION_FAILED',
         message: cfResult.message || 'Failed to create Cashfree Sandbox subscription.'
       });
+    }
+
+    if (appliedCoupon?.coupon?.id) {
+      await query('UPDATE saas_coupons SET used_count = COALESCE(used_count, 0) + 1 WHERE id = $1', [appliedCoupon.coupon.id]).catch(() => {});
     }
 
     // 4. Store/Update Real Gateway Identifiers in Database `subscriptions` Table

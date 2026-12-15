@@ -1289,6 +1289,17 @@ async function createTables(options = {}) {
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );`,
       `CREATE INDEX IF NOT EXISTS idx_password_reset_hash ON password_reset_tokens(token_hash);`,
+      `CREATE TABLE IF NOT EXISTS saas_coupons (
+        id SERIAL PRIMARY KEY,
+        code VARCHAR(40) UNIQUE NOT NULL,
+        discount_type VARCHAR(20) NOT NULL DEFAULT 'percent',
+        discount_value NUMERIC(10,2) NOT NULL DEFAULT 0,
+        max_uses INT DEFAULT 0,
+        used_count INT DEFAULT 0,
+        expires_at TIMESTAMP NULL,
+        is_active INT DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );`
       `ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS assigned_staff_name VARCHAR(100) DEFAULT NULL;`,
       `ALTER TABLE service_requests ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP WITH TIME ZONE DEFAULT NULL;`,
       `ALTER TABLE contact_requests ADD COLUMN IF NOT EXISTS phone VARCHAR(40);`,
@@ -2398,6 +2409,19 @@ async function createTables(options = {}) {
         );
       `);
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_password_reset_hash ON password_reset_tokens(token_hash)");
+    sqliteDb.exec(`
+      CREATE TABLE IF NOT EXISTS saas_coupons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT UNIQUE NOT NULL,
+        discount_type TEXT NOT NULL DEFAULT 'percent',
+        discount_value REAL NOT NULL DEFAULT 0,
+        max_uses INTEGER DEFAULT 0,
+        used_count INTEGER DEFAULT 0,
+        expires_at TEXT,
+        is_active INTEGER DEFAULT 1,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
       try {
         const comboCols = sqliteDb.prepare("PRAGMA table_info(combos)").all();
         if (!comboCols.some(c => c.name === 'name_hi')) sqliteDb.exec("ALTER TABLE combos ADD COLUMN name_hi TEXT DEFAULT ''");
