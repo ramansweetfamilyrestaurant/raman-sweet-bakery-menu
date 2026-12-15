@@ -850,7 +850,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       return isTenantActiveFlag(r.active) && Number(r.dishes_count || 0) === 0;
     }
     if (filter === 'dormant_paid') {
-      return isTenantActiveFlag(r.active) && !isVipTenant(r) && getTenantStatus(r) === 'active' && Number(r.orders_14d_count || 0) === 0;
+      return isTenantActiveFlag(r.active) && !isVipTenant(r) && getTenantStatus(r) === 'active' && Number(r.orders_10d_count || 0) === 0;
     }
     return getTenantStatus(r) === filter;
   };
@@ -2226,14 +2226,14 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                             </button>
                           </div>
 
-                          {/* Row 6: Dormant Paid Shops (0 Orders in 14 Days) */}
+                          {/* Row 6: Dormant Paid Shops (0 Orders in 10 Days) */}
                           <div className="sa-attention-row" style={{ opacity: dormantPaidCount === 0 ? 0.75 : 1 }}>
                             <div className="sa-attention-left">
                               <div className="sa-attention-icon-box" style={{ background: dormantPaidCount > 0 ? '#FFF7ED' : '#F1F5F9', color: dormantPaidCount > 0 ? '#EA580C' : '#64748B' }}>
                                 <Activity size={14} />
                               </div>
                               <div className="sa-attention-info">
-                                <span className="sa-attention-name" style={{ color: dormantPaidCount > 0 ? 'var(--sa-text-main)' : '#64748B' }}>Dormant Paid (0 Orders / 14d)</span>
+                                <span className="sa-attention-name" style={{ color: dormantPaidCount > 0 ? 'var(--sa-text-main)' : '#64748B' }}>Dormant Paid (0 Orders / 10d)</span>
                                 <span className="sa-attention-count" style={{ color: dormantPaidCount > 0 ? '#EA580C' : '#94A3B8', fontWeight: dormantPaidCount > 0 ? 800 : 600 }}>
                                   {dormantPaidCount} churn-risk shops
                                 </span>
