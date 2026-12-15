@@ -831,61 +831,6 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 );
               })()}
 
-              {/* Initial Venue Capacity Inputs */}
-              {formData.business_type === 'cinema_theatre' ? (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '10px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 800, color: '#CBD5E1', marginBottom: '4px' }}>SCREENS (OPT.)</label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="50"
-                      placeholder="e.g. 3"
-                      value={formData.total_screens}
-                      onChange={e => setFormData({ ...formData, total_screens: e.target.value })}
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.16)', color: '#FFFFFF', fontSize: '0.86rem', boxSizing: 'border-box' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 800, color: '#CBD5E1', marginBottom: '4px' }}>TOTAL SEATS (OPT.)</label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="10000"
-                      placeholder="e.g. 300"
-                      value={formData.total_seats}
-                      onChange={e => setFormData({ ...formData, total_seats: e.target.value })}
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.16)', color: '#FFFFFF', fontSize: '0.86rem', boxSizing: 'border-box' }}
-                    />
-                  </div>
-                </div>
-              ) : formData.business_type === 'hotel_resort' ? (
-                <div style={{ marginTop: '10px' }}>
-                  <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 800, color: '#CBD5E1', marginBottom: '4px' }}>NUMBER OF ROOMS (OPTIONAL)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="1000"
-                    placeholder="e.g. 25"
-                    value={formData.total_rooms}
-                    onChange={e => setFormData({ ...formData, total_rooms: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.16)', color: '#FFFFFF', fontSize: '0.86rem', boxSizing: 'border-box' }}
-                  />
-                </div>
-              ) : (
-                <div style={{ marginTop: '10px' }}>
-                  <label style={{ display: 'block', fontSize: '0.70rem', fontWeight: 800, color: '#CBD5E1', marginBottom: '4px' }}>NUMBER OF TABLES (OPTIONAL)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="500"
-                    placeholder="e.g. 12"
-                    value={formData.total_tables}
-                    onChange={e => setFormData({ ...formData, total_tables: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.16)', color: '#FFFFFF', fontSize: '0.86rem', boxSizing: 'border-box' }}
-                  />
-                </div>
-              )}
             </div>
 
             {/* Promo Coupon Code Box */}
