@@ -5513,6 +5513,9 @@ export default function AdminDashboard({
             analyticsEnabled={isAnalyticsEnabled}
             ordersEnabled={isDirectOrderingEnabled}
             capabilities={tenantCaps}
+            acceptingOrders={acceptingOrders}
+            onToggleStoreStatus={handleToggleStoreStatus}
+            storeStatusSaving={storeStatusSaving}
           />
 
           <main className={`adm-main-canvas ${activeTab === 'pos' ? 'pos-active-main' : ''}`}>

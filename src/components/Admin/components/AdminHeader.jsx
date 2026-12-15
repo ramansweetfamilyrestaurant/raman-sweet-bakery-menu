@@ -9,7 +9,7 @@ import {
   X
 } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
-import { DESKTOP_SIDEBAR_ITEMS, MOBILE_DRAWER_ITEMS, isNavItemActive, getLocalizedNavLabel } from '../adminNavigation';
+import { DESKTOP_SIDEBAR_ITEMS, MOBILE_DRAWER_ITEMS, ADMIN_NAV_GROUPS, isNavItemActive, getLocalizedNavLabel, canAccessNavItem } from '../adminNavigation';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
 
 export default function AdminHeader({
@@ -27,12 +27,31 @@ export default function AdminHeader({
   pendingCallsCount = 0,
   analyticsEnabled = true,
   ordersEnabled = true,
-  capabilities = {}
+  capabilities = {},
+  acceptingOrders = true,
+  onToggleStoreStatus,
+  storeStatusSaving = false,
+  userRole = ''
 }) {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [showMobileDrawer, setShowMobileDrawer] = useState(false);
   const [mobileLogoFailed, setMobileLogoFailed] = useState(false);
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine !== false : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
   const searchInputRef = useRef(null);
@@ -337,11 +356,15 @@ export default function AdminHeader({
           )}
         </div>
 
-        {/* Business View Storefront Button */}
+        {/* Business View Storefront Button (New Tab) */}
         <button
+          type="button"
           onClick={() => {
-            if (onReturnToMenu) onReturnToMenu(restaurantInfo?.slug);
-            else if (restaurantInfo?.slug) window.open(`/r/${restaurantInfo.slug}`, '_blank', 'noopener,noreferrer');
+            if (restaurantInfo?.slug && typeof window !== 'undefined') {
+              window.open(`${window.location.origin}/${encodeURIComponent(restaurantInfo.slug)}`, '_blank', 'noopener,noreferrer');
+            } else if (onReturnToMenu) {
+              onReturnToMenu(restaurantInfo?.slug);
+            }
           }}
           style={{
             height: '36px',
@@ -736,8 +759,50 @@ export default function AdminHeader({
                         {restoMobileName}
                       </strong>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                        <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#22C55E' }} />
-                        <span style={{ fontSize: '0.65rem', color: '#22C55E', fontWeight: 700 }}>Online</span>
+                        {isOnline ? (
+                          typeof onToggleStoreStatus === 'function' ? (
+                            <button
+                              type="button"
+                              disabled={storeStatusSaving}
+                              onClick={onToggleStoreStatus}
+                              title={acceptingOrders ? 'Accepting QR orders — tap to pause store' : 'Store paused — tap to resume accepting QR orders'}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '1px 6px',
+                                borderRadius: '999px',
+                                border: acceptingOrders ? '1px solid rgba(34,197,94,0.35)' : '1px solid rgba(245,158,11,0.45)',
+                                background: acceptingOrders ? 'rgba(34,197,94,0.12)' : 'rgba(245,158,11,0.15)',
+                                color: acceptingOrders ? '#4ADE80' : '#FBBF24',
+                                fontSize: '0.64rem',
+                                fontWeight: 800,
+                                cursor: storeStatusSaving ? 'wait' : 'pointer',
+                                lineHeight: 1.3
+                              }}
+                            >
+                              <span style={{
+                                width: '5px',
+                                height: '5px',
+                                borderRadius: '50%',
+                                backgroundColor: acceptingOrders ? '#22C55E' : '#F59E0B'
+                              }} />
+                              {storeStatusSaving ? '...' : (acceptingOrders ? 'Open' : 'Paused')}
+                            </button>
+                          ) : (
+                            <>
+                              <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: acceptingOrders ? '#22C55E' : '#F59E0B' }} />
+                              <span style={{ fontSize: '0.65rem', color: acceptingOrders ? '#22C55E' : '#FBBF24', fontWeight: 700 }}>
+                                {acceptingOrders ? 'Open' : 'Paused'}
+                              </span>
+                            </>
+                          )
+                        ) : (
+                          <>
+                            <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#EF4444' }} />
+                            <span style={{ fontSize: '0.65rem', color: '#F87171', fontWeight: 700 }}>Offline</span>
+                          </>
+                        )}
                         <span style={{ fontSize: '0.62rem', color: '#64748B' }}>•</span>
                         <span style={{
                           fontSize: '0.65rem',
@@ -776,16 +841,36 @@ export default function AdminHeader({
                   </button>
                 </div>
 
-                {/* Navigation Links */}
+                {/* Navigation Links (Grouped) */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  {MOBILE_DRAWER_ITEMS.map(item => {
+                  {ADMIN_NAV_GROUPS.map((grp, grpIdx) => {
+                    const grpItems = MOBILE_DRAWER_ITEMS.filter(
+                      item => item.group === grp.id && canAccessNavItem(item, userRole)
+                    );
+                    if (grpItems.length === 0) return null;
+                    return (
+                      <div key={grp.id} style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: grpIdx > 0 ? '8px' : '0' }}>
+                        <div style={{
+                          fontSize: '0.62rem',
+                          fontWeight: 800,
+                          letterSpacing: '0.08em',
+                          color: '#64748B',
+                          padding: '2px 10px 2px 10px'
+                        }}>
+                          {grp.label}
+                        </div>
+                        {grpItems.map(item => {
                     const Icon = item.icon;
                     const isActive = isNavItemActive(item, activeTab, 'mobileDrawer');
-                    const showBadge = item.hasBadge && pendingOrdersCount > 0;
+                    const isPosLocked = item.id === 'pos' && capabilities?.counter_ordering_enabled === false;
+                    const isOrdersLocked = item.id === 'orders' && ordersEnabled === false;
+                    const isLocked = isPosLocked || isOrdersLocked;
+                    const showBadge = item.hasBadge && !isOrdersLocked && pendingOrdersCount > 0;
 
                     return (
                       <button
                         key={item.id}
+                        type="button"
                         onClick={() => {
                           setShowMobileDrawer(false);
                           if (setActiveTab) setActiveTab(item.id);
@@ -814,7 +899,7 @@ export default function AdminHeader({
                           </span>
                         </div>
 
-                        {item.id === 'pos' && capabilities?.counter_ordering_enabled === false && (
+                        {isLocked && (
                           <span style={{
                             background: 'rgba(239, 68, 68, 0.15)',
                             color: '#F87171',
@@ -854,6 +939,9 @@ export default function AdminHeader({
                           </span>
                         )}
                       </button>
+                    );
+                        })}
+                      </div>
                     );
                   })}
                 </div>
