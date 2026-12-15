@@ -599,7 +599,7 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
       regData.name, cleanSlug, regData.tagline || '100% Fresh & Authentic Food',
       '/images/default-logo.webp',
       regData.phone, regData.address || '', '8:00 AM - 10:30 PM',
-      dbPlan.key, dbPlan.price, expiryDateISO, trialStartedAt, trialEndsAt, regData.whatsapp_number || regData.phone, regData.theme_color || 'gold',
+      dbPlan.key, regData.plan_price || dbPlan.price, expiryDateISO, trialStartedAt, trialEndsAt, regData.whatsapp_number || regData.phone, regData.theme_color || 'gold',
       effectiveBiz,
       regCategory,
       regCategory,
