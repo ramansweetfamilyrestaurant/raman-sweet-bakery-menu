@@ -65,6 +65,15 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   const [pendingMsg, setPendingMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [mandateActive, setMandateActive] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [couponChecking, setCouponChecking] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponErr, setCouponErr] = useState('');
+
+  useEffect(() => {
+    setAppliedCoupon(null);
+    setCouponErr('');
+  }, [planKey]);
 
   // Fetch live DB plans catalog alongside settings
   useEffect(() => {
@@ -326,8 +335,8 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         throw new Error('Admin session token missing. Please register or log in again.');
       }
 
-      console.log('[Cashfree Checkout] Initiating subscription for plan_tier:', planKey);
-      const subRes = await createCashfreeSubscription(planKey, authToken);
+      console.log('[Cashfree Checkout] Initiating subscription for plan_tier:', planKey, appliedCoupon ? `coupon: ${appliedCoupon.code}` : '');
+      const subRes = await createCashfreeSubscription(planKey, authToken, undefined, appliedCoupon ? appliedCoupon.code : undefined);
 
       if (!subRes || subRes.success === false || (!subRes.subscription_id && !subRes.payment_session_id)) {
         throw new Error(subRes?.error || subRes?.message || 'Failed to generate Cashfree subscription session');
@@ -464,7 +473,38 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
     || visiblePlans[0]
     || SAAS_PLANS.pro;
   const monthlyPrice = Number(currentPlan.price ?? 999);
+  const effectiveMonthlyPrice = appliedCoupon ? Number(appliedCoupon.final_price) : monthlyPrice;
   const planFeatureStrings = useMemo(() => resolveFeatureStrings(currentPlan), [currentPlan]);
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setCouponChecking(true);
+    setCouponErr('');
+    try {
+      const authToken = token || localStorage.getItem('touchqr_admin_token') || localStorage.getItem('adminToken');
+      const res = await fetch('/api/payment/validate-coupon', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+        },
+        body: JSON.stringify({ code, plan_tier: planKey })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.valid) {
+        setAppliedCoupon(data);
+        setCouponInput(data.code);
+      } else {
+        setAppliedCoupon(null);
+        setCouponErr(data.error || 'Invalid coupon code.');
+      }
+    } catch {
+      setCouponErr('Network error checking coupon.');
+    } finally {
+      setCouponChecking(false);
+    }
+  };
   const hasVipFlags = Boolean(
     activeResto?.subscription_type === 'ADMIN_GRANTED' ||
     activeResto?.mandate_status === 'admin_granted' ||
@@ -733,6 +773,86 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
             ))}
           </div>
 
+          {/* Promo Coupon Box */}
+          {!isVipStillValid && !mandateActive && (
+            <div style={{
+              background: 'rgba(0,0,0,0.35)',
+              borderRadius: '12px',
+              padding: '10px 12px',
+              border: '1px solid rgba(223,186,103,0.25)',
+              marginBottom: '12px'
+            }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  value={couponInput}
+                  onChange={e => { setCouponInput(e.target.value.toUpperCase()); if (couponErr) setCouponErr(''); }}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleApplyCoupon(); } }}
+                  placeholder="Promo coupon code (e.g. SAVE50)"
+                  disabled={Boolean(appliedCoupon) || couponChecking}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    background: 'rgba(255,255,255,0.06)',
+                    border: '1px solid rgba(255,255,255,0.15)',
+                    borderRadius: '8px',
+                    padding: '8px 10px',
+                    color: '#FFFFFF',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    outline: 'none'
+                  }}
+                />
+                {appliedCoupon ? (
+                  <button
+                    type="button"
+                    onClick={() => { setAppliedCoupon(null); setCouponInput(''); setCouponErr(''); }}
+                    style={{
+                      background: 'rgba(239,68,68,0.2)',
+                      border: '1px solid #EF4444',
+                      color: '#FCA5A5',
+                      borderRadius: '8px',
+                      padding: '8px 12px',
+                      fontSize: '0.75rem',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleApplyCoupon}
+                    disabled={couponChecking || !couponInput.trim()}
+                    style={{
+                      background: couponInput.trim() ? '#DFBA67' : 'rgba(255,255,255,0.1)',
+                      border: 'none',
+                      color: couponInput.trim() ? '#0A2315' : '#64748B',
+                      borderRadius: '8px',
+                      padding: '8px 14px',
+                      fontSize: '0.75rem',
+                      fontWeight: 900,
+                      cursor: couponChecking || !couponInput.trim() ? 'not-allowed' : 'pointer'
+                    }}
+                  >
+                    {couponChecking ? '...' : 'Apply'}
+                  </button>
+                )}
+              </div>
+              {couponErr && (
+                <div style={{ color: '#FCA5A5', fontSize: '0.72rem', fontWeight: 700, marginTop: '6px' }}>
+                  ⚠️ {couponErr}
+                </div>
+              )}
+              {appliedCoupon && (
+                <div style={{ color: '#86EFAC', fontSize: '0.72rem', fontWeight: 800, marginTop: '6px' }}>
+                  ✅ Coupon <strong>{appliedCoupon.code}</strong> applied — You save ₹{appliedCoupon.discount_amount}/month!
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Consolidated Billing Breakdown Table */}
           <div style={{
             background: 'rgba(0,0,0,0.5)',
@@ -747,8 +867,15 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#94A3B8' }}>
               <span>Monthly Subscription Rate:</span>
-              <span style={{ color: '#E2E8F0', fontWeight: 700 }}>₹{monthlyPrice}/month</span>
+              <span style={{ color: '#E2E8F0', fontWeight: 700, textDecoration: appliedCoupon ? 'line-through' : 'none' }}>₹{monthlyPrice}/month</span>
             </div>
+
+            {appliedCoupon && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#86EFAC', fontWeight: 800 }}>
+                <span>Promo Discount ({appliedCoupon.code}):</span>
+                <span>-₹{appliedCoupon.discount_amount}/month</span>
+              </div>
+            )}
 
             {!isRenewalRequired ? (
               <>
@@ -765,7 +892,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
                 <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
                   <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Monthly Charge After Trial:</span>
                   <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
-                    ₹{monthlyPrice}/month
+                    ₹{effectiveMonthlyPrice}/month
                   </span>
                 </div>
               </>
@@ -773,7 +900,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
                 <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Plan Renewal Rate:</span>
                 <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
-                  ₹{monthlyPrice}/month
+                  ₹{effectiveMonthlyPrice}/month
                 </span>
               </div>
             )}
@@ -793,13 +920,13 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               <>
                 <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 PAYMENT TIMELINE:</div>
                 <div>🎁 <strong style={{ color: '#86EFAC' }}>Today → {formatDate(trialEnd)}</strong> — {calcDays}-Day Free Trial (₹0)</div>
-                <div>💳 <strong style={{ color: '#E2E8F0' }}>{formatDate(trialEnd)} onwards</strong> — ₹{monthlyPrice}/month via UPI AutoPay</div>
+                <div>💳 <strong style={{ color: '#E2E8F0' }}>{formatDate(trialEnd)} onwards</strong> — ₹{effectiveMonthlyPrice}/month via UPI AutoPay</div>
               </>
             ) : (
               <>
                 <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 RENEWAL TIMELINE:</div>
                 <div>⚡ <strong style={{ color: '#86EFAC' }}>Today</strong> — Authorize UPI AutoPay Mandate (₹1 refundable auth)</div>
-                <div>💳 <strong style={{ color: '#E2E8F0' }}>Next Billing Cycle onwards</strong> — ₹{monthlyPrice}/month via UPI AutoPay</div>
+                <div>💳 <strong style={{ color: '#E2E8F0' }}>Next Billing Cycle onwards</strong> — ₹{effectiveMonthlyPrice}/month via UPI AutoPay</div>
               </>
             )}
           </div>
