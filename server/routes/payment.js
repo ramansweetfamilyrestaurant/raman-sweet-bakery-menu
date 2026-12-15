@@ -901,20 +901,21 @@ const handleCreateSubscription = async (req, res) => {
     if (existingSubRows && existingSubRows.length > 0) {
       await query(`
         UPDATE subscriptions 
-        SET gateway_subscription_id = $1, gateway_customer_id = $2, plan_id = $3, amount = $4
-        WHERE id = $5
-      `, [cfResult.subscription_id, cfResult.customer_id, dbPlan.id || 2, checkoutPrice, existingSubRows[0].id]);
+        SET gateway_subscription_id = $1, gateway_customer_id = $2, plan_id = $3, amount = $4, billing_cycle = $5
+        WHERE id = $6
+      `, [cfResult.subscription_id, cfResult.customer_id, dbPlan.id || 2, checkoutPrice, billingCycle, existingSubRows[0].id]);
     } else {
       await query(`
         INSERT INTO subscriptions (
           restaurant_id, plan_id, gateway, gateway_subscription_id, gateway_customer_id, status, amount, currency, billing_cycle, trial_start
-        ) VALUES ($1, $2, 'cashfree', $3, $4, 'pending', $5, 'INR', 'monthly', $6)
+        ) VALUES ($1, $2, 'cashfree', $3, $4, 'pending', $5, 'INR', $6, $7)
       `, [
         targetRestoId,
         dbPlan.id || 2,
         cfResult.subscription_id,
         cfResult.customer_id,
         checkoutPrice,
+        billingCycle,
         nowISO
       ]);
     }
@@ -1635,7 +1636,8 @@ export const handleCashfreeWebhook = async (req, res) => {
             `, [restoId, subDbRecord.id, paymentId, payAmount, paidAtISO]);
 
             const now = new Date();
-            const isYearlySub = expectedPrice > 0 && Number(subDbRecord?.amount || 0) >= expectedPrice * 8;
+            const isYearlySub = String(subDbRecord?.billing_cycle || '').toLowerCase() === 'yearly'
+              || (expectedPrice > 0 && Number(subDbRecord?.amount || 0) >= expectedPrice * 8);
             const periodEnd = isYearlySub
               ? new Date(new Date(now).setFullYear(now.getFullYear() + 1)).toISOString()
               : addCalendarMonth(now);
@@ -1693,7 +1695,8 @@ export const handleCashfreeWebhook = async (req, res) => {
             `, [restoId, subDbRecord.id, paymentId, payAmount || expectedPrice, paidAtISO]);
 
             const now = new Date();
-            const isYearlySub = expectedPrice > 0 && Number(subDbRecord?.amount || 0) >= expectedPrice * 8;
+            const isYearlySub = String(subDbRecord?.billing_cycle || '').toLowerCase() === 'yearly'
+              || (expectedPrice > 0 && Number(subDbRecord?.amount || 0) >= expectedPrice * 8);
             const periodEnd = isYearlySub
               ? new Date(new Date(now).setFullYear(now.getFullYear() + 1)).toISOString()
               : addCalendarMonth(now);
