@@ -2304,6 +2304,45 @@ router.put('/settings', authenticateToken, requireActiveSubscription, handleUpda
 router.post('/settings', authenticateToken, requireActiveSubscription, handleUpdateSettings);
 router.post('/info', authenticateToken, requireActiveSubscription, handleUpdateSettings);
 
+// PATCH /api/admin/store-status - Quick Open / Paused toggle for accepting QR orders
+router.patch('/store-status', authenticateToken, requireActiveSubscription, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    if (!targetId) {
+      return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
+    }
+    const raw = req.body?.accepting_orders;
+    if (raw === undefined || raw === null) {
+      return res.status(400).json({ error: 'accepting_orders boolean is required' });
+    }
+    const isAccepting = isFlagEnabled(raw, true);
+    const dbVal = isAccepting ? 1 : 0;
+
+    await query('UPDATE restaurants SET accepting_orders = $1 WHERE id = $2', [dbVal, targetId]);
+
+    try {
+      const slugRows = await query('SELECT slug FROM restaurants WHERE id = $1', [targetId]);
+      const slug = slugRows?.[0]?.slug;
+      if (slug) {
+        clearRestoResolveCache(slug);
+        clearMenuBundleCache(slug);
+      }
+    } catch (_) { }
+
+    await logAudit(
+      targetId,
+      req.user?.role || 'tenant_admin',
+      'TENANT_SETTINGS_UPDATED',
+      `Store order acceptance set to ${isAccepting ? 'OPEN (Accepting Orders)' : 'PAUSED'}`
+    );
+
+    return res.json({ success: true, accepting_orders: isAccepting });
+  } catch (err) {
+    console.error('Update store-status error:', err);
+    return res.status(500).json({ error: 'Failed to update store status' });
+  }
+});
+
 // PhonePe Settings routes extracted into ./admin/phonepeSettings.js
 router.use('/', phonepeSettingsRouter);
 

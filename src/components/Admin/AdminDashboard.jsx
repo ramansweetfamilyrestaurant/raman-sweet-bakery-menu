@@ -341,6 +341,7 @@ export default function AdminDashboard({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('touchqr_admin_sidebar_collapsed') === '1'; } catch { return false; }
   });
+  const [storeStatusSaving, setStoreStatusSaving] = useState(false);
   const handleToggleSidebar = useCallback(() => {
     setSidebarCollapsed(prev => {
       const next = !prev;
@@ -348,6 +349,32 @@ export default function AdminDashboard({
       return next;
     });
   }, []);
+  const acceptingOrders = restaurantInfo?.accepting_orders === undefined || restaurantInfo?.accepting_orders === null
+    ? true
+    : (restaurantInfo.accepting_orders !== 0 && restaurantInfo.accepting_orders !== false && restaurantInfo.accepting_orders !== '0' && String(restaurantInfo.accepting_orders).toLowerCase() !== 'false');
+  const handleToggleStoreStatus = useCallback(async () => {
+    if (storeStatusSaving || !token) return;
+    const nextAccepting = !acceptingOrders;
+    setStoreStatusSaving(true);
+    try {
+      const res = await fetch('/api/admin/store-status', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ accepting_orders: nextAccepting })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setRestaurantInfo(prev => (prev ? { ...prev, accepting_orders: data.accepting_orders } : prev));
+        setSettingsForm(prev => (prev ? { ...prev, accepting_orders: data.accepting_orders } : prev));
+      }
+    } catch (_) {
+    } finally {
+      setStoreStatusSaving(false);
+    }
+  }, [storeStatusSaving, token, acceptingOrders]);
   const [initialSetupDrawer, setInitialSetupDrawer] = useState(null);
   const [activeSubPage, setActiveSubPage] = useState(() => (
     getInitialAdminTabFromUrl() === 'settings' ? getInitialSetupSectionFromUrl() : null
@@ -5120,6 +5147,9 @@ export default function AdminDashboard({
             ordersEnabled={isDirectOrderingEnabled}
             collapsed={sidebarCollapsed}
             onToggleCollapse={handleToggleSidebar}
+            acceptingOrders={acceptingOrders}
+            onToggleStoreStatus={handleToggleStoreStatus}
+            storeStatusSaving={storeStatusSaving}
           />
         </div>
 

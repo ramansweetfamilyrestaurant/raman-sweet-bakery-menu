@@ -19,9 +19,16 @@ import { getBusinessTerminology } from '../../utils/businessTaxonomy.js';
  * TouchQR Centralized Admin Navigation Configuration
  * Single source of truth for desktop sidebar, mobile drawer, and bottom navigation.
  */
+export const ADMIN_NAV_GROUPS = Object.freeze([
+  { id: 'operations', label: 'OPERATIONS' },
+  { id: 'growth', label: 'MENU & GROWTH' },
+  { id: 'business', label: 'BUSINESS' }
+]);
+
 export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   {
     id: 'home',
+    group: 'operations',
     label: 'Dashboard',
     bottomNavLabel: 'Home',
     icon: Home,
@@ -32,6 +39,7 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   },
   {
     id: 'orders',
+    group: 'operations',
     label: 'Orders',
     bottomNavLabel: 'Orders',
     icon: ShoppingBag,
@@ -43,6 +51,7 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   },
   {
     id: 'pos',
+    group: 'operations',
     label: 'Counter POS',
     bottomNavLabel: 'POS',
     icon: Receipt,
@@ -54,6 +63,7 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   },
   {
     id: 'dishes',
+    group: 'growth',
     label: 'Menu',
     bottomNavLabel: 'Menu',
     icon: Utensils,
@@ -64,6 +74,7 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   },
   {
     id: 'analytics',
+    group: 'growth',
     label: 'Analytics',
     bottomNavLabel: 'Analytics',
     icon: BarChart2,
@@ -74,6 +85,7 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   },
   {
     id: 'customers',
+    group: 'growth',
     label: 'Customers',
     icon: Users,
     showInDesktopSidebar: true,
@@ -84,6 +96,7 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   },
   {
     id: 'offers',
+    group: 'growth',
     label: 'Offers & Deals',
     icon: Tag,
     showInDesktopSidebar: true,
@@ -94,6 +107,7 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   },
   {
     id: 'reviews',
+    group: 'growth',
     label: 'Reviews & Feedback',
     icon: Star,
     showInDesktopSidebar: true,
@@ -104,6 +118,7 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   },
   {
     id: 'qr-generator',
+    group: 'business',
     label: 'QR Standees',
     icon: QrCode,
     showInDesktopSidebar: true,
@@ -113,6 +128,7 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   },
   {
     id: 'billing',
+    group: 'business',
     label: 'Billing',
     icon: CreditCard,
     showInDesktopSidebar: true,
@@ -122,6 +138,7 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   },
   {
     id: 'notifications',
+    group: 'business',
     label: 'Notifications',
     icon: Bell,
     showInDesktopSidebar: false,
@@ -131,6 +148,7 @@ export const ADMIN_NAVIGATION_ITEMS = Object.freeze([
   },
   {
     id: 'settings',
+    group: 'business',
     label: 'Settings',
     bottomNavLabel: 'More',
     icon: Settings,
@@ -153,6 +171,27 @@ export const MOBILE_DRAWER_ITEMS = ADMIN_NAVIGATION_ITEMS.filter(
 export const BOTTOM_NAV_ITEMS = ADMIN_NAVIGATION_ITEMS.filter(
   item => item.showInBottomNav
 );
+
+const CASHIER_ALLOWED_TABS = new Set(['home', 'orders', 'pos', 'dishes']);
+const KDS_ALLOWED_TABS = new Set(['orders']);
+
+/**
+ * Role-aware sidebar access filter (defaults to full access for owner/admin/manager).
+ */
+export function canAccessNavItem(item, userRole = '') {
+  if (!item) return false;
+  const role = String(userRole || '').trim().toLowerCase();
+  if (!role || ['owner', 'admin', 'restaurant_admin', 'tenant_admin', 'superadmin', 'manager'].includes(role)) {
+    return true;
+  }
+  if (role === 'cashier' || role === 'staff') {
+    return CASHIER_ALLOWED_TABS.has(item.id);
+  }
+  if (role === 'kds' || role === 'kds_screen' || role === 'kitchen') {
+    return KDS_ALLOWED_TABS.has(item.id);
+  }
+  return true;
+}
 
 /**
  * Determine whether a navigation item is currently active.

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
-import { DESKTOP_SIDEBAR_ITEMS, isNavItemActive, getLocalizedNavLabel } from '../adminNavigation';
+import { DESKTOP_SIDEBAR_ITEMS, ADMIN_NAV_GROUPS, isNavItemActive, getLocalizedNavLabel, canAccessNavItem } from '../adminNavigation';
 
 export default function AdminSidebar({
   activeTab,
@@ -24,7 +24,11 @@ export default function AdminSidebar({
   capabilities = {},
   ordersEnabled = true,
   collapsed = false,
-  onToggleCollapse
+  onToggleCollapse,
+  acceptingOrders = true,
+  onToggleStoreStatus,
+  storeStatusSaving = false,
+  userRole = ''
 }) {
   const hasTenantIdentity = Boolean(restaurantInfo && (restaurantInfo.business_type || restaurantInfo.service_model || restaurantInfo.id));
   const restoName = restaurantInfo?.name || 'Business Admin';
@@ -161,16 +165,64 @@ export default function AdminSidebar({
                 {restoName}
               </strong>
               <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '3px' }}>
-                <span style={{
-                  width: '6px',
-                  height: '6px',
-                  borderRadius: '50%',
-                  backgroundColor: isOnline ? '#22C55E' : '#EF4444',
-                  boxShadow: isOnline ? '0 0 6px #22C55E' : '0 0 6px #EF4444'
-                }} />
-                <span style={{ fontSize: '0.68rem', color: isOnline ? '#22C55E' : '#F87171', fontWeight: 700 }}>
-                  {isOnline ? 'Online' : 'Offline'}
-                </span>
+                {isOnline ? (
+                  typeof onToggleStoreStatus === 'function' ? (
+                    <button
+                      type="button"
+                      disabled={storeStatusSaving}
+                      onClick={onToggleStoreStatus}
+                      title={acceptingOrders ? 'Accepting QR orders — click to pause store' : 'Store paused — click to resume accepting QR orders'}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '1px 6px',
+                        borderRadius: '999px',
+                        border: acceptingOrders ? '1px solid rgba(34,197,94,0.35)' : '1px solid rgba(245,158,11,0.45)',
+                        background: acceptingOrders ? 'rgba(34,197,94,0.12)' : 'rgba(245,158,11,0.15)',
+                        color: acceptingOrders ? '#4ADE80' : '#FBBF24',
+                        fontSize: '0.66rem',
+                        fontWeight: 800,
+                        cursor: storeStatusSaving ? 'wait' : 'pointer',
+                        lineHeight: 1.3
+                      }}
+                    >
+                      <span style={{
+                        width: '5px',
+                        height: '5px',
+                        borderRadius: '50%',
+                        backgroundColor: acceptingOrders ? '#22C55E' : '#F59E0B'
+                      }} />
+                      {storeStatusSaving ? '...' : (acceptingOrders ? 'Open' : 'Paused')}
+                    </button>
+                  ) : (
+                    <>
+                      <span style={{
+                        width: '6px',
+                        height: '6px',
+                        borderRadius: '50%',
+                        backgroundColor: acceptingOrders ? '#22C55E' : '#F59E0B',
+                        boxShadow: acceptingOrders ? '0 0 6px #22C55E' : '0 0 6px #F59E0B'
+                      }} />
+                      <span style={{ fontSize: '0.68rem', color: acceptingOrders ? '#22C55E' : '#FBBF24', fontWeight: 700 }}>
+                        {acceptingOrders ? 'Open' : 'Paused'}
+                      </span>
+                    </>
+                  )
+                ) : (
+                  <>
+                    <span style={{
+                      width: '6px',
+                      height: '6px',
+                      borderRadius: '50%',
+                      backgroundColor: '#EF4444',
+                      boxShadow: '0 0 6px #EF4444'
+                    }} />
+                    <span style={{ fontSize: '0.68rem', color: '#F87171', fontWeight: 700 }}>
+                      Offline
+                    </span>
+                  </>
+                )}
                 <span style={{ fontSize: '0.65rem', color: '#475569' }}>•</span>
                 <span style={{
                   fontSize: '0.68rem',
@@ -238,9 +290,30 @@ export default function AdminSidebar({
           </button>
         )}
 
-        {/* 3. PRIMARY NAVIGATION LINKS */}
+        {/* 3. PRIMARY NAVIGATION LINKS (GROUPED) */}
         <nav style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-          {DESKTOP_SIDEBAR_ITEMS.map(item => {
+          {ADMIN_NAV_GROUPS.map((grp, grpIdx) => {
+            const grpItems = DESKTOP_SIDEBAR_ITEMS.filter(
+              item => item.group === grp.id && canAccessNavItem(item, userRole)
+            );
+            if (grpItems.length === 0) return null;
+            return (
+              <div key={grp.id} style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: grpIdx > 0 ? '8px' : '0' }}>
+                {!collapsed ? (
+                  <div style={{
+                    fontSize: '0.62rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.08em',
+                    color: '#64748B',
+                    padding: '2px 10px 3px 10px',
+                    userSelect: 'none'
+                  }}>
+                    {grp.label}
+                  </div>
+                ) : grpIdx > 0 ? (
+                  <div style={{ height: '1px', background: 'rgba(255,255,255,0.07)', margin: '2px 6px 4px 6px' }} />
+                ) : null}
+                {grpItems.map(item => {
             const Icon = item.icon;
             const isActive = isNavItemActive(item, activeTab, 'desktop');
 
@@ -389,6 +462,9 @@ export default function AdminSidebar({
                 )}
               </button>
             );
+                })}
+              </div>
+            );
           })}
         </nav>
       </div>
@@ -470,13 +546,19 @@ export default function AdminSidebar({
           )}
         </div>
 
-        {/* View Live Menu */}
-        {typeof onReturnToMenu === 'function' && (
+        {/* View Live Menu (opens in new tab so active orders stay open) */}
+        {(restaurantInfo?.slug || typeof onReturnToMenu === 'function') && (
           <button
             type="button"
-            title={collapsed ? 'View Live Menu' : undefined}
+            title={collapsed ? 'View Live Menu (New Tab)' : undefined}
             aria-label="View Live Menu"
-            onClick={() => onReturnToMenu(restaurantInfo?.slug)}
+            onClick={() => {
+              if (restaurantInfo?.slug && typeof window !== 'undefined') {
+                window.open(`${window.location.origin}/${encodeURIComponent(restaurantInfo.slug)}`, '_blank', 'noopener,noreferrer');
+              } else if (typeof onReturnToMenu === 'function') {
+                onReturnToMenu(restaurantInfo?.slug);
+              }
+            }}
             className="sidebar-nav-item"
             style={{
               display: 'flex',

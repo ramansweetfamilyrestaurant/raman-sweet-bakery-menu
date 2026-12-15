@@ -1307,6 +1307,7 @@ router.get('/menu-bundle', async (req, res) => {
       filters_visibility: filtersVis,
       menu_preferences: menuPrefs,
       currency_symbol: sym,
+      accepting_orders: resto.accepting_orders === undefined || resto.accepting_orders === null ? true : (resto.accepting_orders !== 0 && resto.accepting_orders !== false && resto.accepting_orders !== '0' && String(resto.accepting_orders).toLowerCase() !== 'false'),
       plan_tier: resto.plan_tier || 'pro',
       plan_name: isComplimentary ? (planTierKey === 'enterprise' || planTierKey.endsWith('_enterprise') ? 'Enterprise VIP Access' : (saasP.name ? (saasP.name.includes('VIP') ? saasP.name : `${saasP.name} (VIP Access)`) : (planTierKey.includes('basic') ? 'Basic Plan (VIP Access)' : 'Pro Plan (VIP Access)'))) : (saasP.name || (planTierKey.includes('enterprise') ? 'Enterprise Plan' : planTierKey.includes('basic') ? 'Basic Plan' : 'Pro Plan')),
       plan_price: isComplimentary ? 0 : Number((resto.plan_price !== null && resto.plan_price !== undefined) ? resto.plan_price : (saasP.price ?? (planTierKey === 'enterprise' ? 1999 : planTierKey === 'basic' ? 499 : 999))),
@@ -1577,6 +1578,7 @@ router.get('/info', async (req, res) => {
       latitude: resto.latitude !== undefined && resto.latitude !== null ? Number(resto.latitude) : null,
       longitude: resto.longitude !== undefined && resto.longitude !== null ? Number(resto.longitude) : null,
       order_alarm_enabled: resto.order_alarm_enabled !== undefined && resto.order_alarm_enabled !== null ? Boolean(resto.order_alarm_enabled !== 0 && resto.order_alarm_enabled !== false && resto.order_alarm_enabled !== '0') : true,
+      accepting_orders: resto.accepting_orders === undefined || resto.accepting_orders === null ? true : (resto.accepting_orders !== 0 && resto.accepting_orders !== false && resto.accepting_orders !== '0' && String(resto.accepting_orders).toLowerCase() !== 'false'),
       kds_screen_enabled: resto.kds_screen_enabled !== undefined && resto.kds_screen_enabled !== null ? Number(resto.kds_screen_enabled) : 1,
       printer_mode: resto.printer_mode || 'single',
       printer_paper_width: resto.printer_paper_width || '80mm',
@@ -2981,6 +2983,13 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       return res.status(403).json({
         error: 'restaurant_inactive',
         message: 'This restaurant is currently closed / offline.'
+      });
+    }
+
+    if (resto.accepting_orders === 0 || resto.accepting_orders === false || resto.accepting_orders === '0' || String(resto.accepting_orders || '').toLowerCase() === 'false') {
+      return res.status(403).json({
+        error: 'store_paused',
+        message: 'This store is temporarily paused and not accepting new QR orders right now.'
       });
     }
 

@@ -1090,6 +1090,7 @@ async function createTables(options = {}) {
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS phonepe_webhook_password VARCHAR(255) DEFAULT NULL;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS kds_screen_enabled INT DEFAULT 1;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS order_alarm_enabled INT DEFAULT 1;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS accepting_orders INT DEFAULT 1;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS menu_preferences TEXT DEFAULT NULL;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS owner_name VARCHAR(255);`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS city VARCHAR(100);`,
@@ -2209,6 +2210,7 @@ async function createTables(options = {}) {
       if (!restoCols.some(c => c.name === 'ai_auto_replies')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN ai_auto_replies INTEGER DEFAULT 1");
       if (!restoCols.some(c => c.name === 'ai_require_approval')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN ai_require_approval INTEGER DEFAULT 1");
       if (!restoCols.some(c => c.name === 'order_alarm_enabled')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN order_alarm_enabled INTEGER DEFAULT 1");
+      if (!restoCols.some(c => c.name === 'accepting_orders')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN accepting_orders INTEGER DEFAULT 1");
       if (!restoCols.some(c => c.name === 'menu_preferences')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN menu_preferences TEXT DEFAULT NULL");
 
       sqliteDb.exec(`
