@@ -37,6 +37,8 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   const [livePlans, setLivePlans] = useState([]);
   const verifiedSubRef = useRef(new Set());
   const redirectTimerRef = useRef(null);
+  const hasUserPickedPlanRef = useRef(false);
+  const hasRedirectedRef = useRef(false);
 
   const [logoUrl, setLogoUrl] = useState(() => {
     let cached = '';
@@ -151,9 +153,11 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
     const savedPlan = localStorage.getItem('selected_plan_tier') || sessionStorage.getItem('selected_plan_tier');
     
     // Authoritative Tier Resolution: URL ?plan -> DB activeResto.plan_tier -> localStorage -> fallback 'pro'
-    const targetTier = (urlPlan || activeResto?.plan_tier || savedPlan || 'pro').toLowerCase().trim();
-    if (SAAS_PLANS[targetTier] || livePlans.some(p => String(p.key || '').toLowerCase() === targetTier)) {
-      setPlanKey(targetTier);
+    if (!hasUserPickedPlanRef.current) {
+      const targetTier = (urlPlan || activeResto?.plan_tier || savedPlan || 'pro').toLowerCase().trim();
+      if (SAAS_PLANS[targetTier] || livePlans.some(p => String(p.key || '').toLowerCase() === targetTier)) {
+        setPlanKey(targetTier);
+      }
     }
 
     // Check if mandate is already active in database
@@ -165,9 +169,12 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   // 3. Active 3-second Subscription Status Polling: ONLY redirects when Cashfree AutoPay mandate actually activates!
   useEffect(() => {
     if (mandateActive) {
-      redirectTimerRef.current = setTimeout(() => {
-        if (onProceedToDashboard) onProceedToDashboard();
-      }, 1000);
+      if (!hasRedirectedRef.current) {
+        hasRedirectedRef.current = true;
+        redirectTimerRef.current = setTimeout(() => {
+          if (onProceedToDashboard) onProceedToDashboard();
+        }, 1000);
+      }
       return () => {
         if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
       };
@@ -605,6 +612,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
                 <button
                   key={p.key}
                   onClick={() => {
+                    hasUserPickedPlanRef.current = true;
                     setPlanKey(p.key);
                     localStorage.setItem('selected_plan_tier', p.key);
                   }}
