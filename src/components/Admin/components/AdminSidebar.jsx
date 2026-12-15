@@ -3,7 +3,9 @@ import {
   Headphones,
   LogOut,
   ArrowRight,
-  ExternalLink
+  ExternalLink,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
@@ -19,7 +21,10 @@ export default function AdminSidebar({
   onLogout,
   onOpenHelp,
   onReturnToMenu,
-  capabilities = {}
+  capabilities = {},
+  ordersEnabled = true,
+  collapsed = false,
+  onToggleCollapse
 }) {
   const hasTenantIdentity = Boolean(restaurantInfo && (restaurantInfo.business_type || restaurantInfo.service_model || restaurantInfo.id));
   const restoName = restaurantInfo?.name || 'Business Admin';
@@ -60,7 +65,7 @@ export default function AdminSidebar({
       display: 'flex',
       flexDirection: 'column',
       justifyContent: 'space-between',
-      padding: '20px 16px 14px 16px',
+      padding: collapsed ? '18px 10px 14px 10px' : '20px 16px 14px 16px',
       boxSizing: 'border-box',
       overflow: 'hidden',
       position: 'relative',
@@ -101,24 +106,29 @@ export default function AdminSidebar({
         <div style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '12px',
-          padding: '6px 4px 14px 4px',
+          justifyContent: collapsed ? 'center' : 'flex-start',
+          gap: collapsed ? '0' : '10px',
+          padding: collapsed ? '4px 0 12px 0' : '6px 2px 14px 2px',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)'
         }}>
           {/* Logo / Brand Initial */}
-          <div style={{
-            width: '42px',
-            height: '42px',
-            borderRadius: '11px',
-            border: '1.5px solid rgba(212, 175, 55, 0.45)',
-            background: 'linear-gradient(135deg, #1E293B 0%, #0F172A 100%)',
-            flexShrink: 0,
-            overflow: 'hidden',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 3px 10px rgba(0,0,0,0.45)'
-          }}>
+          <div
+            title={collapsed ? `${restoName} (${isOnline ? 'Online' : 'Offline'})` : undefined}
+            style={{
+              width: collapsed ? '38px' : '42px',
+              height: collapsed ? '38px' : '42px',
+              borderRadius: '11px',
+              border: '1.5px solid rgba(212, 175, 55, 0.45)',
+              background: 'linear-gradient(135deg, #1E293B 0%, #0F172A 100%)',
+              flexShrink: 0,
+              overflow: 'hidden',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 3px 10px rgba(0,0,0,0.45)',
+              position: 'relative'
+            }}
+          >
             {!logoFailed && resolvedLogo ? (
               <img
                 src={resolvedLogo}
@@ -133,46 +143,99 @@ export default function AdminSidebar({
             )}
           </div>
 
-          {/* Business Info */}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <strong style={{
-              fontSize: '0.94rem',
-              color: '#FFFFFF',
-              display: 'block',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              lineHeight: 1.25,
-              fontWeight: 800,
-              letterSpacing: '-0.01em'
-            }} title={username ? `${restoName} (${username})` : restoName}>
-              {restoName}
-            </strong>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '3px' }}>
-              <span style={{
-                width: '6px',
-                height: '6px',
-                borderRadius: '50%',
-                backgroundColor: isOnline ? '#22C55E' : '#EF4444',
-                boxShadow: isOnline ? '0 0 6px #22C55E' : '0 0 6px #EF4444'
-              }} />
-              <span style={{ fontSize: '0.68rem', color: isOnline ? '#22C55E' : '#F87171', fontWeight: 700 }}>
-                {isOnline ? 'Online' : 'Offline'}
-              </span>
-              <span style={{ fontSize: '0.65rem', color: '#475569' }}>•</span>
-              <span style={{
-                fontSize: '0.68rem',
-                color: '#94A3B8',
-                fontWeight: 600,
+          {!collapsed && (
+            /* Business Info */
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <strong style={{
+                fontSize: '0.94rem',
+                color: '#FFFFFF',
+                display: 'block',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
-                textOverflow: 'ellipsis'
-              }}>
-                {categoryLabel}
-              </span>
+                textOverflow: 'ellipsis',
+                lineHeight: 1.25,
+                fontWeight: 800,
+                letterSpacing: '-0.01em'
+              }} title={username ? `${restoName} (${username})` : restoName}>
+                {restoName}
+              </strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '3px' }}>
+                <span style={{
+                  width: '6px',
+                  height: '6px',
+                  borderRadius: '50%',
+                  backgroundColor: isOnline ? '#22C55E' : '#EF4444',
+                  boxShadow: isOnline ? '0 0 6px #22C55E' : '0 0 6px #EF4444'
+                }} />
+                <span style={{ fontSize: '0.68rem', color: isOnline ? '#22C55E' : '#F87171', fontWeight: 700 }}>
+                  {isOnline ? 'Online' : 'Offline'}
+                </span>
+                <span style={{ fontSize: '0.65rem', color: '#475569' }}>•</span>
+                <span style={{
+                  fontSize: '0.68rem',
+                  color: '#94A3B8',
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}>
+                  {categoryLabel}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
+
+          {!collapsed && typeof onToggleCollapse === 'function' && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+              className="sidebar-nav-item"
+              style={{
+                background: 'rgba(255,255,255,0.04)',
+                border: '1px solid rgba(255,255,255,0.08)',
+                color: '#94A3B8',
+                borderRadius: '8px',
+                width: '28px',
+                height: '28px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                flexShrink: 0,
+                padding: 0
+              }}
+            >
+              <PanelLeftClose size={14} />
+            </button>
+          )}
         </div>
+
+        {collapsed && typeof onToggleCollapse === 'function' && (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title="Expand sidebar"
+            aria-label="Expand sidebar"
+            className="sidebar-nav-item"
+            style={{
+              background: 'rgba(255,255,255,0.04)',
+              border: '1px solid rgba(255,255,255,0.08)',
+              color: '#94A3B8',
+              borderRadius: '8px',
+              width: '100%',
+              height: '30px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              padding: 0
+            }}
+          >
+            <PanelLeftOpen size={14} />
+          </button>
+        )}
 
         {/* 3. PRIMARY NAVIGATION LINKS */}
         <nav style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
@@ -218,19 +281,25 @@ export default function AdminSidebar({
               }
             }
 
+            const navLabel = getLocalizedNavLabel(item, restaurantInfo, 'desktop');
+            const isPosLocked = item.id === 'pos' && capabilities?.counter_ordering_enabled === false;
+            const isOrdersLocked = item.id === 'orders' && ordersEnabled === false;
+            const isLocked = isPosLocked || isOrdersLocked;
+
             return (
               <button
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
+                title={collapsed ? (isLocked ? `${navLabel} (Plan locked)` : navLabel) : undefined}
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
                 className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
+                  justifyContent: collapsed ? 'center' : 'space-between',
                   width: '100%',
-                  padding: '9px 12px',
+                  padding: collapsed ? '10px 0' : '9px 12px',
                   borderRadius: '10px',
                   border,
                   cursor: 'pointer',
@@ -238,40 +307,53 @@ export default function AdminSidebar({
                   color,
                   fontWeight,
                   fontSize: '0.84rem',
-                  boxShadow
+                  boxShadow,
+                  position: 'relative'
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: collapsed ? '0' : '10px' }}>
                   <Icon size={17} color={iconColor} />
-                  <span>{getLocalizedNavLabel(item, restaurantInfo, 'desktop')}</span>
+                  {!collapsed && <span>{navLabel}</span>}
                 </div>
-                {item.id === 'pos' && (
-                  capabilities?.counter_ordering_enabled === false ? (
-                    <span style={{
-                      background: 'rgba(239, 68, 68, 0.15)',
-                      color: '#F87171',
-                      border: '1px solid rgba(239, 68, 68, 0.3)',
-                      fontSize: '0.62rem',
-                      fontWeight: 800,
-                      padding: '2px 6px',
-                      borderRadius: '6px'
-                    }}>
-                      🔒 PRO
-                    </span>
-                  ) : (
-                    <span style={{
-                      background: '#059669',
-                      color: '#FFFFFF',
-                      fontSize: '0.62rem',
-                      fontWeight: 900,
-                      padding: '2px 6px',
-                      borderRadius: '6px'
-                    }}>
-                      ⚡ FAST
-                    </span>
-                  )
+                {!collapsed && isPosLocked && (
+                  <span style={{
+                    background: 'rgba(239, 68, 68, 0.15)',
+                    color: '#F87171',
+                    border: '1px solid rgba(239, 68, 68, 0.3)',
+                    fontSize: '0.62rem',
+                    fontWeight: 800,
+                    padding: '2px 6px',
+                    borderRadius: '6px'
+                  }}>
+                    🔒 PRO
+                  </span>
                 )}
-                {item.hasBadge && pendingOrdersCount > 0 && (
+                {!collapsed && item.id === 'pos' && !isPosLocked && (
+                  <span style={{
+                    background: '#059669',
+                    color: '#FFFFFF',
+                    fontSize: '0.62rem',
+                    fontWeight: 900,
+                    padding: '2px 6px',
+                    borderRadius: '6px'
+                  }}>
+                    ⚡ FAST
+                  </span>
+                )}
+                {!collapsed && isOrdersLocked && (
+                  <span style={{
+                    background: 'rgba(239, 68, 68, 0.15)',
+                    color: '#F87171',
+                    border: '1px solid rgba(239, 68, 68, 0.3)',
+                    fontSize: '0.62rem',
+                    fontWeight: 800,
+                    padding: '2px 6px',
+                    borderRadius: '6px'
+                  }}>
+                    🔒 PRO
+                  </span>
+                )}
+                {!collapsed && item.hasBadge && !isOrdersLocked && pendingOrdersCount > 0 && (
                   <span style={{
                     background: '#EA580C',
                     color: '#FFFFFF',
@@ -283,7 +365,7 @@ export default function AdminSidebar({
                     {pendingOrdersCount}
                   </span>
                 )}
-                {item.id === 'reviews' && newFeedbackCount > 0 && (
+                {!collapsed && item.id === 'reviews' && newFeedbackCount > 0 && (
                   <span style={{
                     background: '#D97706',
                     color: '#FFFFFF',
@@ -294,6 +376,15 @@ export default function AdminSidebar({
                   }}>
                     {newFeedbackCount}
                   </span>
+                )}
+                {collapsed && isLocked && (
+                  <span style={{ position: 'absolute', top: '4px', right: '6px', fontSize: '0.58rem', lineHeight: 1 }}>🔒</span>
+                )}
+                {collapsed && !isLocked && item.hasBadge && pendingOrdersCount > 0 && (
+                  <span style={{ position: 'absolute', top: '4px', right: '6px', width: '8px', height: '8px', borderRadius: '50%', background: '#EA580C' }} />
+                )}
+                {collapsed && item.id === 'reviews' && newFeedbackCount > 0 && (
+                  <span style={{ position: 'absolute', top: '4px', right: '6px', width: '8px', height: '8px', borderRadius: '50%', background: '#D97706' }} />
                 )}
               </button>
             );
@@ -314,6 +405,7 @@ export default function AdminSidebar({
         <div
           role="button"
           tabIndex={0}
+          title={collapsed ? 'Need Help? Quick Support & Tickets' : undefined}
           aria-current={isHelpActive ? 'page' : undefined}
           onClick={onOpenHelp}
           onKeyDown={(e) => {
@@ -327,15 +419,15 @@ export default function AdminSidebar({
             background: isHelpActive ? 'rgba(249, 115, 22, 0.14)' : 'rgba(255, 255, 255, 0.04)',
             border: isHelpActive ? '1px solid rgba(249, 115, 22, 0.45)' : '1px solid rgba(255, 255, 255, 0.08)',
             borderRadius: '14px',
-            padding: '10px 12px',
+            padding: collapsed ? '8px' : '10px 12px',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
+            justifyContent: collapsed ? 'center' : 'space-between',
             cursor: 'pointer',
             transition: 'all 0.15s ease'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: collapsed ? '0' : '10px' }}>
             <div style={{
               width: '28px',
               height: '28px',
@@ -349,42 +441,48 @@ export default function AdminSidebar({
             }}>
               <Headphones size={15} />
             </div>
-            <div>
-              <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#FFFFFF' }}>
-                Need Help?
+            {!collapsed && (
+              <div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#FFFFFF' }}>
+                  Need Help?
+                </div>
+                <div style={{ fontSize: '0.64rem', color: '#94A3B8' }}>
+                  Quick Support & Tickets
+                </div>
               </div>
-              <div style={{ fontSize: '0.64rem', color: '#94A3B8' }}>
-                Quick Support & Tickets
-              </div>
-            </div>
+            )}
           </div>
           
-          <div style={{
-            width: '22px',
-            height: '22px',
-            borderRadius: '50%',
-            background: '#C2410C',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#FFFFFF'
-          }}>
-            <ArrowRight size={12} strokeWidth={2.5} />
-          </div>
+          {!collapsed && (
+            <div style={{
+              width: '22px',
+              height: '22px',
+              borderRadius: '50%',
+              background: '#C2410C',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#FFFFFF'
+            }}>
+              <ArrowRight size={12} strokeWidth={2.5} />
+            </div>
+          )}
         </div>
 
         {/* View Live Menu */}
         {typeof onReturnToMenu === 'function' && (
           <button
             type="button"
+            title={collapsed ? 'View Live Menu' : undefined}
             onClick={onReturnToMenu}
             className="sidebar-nav-item"
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '8px',
+              justifyContent: collapsed ? 'center' : 'flex-start',
+              gap: collapsed ? '0' : '8px',
               width: '100%',
-              padding: '6px 8px',
+              padding: collapsed ? '8px 0' : '6px 8px',
               borderRadius: '8px',
               border: '1px solid rgba(255, 255, 255, 0.08)',
               cursor: 'pointer',
@@ -396,21 +494,23 @@ export default function AdminSidebar({
             }}
           >
             <ExternalLink size={13} />
-            <span>View Live Menu</span>
+            {!collapsed && <span>View Live Menu</span>}
           </button>
         )}
 
         {/* Logout */}
         <button
           type="button"
+          title={collapsed ? 'Logout' : undefined}
           onClick={onLogout}
           className="sidebar-logout-btn"
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
+            justifyContent: collapsed ? 'center' : 'flex-start',
+            gap: collapsed ? '0' : '8px',
             width: '100%',
-            padding: '6px 8px',
+            padding: collapsed ? '8px 0' : '6px 8px',
             borderRadius: '8px',
             border: 'none',
             cursor: 'pointer',
@@ -422,14 +522,16 @@ export default function AdminSidebar({
           }}
         >
           <LogOut size={14} />
-          <span>Logout</span>
+          {!collapsed && <span>Logout</span>}
         </button>
 
         {/* Branding Footer */}
-        <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '8px', textAlign: 'center' }}>
-          <div style={{ fontSize: '0.64rem', color: '#64748B' }}>TouchQR v1.0.0</div>
-          <div style={{ fontSize: '0.62rem', color: '#94A3B8', marginTop: '2px' }}>🇮🇳 Made with ❤️ in India</div>
-        </div>
+        {!collapsed && (
+          <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '8px', textAlign: 'center' }}>
+            <div style={{ fontSize: '0.64rem', color: '#64748B' }}>TouchQR v1.0.0</div>
+            <div style={{ fontSize: '0.62rem', color: '#94A3B8', marginTop: '2px' }}>🇮🇳 Made with ❤️ in India</div>
+          </div>
+        )}
       </div>
     </aside>
   );

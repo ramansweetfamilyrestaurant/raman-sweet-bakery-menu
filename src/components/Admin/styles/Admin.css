@@ -81,6 +81,12 @@
   z-index: 100;
   background: #090C0A;
   overflow: hidden;
+  transition: width 0.18s ease, min-width 0.18s ease;
+}
+
+.adm-desktop-sidebar.collapsed {
+  width: 72px;
+  min-width: 72px;
 }
 
 /* Base Reset & Layout Container */
@@ -98,6 +104,12 @@
   font-size: 0.9rem;
   line-height: 1.45;
   box-sizing: border-box;
+  transition: margin-left 0.18s ease, width 0.18s ease;
+}
+
+.adm-dashboard-container.sidebar-collapsed {
+  margin-left: 72px;
+  width: calc(100% - 72px);
 }
 
 @media (max-width: 900px) {

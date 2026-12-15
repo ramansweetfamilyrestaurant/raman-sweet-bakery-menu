@@ -338,6 +338,16 @@ export default function AdminDashboard({
   const [paymentModalPlan, setPaymentModalPlan] = useState(null);
   const [billingRefreshSeq, setBillingRefreshSeq] = useState(0);
   const [activeTab, setActiveTab] = useState(getInitialAdminTabFromUrl); // 'home', 'orders', 'dishes', 'analytics', 'settings'
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('touchqr_admin_sidebar_collapsed') === '1'; } catch { return false; }
+  });
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarCollapsed(prev => {
+      const next = !prev;
+      try { localStorage.setItem('touchqr_admin_sidebar_collapsed', next ? '1' : '0'); } catch { }
+      return next;
+    });
+  }, []);
   const [initialSetupDrawer, setInitialSetupDrawer] = useState(null);
   const [activeSubPage, setActiveSubPage] = useState(() => (
     getInitialAdminTabFromUrl() === 'settings' ? getInitialSetupSectionFromUrl() : null
@@ -5095,7 +5105,7 @@ export default function AdminDashboard({
         style={{ display: 'flex', width: '100%', minHeight: '100vh', pointerEvents: isExpired ? 'none' : undefined }}
       >
         {/* Desktop Left Sidebar */}
-        <div className="adm-desktop-sidebar">
+        <div className={`adm-desktop-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
           <AdminSidebar
             activeTab={activeTab}
             setActiveTab={setActiveTab}
@@ -5107,11 +5117,14 @@ export default function AdminDashboard({
             onOpenHelp={() => setActiveTab('support')}
             onReturnToMenu={onReturnToMenu}
             capabilities={tenantCaps}
+            ordersEnabled={isDirectOrderingEnabled}
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={handleToggleSidebar}
           />
         </div>
 
         {/* Right Main Dashboard Area */}
-        <div className={`adm-dashboard-container ${activeTab === 'pos' ? 'pos-active-dashboard' : ''}`} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <div className={`adm-dashboard-container ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${activeTab === 'pos' ? 'pos-active-dashboard' : ''}`} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           {/* 📢 Global System Announcement Banner (Theme-Aware & Persistent Dismissal) */}
           {(() => {
             const currentNotice = announcements.find(a => {
