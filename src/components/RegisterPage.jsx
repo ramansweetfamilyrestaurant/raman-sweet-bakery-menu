@@ -23,6 +23,42 @@ export default function RegisterPage({ onRegisterSuccess }) {
 
   const [trialDays, setTrialDays] = useState(16);
   const [plans, setPlans] = useState([]);
+  const [billingCycle, setBillingCycle] = useState('monthly');
+  const [couponInput, setCouponInput] = useState('');
+  const [couponChecking, setCouponChecking] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponErr, setCouponErr] = useState('');
+
+  useEffect(() => {
+    setAppliedCoupon(null);
+    setCouponErr('');
+  }, [formData.plan_tier, billingCycle]);
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    setCouponChecking(true);
+    setCouponErr('');
+    try {
+      const res = await fetch('/api/payment/checkout-pre-register/validate-coupon', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, plan_tier: formData.plan_tier, billing_cycle: billingCycle })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.valid) {
+        setAppliedCoupon(data);
+        setCouponInput(data.code);
+      } else {
+        setAppliedCoupon(null);
+        setCouponErr(data.error || 'Invalid coupon code.');
+      }
+    } catch {
+      setCouponErr('Network error checking coupon.');
+    } finally {
+      setCouponChecking(false);
+    }
+  };
   const [logoUrl, setLogoUrl] = useState(() => {
     let cached = '';
     try { cached = localStorage.getItem('touchqr_platform_logo_url') || ''; } catch {}
@@ -225,6 +261,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
           owner_username: formData.owner_username,
           owner_password: formData.owner_password,
           plan_tier: formData.plan_tier,
+          billing_cycle: billingCycle,
+          ...(appliedCoupon?.code ? { coupon_code: appliedCoupon.code } : {}),
           business_type: formData.business_type || 'restaurant',
           ...(formData.total_tables ? { total_tables: parseInt(formData.total_tables, 10) } : {}),
           ...(formData.total_rooms ? { total_rooms: parseInt(formData.total_rooms, 10) } : {}),
@@ -695,9 +733,35 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 })}
               </div>
 
-              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '6px' }}>
-                SELECT PLAN TIER *
-              </label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+                <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', margin: 0 }}>
+                  SELECT PLAN TIER *
+                </label>
+                <div style={{ display: 'inline-flex', background: 'rgba(0,0,0,0.45)', padding: '3px', borderRadius: '999px', border: '1px solid rgba(223,186,103,0.35)' }}>
+                  <button
+                    type="button"
+                    onClick={() => setBillingCycle('monthly')}
+                    style={{
+                      padding: '4px 10px', borderRadius: '999px', border: 'none', cursor: 'pointer', fontSize: '0.68rem', fontWeight: 900,
+                      background: billingCycle === 'monthly' ? '#DFBA67' : 'transparent',
+                      color: billingCycle === 'monthly' ? '#0A2315' : '#CBD5E1'
+                    }}
+                  >
+                    Monthly
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBillingCycle('yearly')}
+                    style={{
+                      padding: '4px 10px', borderRadius: '999px', border: 'none', cursor: 'pointer', fontSize: '0.68rem', fontWeight: 900,
+                      background: billingCycle === 'yearly' ? '#DFBA67' : 'transparent',
+                      color: billingCycle === 'yearly' ? '#0A2315' : '#86EFAC'
+                    }}
+                  >
+                    Yearly · 2 MO FREE
+                  </button>
+                </div>
+              </div>
               {(() => {
                 const isHotel = formData.business_type === 'hotel_resort';
                 const isCinema = formData.business_type === 'cinema_theatre';
@@ -707,24 +771,25 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   ? plans.filter(p => (p.industry || 'restaurant').toLowerCase() === currentIndustry || p.key.startsWith(currentIndustry))
                   : [];
 
+                const fmtCyclePrice = (mPrice) => billingCycle === 'yearly' ? `₹${(Number(mPrice) * 10).toLocaleString('en-IN')}/yr` : `₹${Number(mPrice).toLocaleString('en-IN')}/mo`;
                 const defaultFallbackPlans = isHotel ? [
-                  { key: 'hotel_basic', name: 'Basic (Rooms)', price: '₹999/mo', quota: '20 Rooms' },
-                  { key: 'hotel_pro', name: 'Pro Dining', price: '₹1,999/mo', quota: '60 Rooms', popular: true },
-                  { key: 'hotel_enterprise', name: 'Enterprise', price: '₹3,499/mo', quota: 'Unlimited' }
+                  { key: 'hotel_basic', name: 'Basic (Rooms)', price: fmtCyclePrice(999), quota: '20 Rooms' },
+                  { key: 'hotel_pro', name: 'Pro Dining', price: fmtCyclePrice(1999), quota: '60 Rooms', popular: true },
+                  { key: 'hotel_enterprise', name: 'Enterprise', price: fmtCyclePrice(3499), quota: 'Unlimited' }
                 ] : isCinema ? [
-                  { key: 'cinema_basic', name: 'Basic Canteen', price: '₹1,499/mo', quota: '1 Screen · 200 Seats' },
-                  { key: 'cinema_pro', name: 'Pro In-Seat', price: '₹2,999/mo', quota: '3 Screens · 800 Seats', popular: true },
-                  { key: 'cinema_enterprise', name: 'Enterprise', price: '₹4,999/mo', quota: 'Multiplex Suite' }
+                  { key: 'cinema_basic', name: 'Basic Canteen', price: fmtCyclePrice(1499), quota: '1 Screen · 200 Seats' },
+                  { key: 'cinema_pro', name: 'Pro In-Seat', price: fmtCyclePrice(2999), quota: '3 Screens · 800 Seats', popular: true },
+                  { key: 'cinema_enterprise', name: 'Enterprise', price: fmtCyclePrice(4999), quota: 'Multiplex Suite' }
                 ] : [
-                  { key: 'basic', name: 'Basic', price: '₹499/mo', quota: '20 Tables' },
-                  { key: 'pro', name: 'Pro', price: '₹999/mo', quota: '100 Tables', popular: true },
-                  { key: 'enterprise', name: 'Enterprise', price: '₹1,999/mo', quota: 'Unlimited' }
+                  { key: 'basic', name: 'Basic', price: fmtCyclePrice(499), quota: '20 Tables' },
+                  { key: 'pro', name: 'Pro', price: fmtCyclePrice(999), quota: '100 Tables', popular: true },
+                  { key: 'enterprise', name: 'Enterprise', price: fmtCyclePrice(1999), quota: 'Unlimited' }
                 ];
 
                 const plansToDisplay = availablePlans.length > 0 ? availablePlans.map(p => ({
                   key: p.key,
                   name: p.name?.replace(/\s*\(.*\)/, '') || p.key,
-                  price: `₹${p.price}/mo`,
+                  price: fmtCyclePrice(p.price),
                   quota: (() => {
                     const ind = (p.industry || (p.key.startsWith('hotel') ? 'hotel' : p.key.startsWith('cinema') ? 'cinema' : 'restaurant')).toLowerCase();
                     if (ind === 'hotel') return p.max_rooms && Number(p.max_rooms) < 1000 ? `${p.max_rooms} Rooms` : 'Unlimited';
@@ -819,6 +884,58 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     onChange={e => setFormData({ ...formData, total_tables: e.target.value })}
                     style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.16)', color: '#FFFFFF', fontSize: '0.86rem', boxSizing: 'border-box' }}
                   />
+                </div>
+              )}
+            </div>
+
+            {/* Promo Coupon Code Box */}
+            <div style={{
+              background: 'rgba(0,0,0,0.28)',
+              borderRadius: '10px',
+              padding: '10px',
+              border: '1px solid rgba(223,186,103,0.25)'
+            }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  value={couponInput}
+                  onChange={e => { setCouponInput(e.target.value.toUpperCase()); if (couponErr) setCouponErr(''); }}
+                  placeholder="Promo coupon code (optional, e.g. SAVE50)"
+                  disabled={Boolean(appliedCoupon) || couponChecking}
+                  style={{
+                    flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: '8px',
+                    background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.16)',
+                    color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 700, outline: 'none'
+                  }}
+                />
+                {appliedCoupon ? (
+                  <button
+                    type="button"
+                    onClick={() => { setAppliedCoupon(null); setCouponInput(''); setCouponErr(''); }}
+                    style={{ background: 'rgba(239,68,68,0.2)', border: '1px solid #EF4444', color: '#FCA5A5', borderRadius: '8px', padding: '8px 12px', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleApplyCoupon}
+                    disabled={couponChecking || !couponInput.trim()}
+                    style={{
+                      background: couponInput.trim() ? '#DFBA67' : 'rgba(255,255,255,0.1)',
+                      border: 'none', color: couponInput.trim() ? '#0A2315' : '#64748B',
+                      borderRadius: '8px', padding: '8px 14px', fontSize: '0.74rem', fontWeight: 900,
+                      cursor: couponChecking || !couponInput.trim() ? 'not-allowed' : 'pointer'
+                    }}
+                  >
+                    {couponChecking ? '...' : 'Apply'}
+                  </button>
+                )}
+              </div>
+              {couponErr && <div style={{ color: '#FCA5A5', fontSize: '0.72rem', fontWeight: 700, marginTop: '5px' }}>⚠️ {couponErr}</div>}
+              {appliedCoupon && (
+                <div style={{ color: '#86EFAC', fontSize: '0.72rem', fontWeight: 800, marginTop: '5px' }}>
+                  ✅ Coupon <strong>{appliedCoupon.code}</strong> applied — After trial: ₹{appliedCoupon.final_price}/{billingCycle === 'yearly' ? 'yr' : 'mo'} (Saved ₹{appliedCoupon.discount_amount}!)
                 </div>
               )}
             </div>

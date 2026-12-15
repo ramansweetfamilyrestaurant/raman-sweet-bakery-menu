@@ -130,10 +130,40 @@ router.get('/config-status', async (req, res) => {
 
 
 
+// Public pre-registration coupon preview (rate-limited, read-only validation)
+router.post('/checkout-pre-register/validate-coupon', registrationRateLimiter, async (req, res) => {
+  try {
+    const planKey = String(req.body?.plan_tier || 'pro').trim().toLowerCase();
+    const billingCycle = String(req.body?.billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
+    const planRows = await query('SELECT price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
+    if (!planRows || planRows.length === 0) {
+      return res.status(400).json({ valid: false, error: 'Selected plan not found.' });
+    }
+    const monthlyBase = Number(planRows[0].price || 999);
+    const basePrice = billingCycle === 'yearly' ? monthlyBase * 10 : monthlyBase;
+    const result = await resolveValidSaasCoupon(req.body?.code, basePrice);
+    if (result.error) {
+      return res.status(400).json({ valid: false, error: result.error });
+    }
+    return res.json({
+      valid: true,
+      code: result.code,
+      discount_type: result.discount_type,
+      discount_value: result.discount_value,
+      original_price: basePrice,
+      discount_amount: result.discount_amount,
+      final_price: result.final_price
+    });
+  } catch (err) {
+    return res.status(500).json({ valid: false, error: 'Failed to validate coupon.' });
+  }
+});
+
 // Validates registration form inputs and initiates Cashfree Subscription Checkout BEFORE creating any database record!
 router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) => {
   try {
-    const { name, phone, owner_username, owner_password, plan_tier, owner_name, owner_email, business_type, total_rooms, total_screens, total_seats, total_tables } = req.body;
+    const { name, phone, owner_username, owner_password, plan_tier, owner_name, owner_email, business_type, total_rooms, total_screens, total_seats, total_tables, billing_cycle, coupon_code } = req.body;
+    const billingCycle = String(billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
 
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'Restaurant Name is required!' });
@@ -311,18 +341,30 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
     const baseUrl = getAppBaseUrl(req);
     const returnUrl = `${baseUrl}/api/payment/register-return?reg_id=${regId}`;
 
+    const monthlyBasePrice = Number(dbPlan.price) || 999;
+    const originalCyclePrice = billingCycle === 'yearly' ? monthlyBasePrice * 10 : monthlyBasePrice;
+    let checkoutCyclePrice = originalCyclePrice;
+    if (coupon_code && String(coupon_code).trim()) {
+      const cRes = await resolveValidSaasCoupon(coupon_code, originalCyclePrice);
+      if (cRes.error) {
+        return res.status(400).json({ error: cRes.error });
+      }
+      checkoutCyclePrice = cRes.final_price;
+    }
+
     // 3. Create Cashfree Subscription Session WITHOUT touching restaurants or admins tables!
     const tempRestoId = Math.floor(100000 + Math.random() * 900000);
     const cfResult = await createCashfreeSubscriptionSession({
       restaurantId: tempRestoId,
       planKey: dbPlan.key,
       planName: dbPlan.name,
-      planPrice: Number(dbPlan.price) || 999,
+      planPrice: checkoutCyclePrice,
       trialEndISO,
       customerName: (owner_name || name).trim(),
       customerPhone: cleanPhone,
       customerEmail: cleanOwnerEmail || undefined,
-      returnUrl
+      returnUrl,
+      billingCycle
     });
 
     if (!cfResult.configured || !cfResult.success) {
@@ -342,7 +384,8 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       phone: cleanPhone,
       owner_username: owner_username.trim(),
       plan_tier: dbPlan.key,
-      plan_price: dbPlan.price,
+      plan_price: checkoutCyclePrice,
+      billing_cycle: billingCycle,
       trial_days: trialDays,
       subscription_id: cfResult.subscription_id,
       customer_id: cfResult.customer_id,
@@ -582,7 +625,7 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
         restaurant_id, plan_id, gateway, gateway_subscription_id, gateway_customer_id, status, amount, currency, billing_cycle, trial_start, trial_end, current_period_start, current_period_end, subscription_type
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
     `, [
-      newRestoId, dbPlan.id, 'cashfree', targetSubId || null, cfCustomerId, subStatus, dbPlan.price, 'INR', 'monthly', trialStartedAt, trialEndsAt, nowISO, expiryDateISO, subType
+      newRestoId, dbPlan.id, 'cashfree', targetSubId || null, cfCustomerId, subStatus, regPayload.plan_price || dbPlan.price, 'INR', regPayload.billing_cycle || 'monthly', trialStartedAt, trialEndsAt, nowISO, expiryDateISO, subType
     ]);
 
     let hash = regRecord.password_hash || regData.password_hash;
