@@ -13,7 +13,7 @@ import { ensureOrderColumns } from './api.js';
 import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
 import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
-import { sendPaymentSuccessEmail, sendPaymentFailedEmail, sendWelcomeEmail, sendSubscriptionCancelledEmail } from '../services/emailService.js';
+import { sendPaymentSuccessEmail, sendPaymentFailedEmail, sendWelcomeEmail, sendSubscriptionCancelledEmail, sendNewSignupAlertEmail } from '../services/emailService.js';
 import { publishOrderLiveEvent } from '../utils/orderLiveBus.js';
 import { dispatchRestaurantPushSafe } from '../services/pushService.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
@@ -613,17 +613,26 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
   if (!outerTxQuery && result?.newRestoId) {
     (async () => {
       try {
-        const rRows = await query('SELECT name, owner_email, slug, trial_ends_at FROM restaurants WHERE id = $1 LIMIT 1', [result.newRestoId]);
+        const rRows = await query('SELECT name, owner_email, phone, plan_tier, slug, trial_ends_at FROM restaurants WHERE id = $1 LIMIT 1', [result.newRestoId]);
         const rInfo = rRows?.[0];
-        if (!rInfo?.owner_email) return;
+        if (!rInfo) return;
         const daysLeft = rInfo.trial_ends_at
           ? Math.max(0, Math.ceil((new Date(rInfo.trial_ends_at).getTime() - Date.now()) / 86400000))
           : 0;
-        await sendWelcomeEmail({
-          to: rInfo.owner_email,
+        if (rInfo.owner_email) {
+          await sendWelcomeEmail({
+            to: rInfo.owner_email,
+            businessName: rInfo.name,
+            slug: rInfo.slug || result.cleanSlug,
+            trialDays: daysLeft
+          });
+        }
+        await sendNewSignupAlertEmail({
           businessName: rInfo.name,
           slug: rInfo.slug || result.cleanSlug,
-          trialDays: daysLeft
+          ownerEmail: rInfo.owner_email,
+          phone: rInfo.phone,
+          planTier: rInfo.plan_tier
         });
       } catch (wErr) {
         console.warn('[EMAIL] Welcome email warning:', wErr?.message || wErr);

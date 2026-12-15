@@ -1,4 +1,5 @@
 import express from 'express';
+import { sendNewTicketAlertEmail } from '../services/emailService.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import ExcelJS from 'exceljs';
@@ -11487,6 +11488,21 @@ router.post('/support/tickets', authenticateToken, supportTicketCreateRateLimite
     });
 
     await logAudit(tenantId, 'tenant_admin', 'SUPPORT_TICKET_CREATED', `Created ticket ${createdTicket.ticket_ref}: "${createdTicket.subject}"`);
+
+    (async () => {
+      try {
+        const rRows = await query('SELECT name FROM restaurants WHERE id = $1 LIMIT 1', [tenantId]);
+        await sendNewTicketAlertEmail({
+          businessName: rRows?.[0]?.name || req.user?.username || 'Tenant',
+          ticketRef: createdTicket.ticket_ref,
+          subject: createdTicket.subject,
+          message,
+          priority: createdTicket.priority
+        });
+      } catch (eErr) {
+        console.warn('[EMAIL] New ticket alert warning:', eErr?.message || eErr);
+      }
+    })();
 
     res.status(201).json({
       success: true,

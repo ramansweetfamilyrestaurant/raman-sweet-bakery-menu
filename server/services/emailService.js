@@ -239,3 +239,71 @@ export async function sendTestEmail({ to }) {
     `
   });
 }
+
+function getSuperAdminAlertRecipient() {
+  return String(process.env.SUPERADMIN_ALERT_EMAIL || process.env.EMAIL_REPLY_TO || '').trim();
+}
+
+export async function sendNewSignupAlertEmail({ businessName, slug, ownerEmail, phone, planTier }) {
+  const to = getSuperAdminAlertRecipient();
+  if (!to) return { sent: false, skipped: true, reason: 'SUPERADMIN_ALERT_EMAIL_NOT_CONFIGURED' };
+  const safeBiz = escapeHtml(businessName || slug || 'New Business');
+  const safeSlug = escapeHtml(slug || '-');
+  const safeEmail = escapeHtml(ownerEmail || '-');
+  const safePhone = escapeHtml(phone || '-');
+  const safePlan = escapeHtml(String(planTier || 'pro').toUpperCase());
+  const appUrl = String(process.env.APP_BASE_URL || DEFAULT_APP_URL).replace(/\/+$/, '');
+
+  return sendEmail({
+    to,
+    subject: `New Signup: ${businessName || slug} (${String(planTier || 'pro').toUpperCase()})`,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 540px; margin: 0 auto; color: #0F172A;">
+        <div style="background: #064E3B; color: #FFFFFF; padding: 16px 20px; border-radius: 10px 10px 0 0;">
+          <strong>Touch<span style="color: #FBBF24;">QR</span></strong> — New Business Signup
+        </div>
+        <div style="border: 1px solid #E2E8F0; border-top: none; padding: 20px; border-radius: 0 0 10px 10px; font-size: 13px;">
+          <div><strong>Business:</strong> ${safeBiz}</div>
+          <div><strong>Slug:</strong> ${safeSlug}</div>
+          <div><strong>Plan:</strong> ${safePlan}</div>
+          <div><strong>Owner Email:</strong> ${safeEmail}</div>
+          <div><strong>Phone:</strong> ${safePhone}</div>
+          <div style="margin-top: 14px;">
+            <a href="${escapeHtml(appUrl)}/superadmin" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 8px 14px; border-radius: 8px;">Open Super Admin →</a>
+          </div>
+        </div>
+      </div>
+    `
+  });
+}
+
+export async function sendNewTicketAlertEmail({ businessName, ticketRef, subject, message, priority }) {
+  const to = getSuperAdminAlertRecipient();
+  if (!to) return { sent: false, skipped: true, reason: 'SUPERADMIN_ALERT_EMAIL_NOT_CONFIGURED' };
+  const safeBiz = escapeHtml(businessName || 'Tenant');
+  const safeRef = escapeHtml(ticketRef || '-');
+  const safeSubj = escapeHtml(subject || 'Support Ticket');
+  const safeMsg = escapeHtml(String(message || '').slice(0, 1500)).replace(/\n/g, '<br/>');
+  const safePriority = escapeHtml(String(priority || 'normal').toUpperCase());
+  const appUrl = String(process.env.APP_BASE_URL || DEFAULT_APP_URL).replace(/\/+$/, '');
+
+  return sendEmail({
+    to,
+    fromOverride: process.env.EMAIL_FROM_SUPPORT || 'TouchQR Support <support@touchqr.in>',
+    subject: `[${ticketRef || 'TICKET'}] ${subject || 'New Support Request'} — ${businessName || 'Tenant'}`,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 540px; margin: 0 auto; color: #0F172A;">
+        <div style="background: #0F172A; color: #FFFFFF; padding: 16px 20px; border-radius: 10px 10px 0 0;">
+          <strong>Touch<span style="color: #FBBF24;">QR</span></strong> — New Support Ticket
+        </div>
+        <div style="border: 1px solid #E2E8F0; border-top: none; padding: 20px; border-radius: 0 0 10px 10px; font-size: 13px;">
+          <div><strong>From:</strong> ${safeBiz}</div>
+          <div><strong>Ticket:</strong> ${safeRef} (${safePriority})</div>
+          <div><strong>Subject:</strong> ${safeSubj}</div>
+          <div style="background: #F8FAFC; border-left: 4px solid #F59E0B; border-radius: 6px; padding: 10px 12px; margin: 12px 0;">${safeMsg}</div>
+          <a href="${escapeHtml(appUrl)}/superadmin?tab=support" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 8px 14px; border-radius: 8px;">Reply in Super Admin →</a>
+        </div>
+      </div>
+    `
+  });
+}
