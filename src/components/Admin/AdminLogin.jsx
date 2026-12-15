@@ -183,12 +183,14 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
             margin: '0 0 4px 0',
             letterSpacing: '-0.02em'
           }}>
-            {mode === 'forgot' ? 'Reset Password' : (restaurantName ? `${restaurantName}` : <>Sign in to <TouchQrWordmark darkBg={false} /></>)}
+            {mode === 'reset' ? 'Set New Password' : mode === 'forgot' ? 'Reset Password' : (restaurantName ? `${restaurantName}` : <>Sign in to <TouchQrWordmark darkBg={false} /></>)}
           </h1>
           <p style={{ fontSize: '0.80rem', color: '#64748B', margin: 0, fontWeight: 600, lineHeight: 1.4 }}>
-            {mode === 'forgot'
-              ? 'Account Recovery & Password Assistance'
-              : (restaurantName ? 'Business Admin Control Panel' : 'Business Operations, Ordering & Growth Platform')}
+            {mode === 'reset'
+              ? 'Choose a strong password for your Admin account'
+              : mode === 'forgot'
+                ? 'Account Recovery & Password Assistance'
+                : (restaurantName ? 'Business Admin Control Panel' : 'Business Operations, Ordering & Growth Platform')}
           </p>
         </div>
 
