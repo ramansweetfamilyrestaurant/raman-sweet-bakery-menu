@@ -2947,6 +2947,12 @@ export default function App() {
   const handleSendDirectOrder = async () => {
     const slug = getSlugFromUrl() || (info && info.slug) || '';
     if (cartItems.length === 0) return;
+    if (info?.accepting_orders === false) {
+      alert(lang === 'hi'
+        ? 'स्टोर अभी अस्थायी रूप से रोका गया है और नए ऑर्डर स्वीकार नहीं कर रहा है। कृपया स्टाफ से संपर्क करें।'
+        : 'This store is temporarily paused and not accepting new orders right now. Please contact staff.');
+      return;
+    }
     if (isPlacingOrderRef.current || placingOrder) return;
     if (nextOfferTransitionMsRef.current && Date.now() >= nextOfferTransitionMsRef.current) {
       nextOfferTransitionMsRef.current = null;
@@ -8742,10 +8748,11 @@ export default function App() {
                       flexShrink: 0
                     }}>
                       {isDirectOrderingActive && (() => {
+                        const isStorePaused = info?.accepting_orders === false;
                         const isUpiGatedWait = resolvedCartPaymentChoice === 'upi_direct' && !upiPrepaidConfirmed && cleanPrepaidUpiRef.length < 4;
                         const isCinemaMissingPrepaid = Boolean(isCinemaSeatPayCtx && !hasPgOptGlobal && !hasUpiOptGlobal);
                         const isPgLaunchingNow = Boolean(!pgSuccessAnimating && ((placingOrder && resolvedCartPaymentChoice === 'phonepe_pg') || (cinemaPrepaidOrder && cinemaPrepaidOrder._autoLaunchPg && cinemaPrepaidOrder.payment_status === 'awaiting_pg')));
-                        const isCheckoutDisabled = placingOrder || pgSuccessAnimating || isPgLaunchingNow || isUpiGatedWait || isCinemaMissingPrepaid;
+                        const isCheckoutDisabled = isStorePaused || placingOrder || pgSuccessAnimating || isPgLaunchingNow || isUpiGatedWait || isCinemaMissingPrepaid;
                         return (
                           <button
                             type="button"
@@ -8755,7 +8762,7 @@ export default function App() {
                             style={{
                               width: '100%',
                               minHeight: '50px',
-                              background: 'var(--theme-btn-gradient, linear-gradient(135deg, #10B981 0%, #059669 100%))',
+                              background: isStorePaused ? '#94A3B8' : 'var(--theme-btn-gradient, linear-gradient(135deg, #10B981 0%, #059669 100%))',
                               color: 'var(--theme-btn-text, #FFFFFF)',
                               padding: (placingOrder && !isPgLaunchingNow) ? '7px 18px' : '14px 18px',
                               borderRadius: 'var(--radius-pill)',
@@ -8770,10 +8777,12 @@ export default function App() {
                               boxShadow: 'var(--theme-shadow, 0 6px 20px rgba(0, 0, 0, 0.3))',
                               position: 'relative',
                               overflow: 'hidden',
-                              opacity: (isUpiGatedWait || isCinemaMissingPrepaid) ? 0.6 : 1
+                              opacity: (isStorePaused || isUpiGatedWait || isCinemaMissingPrepaid) ? 0.65 : 1
                             }}
                           >
-                            {isPgLaunchingNow ? (
+                            {isStorePaused ? (
+                              <span>{lang === 'hi' ? '⏸️ स्टोर अभी रोका गया है' : '⏸️ Store Temporarily Paused'}</span>
+                            ) : isPgLaunchingNow ? (
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }} aria-live="polite">
                                 <span
                                   style={{
