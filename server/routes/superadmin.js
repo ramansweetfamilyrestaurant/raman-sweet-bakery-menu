@@ -3714,18 +3714,51 @@ router.post('/email/test', authenticateToken, requireSuperAdmin, async (req, res
 });
 
 // ==================== SAAS PROMO COUPONS MANAGEMENT ====================
+let _couponsTableEnsured = false;
+async function ensureSaasCouponsTable() {
+  if (_couponsTableEnsured) return;
+  const isPg = getDbType() === 'postgres';
+  await query(isPg
+    ? `CREATE TABLE IF NOT EXISTS saas_coupons (
+        id SERIAL PRIMARY KEY,
+        code VARCHAR(40) UNIQUE NOT NULL,
+        discount_type VARCHAR(20) NOT NULL DEFAULT 'percent',
+        discount_value NUMERIC(10,2) NOT NULL DEFAULT 0,
+        max_uses INT DEFAULT 0,
+        used_count INT DEFAULT 0,
+        expires_at TIMESTAMP NULL,
+        is_active INT DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )`
+    : `CREATE TABLE IF NOT EXISTS saas_coupons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT UNIQUE NOT NULL,
+        discount_type TEXT NOT NULL DEFAULT 'percent',
+        discount_value REAL NOT NULL DEFAULT 0,
+        max_uses INTEGER DEFAULT 0,
+        used_count INTEGER DEFAULT 0,
+        expires_at TEXT,
+        is_active INTEGER DEFAULT 1,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )`
+  );
+  _couponsTableEnsured = true;
+}
+
 router.get('/coupons', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
+    await ensureSaasCouponsTable();
     const rows = await query('SELECT * FROM saas_coupons ORDER BY id DESC');
     return res.json(rows || []);
   } catch (err) {
     console.error('Fetch coupons error:', err.message);
-    return res.status(500).json({ error: 'Failed to fetch coupons' });
+    return res.status(500).json({ error: `Failed to fetch coupons: ${err.message}` });
   }
 });
 
 router.post('/coupons', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
+    await ensureSaasCouponsTable();
     const cleanCode = String(req.body?.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     const discountType = String(req.body?.discount_type || 'percent').toLowerCase() === 'flat' ? 'flat' : 'percent';
     const discountVal = Number(req.body?.discount_value);
@@ -3760,7 +3793,7 @@ router.post('/coupons', authenticateToken, requireSuperAdmin, async (req, res) =
     return res.status(201).json({ success: true, id: ins?.[0]?.id || ins?.lastInsertRowid, code: cleanCode });
   } catch (err) {
     console.error('Create coupon error:', err.message);
-    return res.status(500).json({ error: 'Failed to create coupon' });
+    return res.status(500).json({ error: `Failed to create coupon: ${err.message}` });
   }
 });
 

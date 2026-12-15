@@ -59,7 +59,7 @@ export default function CouponsView({ token }) {
         setMsg(`✅ Coupon ${data.code} created and ready for shop checkout!`);
         fetchCoupons();
       } else {
-        setMsg(`⚠️ ${data.error || 'Failed to create coupon.'}`);
+        setMsg(`⚠️ ${data.error || data.message || `Failed to create coupon (HTTP ${res.status}). Restart backend server if newly updated.`}`);
       }
     } catch {
       setMsg('⚠️ Network error creating coupon.');
