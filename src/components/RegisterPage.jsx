@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Store, User, Lock, Phone, ArrowRight, CheckCircle2, ShieldCheck, Sparkles, AlertCircle, Mail } from 'lucide-react';
+import { Store, User, Lock, Phone, ArrowRight, CheckCircle2, ShieldCheck, Sparkles, AlertCircle, Mail, Eye, EyeOff } from 'lucide-react';
 import { resolveImageUrl } from '../utils/imageHelper';
 import { TqSquareBadge, TouchQrWordmark } from './Common/TouchQrBrandLogo';
 
@@ -29,6 +29,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponErr, setCouponErr] = useState('');
   const [showCouponBox, setShowCouponBox] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     setAppliedCoupon(null);
@@ -656,17 +657,25 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   <Lock size={15} color="#9CA3AF" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
                   <input
                     id="reg-password"
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
                     placeholder="Min 4 chars"
                     value={formData.owner_password}
                     onChange={e => setFormData({ ...formData, owner_password: e.target.value })}
                     style={{
-                      width: '100%', boxSizing: 'border-box', padding: '10px 10px 10px 32px', borderRadius: '12px',
-                      border: '1px solid rgba(255,255,255,0.15)', background: '#1F2937',
-                      color: '#FFFFFF', fontSize: '1rem', outline: 'none'
+                      width: '100%', boxSizing: 'border-box', padding: '10px 34px 10px 32px', borderRadius: '10px',
+                      border: '1px solid rgba(255,255,255,0.14)', background: '#1E293B',
+                      color: '#FFFFFF', fontSize: '0.9rem', outline: 'none'
                     }}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(p => !p)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#94A3B8', cursor: 'pointer', padding: '2px', display: 'flex' }}
+                  >
+                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
                 </div>
               </div>
 
@@ -678,20 +687,30 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   <Lock size={15} color="#9CA3AF" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
                   <input
                     id="reg-confirm-password"
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
                     placeholder="Repeat password"
                     value={formData.confirm_password}
                     onChange={e => setFormData({ ...formData, confirm_password: e.target.value })}
                     style={{
-                      width: '100%', boxSizing: 'border-box', padding: '10px 10px 10px 32px', borderRadius: '12px',
-                      border: '1px solid rgba(255,255,255,0.15)', background: '#1F2937',
-                      color: '#FFFFFF', fontSize: '1rem', outline: 'none'
+                      width: '100%', boxSizing: 'border-box', padding: '10px 10px 10px 32px', borderRadius: '10px',
+                      border: '1px solid rgba(255,255,255,0.14)', background: '#1E293B',
+                      color: '#FFFFFF', fontSize: '0.9rem', outline: 'none'
                     }}
                   />
                 </div>
               </div>
             </div>
+            {formData.confirm_password && (
+              <div style={{
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                marginTop: '-6px',
+                color: formData.owner_password === formData.confirm_password ? '#34D399' : '#FCA5A5'
+              }}>
+                {formData.owner_password === formData.confirm_password ? '✓ Passwords match' : '⚠️ Passwords do not match'}
+              </div>
+            )}
 
             {/* Select Business Industry & Plan */}
             <div>
@@ -956,9 +975,15 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 </>
               )}
             </button>
-            <p style={{ margin: '6px 0 0 0', fontSize: '0.7rem', color: '#9CA3AF', textAlign: 'center', lineHeight: 1.4 }}>
+            <p style={{ margin: '4px 0 0 0', fontSize: '0.7rem', color: '#9CA3AF', textAlign: 'center', lineHeight: 1.4 }}>
               ₹0 plan charge during your {trialDays || 16}-day trial. Cancel anytime before renewal.
             </p>
+            <div style={{ textAlign: 'center', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: '0.78rem', color: '#94A3B8' }}>
+              Already have an account?{' '}
+              <a href="/admin" style={{ color: '#DFBA67', fontWeight: 800, textDecoration: 'none' }}>
+                Sign in →
+              </a>
+            </div>
           </form>
         </div>
       </div>
