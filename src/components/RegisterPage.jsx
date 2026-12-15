@@ -30,6 +30,21 @@ export default function RegisterPage({ onRegisterSuccess }) {
   const [couponErr, setCouponErr] = useState('');
   const [showCouponBox, setShowCouponBox] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [regStep, setRegStep] = useState(1);
+
+  const handleNextStep = () => {
+    setError('');
+    if (!formData.name.trim()) return setError('Please enter your Business / Outlet Name.');
+    if (!formData.owner_name.trim()) return setError('Please enter Owner Full Name.');
+    const cleanPhone = (formData.phone || '').replace(/[^0-9]/g, '');
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) return setError('Please enter a valid 10-digit Mobile Number.');
+    const cleanEmail = (formData.owner_email || '').trim();
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return setError('Please enter a valid Email Address.');
+    if (!formData.owner_username.trim()) return setError('Please choose an Admin Username.');
+    if (!formData.owner_password || formData.owner_password.length < 4) return setError('Password must be at least 4 characters.');
+    if (formData.owner_password !== formData.confirm_password) return setError('Passwords do not match.');
+    setRegStep(2);
+  };
 
   useEffect(() => {
     setAppliedCoupon(null);
@@ -460,8 +475,19 @@ export default function RegisterPage({ onRegisterSuccess }) {
         alignItems: 'center',
         zIndex: 2
       }}>
-        {/* Left Side: SaaS Value Offer */}
-        <div style={{ padding: '8px', minWidth: 0 }}>
+        {/* Left Side: SaaS Value Offer (hidden on mobile so form appears immediately) */}
+        <div className="tq-reg-hero" style={{ padding: '8px', minWidth: 0 }}>
+          <style>{`
+            .tq-reg-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+            .tq-reg-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+            @media (max-width: 767px) {
+              .tq-reg-hero { display: none !important; }
+            }
+            @media (max-width: 480px) {
+              .tq-reg-2col { grid-template-columns: 1fr; }
+              .tq-reg-card { padding: 20px 16px !important; border-radius: 16px !important; }
+            }
+          `}</style>
           <div style={{
             display: 'inline-flex', alignItems: 'center', gap: '8px',
             background: 'rgba(212,175,55,0.12)', border: '1px solid rgba(212,175,55,0.3)',
@@ -498,35 +524,50 @@ export default function RegisterPage({ onRegisterSuccess }) {
           </div>
         </div>
 
-        {/* Right Side: Sleek Registration Card */}
-        <div style={{
+        {/* Right Side: Sleek 2-Step Registration Card */}
+        <div className="tq-reg-card" style={{
           minWidth: 0,
           boxSizing: 'border-box',
-          background: 'rgba(15, 23, 42, 0.88)',
+          background: 'rgba(15, 23, 42, 0.9)',
           backdropFilter: 'blur(20px)',
           border: '1px solid rgba(255,255,255,0.12)',
           borderRadius: '20px',
-          padding: '26px 24px',
+          padding: '24px 22px',
           boxShadow: '0 24px 60px rgba(0,0,0,0.55)'
         }}>
-          <h2 style={{ fontSize: '1.3rem', fontWeight: 900, color: '#FFFFFF', margin: '0 0 4px 0', textAlign: 'center', letterSpacing: '-0.01em' }}>
-            Create Business Account
+          {/* Step Progress Header */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', letterSpacing: '0.4px' }}>
+              STEP {regStep} OF 2 · {regStep === 1 ? 'BUSINESS DETAILS' : 'CHOOSE PLAN'}
+            </span>
+            <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#34D399' }}>
+              {trialDays ? `${trialDays}-Day Free Trial` : 'Free Trial'}
+            </span>
+          </div>
+          <div style={{ height: '4px', background: 'rgba(255,255,255,0.1)', borderRadius: '999px', overflow: 'hidden', marginBottom: '16px' }}>
+            <div style={{ width: regStep === 1 ? '50%' : '100%', height: '100%', background: 'linear-gradient(90deg, #DFBA67, #34D399)', transition: 'width 0.25s ease' }} />
+          </div>
+
+          <h2 style={{ fontSize: '1.25rem', fontWeight: 900, color: '#FFFFFF', margin: '0 0 4px 0', letterSpacing: '-0.01em' }}>
+            {regStep === 1 ? 'Create Business Account' : 'Select Your Plan'}
           </h2>
-          <p style={{ fontSize: '0.78rem', color: '#94A3B8', textAlign: 'center', margin: '0 0 18px 0' }}>
-            Instant setup · {trialDays ? `${trialDays}-day ` : ''}free trial · Cancel anytime
+          <p style={{ fontSize: '0.78rem', color: '#94A3B8', margin: '0 0 16px 0' }}>
+            {regStep === 1 ? 'Quick 30-second setup · ₹0 due today' : `For ${formData.name || 'your business'} · Cancel anytime`}
           </p>
 
           {error && (
             <div style={{
               background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.4)',
-              color: '#FCA5A5', padding: '10px 12px', borderRadius: '12px',
-              fontSize: '0.8rem', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px'
+              color: '#FCA5A5', padding: '10px 12px', borderRadius: '10px',
+              fontSize: '0.78rem', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px'
             }}>
               <AlertCircle size={16} style={{ flexShrink: 0 }} /> {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {regStep === 1 ? (
+              <>
             {/* Business / Outlet Name */}
             <div>
               <label htmlFor="reg-name" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
@@ -554,7 +595,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
             </div>
 
             {/* Owner Full Name + Mobile/WhatsApp Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '10px' }}>
+            <div className="tq-reg-2col">
               <div style={{ minWidth: 0 }}>
                 <label htmlFor="reg-owner-name" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
                   OWNER FULL NAME *
@@ -602,7 +643,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
             </div>
 
             {/* Email (Optional) + Admin Username Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '10px' }}>
+            <div className="tq-reg-2col">
               <div style={{ minWidth: 0 }}>
                 <label htmlFor="reg-email" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
                   EMAIL <span style={{ color: '#94A3B8', fontWeight: 600, fontSize: '0.66rem' }}>(OPT.)</span>
@@ -648,7 +689,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
             </div>
 
             {/* Password & Confirm Password Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '10px' }}>
+            <div className="tq-reg-2col">
               <div style={{ minWidth: 0 }}>
                 <label htmlFor="reg-password" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#DFBA67', marginBottom: '4px' }}>
                   PASSWORD *
@@ -705,13 +746,39 @@ export default function RegisterPage({ onRegisterSuccess }) {
               <div style={{
                 fontSize: '0.72rem',
                 fontWeight: 700,
-                marginTop: '-6px',
+                marginTop: '-4px',
                 color: formData.owner_password === formData.confirm_password ? '#34D399' : '#FCA5A5'
               }}>
                 {formData.owner_password === formData.confirm_password ? '✓ Passwords match' : '⚠️ Passwords do not match'}
               </div>
             )}
 
+            <button
+              type="button"
+              onClick={handleNextStep}
+              style={{
+                marginTop: '4px',
+                padding: '13px',
+                borderRadius: '12px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #FFD700 0%, #F59E0B 100%)',
+                color: '#0A0A0A',
+                fontSize: '0.92rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                boxShadow: '0 4px 16px rgba(245,158,11,0.35)'
+              }}
+            >
+              <span>Next: Choose Plan</span>
+              <ArrowRight size={18} />
+            </button>
+              </>
+            ) : (
+              <>
             {/* Select Business Industry & Plan */}
             <div>
               <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#DFBA67', marginBottom: '6px' }}>
@@ -828,7 +895,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 })) : defaultFallbackPlans;
 
                 return (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(95px, 100%), 1fr))', gap: '6px' }}>
+                  <div className="tq-reg-plans">
                     {plansToDisplay.map((p) => (
                       <button
                         key={p.key}
@@ -837,16 +904,16 @@ export default function RegisterPage({ onRegisterSuccess }) {
                           setFormData({ ...formData, plan_tier: p.key });
                         }}
                         style={{
-                          border: formData.plan_tier === p.key ? '2px solid #FFD700' : '1px solid rgba(255,255,255,0.15)',
-                          background: formData.plan_tier === p.key ? 'rgba(255,215,0,0.15)' : 'rgba(255,255,255,0.03)',
-                          borderRadius: '10px', padding: '8px 4px', cursor: 'pointer', textAlign: 'center',
+                          border: formData.plan_tier === p.key ? '2px solid #FFD700' : '1px solid rgba(255,255,255,0.14)',
+                          background: formData.plan_tier === p.key ? 'rgba(255,215,0,0.14)' : 'rgba(255,255,255,0.03)',
+                          borderRadius: '12px', padding: '12px 10px', cursor: 'pointer', textAlign: 'left',
                           position: 'relative', width: '100%'
                         }}
                       >
-                        {p.popular && <span style={{ position: 'absolute', top: '-7px', right: '3px', background: '#DFBA67', color: '#000', fontSize: '0.5rem', fontWeight: 900, padding: '1px 4px', borderRadius: '4px' }}>POPULAR</span>}
-                        <div style={{ fontSize: '0.78rem', fontWeight: 900, color: formData.plan_tier === p.key ? '#FFD700' : '#FFF' }}>{p.name}</div>
-                        <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#34D399' }}>{p.price}</div>
-                        {p.quota && <div style={{ fontSize: '0.62rem', color: '#94A3B8', marginTop: '2px' }}>{p.quota}</div>}
+                        {p.popular && <span style={{ position: 'absolute', top: '-8px', right: '8px', background: '#DFBA67', color: '#000', fontSize: '0.55rem', fontWeight: 900, padding: '2px 6px', borderRadius: '999px' }}>POPULAR</span>}
+                        <div style={{ fontSize: '0.82rem', fontWeight: 900, color: formData.plan_tier === p.key ? '#FFD700' : '#FFF', marginBottom: '2px' }}>{p.name}</div>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#34D399' }}>{p.price}</div>
+                        {p.quota && <div style={{ fontSize: '0.68rem', color: '#94A3B8', marginTop: '2px' }}>{p.quota}</div>}
                       </button>
                     ))}
                   </div>
@@ -944,40 +1011,60 @@ export default function RegisterPage({ onRegisterSuccess }) {
               </label>
             </div>
 
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={loading}
-              style={{
-                marginTop: '6px',
-                padding: '14px',
-                borderRadius: '12px',
-                border: 'none',
-                background: 'linear-gradient(135deg, #FFD700 0%, #F59E0B 100%)',
-                color: '#0A0A0A',
-                fontSize: '0.92rem',
-                fontWeight: 900,
-                cursor: loading ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 18px rgba(245,158,11,0.4)',
-                transition: 'all 0.2s'
-              }}
-            >
-              {loading ? (
-                <span>Creating Account... ⏳</span>
-              ) : (
-                <>
-                  <span>🚀 Register & Authorize AutoPay Trial</span>
-                  <ArrowRight size={18} />
-                </>
-              )}
-            </button>
+            {/* Back + Submit Buttons */}
+            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+              <button
+                type="button"
+                onClick={() => { setError(''); setRegStep(1); }}
+                disabled={loading}
+                style={{
+                  padding: '13px 16px',
+                  borderRadius: '12px',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                  background: 'rgba(255,255,255,0.06)',
+                  color: '#E2E8F0',
+                  fontSize: '0.84rem',
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                ← Back
+              </button>
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  flex: 1,
+                  padding: '13px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #FFD700 0%, #F59E0B 100%)',
+                  color: '#0A0A0A',
+                  fontSize: '0.9rem',
+                  fontWeight: 900,
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  boxShadow: '0 4px 18px rgba(245,158,11,0.4)'
+                }}
+              >
+                {loading ? (
+                  <span>Starting Trial... ⏳</span>
+                ) : (
+                  <>
+                    <span>Start {trialDays || 16}-Day Free Trial</span>
+                    <ArrowRight size={18} />
+                  </>
+                )}
+              </button>
+            </div>
             <p style={{ margin: '4px 0 0 0', fontSize: '0.7rem', color: '#9CA3AF', textAlign: 'center', lineHeight: 1.4 }}>
               ₹0 plan charge during your {trialDays || 16}-day trial. Cancel anytime before renewal.
             </p>
+              </>
+            )}
             <div style={{ textAlign: 'center', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: '0.78rem', color: '#94A3B8' }}>
               Already have an account?{' '}
               <a href="/admin" style={{ color: '#DFBA67', fontWeight: 800, textDecoration: 'none' }}>
