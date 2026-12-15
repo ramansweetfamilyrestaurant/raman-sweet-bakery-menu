@@ -211,6 +211,10 @@ export default function RegisterPage({ onRegisterSuccess }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (regStep === 1) {
+      handleNextStep();
+      return;
+    }
     setError('');
 
     if (!formData.name.trim()) {
