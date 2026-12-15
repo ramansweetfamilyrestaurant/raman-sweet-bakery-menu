@@ -4060,7 +4060,7 @@ export default function App() {
     };
   }, []);
 
-  function handleAdminLoginSuccess(token, username, slug, initialRestoInfo = null) {
+  async function handleAdminLoginSuccess(token, username, slug, initialRestoInfo = null) {
     // 1. Immediately clear old tenant & impersonation state to prevent cross-tenant flash
     setDishes([]);
     setCategories([]);
@@ -4110,23 +4110,26 @@ export default function App() {
 
     if (!isOnboardingComplete) {
       setView('admin-setup');
-    } else {
-      setView('admin-dashboard');
+      return;
     }
 
-    // 4. Background Mandate Verification (non-blocking)
-    checkMandateGating(token, currentSlug).then(gate => {
-      if (!gate || gate.aborted) return;
-      if (gate.unauthorized) {
+    // Verify subscription mandate before mounting AdminDashboard so expired shops go straight to /billing without 403/UI flash
+    try {
+      const gate = await checkMandateGating(token, currentSlug);
+      if (gate?.aborted) return;
+      if (gate?.unauthorized) {
         setView('admin-login');
         return;
       }
-      if (!gate.allowed) {
+      if (gate && !gate.allowed) {
         setView('billing');
         window.history.replaceState({}, '', '/billing');
+        return;
       }
-    }).catch(() => { });
-  };
+    } catch (_) { }
+
+    setView('admin-dashboard');
+  }
 
   const handleAdminLogout = (expectedToken = null) => {
     if (typeof expectedToken === 'string' && expectedToken && expectedToken !== adminTokenRef.current) {
