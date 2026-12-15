@@ -30,6 +30,14 @@ const resolveFeatureStrings = (plan) => {
   return list;
 };
 
+const isSubscriptionAllowedByPayload = (d) => Boolean(
+  d &&
+  d.mandate_status === 'active' &&
+  !d.billing_required &&
+  String(d.status || '').toLowerCase() !== 'expired' &&
+  d.is_allowed !== false
+);
+
 export default function SubscriptionBillingPage({ restoInfo, token, onProceedToDashboard }) {
   const [currentResto, setCurrentResto] = useState(restoInfo || null);
   const [planKey, setPlanKey] = useState('pro');
@@ -130,7 +138,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
             if (data.default_trial_days) {
               setTrialSettingDays(Math.max(1, parseInt(data.default_trial_days, 10) || 16));
             }
-            if (data.mandate_status === 'active') {
+            if (isSubscriptionAllowedByPayload(data)) {
               setMandateActive(true);
             }
           } else if (data && data.error && (data.error.includes('token') || data.error.includes('expired'))) {
@@ -160,8 +168,8 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
       }
     }
 
-    // Check if mandate is already active in database
-    if (activeResto?.mandate_status === 'active') {
+    // Check if subscription & mandate are genuinely active (never redirect when expired/billing_required)
+    if (isSubscriptionAllowedByPayload(activeResto)) {
       setMandateActive(true);
     }
   }, [currentResto, restoInfo, livePlans]);
@@ -190,7 +198,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         });
         if (res.ok) {
           const data = await res.json();
-          const isRealPaidMandateActive = data && data.mandate_status === 'active';
+          const isRealPaidMandateActive = isSubscriptionAllowedByPayload(data);
           if (isRealPaidMandateActive) {
             setMandateActive(true);
             setErrorMsg('');
