@@ -2,7 +2,8 @@ import React from 'react';
 import { 
   Headphones,
   LogOut,
-  ArrowRight
+  ArrowRight,
+  ExternalLink
 } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
@@ -28,15 +29,32 @@ export default function AdminSidebar({
   const categoryLabel = hasTenantIdentity ? (terms?.venueName || 'Business Portal') : 'Business Portal';
 
   const [logoFailed, setLogoFailed] = React.useState(false);
+  const [isOnline, setIsOnline] = React.useState(
+    typeof navigator !== 'undefined' ? navigator.onLine !== false : true
+  );
 
   React.useEffect(() => {
     setLogoFailed(false);
   }, [logoUrl]);
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const isHelpActive = activeTab === 'support';
+
   return (
     <aside style={{
       width: '100%',
-      height: '100vh',
+      height: '100dvh',
       background: '#090C0A',
       color: '#FFFFFF',
       display: 'flex',
@@ -127,7 +145,7 @@ export default function AdminSidebar({
               lineHeight: 1.25,
               fontWeight: 800,
               letterSpacing: '-0.01em'
-            }} title={restoName}>
+            }} title={username ? `${restoName} (${username})` : restoName}>
               {restoName}
             </strong>
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '3px' }}>
@@ -135,10 +153,12 @@ export default function AdminSidebar({
                 width: '6px',
                 height: '6px',
                 borderRadius: '50%',
-                backgroundColor: '#22C55E',
-                boxShadow: '0 0 6px #22C55E'
+                backgroundColor: isOnline ? '#22C55E' : '#EF4444',
+                boxShadow: isOnline ? '0 0 6px #22C55E' : '0 0 6px #EF4444'
               }} />
-              <span style={{ fontSize: '0.68rem', color: '#22C55E', fontWeight: 700 }}>Online</span>
+              <span style={{ fontSize: '0.68rem', color: isOnline ? '#22C55E' : '#F87171', fontWeight: 700 }}>
+                {isOnline ? 'Online' : 'Offline'}
+              </span>
               <span style={{ fontSize: '0.65rem', color: '#475569' }}>•</span>
               <span style={{
                 fontSize: '0.68rem',
@@ -294,6 +314,7 @@ export default function AdminSidebar({
         <div
           role="button"
           tabIndex={0}
+          aria-current={isHelpActive ? 'page' : undefined}
           onClick={onOpenHelp}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -303,8 +324,8 @@ export default function AdminSidebar({
           }}
           className="sidebar-support-card"
           style={{
-            background: 'rgba(255, 255, 255, 0.04)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            background: isHelpActive ? 'rgba(249, 115, 22, 0.14)' : 'rgba(255, 255, 255, 0.04)',
+            border: isHelpActive ? '1px solid rgba(249, 115, 22, 0.45)' : '1px solid rgba(255, 255, 255, 0.08)',
             borderRadius: '14px',
             padding: '10px 12px',
             display: 'flex',
@@ -333,7 +354,7 @@ export default function AdminSidebar({
                 Need Help?
               </div>
               <div style={{ fontSize: '0.64rem', color: '#94A3B8' }}>
-                We're here 24/7
+                Quick Support & Tickets
               </div>
             </div>
           </div>
@@ -351,6 +372,33 @@ export default function AdminSidebar({
             <ArrowRight size={12} strokeWidth={2.5} />
           </div>
         </div>
+
+        {/* View Live Menu */}
+        {typeof onReturnToMenu === 'function' && (
+          <button
+            type="button"
+            onClick={onReturnToMenu}
+            className="sidebar-nav-item"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              width: '100%',
+              padding: '6px 8px',
+              borderRadius: '8px',
+              border: '1px solid rgba(255, 255, 255, 0.08)',
+              cursor: 'pointer',
+              background: 'rgba(255, 255, 255, 0.03)',
+              color: '#CBD5E1',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <ExternalLink size={13} />
+            <span>View Live Menu</span>
+          </button>
+        )}
 
         {/* Logout */}
         <button
