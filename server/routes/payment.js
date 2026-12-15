@@ -734,11 +734,13 @@ async function resolveValidSaasCoupon(rawCode, basePrice) {
 router.post('/validate-coupon', authenticateToken, requireAdminRole, async (req, res) => {
   try {
     const planKey = String(req.body?.plan_tier || 'pro').trim().toLowerCase();
+    const billingCycle = String(req.body?.billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
     const planRows = await query('SELECT price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
     if (!planRows || planRows.length === 0) {
       return res.status(400).json({ valid: false, error: 'Selected plan not found.' });
     }
-    const basePrice = Number(planRows[0].price || 999);
+    const monthlyBase = Number(planRows[0].price || 999);
+    const basePrice = billingCycle === 'yearly' ? monthlyBase * 10 : monthlyBase;
     const result = await resolveValidSaasCoupon(req.body?.code, basePrice);
     if (result.error) {
       return res.status(400).json({ valid: false, error: result.error });
@@ -767,7 +769,8 @@ const handleCreateSubscription = async (req, res) => {
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
 
-    const { plan_tier, return_url, coupon_code } = req.body;
+    const { plan_tier, return_url, coupon_code, billing_cycle } = req.body;
+    const billingCycle = String(billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
     const requestedPlanKey = (plan_tier || 'pro').toLowerCase().trim();
 
     // Fetch Restaurant & existing sub details first to validate vertical & VIP status
@@ -813,7 +816,8 @@ const handleCreateSubscription = async (req, res) => {
       });
     }
 
-    const originalPrice = Number(dbPlan.price) || 999;
+    const monthlyOriginalPrice = Number(dbPlan.price) || 999;
+    const originalPrice = billingCycle === 'yearly' ? monthlyOriginalPrice * 10 : monthlyOriginalPrice;
     let appliedCoupon = null;
     let checkoutPrice = originalPrice;
     if (coupon_code && String(coupon_code).trim()) {
@@ -857,7 +861,8 @@ const handleCreateSubscription = async (req, res) => {
       customerName: resto.name,
       customerPhone: resto.phone,
       customerEmail: resto.owner_email || undefined,
-      returnUrl: safeReturnUrl
+      returnUrl: safeReturnUrl,
+      billingCycle
     });
 
     if (!cfResult.configured) {
@@ -1630,7 +1635,10 @@ export const handleCashfreeWebhook = async (req, res) => {
             `, [restoId, subDbRecord.id, paymentId, payAmount, paidAtISO]);
 
             const now = new Date();
-            const periodEnd = addCalendarMonth(now);
+            const isYearlySub = expectedPrice > 0 && Number(subDbRecord?.amount || 0) >= expectedPrice * 8;
+            const periodEnd = isYearlySub
+              ? new Date(new Date(now).setFullYear(now.getFullYear() + 1)).toISOString()
+              : addCalendarMonth(now);
             const periodStart = now.toISOString();
 
             await txQuery(`
@@ -1685,7 +1693,10 @@ export const handleCashfreeWebhook = async (req, res) => {
             `, [restoId, subDbRecord.id, paymentId, payAmount || expectedPrice, paidAtISO]);
 
             const now = new Date();
-            const periodEnd = addCalendarMonth(now);
+            const isYearlySub = expectedPrice > 0 && Number(subDbRecord?.amount || 0) >= expectedPrice * 8;
+            const periodEnd = isYearlySub
+              ? new Date(new Date(now).setFullYear(now.getFullYear() + 1)).toISOString()
+              : addCalendarMonth(now);
             const periodStart = now.toISOString();
 
             await txQuery(`

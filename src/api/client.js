@@ -1407,7 +1407,7 @@ export async function fetchPaymentConfig() {
   return handleResponse(res, 'Failed to fetch payment config');
 }
 
-export async function createCashfreeSubscription(planTier, token, returnUrl, couponCode) {
+export async function createCashfreeSubscription(planTier, token, returnUrl, couponCode, billingCycle) {
   const res = await fetch(`${API_BASE}/payment/create-subscription`, {
     method: 'POST',
     headers: {
@@ -1417,7 +1417,8 @@ export async function createCashfreeSubscription(planTier, token, returnUrl, cou
     body: JSON.stringify({
       plan_tier: planTier,
       return_url: returnUrl,
-      ...(couponCode ? { coupon_code: couponCode } : {})
+      ...(couponCode ? { coupon_code: couponCode } : {}),
+      ...(billingCycle ? { billing_cycle: billingCycle } : {})
     }),
   });
   return handleResponse(res, 'Failed to create subscription session');

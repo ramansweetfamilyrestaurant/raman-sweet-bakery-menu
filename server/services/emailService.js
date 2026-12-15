@@ -58,7 +58,12 @@ export async function sendEmail({ to, subject, html, fromOverride, replyTo }) {
 export async function sendPaymentSuccessEmail({ to, businessName, planName, amount, paymentId, nextBillingDate }) {
   const safeBiz = escapeHtml(businessName || 'Partner');
   const safePlan = escapeHtml(planName || 'TouchQR');
-  const safeAmount = escapeHtml(Number(amount || 0).toFixed(2));
+  const numAmount = Number(amount || 0);
+  const taxableVal = numAmount / 1.18;
+  const halfGst = (numAmount - taxableVal) / 2;
+  const safeAmount = escapeHtml(numAmount.toFixed(2));
+  const safeTaxable = escapeHtml(taxableVal.toFixed(2));
+  const safeHalfGst = escapeHtml(halfGst.toFixed(2));
   const safePayId = escapeHtml(paymentId || '-');
   const safeNextDate = nextBillingDate
     ? escapeHtml(new Date(nextBillingDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))
@@ -68,23 +73,25 @@ export async function sendPaymentSuccessEmail({ to, businessName, planName, amou
 
   return sendEmail({
     to,
-    subject: `Payment Received: ₹${safeAmount} — TouchQR ${safePlan}`,
+    subject: `Tax Invoice & Payment Received: ₹${safeAmount} — TouchQR ${safePlan}`,
     html: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
         <div style="background: #064E3B; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
           <strong style="font-size: 20px;">Touch<span style="color: #FBBF24;">QR</span></strong>
-          <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Subscription Payment Confirmation</div>
+          <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Subscription Payment & GST Tax Receipt</div>
         </div>
         <div style="border: 1px solid #E2E8F0; border-top: none; padding: 22px; border-radius: 0 0 12px 12px;">
           <p style="margin-top: 0;">Hi <strong>${safeBiz}</strong>,</p>
           <p>We received your subscription payment of <strong>₹${safeAmount}</strong> for <strong>${safePlan}</strong>.</p>
           <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 14px; font-size: 13px; margin: 16px 0;">
-            <div><strong>Amount Paid:</strong> ₹${safeAmount}</div>
+            <div><strong>Taxable Value:</strong> ₹${safeTaxable}</div>
+            <div><strong>CGST (9%):</strong> ₹${safeHalfGst} &nbsp;|&nbsp; <strong>SGST (9%):</strong> ₹${safeHalfGst}</div>
+            <div style="border-top: 1px solid #E2E8F0; margin: 6px 0; padding-top: 6px;"><strong>Total Paid (Incl. 18% GST):</strong> ₹${safeAmount}</div>
             <div><strong>Payment Ref:</strong> ${safePayId}</div>
             <div><strong>SAC Code:</strong> 998314</div>
             ${safeNextDate ? `<div><strong>Next Renewal:</strong> ${safeNextDate}</div>` : ''}
           </div>
-          <p>You can view and print your invoice anytime from your Admin Dashboard:</p>
+          <p>You can view and print your full GST invoice anytime from your Admin Dashboard:</p>
           <a href="${billingUrl}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 10px 18px; border-radius: 8px;">View Invoice →</a>
           <p style="font-size: 12px; color: #64748B; margin-top: 20px;">Need help? Reply to this email or contact support@touchqr.in</p>
         </div>

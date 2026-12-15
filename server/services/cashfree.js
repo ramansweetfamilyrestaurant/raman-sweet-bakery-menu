@@ -139,7 +139,8 @@ export async function createCashfreeSubscriptionSession({
   customerName,
   customerPhone,
   customerEmail,
-  returnUrl
+  returnUrl,
+  billingCycle = 'monthly'
 }) {
   const config = await getCashfreeConfigAsync();
 
@@ -199,14 +200,14 @@ export async function createCashfreeSubscriptionSession({
       customer_email: cleanEmail
     },
     plan_details: {
-      plan_name: planName || `TouchQR ${planKey.toUpperCase()} Plan`,
+      plan_name: `${planName || `TouchQR ${planKey.toUpperCase()} Plan`}${billingCycle === 'yearly' ? ' (Yearly)' : ''}`,
       plan_type: 'PERIODIC',
       plan_amount: amount,
       plan_currency: 'INR',
       plan_max_amount: maxAmount,
-      plan_max_cycles: 12,
+      plan_max_cycles: billingCycle === 'yearly' ? 5 : 12,
       plan_intervals: 1,
-      plan_interval_type: 'MONTH'
+      plan_interval_type: billingCycle === 'yearly' ? 'YEAR' : 'MONTH'
     },
     authorization_details: {
       authorization_amount: 1,

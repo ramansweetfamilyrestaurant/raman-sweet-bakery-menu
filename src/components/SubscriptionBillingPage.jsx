@@ -69,11 +69,13 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   const [couponChecking, setCouponChecking] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponErr, setCouponErr] = useState('');
+  const [billingCycle, setBillingCycle] = useState('monthly');
+  const [linkCopied, setLinkCopied] = useState(false);
 
   useEffect(() => {
     setAppliedCoupon(null);
     setCouponErr('');
-  }, [planKey]);
+  }, [planKey, billingCycle]);
 
   // Fetch live DB plans catalog alongside settings
   useEffect(() => {
@@ -335,8 +337,8 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         throw new Error('Admin session token missing. Please register or log in again.');
       }
 
-      console.log('[Cashfree Checkout] Initiating subscription for plan_tier:', planKey, appliedCoupon ? `coupon: ${appliedCoupon.code}` : '');
-      const subRes = await createCashfreeSubscription(planKey, authToken, undefined, appliedCoupon ? appliedCoupon.code : undefined);
+      console.log('[Cashfree Checkout] Initiating subscription for plan_tier:', planKey, billingCycle, appliedCoupon ? `coupon: ${appliedCoupon.code}` : '');
+      const subRes = await createCashfreeSubscription(planKey, authToken, undefined, appliedCoupon ? appliedCoupon.code : undefined, billingCycle);
 
       if (!subRes || subRes.success === false || (!subRes.subscription_id && !subRes.payment_session_id)) {
         throw new Error(subRes?.error || subRes?.message || 'Failed to generate Cashfree subscription session');
@@ -473,7 +475,9 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
     || visiblePlans[0]
     || SAAS_PLANS.pro;
   const monthlyPrice = Number(currentPlan.price ?? 999);
-  const effectiveMonthlyPrice = appliedCoupon ? Number(appliedCoupon.final_price) : monthlyPrice;
+  const cycleBasePrice = billingCycle === 'yearly' ? monthlyPrice * 10 : monthlyPrice;
+  const effectiveMonthlyPrice = appliedCoupon ? Number(appliedCoupon.final_price) : cycleBasePrice;
+  const cycleSuffix = billingCycle === 'yearly' ? '/year' : '/month';
   const planFeatureStrings = useMemo(() => resolveFeatureStrings(currentPlan), [currentPlan]);
 
   const handleApplyCoupon = async () => {
@@ -489,7 +493,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
           'Content-Type': 'application/json',
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
         },
-        body: JSON.stringify({ code, plan_tier: planKey })
+        body: JSON.stringify({ code, plan_tier: planKey, billing_cycle: billingCycle })
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.valid) {
@@ -663,6 +667,64 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
           </>
         )}
 
+        {/* Monthly vs Yearly Billing Cycle Toggle */}
+        <div style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '4px',
+          background: 'rgba(0,0,0,0.45)',
+          padding: '4px',
+          borderRadius: '999px',
+          border: '1px solid rgba(223,186,103,0.3)',
+          marginBottom: '14px'
+        }}>
+          <button
+            type="button"
+            onClick={() => setBillingCycle('monthly')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '999px',
+              border: 'none',
+              background: billingCycle === 'monthly' ? '#DFBA67' : 'transparent',
+              color: billingCycle === 'monthly' ? '#0A2315' : '#CBD5E1',
+              fontSize: '0.75rem',
+              fontWeight: 900,
+              cursor: 'pointer'
+            }}
+          >
+            Monthly
+          </button>
+          <button
+            type="button"
+            onClick={() => setBillingCycle('yearly')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '999px',
+              border: 'none',
+              background: billingCycle === 'yearly' ? '#DFBA67' : 'transparent',
+              color: billingCycle === 'yearly' ? '#0A2315' : '#CBD5E1',
+              fontSize: '0.75rem',
+              fontWeight: 900,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px'
+            }}
+          >
+            <span>Yearly</span>
+            <span style={{
+              background: billingCycle === 'yearly' ? '#0A2315' : 'rgba(34,197,94,0.2)',
+              color: billingCycle === 'yearly' ? '#86EFAC' : '#86EFAC',
+              fontSize: '0.64rem',
+              padding: '2px 6px',
+              borderRadius: '999px',
+              fontWeight: 900
+            }}>
+              2 MONTHS FREE
+            </span>
+          </button>
+        </div>
+
         {/* Interactive SaaS Plan Selector Tabs */}
         <div style={{
           marginBottom: '16px',
@@ -710,7 +772,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
                     {p.name?.replace(/\s*\(.*\)/, '') || p.key.toUpperCase()}
                   </span>
                   <span style={{ fontSize: '0.86rem', fontWeight: 900 }}>
-                    ₹{p.price}/mo
+                    ₹{billingCycle === 'yearly' ? Number(p.price || 0) * 10 : p.price}{billingCycle === 'yearly' ? '/yr' : '/mo'}
                   </span>
                 </button>
               );
@@ -847,7 +909,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               )}
               {appliedCoupon && (
                 <div style={{ color: '#86EFAC', fontSize: '0.72rem', fontWeight: 800, marginTop: '6px' }}>
-                  ✅ Coupon <strong>{appliedCoupon.code}</strong> applied — You save ₹{appliedCoupon.discount_amount}/month!
+                  ✅ Coupon <strong>{appliedCoupon.code}</strong> applied — You save ₹{appliedCoupon.discount_amount}{cycleSuffix}!
                 </div>
               )}
             </div>
@@ -866,14 +928,14 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
             fontSize: '0.82rem'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#94A3B8' }}>
-              <span>Monthly Subscription Rate:</span>
-              <span style={{ color: '#E2E8F0', fontWeight: 700, textDecoration: appliedCoupon ? 'line-through' : 'none' }}>₹{monthlyPrice}/month</span>
+              <span>{billingCycle === 'yearly' ? 'Annual Subscription Rate (2 Months Free):' : 'Monthly Subscription Rate:'}</span>
+              <span style={{ color: '#E2E8F0', fontWeight: 700, textDecoration: appliedCoupon ? 'line-through' : 'none' }}>₹{cycleBasePrice}{cycleSuffix}</span>
             </div>
 
             {appliedCoupon && (
               <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#86EFAC', fontWeight: 800 }}>
                 <span>Promo Discount ({appliedCoupon.code}):</span>
-                <span>-₹{appliedCoupon.discount_amount}/month</span>
+                <span>-₹{appliedCoupon.discount_amount}{cycleSuffix}</span>
               </div>
             )}
 
@@ -890,9 +952,9 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
                 </div>
 
                 <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
-                  <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Monthly Charge After Trial:</span>
+                  <span style={{ color: '#F1F5F9', fontWeight: 800 }}>{billingCycle === 'yearly' ? 'Annual Charge After Trial:' : 'Monthly Charge After Trial:'}</span>
                   <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
-                    ₹{effectiveMonthlyPrice}/month
+                    ₹{effectiveMonthlyPrice}{cycleSuffix}
                   </span>
                 </div>
               </>
@@ -900,7 +962,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
                 <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Plan Renewal Rate:</span>
                 <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
-                  ₹{effectiveMonthlyPrice}/month
+                  ₹{effectiveMonthlyPrice}{cycleSuffix}
                 </span>
               </div>
             )}
@@ -920,13 +982,13 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               <>
                 <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 PAYMENT TIMELINE:</div>
                 <div>🎁 <strong style={{ color: '#86EFAC' }}>Today → {formatDate(trialEnd)}</strong> — {calcDays}-Day Free Trial (₹0)</div>
-                <div>💳 <strong style={{ color: '#E2E8F0' }}>{formatDate(trialEnd)} onwards</strong> — ₹{effectiveMonthlyPrice}/month via UPI AutoPay</div>
+                <div>💳 <strong style={{ color: '#E2E8F0' }}>{formatDate(trialEnd)} onwards</strong> — ₹{effectiveMonthlyPrice}{cycleSuffix} via UPI AutoPay</div>
               </>
             ) : (
               <>
                 <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 RENEWAL TIMELINE:</div>
                 <div>⚡ <strong style={{ color: '#86EFAC' }}>Today</strong> — Authorize UPI AutoPay Mandate (₹1 refundable auth)</div>
-                <div>💳 <strong style={{ color: '#E2E8F0' }}>Next Billing Cycle onwards</strong> — ₹{effectiveMonthlyPrice}/month via UPI AutoPay</div>
+                <div>💳 <strong style={{ color: '#E2E8F0' }}>Next Billing Cycle onwards</strong> — ₹{effectiveMonthlyPrice}{cycleSuffix} via UPI AutoPay</div>
               </>
             )}
           </div>
@@ -1111,6 +1173,56 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               <ShieldCheck size={20} />
               <span>{authorizing ? 'Opening Cashfree...' : isRenewalRequired ? '🚀 Renew Plan & Continue' : `🚀 Authorize UPI AutoPay & Activate ${calcDays}-Day Trial`}</span>
             </button>
+
+            {isRenewalRequired && (
+              <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const slug = activeResto?.slug || localStorage.getItem('touchqr_admin_slug') || '';
+                    const renewUrl = `${window.location.origin}${slug ? `/${slug}/billing` : '/billing'}?plan=${encodeURIComponent(planKey)}`;
+                    const msg = `Hi Owner, our TouchQR subscription for *${activeResto?.name || 'our restaurant'}* needs renewal (${currentPlan.name} - ₹${effectiveMonthlyPrice}${cycleSuffix}). Please authorize here: ${renewUrl}`;
+                    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: '10px 12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(34,197,94,0.4)',
+                    background: 'rgba(34,197,94,0.12)',
+                    color: '#86EFAC',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  📲 Share Renewal Link (WhatsApp)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const slug = activeResto?.slug || localStorage.getItem('touchqr_admin_slug') || '';
+                    const renewUrl = `${window.location.origin}${slug ? `/${slug}/billing` : '/billing'}?plan=${encodeURIComponent(planKey)}`;
+                    navigator.clipboard?.writeText(renewUrl).then(() => {
+                      setLinkCopied(true);
+                      setTimeout(() => setLinkCopied(false), 2500);
+                    }).catch(() => {});
+                  }}
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    background: 'rgba(255,255,255,0.06)',
+                    color: '#E2E8F0',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {linkCopied ? '✓ Copied!' : '📋 Copy Link'}
+                </button>
+              </div>
+            )}
           </div>
         )}
 

@@ -1901,7 +1901,7 @@ export default function BillingView({
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           padding: '20px'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
             <div>
               <h2 style={{ fontSize: '1rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
                 Tax Invoices & GST Receipts
@@ -1910,7 +1910,54 @@ export default function BillingView({
                 Official GST-compliant tax invoices for business accounting
               </span>
             </div>
-            <FileText size={20} color="#064E3B" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {paymentsList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const headers = ['Invoice No', 'Date', 'Payment Type', 'Taxable Value (INR)', 'CGST 9% (INR)', 'SGST 9% (INR)', 'Total Paid (INR)', 'Status', 'Gateway Ref'];
+                    const rows = paymentsList.map(pay => {
+                      const amt = Number(pay.amount || 0);
+                      const taxable = (amt / 1.18).toFixed(2);
+                      const halfGst = ((amt - Number(taxable)) / 2).toFixed(2);
+                      const d = parseSafeDate(pay.paid_at || pay.created_at);
+                      return [
+                        `INV-${pay.id}`,
+                        d ? d.toISOString().slice(0, 10) : '',
+                        pay.payment_type || 'subscription',
+                        taxable,
+                        halfGst,
+                        halfGst,
+                        amt.toFixed(2),
+                        pay.status || '',
+                        pay.gateway_payment_id || ''
+                      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',');
+                    });
+                    const csv = [headers.join(','), ...rows].join('\n');
+                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `touchqr-gst-invoices-${new Date().toISOString().slice(0, 10)}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  style={{
+                    background: '#ECFDF5',
+                    border: '1px solid #10B981',
+                    color: '#065F46',
+                    borderRadius: '8px',
+                    padding: '6px 12px',
+                    fontSize: '0.75rem',
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  📥 Export GST Statement (CSV)
+                </button>
+              )}
+              <FileText size={20} color="#064E3B" />
+            </div>
           </div>
 
           {paymentsList.length === 0 ? (
