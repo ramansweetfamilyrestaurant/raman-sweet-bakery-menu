@@ -839,12 +839,13 @@ const handleCreateSubscription = async (req, res) => {
       safeReturnUrl = return_url.trim();
     }
 
-    // Align first charge time cleanly: preserve active future trial end; otherwise schedule prompt first charge (5 mins ahead)
+    // Align first charge time cleanly: Cashfree requires subscription_first_charge_time >= next calendar day (+24h)
     const candidateTrialEnd = parseFlexibleDate(existingSub?.trial_end || resto.trial_ends_at);
     const nowMs = Date.now();
-    const trialEndISO = (candidateTrialEnd && candidateTrialEnd.getTime() > nowMs + 60000)
+    const minCashfreeChargeMs = nowMs + 25 * 60 * 60 * 1000;
+    const trialEndISO = (candidateTrialEnd && candidateTrialEnd.getTime() > minCashfreeChargeMs)
       ? candidateTrialEnd.toISOString()
-      : new Date(nowMs + 5 * 60 * 1000).toISOString();
+      : new Date(minCashfreeChargeMs).toISOString();
 
     // 2. Call Cashfree Sandbox Client Service
     const cfResult = await createCashfreeSubscriptionSession({

@@ -159,8 +159,13 @@ export async function createCashfreeSubscriptionSession({
   const cleanName = (customerName || `Restaurant ${restaurantId}`).trim();
   const cleanEmail = (customerEmail || `owner_${restaurantId}@touchqr.app`).trim();
 
-  // 16-day SaaS trial alignment for subscription_first_charge_time
-  const firstChargeTime = formatISTISO(trialEndISO);
+  // Cashfree enforces subscription_first_charge_time >= next calendar day (+24h)
+  const minChargeMs = Date.now() + 25 * 60 * 60 * 1000;
+  const parsedTrialMs = trialEndISO ? new Date(trialEndISO).getTime() : NaN;
+  const safeFirstChargeISO = (Number.isFinite(parsedTrialMs) && parsedTrialMs > minChargeMs)
+    ? new Date(parsedTrialMs).toISOString()
+    : new Date(minChargeMs).toISOString();
+  const firstChargeTime = formatISTISO(safeFirstChargeISO);
   const amount = Number(planPrice) || 999;
   const maxAmount = Math.max(amount * 5, 5000);
 
