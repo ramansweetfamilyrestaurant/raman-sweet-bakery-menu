@@ -545,6 +545,7 @@ export default function AdminDashboard({
   }, [showHelpModal]);
 
   const [subscriptionStatus, setSubscriptionStatus] = useState(() => getInitialAdminState('subscription_status', null));
+  const isSubBlockedForEffects = Boolean(subscriptionStatus?.billing_required || subscriptionStatus?.is_expired || String(subscriptionStatus?.status || '').toLowerCase() === 'expired');
 
   // Settings Accordion Folders State
   const [openSettingsSections, setOpenSettingsSections] = useState({
@@ -3300,7 +3301,7 @@ export default function AdminDashboard({
       const catPromise = fetchCategories({ adminView: true, token, slug: currentSlug }).catch(() => null);
       const dishPromise = fetchDishes({ adminView: true, token, slug: currentSlug }).catch(() => null);
       const comboPromise = fetchAdminCombos(token).catch(() => null);
-      const analyticsPromise = isAnalyticsTabActive
+      const analyticsPromise = (isAnalyticsTabActive || isSubBlockedForEffects)
         ? Promise.resolve(undefined)
         : fetchAdminAnalytics(token, 'all').catch(() => null);
 
@@ -3488,7 +3489,7 @@ export default function AdminDashboard({
 
   // Real-time Admin SSE + BroadcastChannel + Focus + Fast Sequential Polling
   useEffect(() => {
-    if (!token) return undefined;
+    if (!token || isSubBlockedForEffects) return undefined;
     ordersRequestSeqRef.current += 1;
     serviceReqSeqRef.current += 1;
     lastOrdersSignatureRef.current = '';
@@ -3677,11 +3678,11 @@ export default function AdminDashboard({
         document.removeEventListener('visibilitychange', handleWakeSync);
       }
     };
-  }, [token, propSlug]);
+  }, [token, propSlug, isSubBlockedForEffects]);
 
   // Keep Home dashboard analytics synchronized live while on Home tab
   useEffect(() => {
-    if (activeTab !== 'home' || !token) return undefined;
+    if (activeTab !== 'home' || !token || isSubBlockedForEffects) return undefined;
     const effectToken = token;
     const effectSlug = propSlug || safeStorageGet('touchqr_admin_slug', '', 'local') || '';
     const effectTenantKey = activeTenantKeyRef.current || `${effectToken}_${effectSlug}`;
@@ -3700,12 +3701,12 @@ export default function AdminDashboard({
       seqRef: homeSeqRef,
       intervalMs: 15000
     });
-  }, [activeTab, token, propSlug, lifetimeRetryTick]);
+  }, [activeTab, token, propSlug, lifetimeRetryTick, isSubBlockedForEffects]);
 
   // Fetch tenant-scoped lifetime analytics whenever Home or Menu needs it and no lifetime snapshot is available (with bounded retry)
   useEffect(() => {
     const needsLifetime = activeTab === 'home' || ['dishes', 'categories', 'combos'].includes(activeTab);
-    if (!needsLifetime || !token) return undefined;
+    if (!needsLifetime || !token || isSubBlockedForEffects) return undefined;
     const hasValidLifetime = Boolean(
       lifetimeAnalyticsData &&
       (!lifetimeAnalyticsData.selected_period || lifetimeAnalyticsData.selected_period === 'all')
