@@ -30,13 +30,16 @@ const resolveFeatureStrings = (plan) => {
   return list;
 };
 
-const isSubscriptionAllowedByPayload = (d) => Boolean(
-  d &&
-  d.mandate_status === 'active' &&
-  !d.billing_required &&
-  String(d.status || '').toLowerCase() !== 'expired' &&
-  d.is_allowed !== false
-);
+const isSubscriptionAllowedByPayload = (d) => {
+  if (!d) return false;
+  const st = String(d.status || '').toLowerCase();
+  if (d.billing_required || d.is_expired || st === 'expired' || st === 'suspended' || d.is_allowed === false || d.active === false) {
+    return false;
+  }
+  const trialExpired = d.trial_ends_at && new Date(d.trial_ends_at).getTime() <= Date.now() && String(d.subscription_type || '').toUpperCase() !== 'PAID';
+  if (trialExpired) return false;
+  return d.mandate_status === 'active';
+};
 
 export default function SubscriptionBillingPage({ restoInfo, token, onProceedToDashboard }) {
   const [currentResto, setCurrentResto] = useState(restoInfo || null);
@@ -128,6 +131,11 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               plan_price: data.plan_price !== undefined ? data.plan_price : 0,
               subscription_type: data.subscription_type,
               mandate_status: data.mandate_status || 'pending',
+              status: data.status,
+              billing_required: data.billing_required,
+              is_expired: data.is_expired,
+              is_allowed: data.is_allowed,
+              active: data.active,
               is_complimentary: data.is_complimentary,
               is_vip: data.is_vip,
               auto_debit_enabled: data.auto_debit_enabled,
@@ -278,7 +286,9 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
       setMandateActive(true);
       setErrorMsg('');
       setPendingMsg('');
-      setStatusMsg(`✅ Cashfree Mandate Authorized Successfully! ${calcDays}-Day Free Trial Active. Redirecting...`);
+      setStatusMsg(isRenewalRequired
+        ? '✅ Cashfree Mandate Authorized Successfully! Subscription Active. Redirecting...'
+        : `✅ Cashfree Mandate Authorized Successfully! ${calcDays}-Day Free Trial Active. Redirecting...`);
       localStorage.removeItem('pending_subscription_id');
       try {
         window.history.replaceState({}, document.title, window.location.pathname);
@@ -777,9 +787,19 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
             color: '#94A3B8',
             lineHeight: 1.6
           }}>
-            <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 PAYMENT TIMELINE:</div>
-            <div>🎁 <strong style={{ color: '#86EFAC' }}>Today → {formatDate(trialEnd)}</strong> — {calcDays}-Day Free Trial (₹0)</div>
-            <div>💳 <strong style={{ color: '#E2E8F0' }}>{formatDate(trialEnd)} onwards</strong> — ₹{monthlyPrice}/month via UPI AutoPay</div>
+            {!isRenewalRequired ? (
+              <>
+                <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 PAYMENT TIMELINE:</div>
+                <div>🎁 <strong style={{ color: '#86EFAC' }}>Today → {formatDate(trialEnd)}</strong> — {calcDays}-Day Free Trial (₹0)</div>
+                <div>💳 <strong style={{ color: '#E2E8F0' }}>{formatDate(trialEnd)} onwards</strong> — ₹{monthlyPrice}/month via UPI AutoPay</div>
+              </>
+            ) : (
+              <>
+                <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 RENEWAL TIMELINE:</div>
+                <div>⚡ <strong style={{ color: '#86EFAC' }}>Today</strong> — Authorize UPI AutoPay Mandate (₹1 refundable auth)</div>
+                <div>💳 <strong style={{ color: '#E2E8F0' }}>Next Billing Cycle onwards</strong> — ₹{monthlyPrice}/month via UPI AutoPay</div>
+              </>
+            )}
           </div>
         </div>
 
@@ -910,7 +930,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               fontSize: '0.86rem',
               marginBottom: '14px'
             }}>
-              ✅ Mandate Authorized • {calcDays}-Day Free Trial Active
+              ✅ Mandate Authorized • {isRenewalRequired ? 'Subscription Active' : `${calcDays}-Day Free Trial Active`}
             </div>
 
             <button
