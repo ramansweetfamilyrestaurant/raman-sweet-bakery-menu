@@ -37,6 +37,11 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
   const liveDbPlan = livePlans.find(p => String(p.key || '').toLowerCase() === normTier) || null;
   const planDetails = getPlanDetails(planTier);
   const resolvedPlanName = liveDbPlan?.name || planDetails?.name || String(planTier || 'pro').toUpperCase();
+  useEffect(() => {
+    setAppliedCoupon(null);
+    setCouponErr('');
+  }, [planTier]);
+
   const resolvedPlanPrice = (planPrice !== undefined && planPrice !== null && !Number.isNaN(Number(planPrice)))
     ? Number(planPrice)
     : (liveDbPlan?.price !== undefined && liveDbPlan?.price !== null

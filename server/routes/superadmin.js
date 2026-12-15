@@ -3731,7 +3731,14 @@ router.post('/coupons', authenticateToken, requireSuperAdmin, async (req, res) =
     const discountVal = Number(req.body?.discount_value);
     const maxUses = Math.max(0, parseInt(req.body?.max_uses || 0, 10) || 0);
     const expiresAtRaw = String(req.body?.expires_at || '').trim();
-    const expiresAt = expiresAtRaw ? new Date(expiresAtRaw).toISOString() : null;
+    let expiresAt = null;
+    if (expiresAtRaw) {
+      const parsedExp = new Date(expiresAtRaw);
+      if (Number.isNaN(parsedExp.getTime())) {
+        return res.status(400).json({ error: 'Invalid expiry date format.' });
+      }
+      expiresAt = parsedExp.toISOString();
+    }
 
     if (!cleanCode || cleanCode.length < 3 || cleanCode.length > 32) {
       return res.status(400).json({ error: 'Coupon code must be 3–32 alphanumeric characters.' });

@@ -734,7 +734,10 @@ router.post('/validate-coupon', authenticateToken, requireAdminRole, async (req,
   try {
     const planKey = String(req.body?.plan_tier || 'pro').trim().toLowerCase();
     const planRows = await query('SELECT price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
-    const basePrice = Number(planRows?.[0]?.price || 999);
+    if (!planRows || planRows.length === 0) {
+      return res.status(400).json({ valid: false, error: 'Selected plan not found.' });
+    }
+    const basePrice = Number(planRows[0].price || 999);
     const result = await resolveValidSaasCoupon(req.body?.code, basePrice);
     if (result.error) {
       return res.status(400).json({ valid: false, error: result.error });
@@ -874,7 +877,10 @@ const handleCreateSubscription = async (req, res) => {
     }
 
     if (appliedCoupon?.coupon?.id) {
-      await query('UPDATE saas_coupons SET used_count = COALESCE(used_count, 0) + 1 WHERE id = $1', [appliedCoupon.coupon.id]).catch(() => {});
+      await query(
+        'UPDATE saas_coupons SET used_count = COALESCE(used_count, 0) + 1 WHERE id = $1 AND (COALESCE(max_uses, 0) = 0 OR COALESCE(used_count, 0) < max_uses)',
+        [appliedCoupon.coupon.id]
+      ).catch(() => {});
     }
 
     // 4. Store/Update Real Gateway Identifiers in Database `subscriptions` Table
@@ -890,7 +896,7 @@ const handleCreateSubscription = async (req, res) => {
         UPDATE subscriptions 
         SET gateway_subscription_id = $1, gateway_customer_id = $2, plan_id = $3, amount = $4
         WHERE id = $5
-      `, [cfResult.subscription_id, cfResult.customer_id, dbPlan.id || 2, Number(dbPlan.price), existingSubRows[0].id]);
+      `, [cfResult.subscription_id, cfResult.customer_id, dbPlan.id || 2, checkoutPrice, existingSubRows[0].id]);
     } else {
       await query(`
         INSERT INTO subscriptions (
@@ -901,7 +907,7 @@ const handleCreateSubscription = async (req, res) => {
         dbPlan.id || 2,
         cfResult.subscription_id,
         cfResult.customer_id,
-        Number(dbPlan.price),
+        checkoutPrice,
         nowISO
       ]);
     }
