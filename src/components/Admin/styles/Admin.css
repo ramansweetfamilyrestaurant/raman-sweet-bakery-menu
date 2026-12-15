@@ -73,7 +73,7 @@
 .adm-desktop-sidebar {
   width: 240px;
   min-width: 240px;
-  height: 100vh;
+  height: 100dvh;
   position: fixed;
   top: 0;
   left: 0;

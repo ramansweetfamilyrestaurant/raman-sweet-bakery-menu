@@ -162,7 +162,7 @@ export const BOTTOM_NAV_ITEMS = ADMIN_NAVIGATION_ITEMS.filter(
 export function isNavItemActive(item, activeTab, surface = 'desktop') {
   if (!item || !activeTab) return false;
   if (surface === 'bottomNav' && item.id === 'settings') {
-    return ['settings', 'qr-generator', 'reviews'].includes(activeTab);
+    return ['settings', 'qr-generator', 'reviews', 'customers', 'offers', 'billing', 'notifications', 'support'].includes(activeTab);
   }
   if (item.matchTabs && Array.isArray(item.matchTabs)) {
     return item.matchTabs.includes(activeTab);
