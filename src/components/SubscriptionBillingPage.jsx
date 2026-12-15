@@ -419,7 +419,9 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         setMandateActive(res.mandate_status === 'active' || st === 'ACTIVE' || st === 'COMPLETED');
         setStatusMsg(res.mandate_status === 'bank_approval_pending'
           ? '🟡 Mandate authorized and pending bank approval.'
-          : `✅ Cashfree Mandate Authorized Successfully! ${calcDays}-Day Free Trial is Active.`);
+          : (isRenewalRequired
+            ? '✅ Cashfree Mandate Authorized Successfully! Subscription is Active.'
+            : `✅ Cashfree Mandate Authorized Successfully! ${calcDays}-Day Free Trial is Active.`));
       } else if (res?.mandate_status === 'failed' || ['FAILED', 'REJECTED', 'CANCELLED'].includes(st)) {
         setMandateActive(false);
         setStatusMsg('');
