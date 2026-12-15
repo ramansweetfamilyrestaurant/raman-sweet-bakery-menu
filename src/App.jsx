@@ -3502,7 +3502,12 @@ export default function App() {
       console.error('[PRESENCE RETRY ORDER ERROR]', err);
       const errMsg = String(err.message || '');
       const errCode = err.error || err.code || '';
-      if (errCode === 'presence_expired' || errCode === 'invalid_presence') {
+      if (errCode === 'store_paused') {
+        setInfo(prev => (prev ? { ...prev, accepting_orders: false } : prev));
+        alert(lang === 'hi'
+          ? 'स्टोर अभी अस्थायी रूप से रोका गया है और नए ऑर्डर स्वीकार नहीं कर रहा है। कृपया स्टाफ से संपर्क करें।'
+          : (errMsg || 'This store is temporarily paused and not accepting new QR orders right now.'));
+      } else if (errCode === 'presence_expired' || errCode === 'invalid_presence') {
         setPresenceToken(null);
         presenceTokenRef.current = null;
         if (err.data) setPresencePolicy(err.data);
