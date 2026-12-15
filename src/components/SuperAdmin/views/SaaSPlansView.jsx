@@ -159,20 +159,6 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
   // Edit Single Plan Modal State
   const [editingPlan, setEditingPlan] = useState(null);
 
-  // Promo Coupons State
-  const [coupons, setCoupons] = useState([]);
-  const [couponForm, setCouponForm] = useState({ code: '', discount_type: 'percent', discount_value: '25', max_uses: '0', expires_at: '' });
-  const [couponSaving, setCouponSaving] = useState(false);
-  const [couponMsg, setCouponMsg] = useState('');
-
-  const fetchCoupons = async () => {
-    try {
-      const res = await fetch('/api/superadmin/coupons', { headers: { Authorization: `Bearer ${authToken}` } });
-      const data = await res.json();
-      if (Array.isArray(data)) setCoupons(data);
-    } catch {}
-  };
-
   const fetchPlans = async (isSilent = false) => {
     if (!isSilent) setLoading(true);
     setErrorMsg('');
@@ -200,7 +186,6 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
     if (authToken) {
       const isSilent = Array.isArray(initialPlans) && initialPlans.length > 0;
       fetchPlans(isSilent);
-      fetchCoupons();
     }
   }, [authToken]);
 
@@ -1855,158 +1840,6 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
           </div>
         </div>
       )}
-
-      {/* 🎟️ PROMO COUPONS SECTION */}
-      <div style={{
-        marginTop: '24px',
-        background: 'var(--sa-surface)',
-        border: '1px solid var(--sa-border)',
-        borderRadius: 'var(--sa-radius-lg)',
-        padding: '20px'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: 'var(--sa-text-main)' }}>
-              🎟️ SaaS Promo Coupons
-            </h3>
-            <span style={{ fontSize: '0.76rem', color: 'var(--sa-text-muted)', fontWeight: 600 }}>
-              Create discount codes (e.g. LAUNCH50, DIWALI30) for shop owners during checkout.
-            </span>
-          </div>
-        </div>
-
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setCouponSaving(true);
-            setCouponMsg('');
-            try {
-              const res = await fetch('/api/superadmin/coupons', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
-                body: JSON.stringify(couponForm)
-              });
-              const data = await res.json().catch(() => ({}));
-              if (res.ok && data.success) {
-                setCouponForm({ code: '', discount_type: 'percent', discount_value: '25', max_uses: '0', expires_at: '' });
-                setCouponMsg(`✅ Coupon ${data.code} created!`);
-                fetchCoupons();
-              } else {
-                setCouponMsg(`⚠️ ${data.error || 'Failed to create coupon'}`);
-              }
-            } catch {
-              setCouponMsg('⚠️ Network error creating coupon.');
-            } finally {
-              setCouponSaving(false);
-            }
-          }}
-          style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '14px' }}
-        >
-          <input
-            type="text"
-            required
-            placeholder="Code (LAUNCH50)"
-            value={couponForm.code}
-            onChange={(e) => setCouponForm({ ...couponForm, code: e.target.value.toUpperCase() })}
-            style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--sa-border)', fontSize: '0.8rem', fontWeight: 800, minWidth: '140px' }}
-          />
-          <select
-            value={couponForm.discount_type}
-            onChange={(e) => setCouponForm({ ...couponForm, discount_type: e.target.value })}
-            style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--sa-border)', fontSize: '0.8rem', fontWeight: 700 }}
-          >
-            <option value="percent">% Off</option>
-            <option value="flat">₹ Flat Off</option>
-          </select>
-          <input
-            type="number"
-            min="1"
-            required
-            placeholder="Value"
-            value={couponForm.discount_value}
-            onChange={(e) => setCouponForm({ ...couponForm, discount_value: e.target.value })}
-            style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--sa-border)', fontSize: '0.8rem', width: '90px' }}
-          />
-          <input
-            type="number"
-            min="0"
-            placeholder="Max uses (0=∞)"
-            title="Max uses (0 for unlimited)"
-            value={couponForm.max_uses}
-            onChange={(e) => setCouponForm({ ...couponForm, max_uses: e.target.value })}
-            style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--sa-border)', fontSize: '0.8rem', width: '120px' }}
-          />
-          <input
-            type="date"
-            value={couponForm.expires_at}
-            onChange={(e) => setCouponForm({ ...couponForm, expires_at: e.target.value })}
-            style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--sa-border)', fontSize: '0.8rem' }}
-          />
-          <button type="submit" disabled={couponSaving} className="sa-btn sa-btn-primary sa-btn-sm" style={{ fontWeight: 800 }}>
-            {couponSaving ? 'Adding...' : '+ Create Coupon'}
-          </button>
-        </form>
-
-        {couponMsg && (
-          <div style={{ marginBottom: '10px', fontSize: '0.78rem', fontWeight: 800, color: couponMsg.includes('✅') ? '#15803D' : '#B91C1C' }}>
-            {couponMsg}
-          </div>
-        )}
-
-        {coupons.length === 0 ? (
-          <div style={{ fontSize: '0.78rem', color: 'var(--sa-text-muted)' }}>No promo coupons created yet.</div>
-        ) : (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-            {coupons.map(c => (
-              <div
-                key={c.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '8px 12px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--sa-border)',
-                  background: Number(c.is_active) === 1 ? '#F8FAFC' : '#FEF2F2',
-                  opacity: Number(c.is_active) === 1 ? 1 : 0.75
-                }}
-              >
-                <div>
-                  <strong style={{ fontSize: '0.82rem', color: 'var(--sa-text-main)' }}>{c.code}</strong>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--sa-text-muted)', fontWeight: 700 }}>
-                    {c.discount_type === 'flat' ? `₹${c.discount_value} OFF` : `${c.discount_value}% OFF`}
-                    {' • '}Used {c.used_count || 0}{Number(c.max_uses) > 0 ? `/${c.max_uses}` : ''}
-                    {c.expires_at ? ` • Exp ${String(c.expires_at).slice(0, 10)}` : ''}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await fetch(`/api/superadmin/coupons/${c.id}/toggle`, { method: 'PATCH', headers: { Authorization: `Bearer ${authToken}` } });
-                    fetchCoupons();
-                  }}
-                  className="sa-btn sa-btn-secondary sa-btn-sm"
-                  style={{ fontSize: '0.68rem', padding: '3px 7px' }}
-                >
-                  {Number(c.is_active) === 1 ? 'Active' : 'Paused'}
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (!window.confirm(`Delete coupon ${c.code}?`)) return;
-                    await fetch(`/api/superadmin/coupons/${c.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${authToken}` } });
-                    fetchCoupons();
-                  }}
-                  style={{ background: 'none', border: 'none', color: '#DC2626', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 800 }}
-                  title="Delete coupon"
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
 
       {/* ✨ 6. CREATE PLAN MODAL */}
       {showCreateModal && (

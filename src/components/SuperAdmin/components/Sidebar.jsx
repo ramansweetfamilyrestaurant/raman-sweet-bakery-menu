@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, Store, CreditCard, Layers, Database, History, Megaphone, Settings, MessageSquare, LogOut, ChevronLeft, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, Store, CreditCard, Layers, Tag, Database, History, Megaphone, Settings, MessageSquare, LogOut, ChevronLeft, ChevronRight } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
 import { safeStorageGet } from '../../../utils/chunkRecovery';
 import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
@@ -21,6 +21,7 @@ export default function Sidebar({ activeView, setActiveView, collapsed, setColla
     { id: 'tickets', label: 'Tickets', icon: MessageSquare },
     { id: 'billing', label: 'Billing', icon: CreditCard },
     { id: 'plans', label: 'Plans', icon: Layers },
+    { id: 'coupons', label: 'Coupons', icon: Tag },
     { id: 'operations', label: 'Operations', icon: Database },
     { id: 'activity', label: 'Activity', icon: History },
     { id: 'settings', label: 'Settings', icon: Settings },

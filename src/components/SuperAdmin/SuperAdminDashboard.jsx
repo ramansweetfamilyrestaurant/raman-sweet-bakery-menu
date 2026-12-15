@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { ChevronRight, Crown, Plus, LogOut, ExternalLink, Trash2, CheckCircle, Store, Utensils, DollarSign, Phone, MapPin, Copy, Check, Search, Edit3, Shield, ShieldCheck, RefreshCw, QrCode, Megaphone, FileText, Calendar, Palette, MessageSquare, Upload, X, XCircle, CreditCard, Lock, Sparkles, Eye, EyeOff, Key, Database, Sliders, Image, LayoutGrid, List, MoreHorizontal, ArrowUpDown, Clock, Radio, HardDrive, Settings, Users, UserCheck, Activity, Download } from 'lucide-react';
+import { ChevronRight, Crown, Plus, LogOut, ExternalLink, Trash2, CheckCircle, Store, Utensils, DollarSign, Phone, MapPin, Copy, Check, Search, Edit3, Shield, ShieldCheck, RefreshCw, QrCode, Megaphone, FileText, Calendar, Palette, MessageSquare, Upload, X, XCircle, CreditCard, Lock, Sparkles, Eye, EyeOff, Key, Database, Sliders, Image, LayoutGrid, List, MoreHorizontal, ArrowUpDown, Clock, Radio, HardDrive, Settings, Users, UserCheck, Activity, Download, Tag } from 'lucide-react';
 import { fetchSuperAdminRestaurants, createTenantRestaurant, toggleTenantRestaurantActive, deleteTenantRestaurant, impersonateTenantRestaurant, updateTenantRestaurant, createAnnouncement, fetchSuperAnnouncements, deleteAnnouncement, clearAllAnnouncements, fetchAuditLogs, uploadImage, fetchSaaSPlans, createSaaSPlan, updateSaaSPlan, deleteSaaSPlan, superAdminOptimizeDatabase, updateSuperAdminCredentials, grantFreeAccess, revokeFreeAccess } from '../../api/client';
 import { SAAS_PLANS, getPlanDetails } from '../../config/plans';
 import { resolveImageUrl, getRestaurantLogoUrl } from '../../utils/imageHelper';
@@ -17,6 +17,7 @@ import Header from './components/Header';
 import BottomNavigation from './components/BottomNavigation';
 import Drawer from './components/Drawer';
 const SaaSPlansView = lazy(() => import('./views/SaaSPlansView'));
+const CouponsView = lazy(() => import('./views/CouponsView'));
 const TenantDetailsView = lazy(() => import('./views/TenantDetailsView'));
 const CommunicationView = lazy(() => import('./views/CommunicationView'));
 const OperationsView = lazy(() => import('./views/OperationsView'));
@@ -71,7 +72,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   const [copiedId, setCopiedId] = useState(null);
   const [grantModalResto, setGrantModalResto] = useState(null);
   const [revokeModalResto, setRevokeModalResto] = useState(null);
-  const VALID_SUPER_VIEWS = ['overview', 'tenants', 'billing', 'plans', 'operations', 'activity', 'settings', 'communication', 'tickets'];
+  const VALID_SUPER_VIEWS = ['overview', 'tenants', 'billing', 'plans', 'coupons', 'operations', 'activity', 'settings', 'communication', 'tickets'];
   const getSuperViewFromUrl = () => {
     if (typeof window === 'undefined') return 'overview';
     try {
@@ -3117,6 +3118,10 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
             />
           )}
 
+          {activeView === 'coupons' && (
+            <CouponsView token={token} />
+          )}
+
           {/* ========================================================================= */}
           {/* VIEW 5: SYSTEM OPERATIONS & DB HEALTH                                     */}
           {/* ========================================================================= */}
@@ -4025,6 +4030,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
             <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid var(--sa-border)', overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.03)' }}>
               {[
                 { id: 'plans', label: 'SaaS Plans & Pricing', desc: 'Pricing tiers & feature matrix', icon: Crown, count: null, color: '#D97706', bg: '#FFFBEB' },
+                { id: 'coupons', label: 'Promo Coupons', desc: 'Discount codes & expiry rules', icon: Tag, count: null, color: '#7C3AED', bg: '#F5F3FF' },
                 { id: 'operations', label: 'DB Health & Operations', desc: 'Neon DB compaction & maintenance', icon: Activity, count: null, color: '#DB2777', bg: '#FDF2F8' },
                 { id: 'activity', label: 'Platform Audit Stream', desc: 'Real-time security event logs', icon: FileText, count: null, color: '#4F46E5', bg: '#EEF2FF' },
                 { id: 'settings', label: 'System & Gateway Settings', desc: 'Cashfree keys, security & logo', icon: Settings, count: null, color: '#0D9488', bg: '#F0FDFA' },
