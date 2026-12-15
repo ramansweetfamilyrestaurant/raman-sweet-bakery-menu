@@ -146,6 +146,20 @@ export default function AdminSidebar({
                 {(restoName || 'R').charAt(0).toUpperCase()}
               </span>
             )}
+            {collapsed && (
+              <span
+                style={{
+                  position: 'absolute',
+                  bottom: '2px',
+                  right: '2px',
+                  width: '8px',
+                  height: '8px',
+                  borderRadius: '50%',
+                  border: '1.5px solid #090C0A',
+                  backgroundColor: !isOnline ? '#EF4444' : (acceptingOrders ? '#22C55E' : '#F59E0B')
+                }}
+              />
+            )}
           </div>
 
           {!collapsed && (

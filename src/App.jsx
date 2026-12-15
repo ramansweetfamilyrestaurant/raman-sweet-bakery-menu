@@ -5423,6 +5423,39 @@ export default function App() {
         </div>
       )}
 
+      {info?.accepting_orders === false && (
+        <div style={{
+          background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
+          border: '1px solid rgba(245, 158, 11, 0.45)',
+          borderRadius: '14px',
+          padding: '12px 16px',
+          maxWidth: '900px',
+          width: 'calc(100% - 24px)',
+          margin: '10px auto 2px',
+          boxSizing: 'border-box',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          color: '#92400E',
+          boxShadow: '0 2px 8px rgba(245, 158, 11, 0.14)',
+          animation: 'tqCardIn 0.22s cubic-bezier(0.16, 1, 0.3, 1)'
+        }}>
+          <span style={{ fontSize: '1.3rem', flexShrink: 0 }}>⏸️</span>
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ display: 'block', fontSize: '0.86rem', color: '#92400E', overflowWrap: 'break-word' }}>
+              {lang === 'hi'
+                ? 'स्टोर अस्थायी रूप से रोका गया है'
+                : 'Store is temporarily paused'}
+            </strong>
+            <span style={{ fontSize: '0.75rem', color: '#B45309', display: 'block', marginTop: '2px', lineHeight: 1.35 }}>
+              {lang === 'hi'
+                ? 'अभी नए QR ऑर्डर स्वीकार नहीं किए जा रहे हैं। कृपया स्टाफ से संपर्क करें।'
+                : 'New QR orders are temporarily paused. Please contact staff for assistance.'}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Live Customer Order Tracker Banner */}
       {activeOrderTrack && (isCounterSpace || (info?.direct_ordering_enabled !== false && info?.direct_ordering_enabled !== 0)) && (() => {
         const statusRaw = String(activeOrderTrack.status || '').toLowerCase();

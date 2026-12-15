@@ -369,8 +369,12 @@ export default function AdminDashboard({
       if (res.ok && data.success) {
         setRestaurantInfo(prev => (prev ? { ...prev, accepting_orders: data.accepting_orders } : prev));
         setSettingsForm(prev => (prev ? { ...prev, accepting_orders: data.accepting_orders } : prev));
+        setToastMessage(data.accepting_orders ? '✅ Store is now OPEN for QR orders.' : '⏸️ Store PAUSED — new QR orders disabled.');
+      } else {
+        setToastMessage(`⚠️ ${data.message || data.error || 'Could not update store status.'}`);
       }
     } catch (_) {
+      setToastMessage('⚠️ Network error while updating store status.');
     } finally {
       setStoreStatusSaving(false);
     }
