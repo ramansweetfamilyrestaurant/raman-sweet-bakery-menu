@@ -5456,6 +5456,44 @@ export default function AdminDashboard({
             </div>
           )}
 
+          {/* 🚨 Payment Failed / Grace Period Dunning Banner */}
+          {!isComplimentaryActive && (String(subscriptionStatus?.status || '').toLowerCase() === 'payment_failed' || subscriptionStatus?.grace_period_active) && (
+            <div style={{
+              background: 'linear-gradient(135deg, #FEE2E2 0%, #FECACA 100%)',
+              borderBottom: '2px solid #EF4444',
+              padding: '10px 16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+              color: '#7F1D1D'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '20px' }}>🚨</span>
+                <span style={{ fontSize: '0.82rem', fontWeight: 700 }}>
+                  Monthly AutoPay debit failed! You are in your grace period{subscriptionStatus?.grace_period_expires_at ? ` until ${new Date(subscriptionStatus.grace_period_expires_at).toLocaleDateString('en-IN')}` : ''}. Update your mandate to avoid service pause.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('billing')}
+                style={{
+                  background: '#DC2626',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '6px 14px',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                Retry / Update AutoPay →
+              </button>
+            </div>
+          )}
+
           {/* ⏳ Trial Expiry Warning Banner (only shown for active trials without an authorized AutoPay mandate) */}
           {isTrial && !isComplimentaryActive && String(subscriptionStatus?.mandate_status || restaurantInfo?.mandate_status || '').toLowerCase() !== 'active' && daysLeft !== null && daysLeft <= 3 && daysLeft > 0 && (
             <div style={{

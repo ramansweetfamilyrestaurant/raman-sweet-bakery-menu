@@ -1694,13 +1694,14 @@ export const handleCashfreeWebhook = async (req, res) => {
                 current_period_start = $1,
                 current_period_end = $2,
                 next_billing_at = $3,
+                grace_period_expires_at = NULL,
                 updated_at = $4
               WHERE gateway_subscription_id = $5
             `, [periodStart, periodEnd, periodEnd, periodStart, subscriptionId]);
 
             if (!isVipResto) {
               await txQuery(`
-                UPDATE restaurants SET active = true, plan_expires_at = $1, mandate_status = 'active' WHERE id = $2
+                UPDATE restaurants SET active = true, plan_expires_at = $1, mandate_status = 'active', grace_period_expires_at = NULL WHERE id = $2
               `, [periodEnd, restoId]);
             }
             postCommitBillingEmail = {
@@ -1716,7 +1717,17 @@ export const handleCashfreeWebhook = async (req, res) => {
 
       else if (eventType === 'SUBSCRIPTION_PAYMENT_FAILED' || eventType === 'SUBSCRIPTION_PAYMENT_DECLINED') {
         if (restoId) {
-          await txQuery("UPDATE subscriptions SET status = 'payment_failed' WHERE gateway_subscription_id = $1", [subscriptionId]);
+          const graceSetting = await txQuery("SELECT value FROM system_settings WHERE key = 'grace_period_days'");
+          const graceDays = Math.max(1, parseInt(graceSetting?.[0]?.value || '7', 10) || 7);
+          const graceEndISO = new Date(Date.now() + graceDays * 86400 * 1000).toISOString();
+          await txQuery(
+            "UPDATE subscriptions SET status = 'payment_failed', grace_period_expires_at = COALESCE(grace_period_expires_at, $1) WHERE gateway_subscription_id = $2",
+            [graceEndISO, subscriptionId]
+          );
+          await txQuery(
+            "UPDATE restaurants SET grace_period_expires_at = COALESCE(grace_period_expires_at, $1) WHERE id = $2",
+            [graceEndISO, restoId]
+          );
           const failedAmt = Number(data.payment_details?.payment_amount || data.payment_amount || data.plan_details?.plan_amount || subDbRecord?.amount || 0);
           postCommitBillingEmail = {
             type: 'failed',
