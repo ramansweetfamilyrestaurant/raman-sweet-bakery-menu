@@ -91,9 +91,10 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
       }
 
       const isExpiredRenewal = Boolean(
+        restoInfo?.active === false ||
         restoInfo?.billing_required ||
         restoInfo?.is_expired ||
-        (restoInfo?.trial_ends_at && new Date(restoInfo.trial_ends_at).getTime() <= Date.now())
+        (restoInfo?.trial_ends_at && new Date(restoInfo.trial_ends_at).getTime() <= Date.now() && String(restoInfo?.subscription_type || '').toUpperCase() !== 'PAID')
       );
 
       if (isExpiredRenewal) {
@@ -412,7 +413,7 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
             }}>
               <Sparkles size={16} style={{ flexShrink: 0 }} />
               <span>
-                {(restoInfo?.billing_required || restoInfo?.is_expired || (restoInfo?.trial_ends_at && new Date(restoInfo.trial_ends_at).getTime() <= Date.now()))
+                {(restoInfo?.active === false || restoInfo?.billing_required || restoInfo?.is_expired || (restoInfo?.trial_ends_at && new Date(restoInfo.trial_ends_at).getTime() <= Date.now() && String(restoInfo?.subscription_type || '').toUpperCase() !== 'PAID'))
                   ? '⚡ Immediate Renewal — Your subscription activates right after Cashfree authorization.'
                   : '🎁 Free trial period applies — no charges until your trial concludes. Auto-renew can be managed anytime from settings.'}
               </span>
