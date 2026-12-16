@@ -169,7 +169,9 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: 'Restaurant Name is required!' });
     }
 
-    const cleanPhone = (phone || '').replace(/[^0-9]/g, '');
+    let cleanPhone = String(phone || '').replace(/[^0-9]/g, '');
+    if (cleanPhone.length === 12 && cleanPhone.startsWith('91')) cleanPhone = cleanPhone.slice(2);
+    else if (cleanPhone.length === 11 && cleanPhone.startsWith('0')) cleanPhone = cleanPhone.slice(1);
     if (!cleanPhone || cleanPhone.length !== 10 || !/^[6-9]\d{9}$/.test(cleanPhone)) {
       return res.status(400).json({ error: 'Please enter a valid 10-digit Mobile Number!' });
     }

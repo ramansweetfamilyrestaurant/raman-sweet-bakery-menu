@@ -3,6 +3,13 @@ import { Store, User, Lock, Phone, ArrowRight, CheckCircle2, ShieldCheck, Sparkl
 import { resolveImageUrl } from '../utils/imageHelper';
 import { TqSquareBadge, TouchQrWordmark } from './Common/TouchQrBrandLogo';
 
+const normalizeIndianMobile = (raw) => {
+  let d = String(raw || '').replace(/[^0-9]/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return d.slice(0, 10);
+};
+
 export default function RegisterPage({ onRegisterSuccess }) {
   const [formData, setFormData] = useState({
     name: '',
@@ -37,7 +44,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
     setError('');
     if (!formData.name.trim()) return setError('Please enter your Business / Outlet Name.');
     if (!formData.owner_name.trim()) return setError('Please enter Owner Full Name.');
-    const cleanPhone = (formData.phone || '').replace(/[^0-9]/g, '');
+    const cleanPhone = normalizeIndianMobile(formData.phone);
     if (!/^[6-9]\d{9}$/.test(cleanPhone)) return setError('Please enter a valid 10-digit Mobile Number.');
     const cleanEmail = (formData.owner_email || '').trim().toLowerCase();
     if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return setError('Please enter a valid Email Address.');
@@ -249,7 +256,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
       setError('Please enter the Owner Full Name');
       return;
     }
-    const cleanPhone = formData.phone.replace(/[^0-9]/g, '');
+    const cleanPhone = normalizeIndianMobile(formData.phone);
     if (!cleanPhone || cleanPhone.length !== 10 || !/^[6-9]\d{9}$/.test(cleanPhone)) {
       setError('Please enter a valid 10-digit Mobile Number (e.g. 9876543210)');
       return;
@@ -655,11 +662,13 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   <input
                     id="reg-phone"
                     type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
                     required
-                    maxLength={10}
+                    maxLength={16}
                     placeholder="10-digit mobile"
                     value={formData.phone}
-                    onChange={e => setFormData({ ...formData, phone: e.target.value.replace(/[^0-9]/g, '') })}
+                    onChange={e => setFormData({ ...formData, phone: normalizeIndianMobile(e.target.value) })}
                     style={{
                       width: '100%', padding: '10px 10px 10px 34px', borderRadius: '10px',
                       border: '1px solid rgba(255,255,255,0.14)', background: '#1E293B',
