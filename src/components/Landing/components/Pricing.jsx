@@ -6,6 +6,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
   const selectedIndustry = propIndustry || localIndustry;
   const setSelectedIndustry = propSetIndustry || setLocalIndustry;
   const [showMoreMap, setShowMoreMap] = React.useState({});
+  const [billingCycle, setBillingCycle] = React.useState('monthly');
 
   const toggleShowMore = (key) => {
     setShowMoreMap(prev => ({ ...prev, [key]: !prev[key] }));
@@ -440,6 +441,50 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
               );
             })}
           </div>
+
+          {/* Monthly vs Yearly Billing Toggle */}
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: '16px' }}>
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              background: '#0F172A',
+              padding: '4px',
+              borderRadius: '999px',
+              border: '1px solid rgba(212,175,55,0.35)'
+            }}>
+              <button
+                type="button"
+                onClick={() => setBillingCycle('monthly')}
+                style={{
+                  padding: '6px 16px', borderRadius: '999px', border: 'none', cursor: 'pointer',
+                  fontSize: '0.78rem', fontWeight: 800,
+                  background: billingCycle === 'monthly' ? '#D4AF37' : 'transparent',
+                  color: billingCycle === 'monthly' ? '#0A0A0A' : '#CBD5E1'
+                }}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingCycle('yearly')}
+                style={{
+                  padding: '6px 16px', borderRadius: '999px', border: 'none', cursor: 'pointer',
+                  fontSize: '0.78rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '6px',
+                  background: billingCycle === 'yearly' ? '#D4AF37' : 'transparent',
+                  color: billingCycle === 'yearly' ? '#0A0A0A' : '#CBD5E1'
+                }}
+              >
+                <span>Yearly</span>
+                <span style={{
+                  background: billingCycle === 'yearly' ? '#0A2315' : 'rgba(16,185,129,0.2)',
+                  color: '#6EE7B7', fontSize: '0.66rem', fontWeight: 900, padding: '2px 7px', borderRadius: '999px'
+                }}>
+                  2 MONTHS FREE
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="km-pricing-grid">
@@ -477,8 +522,8 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
                       </div>
                     )}
 
-                    <span className="km-plan-price">₹{formatCurrency(plan.price)}</span>
-                    <span className="km-plan-period">/month</span>
+                    <span className="km-plan-price">₹{formatCurrency(billingCycle === 'yearly' ? Number(plan.price) * 10 : plan.price)}</span>
+                    <span className="km-plan-period">{billingCycle === 'yearly' ? '/year' : '/month'}</span>
                   </div>
 
                   <ul className="km-plan-list">
@@ -506,7 +551,10 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
 
                 <button 
                   className={plan.popular ? 'km-btn-primary km-btn-gold' : 'km-btn-primary'}
-                  onClick={() => onSelectPlan?.(plan.key)}
+                  onClick={() => {
+                    try { sessionStorage.setItem('selected_billing_cycle', billingCycle); } catch {}
+                    onSelectPlan?.(plan.key);
+                  }}
                   style={{ width: '100%' }}
                 >
                   Start {trialDays}-Day Free Trial <ArrowRight size={16} />
