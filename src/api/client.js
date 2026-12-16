@@ -1431,6 +1431,29 @@ export async function verifyCashfreeSubscription(subscriptionId, token) {
   return handleResponse(res, 'Failed to verify subscription status');
 }
 
+export async function createCashfreeRenewalOrder(planTier, token, billingCycle, couponCode) {
+  const res = await fetch(`${API_BASE}/payment/create-renewal-order`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      plan_tier: planTier,
+      ...(billingCycle ? { billing_cycle: billingCycle } : {}),
+      ...(couponCode ? { coupon_code: couponCode } : {})
+    }),
+  });
+  return handleResponse(res, 'Failed to create renewal payment order');
+}
+
+export async function verifyCashfreeRenewalOrder(orderId, token) {
+  const res = await fetch(`${API_BASE}/payment/verify-renewal-order?order_id=${encodeURIComponent(orderId)}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {}
+  });
+  return handleResponse(res, 'Failed to verify renewal payment');
+}
+
 export async function cancelSubscription(token, reason) {
   const res = await fetch(`${API_BASE}/payment/cancel-mandate`, {
     method: 'POST',

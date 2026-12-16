@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, CreditCard, Sparkles, CheckCircle2, ShieldCheck, AlertTriangle, ArrowRight } from 'lucide-react';
-import { createCashfreeSubscription, verifyCashfreeSubscription, fetchPublicPlans } from '../api/client';
+import { createCashfreeSubscription, verifyCashfreeSubscription, createCashfreeRenewalOrder, verifyCashfreeRenewalOrder, fetchPublicPlans } from '../api/client';
 import { getPlanDetails } from '../config/plans';
 import { getCurrencySymbol } from '../utils/currencyHelper';
 
@@ -88,6 +88,61 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
       const authToken = propToken || localStorage.getItem('touchqr_admin_token') || localStorage.getItem('adminToken');
       if (!authToken) {
         throw new Error('Admin session token missing. Please log in again.');
+      }
+
+      const isExpiredRenewal = Boolean(
+        restoInfo?.billing_required ||
+        restoInfo?.is_expired ||
+        (restoInfo?.trial_ends_at && new Date(restoInfo.trial_ends_at).getTime() <= Date.now())
+      );
+
+      if (isExpiredRenewal) {
+        const orderRes = await createCashfreeRenewalOrder(
+          planTier,
+          authToken,
+          'monthly',
+          appliedCoupon?.code
+        );
+        if (!orderRes?.success || !orderRes?.payment_session_id) {
+          setErrorMsg(orderRes?.message || 'Failed to create Cashfree renewal order.');
+          setLoading(false);
+          return;
+        }
+        if (!window.Cashfree) {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+            script.onload = resolve;
+            script.onerror = () => reject(new Error('Failed to load Cashfree JS SDK'));
+            document.body.appendChild(script);
+          });
+        }
+        const envMode = orderRes.environment || (orderRes.is_sandbox ? 'sandbox' : 'production');
+        const cashfree = window.Cashfree({ mode: envMode });
+        const checkoutResult = await cashfree.checkout({
+          paymentSessionId: orderRes.payment_session_id,
+          redirectTarget: '_modal'
+        });
+        if (checkoutResult?.error) {
+          setErrorMsg(checkoutResult.error.message || 'Cashfree payment was cancelled or failed.');
+          setLoading(false);
+          return;
+        }
+        let verifyRes = await verifyCashfreeRenewalOrder(orderRes.order_id, authToken);
+        for (let r = 0; r < 3 && !verifyRes?.paid; r++) {
+          setStatusMsg('⏳ Confirming payment with Cashfree...');
+          await new Promise(res => setTimeout(res, 2000));
+          verifyRes = await verifyCashfreeRenewalOrder(orderRes.order_id, authToken);
+        }
+        if (verifyRes?.paid) {
+          setStatusMsg(`✅ ₹${verifyRes.amount || orderRes.amount} Payment Successful!`);
+          if (onSuccess) onSuccess(verifyRes);
+          setLoading(false);
+          return;
+        }
+        setStatusMsg('⏳ Checkout closed — payment confirmation is pending.');
+        setLoading(false);
+        return;
       }
 
       const data = await createCashfreeSubscription(planTier, authToken, undefined, appliedCoupon?.code);

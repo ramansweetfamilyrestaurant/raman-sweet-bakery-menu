@@ -368,3 +368,137 @@ export async function fetchCashfreeSubscriptionStatus(subscriptionId) {
     };
   }
 }
+
+/**
+ * Create a Cashfree Standard PG Order for instant full-amount subscription renewal
+ */
+export async function createCashfreeOrderSession({
+  orderId,
+  orderAmount,
+  customerId,
+  customerName,
+  customerPhone,
+  customerEmail,
+  returnUrl,
+  orderNote
+}) {
+  const config = await getCashfreeConfigAsync();
+  if (!config.isConfigured) {
+    return {
+      success: false,
+      configured: false,
+      error: 'CASHFREE_SANDBOX_CREDENTIALS_MISSING',
+      message: 'Cashfree API keys are not configured in backend environment.'
+    };
+  }
+
+  const safePhone = String(customerPhone || '').replace(/[^0-9]/g, '').slice(-10) || '9999999999';
+  const payload = {
+    order_id: orderId,
+    order_amount: Number(Number(orderAmount).toFixed(2)),
+    order_currency: 'INR',
+    customer_details: {
+      customer_id: customerId,
+      customer_name: String(customerName || 'Restaurant Owner').trim().slice(0, 100),
+      customer_phone: safePhone,
+      customer_email: customerEmail || 'owner@touchqr.in'
+    },
+    order_meta: {
+      return_url: returnUrl
+    },
+    order_note: String(orderNote || 'TouchQR Plan Renewal').slice(0, 200)
+  };
+
+  try {
+    const res = await fetch(`${config.baseUrl}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-version': config.apiVersion,
+        'x-client-id': config.clientId,
+        'x-client-secret': config.clientSecret
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (res.ok && data.payment_session_id) {
+      return {
+        success: true,
+        configured: true,
+        order_id: data.order_id || orderId,
+        cf_order_id: data.cf_order_id || null,
+        payment_session_id: data.payment_session_id,
+        order_status: data.order_status || 'ACTIVE',
+        environment: config.environment,
+        is_sandbox: config.isSandbox,
+        raw_response: data
+      };
+    }
+    return {
+      success: false,
+      configured: true,
+      error: data.code || 'CASHFREE_ORDER_CREATE_ERROR',
+      message: data.message || 'Failed to create Cashfree payment order.',
+      raw_response: data
+    };
+  } catch (err) {
+    return {
+      success: false,
+      configured: true,
+      error: 'CASHFREE_NETWORK_ERROR',
+      message: err.message || 'Failed to connect to Cashfree servers.'
+    };
+  }
+}
+
+/**
+ * Fetch Cashfree Standard PG Order status server-side
+ */
+export async function fetchCashfreeOrderStatus(orderId) {
+  const config = await getCashfreeConfigAsync();
+  if (!config.isConfigured) {
+    return {
+      success: false,
+      configured: false,
+      error: 'CASHFREE_SANDBOX_CREDENTIALS_MISSING',
+      message: 'Cashfree API keys are not configured in backend environment.'
+    };
+  }
+
+  try {
+    const res = await fetch(`${config.baseUrl}/orders/${encodeURIComponent(orderId)}`, {
+      method: 'GET',
+      headers: {
+        'x-api-version': config.apiVersion,
+        'x-client-id': config.clientId,
+        'x-client-secret': config.clientSecret
+      }
+    });
+    const data = await res.json();
+    if (res.ok) {
+      return {
+        success: true,
+        configured: true,
+        order_id: data.order_id || orderId,
+        cf_order_id: data.cf_order_id || null,
+        order_status: String(data.order_status || 'ACTIVE').toUpperCase(),
+        order_amount: Number(data.order_amount || 0),
+        raw_response: data
+      };
+    }
+    return {
+      success: false,
+      configured: true,
+      error: data.code || 'CASHFREE_ORDER_FETCH_ERROR',
+      message: data.message || 'Failed to fetch Cashfree order status.',
+      raw_response: data
+    };
+  } catch (err) {
+    return {
+      success: false,
+      configured: true,
+      error: 'CASHFREE_NETWORK_ERROR',
+      message: err.message || 'Failed to connect to Cashfree servers.'
+    };
+  }
+}

@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { query, withTransaction, getDbType, ensureSaasCouponsTable } from '../db.js';
 import { authenticateToken, requireAdminRole, clearSubStatusCache } from '../middleware/auth.js';
-import { createCashfreeSubscriptionSession, fetchCashfreeSubscriptionStatus, getCashfreeConfig, getCashfreeConfigAsync, verifyCashfreeWebhookSignature, verifyCashfreeWebhookSignatureAsync } from '../services/cashfree.js';
+import { createCashfreeSubscriptionSession, fetchCashfreeSubscriptionStatus, createCashfreeOrderSession, fetchCashfreeOrderStatus, getCashfreeConfig, getCashfreeConfigAsync, verifyCashfreeWebhookSignature, verifyCashfreeWebhookSignatureAsync } from '../services/cashfree.js';
 import { getPhonePeConfigForRestaurant, createPhonePePayment, fetchPhonePeOrderStatus, verifyPhonePeWebhookAuth } from '../services/phonepe.js';
 import { createOneTimeAuthCode } from '../services/authCodeService.js';
 import { JWT_SECRET } from '../config/jwt.js';
@@ -1192,6 +1192,231 @@ const handleVerifySubscription = async (req, res) => {
 
 router.get('/verify-subscription', authenticateToken, requireAdminRole, handleVerifySubscription);
 router.post('/verify-subscription', authenticateToken, requireAdminRole, handleVerifySubscription);
+
+// ==========================================
+// 2B. INSTANT FULL-AMOUNT RENEWAL ORDER (No ₹1 delay for expired/returning accounts)
+// ==========================================
+router.post('/create-renewal-order', authenticateToken, requireAdminRole, async (req, res) => {
+  try {
+    const targetRestoId = req.user?.restaurant_id;
+    if (!targetRestoId) {
+      return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
+    }
+
+    const { plan_tier, coupon_code, billing_cycle } = req.body || {};
+    const billingCycle = String(billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
+    const requestedPlanKey = (plan_tier || 'pro').toLowerCase().trim();
+
+    const restoRows = await query('SELECT * FROM restaurants WHERE id = $1', [targetRestoId]);
+    const resto = restoRows[0];
+    if (!resto) {
+      return res.status(404).json({ error: 'Restaurant account not found.' });
+    }
+
+    const existingSubRows = await query(
+      `SELECT * FROM subscriptions WHERE restaurant_id = $1 ORDER BY ${SUBSCRIPTION_PRIORITY_ORDER} LIMIT 1`,
+      [targetRestoId]
+    );
+    if (isAuthoritativeComplimentaryTenant(resto, existingSubRows[0] || null)) {
+      return res.status(403).json({
+        error: 'COMPLIMENTARY_VIP_MANAGED',
+        message: 'Complimentary VIP accounts are managed by TouchQR Super Admin.'
+      });
+    }
+
+    const planRows = await query('SELECT * FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [requestedPlanKey]);
+    const dbPlan = planRows[0];
+    if (!dbPlan || dbPlan.is_active === 0 || dbPlan.is_active === false) {
+      return res.status(400).json({ error: 'invalid_plan', message: `Plan '${requestedPlanKey}' is invalid or unavailable.` });
+    }
+
+    const subProfile = resolveBusinessProfile(resto || {});
+    const tenantIndustry = subProfile.service_model === 'hotel' ? 'hotel' : (subProfile.service_model === 'cinema' ? 'cinema' : 'restaurant');
+    const planIndustry = String(dbPlan.industry || 'restaurant').toLowerCase();
+    if (planIndustry !== tenantIndustry) {
+      return res.status(403).json({
+        error: 'industry_mismatch',
+        message: `Plan '${dbPlan.name}' belongs to the ${planIndustry} industry.`
+      });
+    }
+
+    const monthlyOriginalPrice = Number(dbPlan.price) || 999;
+    const originalPrice = billingCycle === 'yearly' ? monthlyOriginalPrice * 10 : monthlyOriginalPrice;
+    let checkoutPrice = originalPrice;
+    if (coupon_code && String(coupon_code).trim()) {
+      const cRes = await resolveValidSaasCoupon(coupon_code, originalPrice);
+      if (cRes.error) {
+        return res.status(400).json({ error: 'INVALID_COUPON', message: cRes.error });
+      }
+      checkoutPrice = cRes.final_price;
+    }
+
+    if (checkoutPrice <= 0) {
+      return res.status(400).json({ error: 'INVALID_AMOUNT', message: 'Renewal amount must be greater than ₹0.' });
+    }
+
+    const orderId = `ren_${targetRestoId}_${Date.now()}`;
+    const returnUrl = `${getAppBaseUrl(req)}/billing?renewal_order_id=${encodeURIComponent(orderId)}`;
+    const cfRes = await createCashfreeOrderSession({
+      orderId,
+      orderAmount: checkoutPrice,
+      customerId: `cust_${targetRestoId}`,
+      customerName: resto.owner_name || resto.name || 'Restaurant Owner',
+      customerPhone: resto.phone || '9999999999',
+      customerEmail: resto.owner_email || 'owner@touchqr.in',
+      returnUrl,
+      orderNote: `TouchQR ${dbPlan.name} (${billingCycle}) Renewal`
+    });
+
+    if (!cfRes.success || !cfRes.payment_session_id) {
+      return res.status(400).json({
+        success: false,
+        error: cfRes.error || 'CASHFREE_ORDER_CREATE_ERROR',
+        message: cfRes.message || 'Unable to create Cashfree payment order.'
+      });
+    }
+
+    const paymentTypeTag = `renewal:${dbPlan.key}:${billingCycle}`.slice(0, 50);
+    await query(
+      `INSERT INTO payments (restaurant_id, subscription_id, gateway, gateway_payment_id, amount, currency, status, payment_type)
+       VALUES ($1, $2, 'cashfree', $3, $4, 'INR', 'pending', $5)`,
+      [targetRestoId, existingSubRows[0]?.id || null, orderId, checkoutPrice, paymentTypeTag]
+    );
+
+    return res.json({
+      success: true,
+      mode: 'instant_order',
+      order_id: orderId,
+      payment_session_id: cfRes.payment_session_id,
+      amount: checkoutPrice,
+      plan_tier: dbPlan.key,
+      billing_cycle: billingCycle,
+      environment: cfRes.environment,
+      is_sandbox: cfRes.is_sandbox
+    });
+  } catch (err) {
+    console.error('Create renewal order error:', err);
+    return res.status(500).json({ success: false, message: err.message || 'Failed to initiate renewal payment.' });
+  }
+});
+
+const handleVerifyRenewalOrder = async (req, res) => {
+  try {
+    const restoId = req.user?.restaurant_id;
+    const orderId = String(req.query?.order_id || req.body?.order_id || '').trim();
+    if (!restoId) {
+      return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
+    }
+    if (!orderId) {
+      return res.status(400).json({ error: 'order_id parameter is required' });
+    }
+
+    const payRows = await query(
+      'SELECT * FROM payments WHERE restaurant_id = $1 AND gateway_payment_id = $2 ORDER BY id DESC LIMIT 1',
+      [restoId, orderId]
+    );
+    const payRow = payRows[0];
+    if (!payRow) {
+      return res.status(403).json({ error: 'UNAUTHORIZED_ORDER', message: 'The requested payment order does not belong to this restaurant.' });
+    }
+
+    if (String(payRow.status || '').toLowerCase() === 'success') {
+      return res.json({ success: true, paid: true, already_processed: true, order_id: orderId, amount: Number(payRow.amount || 0) });
+    }
+
+    const cfOrder = await fetchCashfreeOrderStatus(orderId);
+    if (!cfOrder.success) {
+      return res.status(400).json({ success: false, paid: false, error: cfOrder.error, message: cfOrder.message });
+    }
+
+    const orderStatus = String(cfOrder.order_status || '').toUpperCase();
+    if (orderStatus !== 'PAID') {
+      return res.json({ success: true, paid: false, order_id: orderId, order_status: orderStatus });
+    }
+
+    // Parse renewal:<planKey>:<billingCycle>
+    const parts = String(payRow.payment_type || '').split(':');
+    const planKey = parts[1] || 'pro';
+    const billingCycle = parts[2] === 'yearly' ? 'yearly' : 'monthly';
+    const addDays = billingCycle === 'yearly' ? 365 : 30;
+
+    const restoRows = await query('SELECT * FROM restaurants WHERE id = $1', [restoId]);
+    const resto = restoRows[0];
+    const currentExpMs = resto?.plan_expires_at ? new Date(resto.plan_expires_at).getTime() : 0;
+    const baseMs = Math.max(Date.now(), Number.isFinite(currentExpMs) ? currentExpMs : 0);
+    const nextExpiresIso = new Date(baseMs + addDays * 86400 * 1000).toISOString();
+
+    const updatedPay = await query(
+      `UPDATE payments SET status = 'success', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1 AND status != 'success' RETURNING id`,
+      [payRow.id]
+    );
+
+    if (updatedPay && updatedPay.length > 0) {
+      const planRows = await query('SELECT id, name, price FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey.toLowerCase()]);
+      const dbPlan = planRows[0];
+      const finalPlanPrice = Number(dbPlan?.price || payRow.amount || 499);
+
+      await query(
+        `UPDATE restaurants
+         SET active = true,
+             subscription_type = 'PAID',
+             plan_tier = $1,
+             plan_price = $2,
+             plan_expires_at = $3
+         WHERE id = $4`,
+        [planKey, finalPlanPrice, nextExpiresIso, restoId]
+      );
+
+      await query(
+        `UPDATE subscriptions
+         SET status = 'active',
+             current_period_start = CURRENT_TIMESTAMP,
+             current_period_end = $1,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE restaurant_id = $2 AND id = $3`,
+        [nextExpiresIso, restoId, payRow.subscription_id || 0]
+      );
+
+      await logPaymentAudit(restoId, 'CASHFREE_INSTANT_RENEWAL_PAID', {
+        order_id: orderId,
+        cf_order_id: cfOrder.cf_order_id,
+        amount: Number(payRow.amount || 0),
+        plan_tier: planKey,
+        billing_cycle: billingCycle,
+        next_expires_at: nextExpiresIso
+      });
+
+      clearSubStatusCache(restoId);
+
+      if (resto?.owner_email) {
+        sendPaymentSuccessEmail({
+          to: resto.owner_email,
+          businessName: resto.name,
+          planName: dbPlan?.name || planKey.toUpperCase(),
+          amount: Number(payRow.amount || 0),
+          paymentId: cfOrder.cf_order_id || orderId,
+          nextBillingDate: nextExpiresIso
+        }).catch(() => {});
+      }
+    }
+
+    return res.json({
+      success: true,
+      paid: true,
+      order_id: orderId,
+      amount: Number(payRow.amount || 0),
+      plan_tier: planKey,
+      plan_expires_at: nextExpiresIso
+    });
+  } catch (err) {
+    console.error('Verify renewal order error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to verify renewal order.' });
+  }
+};
+
+router.get('/verify-renewal-order', authenticateToken, requireAdminRole, handleVerifyRenewalOrder);
+router.post('/verify-renewal-order', authenticateToken, requireAdminRole, handleVerifyRenewalOrder);
 
 // Calendar-month date calculation helper (e.g. Jan 15 -> Feb 15, Jan 31 -> Feb 28)
 function addCalendarMonth(date = new Date()) {

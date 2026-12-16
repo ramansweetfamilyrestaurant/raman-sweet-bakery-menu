@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ShieldCheck, Sparkles, ArrowRight, CheckCircle2, AlertCircle, LogOut, Check, Zap, Crown, Rocket } from 'lucide-react';
-import { createCashfreeSubscription, verifyCashfreeSubscription, fetchPublicPlans } from '../api/client';
+import { createCashfreeSubscription, verifyCashfreeSubscription, createCashfreeRenewalOrder, verifyCashfreeRenewalOrder, fetchPublicPlans } from '../api/client';
 import { SAAS_PLANS } from '../config/plans';
 import { resolveImageUrl } from '../utils/imageHelper';
 import { TqSquareBadge, TouchQrWordmark } from './Common/TouchQrBrandLogo';
@@ -292,6 +292,31 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
     const rawStatus = params.get('status') || '';
     const statusParam = rawStatus.toUpperCase().trim();
     const subIdParam = params.get('subscription_id') || params.get('sub_id');
+    const renewalOrderId = params.get('renewal_order_id');
+
+    if (renewalOrderId && !verifiedSubRef.current.has(renewalOrderId)) {
+      verifiedSubRef.current.add(renewalOrderId);
+      const authToken = token || localStorage.getItem('touchqr_admin_token') || localStorage.getItem('adminToken');
+      if (authToken) {
+        setVerifying(true);
+        verifyCashfreeRenewalOrder(renewalOrderId, authToken)
+          .then(res => {
+            if (res?.paid) {
+              setMandateActive(true);
+              setErrorMsg('');
+              setPendingMsg('');
+              setStatusMsg('✅ Payment Received! Subscription Active. Redirecting...');
+              try { window.history.replaceState({}, document.title, window.location.pathname); } catch {}
+              setTimeout(() => { if (onProceedToDashboard) onProceedToDashboard(); }, 1000);
+            } else {
+              setPendingMsg('🟡 Payment is still being confirmed. If amount was debited, it will activate shortly.');
+            }
+          })
+          .catch(err => setErrorMsg(err?.message || 'Could not verify renewal payment.'))
+          .finally(() => setVerifying(false));
+      }
+      return;
+    }
 
     if (verifiedParam === 'true') {
       setMandateActive(true);
@@ -337,7 +362,60 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         throw new Error('Admin session token missing. Please register or log in again.');
       }
 
-      console.log('[Cashfree Checkout] Initiating subscription for plan_tier:', planKey, billingCycle, appliedCoupon ? `coupon: ${appliedCoupon.code}` : '');
+      console.log('[Cashfree Checkout] Initiating checkout for plan_tier:', planKey, billingCycle, isRenewalRequired ? 'INSTANT_RENEWAL_ORDER' : 'AUTOPAY_TRIAL', appliedCoupon ? `coupon: ${appliedCoupon.code}` : '');
+
+      if (isRenewalRequired) {
+        const orderRes = await createCashfreeRenewalOrder(
+          planKey,
+          authToken,
+          billingCycle,
+          appliedCoupon ? appliedCoupon.code : undefined
+        );
+        if (!orderRes || orderRes.success === false || !orderRes.payment_session_id) {
+          throw new Error(orderRes?.message || orderRes?.error || 'Failed to create Cashfree renewal payment order');
+        }
+
+        if (!window.Cashfree) {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+            script.onload = resolve;
+            script.onerror = () => reject(new Error('Failed to load Cashfree checkout SDK'));
+            document.body.appendChild(script);
+          });
+        }
+
+        const sdkMode = orderRes.environment || (orderRes.is_sandbox === false ? 'production' : 'sandbox');
+        const cashfree = window.Cashfree({ mode: sdkMode });
+        setStatusMsg(`🚀 Opening Cashfree Checkout for ₹${orderRes.amount}...`);
+        const checkoutResult = await cashfree.checkout({
+          paymentSessionId: orderRes.payment_session_id,
+          redirectTarget: '_modal'
+        });
+        if (checkoutResult?.error) {
+          throw new Error(checkoutResult.error.message || 'Cashfree payment was cancelled or failed.');
+        }
+
+        setVerifying(true);
+        let verifyRes = await verifyCashfreeRenewalOrder(orderRes.order_id, authToken);
+        for (let r = 0; r < 3 && !verifyRes?.paid; r++) {
+          setStatusMsg('⏳ Confirming payment with Cashfree...');
+          await new Promise(res => setTimeout(res, 2000));
+          verifyRes = await verifyCashfreeRenewalOrder(orderRes.order_id, authToken);
+        }
+        setVerifying(false);
+
+        if (verifyRes?.paid) {
+          setMandateActive(true);
+          setErrorMsg('');
+          setPendingMsg('');
+          setStatusMsg(`✅ ₹${verifyRes.amount || orderRes.amount} Payment Successful! Unlocking Dashboard...`);
+          return;
+        }
+        setPendingMsg('🟡 Checkout closed — payment confirmation is pending. Click Refresh or wait a few seconds.');
+        return;
+      }
+
       const subRes = await createCashfreeSubscription(planKey, authToken, undefined, appliedCoupon ? appliedCoupon.code : undefined, billingCycle);
 
       if (!subRes || subRes.success === false || (!subRes.subscription_id && !subRes.payment_session_id)) {
@@ -987,8 +1065,8 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
             ) : (
               <>
                 <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 RENEWAL TIMELINE:</div>
-                <div>⚡ <strong style={{ color: '#86EFAC' }}>Today</strong> — Authorize UPI AutoPay Mandate (₹1 refundable auth)</div>
-                <div>💳 <strong style={{ color: '#E2E8F0' }}>Next Billing Cycle onwards</strong> — ₹{effectiveMonthlyPrice}{cycleSuffix} via UPI AutoPay</div>
+                <div>⚡ <strong style={{ color: '#86EFAC' }}>Today</strong> — Pay ₹{effectiveMonthlyPrice} now (Instant Activation + GST Invoice)</div>
+                <div>📅 <strong style={{ color: '#E2E8F0' }}>Validity</strong> — Active for {billingCycle === 'yearly' ? '365 days' : '30 days'} from today</div>
               </>
             )}
           </div>
