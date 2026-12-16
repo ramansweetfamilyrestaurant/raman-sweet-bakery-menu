@@ -405,7 +405,7 @@ async function runTests() {
       });
       assert.strictEqual(res.status, 400);
       const body = await res.json();
-      assert.ok(/at least 4 characters/i.test(body.error || ''));
+      assert.ok(/at least 6 characters/i.test(body.error || ''));
     });
 
     await testAsync('7. GET /operations/stats returns accurate database, memory & services telemetry', async () => {

@@ -4673,8 +4673,8 @@ export default function AdminDashboard({
       setCredMsg({ text: 'New passwords do not match', type: 'error' });
       return;
     }
-    if (credForm.newPassword && credForm.newPassword.length < 4) {
-      setCredMsg({ text: 'Password must be at least 4 characters', type: 'error' });
+    if (credForm.newPassword && credForm.newPassword.length < 6) {
+      setCredMsg({ text: 'Password must be at least 6 characters', type: 'error' });
       return;
     }
 

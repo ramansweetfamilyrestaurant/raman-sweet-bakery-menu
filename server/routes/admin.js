@@ -2695,8 +2695,8 @@ const handleChangeCredentials = async (req, res) => {
     let passwordUpdated = false;
     if (newPassword !== undefined && newPassword !== null && String(newPassword).trim() !== '') {
       const cleanNewPass = String(newPassword).trim();
-      if (cleanNewPass.length < 4) {
-        return res.status(400).json({ error: 'New password must be at least 4 characters long' });
+      if (cleanNewPass.length < 6) {
+        return res.status(400).json({ error: 'New password must be at least 6 characters long' });
       }
       const salt = await bcrypt.genSalt(10);
       updatedHash = await bcrypt.hash(cleanNewPass, salt);

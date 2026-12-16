@@ -751,8 +751,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       alert('Owner username is required.');
       return;
     }
-    if (editModalData.owner_password && trimmedResetPass.length < 4) {
-      alert('Reset password must be at least 4 non-space characters.');
+    if (editModalData.owner_password && trimmedResetPass.length < 6) {
+      alert('Reset password must be at least 6 non-space characters.');
       return;
     }
     const payload = {
@@ -4722,8 +4722,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-dark)', marginBottom: '4px', display: 'block' }}>RESET PASSWORD (OPTIONAL)</label>
                 <input
                   type="text"
-                  minLength={4}
-                  placeholder="Enter new password to reset (min 4 chars)"
+                  minLength={6}
+                  placeholder="Enter new password to reset (min 6 chars)"
                   value={editModalData.owner_password || ''}
                   onChange={(e) => setEditModalData({ ...editModalData, owner_password: e.target.value })}
                   style={{ width: '100%', padding: '11px 14px', borderRadius: '12px', border: '1.5px solid var(--border-light)', fontSize: '0.9rem', boxSizing: 'border-box' }}

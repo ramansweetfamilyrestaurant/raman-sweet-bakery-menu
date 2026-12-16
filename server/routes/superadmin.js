@@ -911,8 +911,8 @@ router.post('/checkout-business', authenticateToken, requireSuperAdmin, async (r
     if (!owner_username || !owner_username.trim()) {
       return res.status(400).json({ error: 'Owner Username is required!' });
     }
-    if (!owner_password || owner_password.length < 4) {
-      return res.status(400).json({ error: 'Password must be at least 4 characters long!' });
+    if (!owner_password || owner_password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long!' });
     }
 
     const cleanPhone = (phone || '').replace(/[^0-9]/g, '');
@@ -1233,8 +1233,8 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
         return res.status(400).json({ error: 'Reset password must be a valid string' });
       }
       const trimmedPass = owner_password.trim();
-      if (trimmedPass.length < 4) {
-        return res.status(400).json({ error: 'Reset password must be at least 4 characters long' });
+      if (trimmedPass.length < 6) {
+        return res.status(400).json({ error: 'Reset password must be at least 6 characters long' });
       }
       const salt = await bcrypt.genSalt(10);
       cleanOwnerPassHash = await bcrypt.hash(trimmedPass, salt);
@@ -2810,8 +2810,8 @@ router.put('/change-credentials', authenticateToken, requireSuperAdmin, async (r
         return res.status(400).json({ error: 'New password must be a valid string' });
       }
       const cleanNewPass = newPassword.trim();
-      if (cleanNewPass.length < 4) {
-        return res.status(400).json({ error: 'New password must be at least 4 characters long' });
+      if (cleanNewPass.length < 6) {
+        return res.status(400).json({ error: 'New password must be at least 6 characters long' });
       }
       const salt = await bcrypt.genSalt(10);
       updatedHash = await bcrypt.hash(cleanNewPass, salt);

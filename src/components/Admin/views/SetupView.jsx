@@ -8663,8 +8663,8 @@ export default function SetupView({
         setSecMsg({ type: 'error', text: 'Current password is required' });
         return;
       }
-      if (!secNewPassword || secNewPassword.length < 4) {
-        setSecMsg({ type: 'error', text: 'New password must be at least 4 characters' });
+      if (!secNewPassword || secNewPassword.length < 6) {
+        setSecMsg({ type: 'error', text: 'New password must be at least 6 characters' });
         return;
       }
       if (secNewPassword !== secConfirmPassword) {

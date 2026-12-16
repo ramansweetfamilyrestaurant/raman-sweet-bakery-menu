@@ -234,7 +234,7 @@ export default function AddBusinessModal({
   // Step 4 validation
   const isStep4Valid = Boolean(
     formData.owner_username.trim() && 
-    formData.owner_password.trim().length >= 4
+    formData.owner_password.trim().length >= 6
   );
 
   // Authoritative catalog plan resolution dynamically filtered by selected industry
@@ -1564,7 +1564,7 @@ Need assistance? Reply directly to this message.`;
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
-                    placeholder="Enter secure initial password (min 4 chars)"
+                    placeholder="Enter secure initial password (min 6 chars)"
                     value={formData.owner_password}
                     onChange={e => setFormData({ ...formData, owner_password: e.target.value })}
                     style={{ width: '100%', minHeight: '44px', padding: '10px 42px 10px 44px', borderRadius: '10px', border: '1.5px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 600, outline: 'none', boxSizing: 'border-box' }}
