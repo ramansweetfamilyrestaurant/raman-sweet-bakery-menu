@@ -197,15 +197,19 @@ export async function checkExpiredSubscriptions() {
     if (isEmailConfigured()) {
       try {
         const trialCandidates = await query(`
-          SELECT id, name, slug, owner_email, plan_tier, trial_ends_at, mandate_status
+          SELECT id, name, slug, owner_email, plan_tier, trial_ends_at, plan_expires_at, subscription_type, mandate_status
           FROM restaurants
           WHERE owner_email IS NOT NULL AND TRIM(owner_email) != ''
             AND trial_ends_at IS NOT NULL
-            AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted'))
+            AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted', 'revoked'))
             AND (subscription_type IS NULL OR subscription_type != 'ADMIN_GRANTED')
         `);
 
         for (const r of (trialCandidates || [])) {
+          const planExp = parseFlexibleDate(r.plan_expires_at);
+          if (String(r.subscription_type || '').toUpperCase() === 'PAID' && planExp && planExp.getTime() > now.getTime()) {
+            continue;
+          }
           const tEnd = parseFlexibleDate(r.trial_ends_at);
           if (!tEnd) continue;
           const msLeft = tEnd.getTime() - now.getTime();
