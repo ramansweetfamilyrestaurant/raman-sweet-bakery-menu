@@ -795,7 +795,7 @@ export default function App() {
   // WhatsApp Direct Order Cart State & Handlers (persisted per tenant with 4h TTL so mobile refresh never wipes cart)
   const [cartItems, setCartItems] = useState(() => {
     try {
-      const s = String(slug || '').trim().toLowerCase();
+      const s = String(getSlugFromUrl() || '').trim().toLowerCase();
       if (!s) return [];
       const raw = localStorage.getItem(`touchqr_cart_${s}`);
       if (!raw) return [];
@@ -808,7 +808,7 @@ export default function App() {
   });
   useEffect(() => {
     try {
-      const s = String(slug || '').trim().toLowerCase();
+      const s = String(getSlugFromUrl() || info?.slug || '').trim().toLowerCase();
       if (!s) return;
       const key = `touchqr_cart_${s}`;
       if (!cartItems || cartItems.length === 0) {
@@ -817,7 +817,7 @@ export default function App() {
         localStorage.setItem(key, JSON.stringify({ items: cartItems, savedAt: Date.now() }));
       }
     } catch { }
-  }, [cartItems, slug]);
+  }, [cartItems, info?.slug]);
   const [combos, setCombos] = useState([]);
   const [showCartDrawer, setShowCartDrawer] = useState(false);
 
