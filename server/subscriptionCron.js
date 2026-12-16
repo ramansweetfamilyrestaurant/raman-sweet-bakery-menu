@@ -1,6 +1,7 @@
 import { query } from './db.js';
 import { clearSubStatusCache } from './middleware/auth.js';
 import { parseFlexibleDate } from './services/subscriptionState.js';
+import { sendTrialReminderEmail, isEmailConfigured } from './services/emailService.js';
 
 let isSubscriptionCronRunning = false;
 
@@ -191,6 +192,60 @@ export async function checkExpiredSubscriptions() {
         }
       }
     } catch (e) { console.warn('Cron pending registrations cleanup notice:', e.message); }
+
+    // === 5. Automated Free Trial Reminder Emails (Day -1 & Expired +1, duplicate-guarded via audit_logs) ===
+    if (isEmailConfigured()) {
+      try {
+        const trialCandidates = await query(`
+          SELECT id, name, slug, owner_email, plan_tier, trial_ends_at, mandate_status
+          FROM restaurants
+          WHERE owner_email IS NOT NULL AND TRIM(owner_email) != ''
+            AND trial_ends_at IS NOT NULL
+            AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted'))
+            AND (subscription_type IS NULL OR subscription_type != 'ADMIN_GRANTED')
+        `);
+        const sevenDaysAgoISO = new Date(Date.now() - 7 * 86400 * 1000).toISOString();
+
+        for (const r of (trialCandidates || [])) {
+          const tEnd = parseFlexibleDate(r.trial_ends_at);
+          if (!tEnd) continue;
+          const msLeft = tEnd.getTime() - now.getTime();
+          let actionTag = null;
+          let daysRemaining = 0;
+
+          if (msLeft > 0 && msLeft <= 36 * 3600 * 1000) {
+            actionTag = 'TRIAL_REMINDER_DAY1';
+            daysRemaining = 1;
+          } else if (msLeft <= 0 && msLeft >= -48 * 3600 * 1000) {
+            actionTag = 'TRIAL_EXPIRED_REMINDER_1';
+            daysRemaining = 0;
+          }
+          if (!actionTag) continue;
+
+          const alreadySent = await query(
+            `SELECT 1 FROM audit_logs WHERE restaurant_id = $1 AND action = $2 AND created_at >= $3 LIMIT 1`,
+            [r.id, actionTag, sevenDaysAgoISO]
+          );
+          if (alreadySent && alreadySent.length > 0) continue;
+
+          const sendRes = await sendTrialReminderEmail({
+            to: r.owner_email,
+            businessName: r.name,
+            slug: r.slug,
+            daysRemaining,
+            planName: String(r.plan_tier || 'TouchQR').toUpperCase()
+          });
+          if (sendRes?.sent) {
+            await query(
+              `INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, 'system_cron', $2, $3)`,
+              [r.id, actionTag, JSON.stringify({ to: r.owner_email, trial_ends_at: r.trial_ends_at })]
+            );
+          }
+        }
+      } catch (remErr) {
+        console.warn('Cron trial reminder notice:', remErr.message);
+      }
+    }
   } catch (err) {
     console.error('Subscription cron error:', err.message);
   } finally {

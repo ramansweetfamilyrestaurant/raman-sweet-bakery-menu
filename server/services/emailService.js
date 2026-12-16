@@ -167,6 +167,43 @@ export async function sendWelcomeEmail({ to, businessName, slug, trialDays }) {
   });
 }
 
+export async function sendTrialReminderEmail({ to, businessName, slug, daysRemaining, planName }) {
+  const safeBiz = escapeHtml(businessName || 'Partner');
+  const safePlan = escapeHtml(planName || 'TouchQR');
+  const isExpired = Number(daysRemaining) <= 0;
+  const appUrl = String(process.env.APP_BASE_URL || DEFAULT_APP_URL).replace(/\/+$/, '');
+  const billingUrl = escapeHtml(slug ? `${appUrl}/${encodeURIComponent(slug)}/billing` : `${appUrl}/admin?tab=billing`);
+
+  const subject = isExpired
+    ? `Trial Ended: Renew ${safePlan} to Unlock Your TouchQR Menu`
+    : `Reminder: Your TouchQR Free Trial Ends Tomorrow`;
+
+  const headerBg = isExpired ? '#7F1D1D' : '#92400E';
+  const headerSub = isExpired ? 'Free Trial Expired' : 'Trial Ending Soon';
+  const leadText = isExpired
+    ? `Your free trial for <strong>${safeBiz}</strong> has ended. Your menu dishes, tables, QR codes, and past orders are completely safe — renew below to unlock your dashboard and live orders.`
+    : `Your free trial for <strong>${safeBiz}</strong> ends tomorrow. Authorize UPI AutoPay now to keep your QR menus, live orders, and KDS running without interruption.`;
+
+  return sendEmail({
+    to,
+    subject,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
+        <div style="background: ${headerBg}; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
+          <strong style="font-size: 20px;">Touch<span style="color: #FBBF24;">QR</span></strong>
+          <div style="font-size: 12px; color: #FEF3C7; margin-top: 2px;">${headerSub}</div>
+        </div>
+        <div style="border: 1px solid #E2E8F0; border-top: none; padding: 22px; border-radius: 0 0 12px 12px;">
+          <p style="margin-top: 0;">Hi <strong>${safeBiz}</strong>,</p>
+          <p>${leadText}</p>
+          <a href="${billingUrl}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 11px 20px; border-radius: 8px; margin-top: 8px;">${isExpired ? 'Renew Plan & Unlock →' : 'Authorize AutoPay & Continue →'}</a>
+          <p style="font-size: 12px; color: #64748B; margin-top: 20px;">Need help? Reply to this email or contact support@touchqr.in</p>
+        </div>
+      </div>
+    `
+  });
+}
+
 export async function sendSubscriptionCancelledEmail({ to, businessName, planName, accessUntil }) {
   const safeBiz = escapeHtml(businessName || 'Partner');
   const safePlan = escapeHtml(planName || 'TouchQR');

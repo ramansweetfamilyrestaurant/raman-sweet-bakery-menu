@@ -1175,8 +1175,14 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     const waDigits = digits.length === 10 ? `91${digits}` : digits;
     const shop = r?.name || 'your shop';
     const st = getTenantStatus(r);
+    const daysLeft = getDaysRemaining(r?.access_until || r?.plan_expires_at || r?.trial_ends_at);
+    const billingLink = r?.slug ? `https://touchqr.in/${r.slug}/billing` : 'https://touchqr.in/billing';
     let msg = `Hi! TouchQR support check-in for "${shop}" — let us know if you need any help with your digital menu or QR setup!`;
-    if (Number(r?.dishes_count || 0) === 0) {
+    if (st === 'expired') {
+      msg = `Hi! Your TouchQR trial/subscription for "${shop}" has ended. Your menu & data are safe — renew in 30 seconds here to unlock: ${billingLink}`;
+    } else if (daysLeft !== null && daysLeft > 0 && daysLeft <= 3 && !isVipTenant(r) && String(r?.mandate_status || '').toLowerCase() !== 'active') {
+      msg = `Hi! Your TouchQR free trial for "${shop}" ends in ${daysLeft} day${daysLeft > 1 ? 's' : ''}. Authorize AutoPay here so your QR menu stays live: ${billingLink}`;
+    } else if (Number(r?.dishes_count || 0) === 0) {
       msg = `Hi! Your TouchQR account for "${shop}" is ready. Would you like quick help uploading your menu items so customers can start scanning?`;
     } else if (st === 'failed') {
       msg = `Hi! Your TouchQR subscription payment for "${shop}" is currently pending. Please retry from your Admin -> Billing tab to avoid any menu interruption.`;
