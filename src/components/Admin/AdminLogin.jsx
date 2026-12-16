@@ -150,7 +150,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
         boxSizing: 'border-box'
       }}>
         {/* Brand Header */}
-        <div style={{ textAlign: 'center', marginBottom: '22px' }}>
+        <div style={{ textAlign: 'center', marginBottom: '24px' }}>
           {mode === 'forgot' ? (
             <div style={{
               width: '56px',
@@ -193,26 +193,6 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 : (restaurantName ? 'Business Admin Control Panel' : 'Business Operations, Ordering & Growth Platform')}
           </p>
         </div>
-
-        {/* Security Badge (Login mode only) */}
-        {mode === 'login' && (
-          <div style={{
-            background: '#F0FDF4',
-            border: '1px solid #BBF7D0',
-            borderRadius: '10px',
-            padding: '7px 12px',
-            fontSize: '0.76rem',
-            color: '#166534',
-            fontWeight: 700,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
-            marginBottom: '20px'
-          }}>
-            <span>🔒 Secure Admin Portal</span>
-          </div>
-        )}
 
         {/* Form Alerts */}
         {successMsg && (
@@ -301,9 +281,9 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
           )}
 
           {mode === 'reset' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '6px' }}>NEW PASSWORD</label>
+                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: '#334155', marginBottom: '6px', letterSpacing: '0.02em', textTransform: 'uppercase' }}>NEW PASSWORD</label>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                   <input
                     type={showPassword ? 'text' : 'password'}
@@ -311,7 +291,9 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                     onChange={e => setNewPassword(e.target.value)}
                     placeholder="Minimum 6 characters"
                     required
-                    style={{ width: '100%', padding: '12px 42px 12px 14px', borderRadius: '12px', border: '1.5px solid #CBD5E1', fontSize: '0.92rem', boxSizing: 'border-box', outline: 'none' }}
+                    style={{ width: '100%', height: '46px', padding: '10px 42px 10px 14px', borderRadius: '12px', border: '1.5px solid #CBD5E1', fontSize: '1rem', fontWeight: 600, boxSizing: 'border-box', outline: 'none', transition: 'border-color 0.15s ease, box-shadow 0.15s ease' }}
+                    onFocus={(e) => { e.target.style.borderColor = '#D4AF37'; e.target.style.boxShadow = '0 0 0 3px rgba(212, 175, 55, 0.2)'; }}
+                    onBlur={(e) => { e.target.style.borderColor = '#CBD5E1'; e.target.style.boxShadow = 'none'; }}
                   />
                   <button
                     type="button"
@@ -319,37 +301,51 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     style={{ position: 'absolute', right: '10px', background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', display: 'flex', padding: '4px' }}
                   >
-                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '6px' }}>CONFIRM PASSWORD</label>
+                <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 800, color: '#334155', marginBottom: '6px', letterSpacing: '0.02em', textTransform: 'uppercase' }}>CONFIRM PASSWORD</label>
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={e => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter new password"
                   required
-                  style={{ width: '100%', padding: '12px 14px', borderRadius: '12px', border: '1.5px solid #CBD5E1', fontSize: '0.92rem', boxSizing: 'border-box', outline: 'none' }}
+                  style={{ width: '100%', height: '46px', padding: '10px 14px', borderRadius: '12px', border: '1.5px solid #CBD5E1', fontSize: '1rem', fontWeight: 600, boxSizing: 'border-box', outline: 'none', transition: 'border-color 0.15s ease, box-shadow 0.15s ease' }}
+                  onFocus={(e) => { e.target.style.borderColor = '#D4AF37'; e.target.style.boxShadow = '0 0 0 3px rgba(212, 175, 55, 0.2)'; }}
+                  onBlur={(e) => { e.target.style.borderColor = '#CBD5E1'; e.target.style.boxShadow = 'none'; }}
                 />
               </div>
               {confirmPassword && (
-                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: newPassword === confirmPassword ? '#059669' : '#DC2626' }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: newPassword === confirmPassword ? '#065F46' : '#DC2626' }}>
                   {newPassword === confirmPassword ? '✓ Passwords match' : '⚠️ Passwords do not match'}
                 </div>
               )}
               <button
                 type="submit"
                 disabled={loading}
-                style={{ width: '100%', padding: '12px', borderRadius: '12px', border: 'none', background: '#059669', color: '#FFFFFF', fontWeight: 800, fontSize: '0.92rem', cursor: loading ? 'wait' : 'pointer' }}
+                style={{
+                  width: '100%',
+                  height: '48px',
+                  borderRadius: '12px',
+                  border: '1.5px solid #D4AF37',
+                  background: 'linear-gradient(135deg, #0A2315 0%, #153B25 100%)',
+                  color: '#DFBA67',
+                  fontWeight: 900,
+                  fontSize: '0.94rem',
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  opacity: loading ? 0.75 : 1,
+                  boxShadow: '0 4px 16px rgba(10, 35, 21, 0.25)'
+                }}
               >
                 {loading ? 'Updating...' : 'Save New Password'}
               </button>
               <button
                 type="button"
                 onClick={() => { setMode('forgot'); setError(''); setSuccessMsg(''); }}
-                style={{ background: 'none', border: 'none', color: '#059669', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', padding: '4px' }}
+                style={{ background: 'none', border: 'none', color: '#065F46', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer', padding: '4px' }}
               >
                 Link expired? Request a new reset link →
               </button>
@@ -361,15 +357,16 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 disabled={loading}
                 style={{
                   width: '100%',
-                  height: '46px',
+                  height: '48px',
                   borderRadius: '12px',
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #064E3B 0%, #059669 100%)',
-                  color: '#FFFFFF',
-                  fontWeight: 800,
-                  fontSize: '0.9rem',
-                  cursor: loading ? 'wait' : 'pointer',
-                  boxShadow: '0 6px 16px rgba(5, 150, 105, 0.22)'
+                  border: '1.5px solid #D4AF37',
+                  background: 'linear-gradient(135deg, #0A2315 0%, #153B25 100%)',
+                  color: '#DFBA67',
+                  fontWeight: 900,
+                  fontSize: '0.94rem',
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  opacity: loading ? 0.75 : 1,
+                  boxShadow: '0 4px 16px rgba(10, 35, 21, 0.25)'
                 }}
               >
                 {loading ? 'Sending Reset Link...' : 'Send Reset Link'}
@@ -380,7 +377,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                   href={`https://wa.me/${(supportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my business: ' + (restaurantName || targetSlug || ''))}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: '#059669', fontWeight: 800, textDecoration: 'none' }}
+                  style={{ color: '#065F46', fontWeight: 800, textDecoration: 'none' }}
                 >
                   WhatsApp Support →
                 </a>
@@ -405,8 +402,8 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                   type="button"
                   onClick={() => { setMode('forgot'); setError(''); setSuccessMsg(''); }}
                   style={{
-                    background: 'none', border: 'none', color: '#059669',
-                    fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', padding: '6px 4px', minHeight: '36px'
+                    background: 'none', border: 'none', color: '#065F46',
+                    fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer', padding: '2px 4px', lineHeight: 1.2
                   }}
                 >
                   Forgot Password?
@@ -513,33 +510,43 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
               type="button"
               onClick={() => { setMode('login'); setError(''); setSuccessMsg(''); }}
               style={{
-                width: '100%', padding: '10px', color: '#059669',
+                width: '100%', padding: '10px', color: '#065F46',
                 fontSize: '0.84rem', fontWeight: 800, border: 'none', background: 'none', cursor: 'pointer'
               }}
             >
               ← Back to Business Sign In
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={onCancel}
-              style={{
-                width: '100%',
-                padding: '10px',
-                color: '#64748B',
-                fontSize: '0.82rem',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                border: 'none',
-                background: 'none',
-                cursor: 'pointer'
-              }}
-            >
-              <ArrowLeft size={15} /> Return to Menu
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={onCancel}
+                style={{
+                  width: '100%',
+                  padding: '8px',
+                  color: '#64748B',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  border: 'none',
+                  background: 'none',
+                  cursor: 'pointer'
+                }}
+              >
+                <ArrowLeft size={15} /> Return to Menu
+              </button>
+              {!restaurantName && !targetSlug && mode === 'login' && (
+                <div style={{ textAlign: 'center', paddingTop: '10px', borderTop: '1px solid #E2E8F0', fontSize: '0.8rem', color: '#64748B', fontWeight: 600 }}>
+                  New to TouchQR?{' '}
+                  <a href="/register" style={{ color: '#065F46', fontWeight: 800, textDecoration: 'none' }}>
+                    Start 7-day free trial →
+                  </a>
+                </div>
+              )}
+            </>
           )}
         </form>
       </div>
