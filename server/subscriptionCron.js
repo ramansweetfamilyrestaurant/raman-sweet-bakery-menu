@@ -204,7 +204,6 @@ export async function checkExpiredSubscriptions() {
             AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted'))
             AND (subscription_type IS NULL OR subscription_type != 'ADMIN_GRANTED')
         `);
-        const sevenDaysAgoISO = new Date(Date.now() - 7 * 86400 * 1000).toISOString();
 
         for (const r of (trialCandidates || [])) {
           const tEnd = parseFlexibleDate(r.trial_ends_at);
@@ -222,11 +221,12 @@ export async function checkExpiredSubscriptions() {
           }
           if (!actionTag) continue;
 
-          const alreadySent = await query(
-            `SELECT 1 FROM audit_logs WHERE restaurant_id = $1 AND action = $2 AND created_at >= $3 LIMIT 1`,
-            [r.id, actionTag, sevenDaysAgoISO]
+          const recentLogs = await query(
+            `SELECT created_at FROM audit_logs WHERE restaurant_id = $1 AND action = $2 ORDER BY id DESC LIMIT 1`,
+            [r.id, actionTag]
           );
-          if (alreadySent && alreadySent.length > 0) continue;
+          const lastSentAt = recentLogs?.[0]?.created_at ? parseFlexibleDate(recentLogs[0].created_at) : null;
+          if (lastSentAt && lastSentAt.getTime() >= Date.now() - 7 * 86400 * 1000) continue;
 
           const sendRes = await sendTrialReminderEmail({
             to: r.owner_email,
