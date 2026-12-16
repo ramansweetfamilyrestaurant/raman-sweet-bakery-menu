@@ -792,8 +792,32 @@ export default function App() {
   const [ownerDishModalData, setOwnerDishModalData] = useState(null); // null, 'new', or dish object
   const [ownerCatModalData, setOwnerCatModalData] = useState(null); // null, 'new', or cat object
 
-  // WhatsApp Direct Order Cart State & Handlers
-  const [cartItems, setCartItems] = useState([]);
+  // WhatsApp Direct Order Cart State & Handlers (persisted per tenant with 4h TTL so mobile refresh never wipes cart)
+  const [cartItems, setCartItems] = useState(() => {
+    try {
+      const s = String(slug || getActiveStorageTenantSlug() || '').trim().toLowerCase();
+      if (!s) return [];
+      const raw = localStorage.getItem(`touchqr_cart_${s}`);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.items) && (!parsed.savedAt || Date.now() - parsed.savedAt < 4 * 3600 * 1000)) {
+        return parsed.items;
+      }
+    } catch { }
+    return [];
+  });
+  useEffect(() => {
+    try {
+      const s = String(slug || getActiveStorageTenantSlug() || '').trim().toLowerCase();
+      if (!s) return;
+      const key = `touchqr_cart_${s}`;
+      if (!cartItems || cartItems.length === 0) {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, JSON.stringify({ items: cartItems, savedAt: Date.now() }));
+      }
+    } catch { }
+  }, [cartItems, slug]);
   const [combos, setCombos] = useState([]);
   const [showCartDrawer, setShowCartDrawer] = useState(false);
 
