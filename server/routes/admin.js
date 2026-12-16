@@ -640,9 +640,10 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
 // POST /api/admin/forgot-password - Secure SHA-256 hashed, single-use, 15-min email reset link (non-enumerating)
 router.post('/forgot-password', adminLoginRateLimiter, async (req, res) => {
   try {
-    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      return res.status(400).json({ error: 'INVALID_EMAIL', message: 'Please enter a valid registered email address.' });
+    const cleanIdentifier = String(req.body?.email || req.body?.identifier || '').trim().toLowerCase();
+    const targetSlug = String(req.body?.slug || '').trim().toLowerCase();
+    if (!cleanIdentifier || cleanIdentifier.length < 2) {
+      return res.status(400).json({ error: 'INVALID_EMAIL', message: 'Please enter your registered email address or admin username.' });
     }
     if (!isEmailConfigured()) {
       return res.status(503).json({
@@ -651,15 +652,28 @@ router.post('/forgot-password', adminLoginRateLimiter, async (req, res) => {
       });
     }
 
-    const genericMsg = 'If an account matches that email, a password reset link has been sent (valid for 15 minutes).';
-    const rRows = await query(
-      `SELECT a.id AS admin_id, a.restaurant_id, r.name, r.slug, r.owner_email
-       FROM restaurants r
-       JOIN admins a ON a.restaurant_id = r.id
-       WHERE LOWER(r.owner_email) = LOWER($1) AND a.role = 'restaurant_admin'
-       LIMIT 1`,
-      [cleanEmail]
-    );
+    const genericMsg = 'If an account matches that email or username, a password reset link has been sent (valid for 15 minutes).';
+    const isEmailInput = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanIdentifier);
+    const whereField = isEmailInput ? 'LOWER(r.owner_email) = LOWER($1)' : 'LOWER(a.username) = LOWER($1)';
+    const rRows = targetSlug
+      ? await query(
+          `SELECT a.id AS admin_id, a.restaurant_id, r.name, r.slug, r.owner_email
+           FROM restaurants r
+           JOIN admins a ON a.restaurant_id = r.id
+           WHERE ${whereField} AND LOWER(r.slug) = LOWER($2) AND a.role = 'restaurant_admin'
+             AND r.owner_email IS NOT NULL AND TRIM(r.owner_email) != ''
+           LIMIT 1`,
+          [cleanIdentifier, targetSlug]
+        )
+      : await query(
+          `SELECT a.id AS admin_id, a.restaurant_id, r.name, r.slug, r.owner_email
+           FROM restaurants r
+           JOIN admins a ON a.restaurant_id = r.id
+           WHERE ${whereField} AND a.role = 'restaurant_admin'
+             AND r.owner_email IS NOT NULL AND TRIM(r.owner_email) != ''
+           LIMIT 1`,
+          [cleanIdentifier]
+        );
     const match = rRows?.[0];
     if (!match) {
       return res.json({ success: true, message: genericMsg });
