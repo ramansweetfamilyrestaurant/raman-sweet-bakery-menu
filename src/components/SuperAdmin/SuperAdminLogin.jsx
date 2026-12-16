@@ -69,7 +69,7 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
     }}>
       {/* Background Radial Glow */}
       <div style={{
-        position: 'absolute', width: '380px', height: '380px',
+        position: 'absolute', width: 'min(380px, 90vw)', height: 'min(380px, 90vw)',
         borderRadius: '50%', background: 'radial-gradient(circle, rgba(223,186,103,0.18) 0%, rgba(0,0,0,0) 70%)',
         top: '15%', left: '30%', pointerEvents: 'none'
       }} />
@@ -79,7 +79,7 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
         width: '100%',
         background: '#FFFFFF',
         borderRadius: '24px',
-        padding: '36px 28px 28px',
+        padding: 'clamp(24px, 5vw, 36px) clamp(18px, 5vw, 28px) clamp(20px, 4vw, 28px)',
         boxShadow: '0 25px 60px -10px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(212, 175, 55, 0.35)',
         border: '1.5px solid #D4AF37',
         textAlign: 'center',
@@ -146,30 +146,12 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
           <Crown size={12} color="#DFBA67" /> SUPER ADMIN
         </div>
 
-        <h1 style={{ fontSize: '1.45rem', fontWeight: 900, margin: '0 0 4px 0', letterSpacing: '-0.02em' }}>
+        <h1 style={{ fontSize: 'clamp(1.22rem, 3.8vw, 1.45rem)', fontWeight: 900, margin: '0 0 4px 0', letterSpacing: '-0.02em' }}>
           <TouchQrWordmark darkBg={false} />
         </h1>
-        <p style={{ fontSize: '0.82rem', color: '#64748B', margin: '0 0 16px 0', fontWeight: 600 }}>
+        <p style={{ fontSize: 'clamp(0.8rem, 2.2vw, 0.88rem)', color: '#64748B', margin: '0 0 22px 0', fontWeight: 600, lineHeight: 1.45 }}>
           Multi-Business SaaS Control Center
         </p>
-
-        {/* Security Trust Banner */}
-        <div style={{
-          background: '#F0FDF4',
-          border: '1px solid #BBF7D0',
-          borderRadius: '10px',
-          padding: '7px 12px',
-          fontSize: '0.76rem',
-          color: '#166534',
-          fontWeight: 700,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-          marginBottom: '20px'
-        }}>
-          <span>🔒 Secure Admin Portal</span>
-        </div>
 
         {error && (
           <div style={{
