@@ -4541,7 +4541,7 @@ const OrdersView = React.memo(function OrdersView({
                             padding: '5px 8px',
                             borderRadius: '7px',
                             border: '1px solid #CBD5E1',
-                            fontSize: '0.74rem'
+                            fontSize: '1rem'
                           }}
                         />
                         <button
@@ -5344,7 +5344,7 @@ const OrdersView = React.memo(function OrdersView({
                     padding: '8px 12px',
                     borderRadius: '8px',
                     border: '1px solid #CBD5E1',
-                    fontSize: '0.82rem',
+                    fontSize: '1rem',
                     marginTop: '4px',
                     width: '100%',
                     boxSizing: 'border-box'
@@ -5483,7 +5483,7 @@ const OrdersView = React.memo(function OrdersView({
                     padding: '9px 12px',
                     borderRadius: '8px',
                     border: '1px solid #CBD5E1',
-                    fontSize: '0.84rem',
+                    fontSize: '1rem',
                     marginTop: '2px',
                     width: '100%',
                     boxSizing: 'border-box'

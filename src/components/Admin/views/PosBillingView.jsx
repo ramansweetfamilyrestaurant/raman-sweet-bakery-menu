@@ -1373,7 +1373,7 @@ export default function PosBillingView({
                     padding: '9px 34px 9px 36px',
                     borderRadius: '10px',
                     border: '1px solid #E2E8F0',
-                    fontSize: '0.84rem',
+                    fontSize: '1rem',
                     outline: 'none',
                     background: '#F8FAFC',
                     color: '#0F172A',
@@ -2035,7 +2035,7 @@ export default function PosBillingView({
                   padding: '7px 8px 7px 26px',
                   borderRadius: '8px',
                   border: '1px solid #E2E8F0',
-                  fontSize: '0.76rem',
+                  fontSize: '1rem',
                   outline: 'none',
                   boxSizing: 'border-box'
                 }}
@@ -2045,7 +2045,8 @@ export default function PosBillingView({
               <Phone size={13} color="#94A3B8" style={{ position: 'absolute', left: '8px', top: '50%', transform: 'translateY(-50%)' }} />
               <input
                 className="pos-compact-input"
-                type="text"
+                type="tel"
+                inputMode="numeric"
                 value={customerPhone}
                 onChange={e => setCustomerPhone(e.target.value)}
                 placeholder="Phone (Optional)"
@@ -2054,7 +2055,7 @@ export default function PosBillingView({
                   padding: '7px 8px 7px 26px',
                   borderRadius: '8px',
                   border: '1px solid #E2E8F0',
-                  fontSize: '0.76rem',
+                  fontSize: '1rem',
                   outline: 'none',
                   boxSizing: 'border-box'
                 }}
@@ -2075,7 +2076,7 @@ export default function PosBillingView({
                 borderRadius: '8px',
                 border: '1px dashed #CBD5E1',
                 background: '#F8FAFC',
-                fontSize: '0.74rem',
+                fontSize: '1rem',
                 color: '#0F172A',
                 outline: 'none',
                 boxSizing: 'border-box'
