@@ -1014,6 +1014,48 @@ const handleCreateSubscription = async (req, res) => {
 router.post('/create-subscription', authenticateToken, requireAdminRole, handleCreateSubscription);
 router.post('/create-mandate', authenticateToken, requireAdminRole, handleCreateSubscription);
 
+async function activateAuthorizedSubscription({ restoId, restoRecord, subscriptionId, isMandateActive, nextScheduleDate, subTrialEnd }) {
+  const mandateStatus = isMandateActive ? 'active' : 'bank_approval_pending';
+  const autoDebit = isMandateActive ? 1 : 0;
+  const trialAlreadyEnded = Boolean(
+    restoRecord?.trial_ends_at && new Date(restoRecord.trial_ends_at).getTime() <= Date.now()
+  );
+  const currentPlanExp = restoRecord?.plan_expires_at ? new Date(restoRecord.plan_expires_at).getTime() : 0;
+  const needsRenewalActivation = Boolean(
+    isMandateActive && (!restoRecord?.active || trialAlreadyEnded || currentPlanExp <= Date.now())
+  );
+  const nextExpiresIso = nextScheduleDate
+    ? new Date(nextScheduleDate).toISOString()
+    : new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+  const nextSubStatus = resolveAuthorizedSubStatus(
+    subTrialEnd || restoRecord?.trial_ends_at,
+    restoRecord?.plan_expires_at
+  );
+
+  if (needsRenewalActivation) {
+    await query(`
+      UPDATE restaurants
+      SET mandate_id = $1,
+          mandate_status = $2,
+          auto_debit_enabled = $3,
+          active = true,
+          subscription_type = 'PAID',
+          plan_expires_at = CASE WHEN plan_expires_at IS NULL OR plan_expires_at <= CURRENT_TIMESTAMP THEN $5 ELSE plan_expires_at END
+      WHERE id = $4 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
+    `, [subscriptionId, mandateStatus, autoDebit, restoId, nextExpiresIso]);
+  } else {
+    await query(`
+      UPDATE restaurants SET mandate_id = $1, mandate_status = $2, auto_debit_enabled = $3 WHERE id = $4 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
+    `, [subscriptionId, mandateStatus, autoDebit, restoId]);
+  }
+
+  await query(`
+    UPDATE subscriptions SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized', 'expired')
+  `, [nextSubStatus === 'trialing' && needsRenewalActivation ? 'active' : nextSubStatus, restoId, subscriptionId]);
+
+  return { mandateStatus, nextSubStatus, needsRenewalActivation };
+}
+
 // ==========================================
 // 2. SERVER-SIDE SUBSCRIPTION VERIFICATION
 // ==========================================
@@ -1086,51 +1128,17 @@ const handleVerifySubscription = async (req, res) => {
       restoRecord.plan_expires_at
     );
 
-    if (isMandateActive) {
-      const trialAlreadyEnded = Boolean(
-        restoRecord.trial_ends_at && new Date(restoRecord.trial_ends_at).getTime() <= Date.now()
-      );
-      const currentPlanExp = restoRecord.plan_expires_at ? new Date(restoRecord.plan_expires_at).getTime() : 0;
-      const needsRenewalActivation = Boolean(!restoRecord.active || trialAlreadyEnded || currentPlanExp <= Date.now());
-      const nextExpiresIso = cfStatus.next_schedule_date
-        ? new Date(cfStatus.next_schedule_date).toISOString()
-        : new Date(Date.now() + 30 * 86400 * 1000).toISOString();
-
-      if (needsRenewalActivation) {
-        await query(`
-          UPDATE restaurants
-          SET mandate_id = $1,
-              mandate_status = 'active',
-              auto_debit_enabled = 1,
-              active = true,
-              subscription_type = 'PAID',
-              plan_expires_at = CASE WHEN plan_expires_at IS NULL OR plan_expires_at <= CURRENT_TIMESTAMP THEN $3 ELSE plan_expires_at END
-          WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
-        `, [subscriptionId, restoId, nextExpiresIso]);
-      } else {
-        await query(`
-          UPDATE restaurants SET mandate_id = $1, mandate_status = 'active', auto_debit_enabled = 1 WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
-        `, [subscriptionId, restoId]);
-      }
-
-      await query(`
-        UPDATE subscriptions SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized', 'expired')
-      `, [nextPendingSubStatus === 'trialing' && needsRenewalActivation ? 'active' : nextPendingSubStatus, restoId, subscriptionId]);
-
-      await logPaymentAudit(restoId, 'CASHFREE_SANDBOX_SUB_VERIFIED', {
-        subscription_id: subscriptionId,
-        status: cfStatus.subscription_status
+    if (isMandateActive || isApprovalPending) {
+      await activateAuthorizedSubscription({
+        restoId,
+        restoRecord,
+        subscriptionId,
+        isMandateActive,
+        nextScheduleDate: cfStatus.next_schedule_date,
+        subTrialEnd: subRows?.[0]?.trial_end
       });
-    } else if (isApprovalPending) {
-      await query(`
-        UPDATE restaurants SET mandate_id = $1, mandate_status = 'bank_approval_pending', auto_debit_enabled = 0 WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
-      `, [subscriptionId, restoId]);
 
-      await query(`
-        UPDATE subscriptions SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized')
-      `, [nextPendingSubStatus, restoId, subscriptionId]);
-
-      await logPaymentAudit(restoId, 'CASHFREE_SANDBOX_SUB_PENDING_APPROVAL', {
+      await logPaymentAudit(restoId, isMandateActive ? 'CASHFREE_SANDBOX_SUB_VERIFIED' : 'CASHFREE_SANDBOX_SUB_PENDING_APPROVAL', {
         subscription_id: subscriptionId,
         status: cfStatus.subscription_status
       });
@@ -1272,27 +1280,19 @@ const handleSubscriptionReturn = async (req, res) => {
       return res.redirect(303, `${baseRedirectUrl}?verified=false&status=TENANT_MISMATCH`);
     }
 
-    const restoRows = await query('SELECT slug, trial_ends_at, plan_expires_at FROM restaurants WHERE id = $1', [restoId]);
+    const restoRows = await query('SELECT slug, active, trial_ends_at, plan_expires_at FROM restaurants WHERE id = $1', [restoId]);
     const restoSlug = restoRows[0]?.slug;
 
     if (isAuthorized) {
       const isMandateActive = (subStatus === 'ACTIVE' || subStatus === 'COMPLETED');
-      const mandateStatus = isMandateActive ? 'active' : 'bank_approval_pending';
-      const autoDebit = isMandateActive ? 1 : 0;
-      const nextSubStatus = resolveAuthorizedSubStatus(
-        subRows[0]?.trial_end || restoRows[0]?.trial_ends_at,
-        restoRows[0]?.plan_expires_at
-      );
-
-      // Mandate Authorized! Update active status in DB (never overwrite admin_granted VIP)
-      await query(
-        "UPDATE restaurants SET mandate_id = $1, mandate_status = $2, auto_debit_enabled = $3 WHERE id = $4 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')",
-        [subscriptionId, mandateStatus, autoDebit, restoId]
-      );
-      await query(
-        "UPDATE subscriptions SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized')",
-        [nextSubStatus, restoId, subscriptionId]
-      );
+      const { mandateStatus } = await activateAuthorizedSubscription({
+        restoId,
+        restoRecord: restoRows[0],
+        subscriptionId,
+        isMandateActive,
+        nextScheduleDate: cfStatus.next_schedule_date,
+        subTrialEnd: subRows[0]?.trial_end
+      });
       await logPaymentAudit(restoId, 'CASHFREE_RETURN_VERIFIED', {
         subscription_id: subscriptionId,
         status: subStatus,
