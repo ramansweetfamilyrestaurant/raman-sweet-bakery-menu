@@ -850,7 +850,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
                   value={couponInput}
                   onChange={e => { setCouponInput(e.target.value.toUpperCase()); if (couponErr) setCouponErr(''); }}
                   onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleApplyCoupon(); } }}
-                  placeholder="Promo coupon code (e.g. SAVE50)"
+                  placeholder="Enter promo coupon code"
                   disabled={Boolean(appliedCoupon) || couponChecking}
                   style={{
                     flex: 1,
