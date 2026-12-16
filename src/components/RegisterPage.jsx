@@ -617,7 +617,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   id="reg-name"
                   type="text"
                   required
-                  placeholder="e.g. Royal Sweets & Bakery, Cafe Mocha"
+                  placeholder="Enter your business or outlet name"
                   value={formData.name}
                   onChange={e => setFormData({ ...formData, name: e.target.value })}
                   style={{
@@ -644,7 +644,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     id="reg-owner-name"
                     type="text"
                     required
-                    placeholder="e.g. Rahul Sharma"
+                    placeholder="Your full name"
                     value={formData.owner_name}
                     onChange={e => setFormData({ ...formData, owner_name: e.target.value })}
                     style={{
@@ -669,7 +669,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     autoComplete="tel-national"
                     required
                     maxLength={16}
-                    placeholder="10-digit mobile"
+                    placeholder="10-digit mobile number"
                     value={formData.phone}
                     onChange={e => setFormData({ ...formData, phone: normalizeIndianMobile(e.target.value) })}
                     style={{
@@ -693,7 +693,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   <input
                     id="reg-email"
                     type="email"
-                    placeholder="owner@example.com"
+                    placeholder="you@business.com"
                     value={formData.owner_email || ''}
                     onChange={e => setFormData({ ...formData, owner_email: e.target.value })}
                     style={{
@@ -715,7 +715,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     id="reg-username"
                     type="text"
                     required
-                    placeholder="e.g. royalsweets"
+                    placeholder="Choose a login username"
                     value={formData.owner_username}
                     onChange={e => setFormData({ ...formData, owner_username: e.target.value })}
                     style={{
@@ -996,7 +996,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     type="text"
                     value={couponInput}
                     onChange={e => { setCouponInput(e.target.value.toUpperCase()); if (couponErr) setCouponErr(''); }}
-                    placeholder="Enter coupon code (e.g. SAVE50)"
+                    placeholder="Enter coupon code"
                     disabled={Boolean(appliedCoupon) || couponChecking}
                     style={{
                       flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: '8px',
