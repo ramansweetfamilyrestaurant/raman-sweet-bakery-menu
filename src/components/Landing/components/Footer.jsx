@@ -51,6 +51,9 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
             <p>
               India’s Premier Smart QR Ordering & Operations Platform for Restaurants, Hotels, Cinemas, Bakeries & Retail.
             </p>
+            <p style={{ marginTop: '10px', fontSize: '0.8rem', color: '#CBD5E1', fontWeight: 700 }}>
+              Owned &amp; Operated by <span style={{ color: '#DFBA67' }}>Raman Kumar</span>
+            </p>
           </div>
 
           {/* Product Links */}
@@ -91,7 +94,7 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
 
         <div className="km-footer-bottom">
           <div>
-            © {new Date().getFullYear()} TouchQR. All rights reserved. Built for Indian Hospitality.
+            © {new Date().getFullYear()} TouchQR. Owned &amp; Operated by Raman Kumar. All rights reserved.
           </div>
 
           <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>

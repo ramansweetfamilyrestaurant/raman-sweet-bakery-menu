@@ -92,6 +92,9 @@ export default function LegalFooter({ onOpenLogin, onStartTrial, merchantInfo })
             <p style={{ fontSize: '0.82rem', color: '#94A3B8', lineHeight: 1.5, margin: 0 }}>
               India’s Premier Smart Digital Menu, Live Kitchen KOT, and Restaurant Management SaaS Platform.
             </p>
+            <p style={{ fontSize: '0.78rem', color: '#CBD5E1', fontWeight: 700, margin: '8px 0 0 0' }}>
+              Owned &amp; Operated by <span style={{ color: '#DFBA67' }}>Raman Kumar</span>
+            </p>
           </div>
 
           {/* Product Links */}
@@ -129,7 +132,7 @@ export default function LegalFooter({ onOpenLogin, onStartTrial, merchantInfo })
 
         <div className="km-legal-footer-bottom">
           <div>
-            © {new Date().getFullYear()} TouchQR SaaS. All rights reserved. Built for Indian Restaurant Growth.
+            © {new Date().getFullYear()} TouchQR SaaS. Owned &amp; Operated by Raman Kumar. All rights reserved.
           </div>
           <div style={{ display: 'flex', gap: '14px' }}>
             <a href="/privacy-policy" onClick={(e) => { e.preventDefault(); navigateRoute('/privacy-policy'); }} style={{ color: '#94A3B8', textDecoration: 'none' }}>Privacy</a>
