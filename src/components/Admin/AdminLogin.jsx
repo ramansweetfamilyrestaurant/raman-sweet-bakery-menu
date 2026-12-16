@@ -107,7 +107,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
     try {
       const searchSlug = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('slug') || '').trim() : '';
       const rawCandidate = targetSlug || searchSlug || (typeof window !== 'undefined' ? window.location.pathname.split('/')[1] : '');
-      const slugToPass = ['touchqr-demo', 'menu', 'admin', 'default', 'null', 'undefined'].includes((rawCandidate || '').toLowerCase()) ? '' : rawCandidate;
+      const slugToPass = ['touchqr-demo', 'menu', 'admin', 'login', 'register', 'default', 'null', 'undefined'].includes((rawCandidate || '').toLowerCase()) ? '' : rawCandidate;
       const data = await adminLogin(username.trim(), password, slugToPass);
       onLoginSuccess(data.token, data.username, data.slug, data.restaurant);
     } catch (err) {
@@ -536,7 +536,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                   cursor: 'pointer'
                 }}
               >
-                <ArrowLeft size={15} /> Return to Menu
+                <ArrowLeft size={15} /> {restaurantName || targetSlug ? 'Return to Menu' : 'Back to Home'}
               </button>
               {!restaurantName && !targetSlug && mode === 'login' && (
                 <div style={{ textAlign: 'center', paddingTop: '10px', borderTop: '1px solid #E2E8F0', fontSize: '0.8rem', color: '#64748B', fontWeight: 600 }}>
