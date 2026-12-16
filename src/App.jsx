@@ -8252,7 +8252,7 @@ export default function App() {
                                     padding: '7px 10px',
                                     borderRadius: '10px',
                                     border: '1.5px solid var(--border-light, #CBD5E1)',
-                                    fontSize: '0.82rem',
+                                    fontSize: '1rem',
                                     boxSizing: 'border-box',
                                     fontWeight: 800,
                                     background: 'var(--theme-input-bg, #FFFFFF)',
@@ -8261,7 +8261,7 @@ export default function App() {
                                 />
                               </div>
                             )}
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px' }}>
                               <div style={{ minWidth: 0 }}>
                                 <label style={{ fontSize: '0.68rem', fontWeight: 800, color: isCounterSpace ? '#B45309' : 'var(--text-muted)', display: 'block', marginBottom: '2px' }}>
                                   {isCounterSpace
@@ -8273,7 +8273,7 @@ export default function App() {
                                   value={customerNameInput}
                                   onChange={(e) => setCustomerNameInput(e.target.value)}
                                   placeholder="e.g. Rahul"
-                                  style={{ width: '100%', padding: '7px 10px', borderRadius: '10px', border: '1.5px solid var(--border-light, #CBD5E1)', fontSize: '0.82rem', boxSizing: 'border-box', background: 'var(--theme-input-bg, #FFFFFF)', color: 'var(--text-dark, #0F172A)' }}
+                                  style={{ width: '100%', padding: '7px 10px', borderRadius: '10px', border: '1.5px solid var(--border-light, #CBD5E1)', fontSize: '1rem', boxSizing: 'border-box', background: 'var(--theme-input-bg, #FFFFFF)', color: 'var(--text-dark, #0F172A)' }}
                                 />
                               </div>
                               <div style={{ minWidth: 0 }}>
@@ -8282,11 +8282,12 @@ export default function App() {
                                 </label>
                                 <input
                                   type="tel"
+                                  inputMode="numeric"
                                   maxLength="10"
                                   value={customerPhoneInput}
                                   onChange={(e) => setCustomerPhoneInput(e.target.value.replace(/\D/g, '').slice(0, 10))}
                                   placeholder="9876543210"
-                                  style={{ width: '100%', padding: '7px 10px', borderRadius: '10px', border: customerPhoneInput && customerPhoneInput.length < 10 ? '1.5px solid #F59E0B' : '1.5px solid var(--border-light, #CBD5E1)', fontSize: '0.82rem', boxSizing: 'border-box', background: 'var(--theme-input-bg, #FFFFFF)', color: 'var(--text-dark, #0F172A)' }}
+                                  style={{ width: '100%', padding: '7px 10px', borderRadius: '10px', border: customerPhoneInput && customerPhoneInput.length < 10 ? '1.5px solid #F59E0B' : '1.5px solid var(--border-light, #CBD5E1)', fontSize: '1rem', boxSizing: 'border-box', background: 'var(--theme-input-bg, #FFFFFF)', color: 'var(--text-dark, #0F172A)' }}
                                 />
                               </div>
                             </div>
@@ -8547,7 +8548,7 @@ export default function App() {
                                       padding: '8px 10px',
                                       borderRadius: '8px',
                                       border: '1px solid var(--border-light, #CBD5E1)',
-                                      fontSize: '0.84rem',
+                                      fontSize: '1rem',
                                       boxSizing: 'border-box',
                                       background: 'var(--theme-input-bg, #FFFFFF)',
                                       color: 'var(--text-dark, #0F172A)'
