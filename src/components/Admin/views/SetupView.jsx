@@ -1651,7 +1651,8 @@ export default function SetupView({
           bill_printer_target: settingsForm.bill_printer_target || '',
           print_upi_qr: isSetupFlagOn(settingsForm.print_upi_qr, true) ? 1 : 0,
           upi_id: (settingsForm.upi_id || '').trim(),
-          upi_payee_name: (settingsForm.upi_payee_name || '').trim()
+          upi_payee_name: (settingsForm.upi_payee_name || '').trim(),
+          customer_payment_mode: settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode || 'both'
         };
       } else if (openDrawer === 'menu') {
         const gstOn = isSetupFlagOn(settingsForm.gst_enabled, false);
