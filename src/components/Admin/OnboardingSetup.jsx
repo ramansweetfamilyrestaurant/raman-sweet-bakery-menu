@@ -165,6 +165,12 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
     }
   };
 
+  useEffect(() => {
+    if (errorMsg && typeof window !== 'undefined') {
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
+    }
+  }, [errorMsg]);
+
   // Step 1 Validation
   const validateStep1 = () => {
     const errors = {};
@@ -181,6 +187,9 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
     }
 
     setFieldErrors(errors);
+    if (Object.keys(errors).length > 0 && typeof window !== 'undefined') {
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
+    }
     return Object.keys(errors).length === 0;
   };
 
@@ -631,7 +640,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                   {fieldErrors.phone && <p style={{ color: '#FCA5A5', fontSize: '0.74rem', margin: '4px 0 0' }}>{fieldErrors.phone}</p>}
                 </div>
 
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 800, color: '#E2E8F0', marginBottom: '6px' }}>
                     WhatsApp Ordering Number
                   </label>
@@ -681,7 +690,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                     style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#071A0E', border: '1px solid rgba(255,255,255,0.15)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                   />
                 </div>
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#94A3B8', marginBottom: '4px' }}>State</label>
                   <input
                     type="text"
@@ -692,7 +701,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                     style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#071A0E', border: '1px solid rgba(255,255,255,0.15)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                   />
                 </div>
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#94A3B8', marginBottom: '4px' }}>Pincode</label>
                   <input
                     type="text"
@@ -700,8 +709,9 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                     value={formData.pincode}
                     onChange={handleChange}
                     placeholder="Pincode"
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#071A0E', border: '1px solid rgba(255,255,255,0.15)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#071A0E', border: fieldErrors.pincode ? '1.5px solid #EF4444' : '1px solid rgba(255,255,255,0.15)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                   />
+                  {fieldErrors.pincode && <p style={{ color: '#FCA5A5', fontSize: '0.74rem', margin: '4px 0 0' }}>{fieldErrors.pincode}</p>}
                 </div>
               </div>
 
@@ -1026,11 +1036,12 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                     display: 'inline-flex', alignItems: 'center', gap: '8px',
                     padding: '12px 20px', borderRadius: '12px', background: 'rgba(255,255,255,0.08)',
                     border: '1px solid rgba(255,255,255,0.2)', color: '#FFFFFF', fontWeight: 700,
-                    fontSize: '0.84rem', cursor: 'pointer'
+                    fontSize: '0.84rem', cursor: uploadingLogo ? 'wait' : 'pointer',
+                    opacity: uploadingLogo ? 0.7 : 1
                   }}>
                     {uploadingLogo ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-                    Upload Logo
-                    <input type="file" accept="image/*" onChange={handleLogoUpload} style={{ display: 'none' }} />
+                    {uploadingLogo ? 'Uploading...' : 'Upload Logo'}
+                    <input type="file" accept="image/*" disabled={uploadingLogo} onChange={handleLogoUpload} style={{ display: 'none' }} />
                   </label>
                 </div>
               </div>
@@ -1197,7 +1208,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                           max="100"
                           value={formData.total_screens ?? 0}
                           onChange={(e) => setFormData(prev => ({ ...prev, total_screens: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
-                          style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '0.96rem', outline: 'none', boxSizing: 'border-box' }}
+                          style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                         />
                       </div>
                       <div>
@@ -1211,7 +1222,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                           max="10000"
                           value={formData.total_seats ?? 0}
                           onChange={(e) => setFormData(prev => ({ ...prev, total_seats: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
-                          style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '0.96rem', outline: 'none', boxSizing: 'border-box' }}
+                          style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                         />
                       </div>
                     </>
@@ -1227,7 +1238,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                         max="1000"
                         value={formData.total_rooms ?? 0}
                         onChange={(e) => setFormData(prev => ({ ...prev, total_rooms: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
-                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '0.96rem', outline: 'none', boxSizing: 'border-box' }}
+                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                       />
                     </div>
                   ) : (
@@ -1242,7 +1253,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                         max="500"
                         value={formData.total_tables ?? 0}
                         onChange={(e) => setFormData(prev => ({ ...prev, total_tables: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
-                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '0.96rem', outline: 'none', boxSizing: 'border-box' }}
+                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                       />
                     </div>
                   )}
