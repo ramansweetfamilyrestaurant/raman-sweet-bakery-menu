@@ -2816,13 +2816,10 @@ export default function App() {
   const defaultPayLaterId = isCounterSpace ? 'pay_at_counter' : 'pay_at_seat';
   const resolvedCartPaymentChoice = (() => {
     if (cinemaPaymentChoice === 'phonepe_pg' && hasPgOptGlobal) return 'phonepe_pg';
-    if (cinemaPaymentChoice === 'upi_direct' && hasUpiOptGlobal && !isCounterSpace && !isCinemaSeatPayCtx) return 'upi_direct';
     if (cinemaPaymentChoice === 'room_folio' && isHotelVenue && !isCounterSpace) return 'room_folio';
     if ((cinemaPaymentChoice === 'pay_at_counter' || cinemaPaymentChoice === 'pay_at_seat') && allowPayLaterGlobal) return defaultPayLaterId;
     if (isCinemaSeatPayCtx) {
-      if (hasPgOptGlobal) return 'phonepe_pg';
-      if (hasUpiOptGlobal) return 'upi_direct';
-      return '';
+      return hasPgOptGlobal ? 'phonepe_pg' : '';
     }
     if (isCounterPrepaidOnly) {
       return hasPgOptGlobal ? 'phonepe_pg' : '';
@@ -8394,8 +8391,8 @@ export default function App() {
                           </div>
                         )}
 
-                        {/* 💳 Payment Options (All Spaces: Online PG / Merchant UPI / Room Folio / Pay Later) */}
-                        {isDirectOrderingActive && (hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx || isHotelVenue) && (() => {
+                        {/* 💳 Payment Options (All Spaces: PhonePe Payment Gateway / Room Folio / Pay Later) */}
+                        {isDirectOrderingActive && (hasPgOptGlobal || isCinemaSeatPayCtx || isHotelVenue) && (() => {
                           const isHotelRoomPayCtx = Boolean(isHotelVenue && !isCounterSpace);
                           const payLaterTitle = isCinemaSeatPayCtx
                             ? (lang === 'hi' ? '🪑 सीट पर भुगतान' : '🪑 Pay at Seat')
@@ -8419,13 +8416,6 @@ export default function App() {
                               sub: lang === 'hi' ? 'UPI, कार्ड, वॉलेट (PhonePe)' : 'UPI, Cards, Wallets'
                             });
                           }
-                          if (hasUpiOptGlobal && !isCinemaSeatPayCtx && !isCounterSpace) {
-                            opts.push({
-                              id: 'upi_direct',
-                              title: lang === 'hi' ? '📲 UPI से पे करें' : '📲 Pay via UPI',
-                              sub: lang === 'hi' ? 'GPay / PhonePe / QR' : 'Scan QR or open UPI app'
-                            });
-                          }
                           if (allowPayLaterGlobal) {
                             opts.push({
                               id: isHotelRoomPayCtx ? 'room_folio' : (isCounterSpace ? 'pay_at_counter' : 'pay_at_seat'),
@@ -8438,8 +8428,8 @@ export default function App() {
                             return (
                               <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'var(--callout-bg, #FEF3C7)', border: '1px solid var(--callout-border, #F59E0B)', color: 'var(--callout-text, #92400E)', fontSize: '0.76rem', fontWeight: 700 }}>
                                 {lang === 'hi'
-                                  ? '⚠️ इस सिनेमा में अभी ऑनलाइन / UPI पेमेंट सेट नहीं है। कृपया काउंटर से ऑर्डर करें।'
-                                  : '⚠️ Online / UPI payment is not configured for this cinema yet. Please order at the concession counter.'}
+                                  ? '⚠️ इस सिनेमा में अभी ऑनलाइन पेमेंट गेटवे सेट नहीं है। कृपया काउंटर से ऑर्डर करें।'
+                                  : '⚠️ Online payment gateway is not configured for this cinema yet. Please order at the concession counter.'}
                               </div>
                             );
                           }
@@ -8769,8 +8759,8 @@ export default function App() {
                     }}>
                       {isDirectOrderingActive && (() => {
                         const isStorePaused = info?.accepting_orders === false;
-                        const isUpiGatedWait = resolvedCartPaymentChoice === 'upi_direct' && !upiPrepaidConfirmed;
-                        const isCinemaMissingPrepaid = Boolean(isCinemaSeatPayCtx && !hasPgOptGlobal && !hasUpiOptGlobal);
+                        const isUpiGatedWait = false;
+                        const isCinemaMissingPrepaid = Boolean(isCinemaSeatPayCtx && !hasPgOptGlobal);
                         const isPgLaunchingNow = Boolean(!pgSuccessAnimating && ((placingOrder && resolvedCartPaymentChoice === 'phonepe_pg') || (cinemaPrepaidOrder && cinemaPrepaidOrder._autoLaunchPg && cinemaPrepaidOrder.payment_status === 'awaiting_pg')));
                         const isCheckoutDisabled = isStorePaused || placingOrder || pgSuccessAnimating || isPgLaunchingNow || isUpiGatedWait || isCinemaMissingPrepaid;
                         return (

@@ -543,14 +543,12 @@ async function runTests() {
     assert.equal(billDetails.grandTotal, 100);
 
     assert.ok(
-      appSrc.includes('isDirectOrderingActive && (hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx || isHotelVenue)') &&
-      appSrc.includes('isUpiGatedWait') &&
+      appSrc.includes('isDirectOrderingActive && (hasPgOptGlobal || isCinemaSeatPayCtx || isHotelVenue)') &&
       appSrc.includes('_autoLaunchPg: true') &&
       appSrc.includes('finalizePrepaidOrderPlacement(') &&
       appSrc.includes('(isCounterSpace || (info?.direct_ordering_enabled !== false && info?.direct_ordering_enabled !== 0))') &&
-      appSrc.includes('tracking_token: trkTok') &&
-      appSrc.includes("resolvedCinemaPaymentIntent === 'upi_direct' && cleanPrepaidUpiRef.length >= 4 ? { payment_reference: cleanPrepaidUpiRef }"),
-      'App.jsx provides pre-place payment selection across all spaces, shows Counter status banner, forwards tracking_token to prepaid retry, and gates UPI placement'
+      appSrc.includes('tracking_token: trkTok'),
+      'App.jsx provides pre-place payment selection across all spaces (PhonePe PG + Pay Later), shows Counter status banner, and forwards tracking_token to prepaid retry'
     );
     const prepaidModalSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/CinemaPrepaidModal.jsx'), 'utf8');
     assert.ok(
@@ -602,7 +600,7 @@ async function runTests() {
     assert.ok(
       appSrc.includes('if (submittedItems.length === 0)') &&
       appSrc.includes('const closingOrder = cinemaPrepaidOrder;') &&
-      appSrc.includes('(hasPgOptGlobal || hasUpiOptGlobal || isCinemaSeatPayCtx || isHotelVenue)') &&
+      appSrc.includes('(hasPgOptGlobal || isCinemaSeatPayCtx || isHotelVenue)') &&
       appSrc.includes('isCinemaMissingPrepaid'),
       'App.jsx guards CinemaPrepaidModal onClose, in-place finalizePrepaidOrderPlacement, and missing-prepaid Cart notice'
     );
