@@ -349,7 +349,7 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
               value={nameInput}
               onChange={(e) => setNameInput(e.target.value)}
               placeholder="Staff Name (e.g. Sunita)"
-              style={{ width: '100%', padding: '11px 13px', borderRadius: '10px', border: '1px solid #334155', background: '#0F172A', color: '#F8FAFC', fontSize: '0.9rem', fontWeight: 700, boxSizing: 'border-box' }}
+              style={{ width: '100%', padding: '11px 13px', borderRadius: '10px', border: '1px solid #334155', background: '#0F172A', color: '#F8FAFC', fontSize: '1rem', fontWeight: 700, boxSizing: 'border-box' }}
             />
           )}
           <input
