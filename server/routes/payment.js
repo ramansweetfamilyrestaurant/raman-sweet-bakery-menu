@@ -215,6 +215,13 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: `Username '${owner_username}' is already taken! Please choose a different username.` });
     }
 
+    if (cleanOwnerEmail) {
+      const emailCheck = await query('SELECT id FROM restaurants WHERE LOWER(owner_email) = LOWER($1)', [cleanOwnerEmail]);
+      if (emailCheck.length > 0) {
+        return res.status(400).json({ error: `Email '${cleanOwnerEmail}' is already registered with another business! Please sign in or use a different email.` });
+      }
+    }
+
     const selectedPlanKey = (plan_tier || 'pro').toLowerCase().trim();
 
     // 2. Resolve Plan Details (strictly from saas_plans catalog — reject unknown or inactive plans)
