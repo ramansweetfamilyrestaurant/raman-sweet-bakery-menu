@@ -1666,9 +1666,11 @@ export default function SetupView({
           menu_preferences: {
             ...(settingsForm.menu_preferences || {}),
             currency: resolvedCurr,
-            ...(isCinema ? { cinema_payment_mode: settingsForm.cinema_payment_mode || settingsForm.menu_preferences?.cinema_payment_mode || 'prepaid_only' } : {})
+            ...(isCinema ? { cinema_payment_mode: settingsForm.cinema_payment_mode || settingsForm.menu_preferences?.cinema_payment_mode || 'prepaid_only' } : {}),
+            customer_payment_mode: settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode || 'both'
           },
           ...(isCinema ? { cinema_payment_mode: settingsForm.cinema_payment_mode || settingsForm.menu_preferences?.cinema_payment_mode || 'prepaid_only' } : {}),
+          customer_payment_mode: settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode || 'both',
           gst_enabled: gstOn ? 1 : 0,
           gstin_number: gstOn ? gstinVal : '',
           print_upi_qr: isSetupFlagOn(settingsForm.print_upi_qr, true) ? 1 : 0,
@@ -6536,6 +6538,42 @@ export default function SetupView({
                       <span style={{ fontSize: '0.74rem', fontWeight: 700, color: ppStatusMsg.startsWith('❌') ? '#DC2626' : '#166534' }}>
                         {ppStatusMsg}
                       </span>
+                    )}
+                  </div>
+
+                  {/* Customer Checkout Payment Mode Control (Both / Pay After Only / Gateway Only) */}
+                  <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed #DDD6FE' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                      <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#3B0764' }}>
+                        🎛️ Customer Cart Payment Mode ({isCinema ? 'Cinema Seat' : isHotel ? 'Hotel Room' : 'Dine-In'})
+                      </label>
+                      {isCinema ? (
+                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#5F259F', background: '#F3E8FF', padding: '4px 10px', borderRadius: '8px' }}>
+                          🔒 Payment Gateway Only
+                        </span>
+                      ) : (
+                        <select
+                          value={settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode || 'both'}
+                          onChange={(e) => {
+                            const mode = e.target.value;
+                            setSettingsForm(prev => ({
+                              ...prev,
+                              customer_payment_mode: mode,
+                              menu_preferences: { ...(prev?.menu_preferences || {}), customer_payment_mode: mode }
+                            }));
+                          }}
+                          style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #C4B5FD', fontSize: '0.78rem', fontWeight: 800, background: '#FFFFFF', color: '#0F172A' }}
+                        >
+                          <option value="both">Both (Payment Gateway + Pay After)</option>
+                          <option value="pay_after_only">Pay After Only (Cash / Room Bill)</option>
+                          <option value="gateway_only">Payment Gateway Only (Prepaid)</option>
+                        </select>
+                      )}
+                    </div>
+                    {!isCinema && (settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode) === 'gateway_only' && !ppConfigured && (
+                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#B45309', background: '#FEF3C7', border: '1px solid #FDE68A', padding: '6px 10px', borderRadius: '8px' }}>
+                        ⚠️ Please save PhonePe keys above to enforce Payment Gateway Only (until then Pay After remains available as fallback).
+                      </div>
                     )}
                   </div>
                 </div>

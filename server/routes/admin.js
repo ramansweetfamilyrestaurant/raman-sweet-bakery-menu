@@ -1221,7 +1221,8 @@ const handleUpdateSettings = async (req, res) => {
       'standee_theme', 'standee_frame', 'standee_qr_color',
       'standee_qr_logo_mode', 'standee_show_reassurance', 'standee_print_layout',
       'cinema_payment_mode',
-      'counter_payment_mode'
+      'counter_payment_mode',
+      'customer_payment_mode'
     ];
     const hasMenuPrefMutation = menu_preferences !== undefined || MENU_PREF_KEYS.some(k => req.body[k] !== undefined);
     let cleanMenuPrefsJson = undefined;
@@ -1263,6 +1264,9 @@ const handleUpdateSettings = async (req, res) => {
           } else if (k === 'counter_payment_mode') {
             const normCounterPayMode = String(req.body[k] || '').trim().toLowerCase();
             mergedPrefs[k] = ['allow_pay_later', 'prepaid_only'].includes(normCounterPayMode) ? normCounterPayMode : 'allow_pay_later';
+          } else if (k === 'customer_payment_mode') {
+            const normCustPayMode = String(req.body[k] || '').trim().toLowerCase();
+            mergedPrefs[k] = ['both', 'pay_after_only', 'gateway_only'].includes(normCustPayMode) ? normCustPayMode : 'both';
           } else {
             mergedPrefs[k] = req.body[k];
           }

@@ -2806,17 +2806,18 @@ export default function App() {
     };
   };
 
-  const hasPgOptGlobal = Boolean(info?.phonepe_pg_enabled);
-  const hasUpiOptGlobal = Boolean(info?.upi_available || (info?.upi_id && String(info.upi_id).trim()));
   const isCinemaSeatPayCtx = Boolean(isCinemaVenue && !isCounterSpace);
+  const customerPaymentMode = String(info?.customer_payment_mode || info?.menu_preferences?.customer_payment_mode || 'both').toLowerCase();
+  const hasPgOptGlobal = Boolean(info?.phonepe_pg_enabled) && (isCinemaSeatPayCtx || customerPaymentMode !== 'pay_after_only');
+  const hasUpiOptGlobal = Boolean(info?.upi_available || (info?.upi_id && String(info.upi_id).trim()));
   const cinPolicyGlobal = String(info?.cinema_payment_mode || 'prepaid_only').toLowerCase();
   const counterPolicyGlobal = String(info?.counter_payment_mode || 'allow_pay_later').toLowerCase();
   const isCounterPrepaidOnly = Boolean(isCounterSpace && counterPolicyGlobal === 'prepaid_only' && hasPgOptGlobal);
-  const allowPayLaterGlobal = !isCinemaSeatPayCtx && !isCounterPrepaidOnly;
+  const allowPayLaterGlobal = !isCinemaSeatPayCtx && !isCounterPrepaidOnly && !(customerPaymentMode === 'gateway_only' && hasPgOptGlobal);
   const defaultPayLaterId = isCounterSpace ? 'pay_at_counter' : 'pay_at_seat';
   const resolvedCartPaymentChoice = (() => {
     if (cinemaPaymentChoice === 'phonepe_pg' && hasPgOptGlobal) return 'phonepe_pg';
-    if (cinemaPaymentChoice === 'room_folio' && isHotelVenue && !isCounterSpace) return 'room_folio';
+    if (cinemaPaymentChoice === 'room_folio' && isHotelVenue && !isCounterSpace && allowPayLaterGlobal) return 'room_folio';
     if ((cinemaPaymentChoice === 'pay_at_counter' || cinemaPaymentChoice === 'pay_at_seat') && allowPayLaterGlobal) return defaultPayLaterId;
     if (isCinemaSeatPayCtx) {
       return hasPgOptGlobal ? 'phonepe_pg' : '';
@@ -2824,6 +2825,7 @@ export default function App() {
     if (isCounterPrepaidOnly) {
       return hasPgOptGlobal ? 'phonepe_pg' : '';
     }
+    if (customerPaymentMode === 'gateway_only' && hasPgOptGlobal) return 'phonepe_pg';
     if (isHotelVenue && !isCounterSpace) return 'room_folio';
     return defaultPayLaterId;
   })();

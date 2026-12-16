@@ -1283,6 +1283,8 @@ router.get('/menu-bundle', async (req, res) => {
     const resolvedCinemaPaymentMode = ['prepaid_preferred', 'prepaid_only', 'pay_at_seat'].includes(rawCinemaPayMode) ? rawCinemaPayMode : 'prepaid_only';
     const rawCounterPayMode = String(menuPrefs.counter_payment_mode || 'allow_pay_later').trim().toLowerCase();
     const resolvedCounterPaymentMode = ['allow_pay_later', 'prepaid_only'].includes(rawCounterPayMode) ? rawCounterPayMode : 'allow_pay_later';
+    const rawCustomerPayMode = String(menuPrefs.customer_payment_mode || 'both').trim().toLowerCase();
+    const resolvedCustomerPaymentMode = ['both', 'pay_after_only', 'gateway_only'].includes(rawCustomerPayMode) ? rawCustomerPayMode : 'both';
 
     const infoObj = {
       ...menuPrefs,
@@ -1380,6 +1382,7 @@ router.get('/menu-bundle', async (req, res) => {
       cashfree_pg_enabled: false,
       cinema_payment_mode: resolvedCinemaPaymentMode,
       counter_payment_mode: resolvedCounterPaymentMode,
+      customer_payment_mode: resolvedCustomerPaymentMode,
       active: true,
       suspended: false,
       permissions: {
@@ -1567,6 +1570,8 @@ router.get('/info', async (req, res) => {
     const resolvedInfoCinemaPayMode = ['prepaid_preferred', 'prepaid_only', 'pay_at_seat'].includes(rawInfoCinemaPayMode) ? rawInfoCinemaPayMode : 'prepaid_only';
     const rawInfoCounterPayMode = String(menuPrefs.counter_payment_mode || 'allow_pay_later').trim().toLowerCase();
     const resolvedInfoCounterPayMode = ['allow_pay_later', 'prepaid_only'].includes(rawInfoCounterPayMode) ? rawInfoCounterPayMode : 'allow_pay_later';
+    const rawInfoCustomerPayMode = String(menuPrefs.customer_payment_mode || 'both').trim().toLowerCase();
+    const resolvedInfoCustomerPayMode = ['both', 'pay_after_only', 'gateway_only'].includes(rawInfoCustomerPayMode) ? rawInfoCustomerPayMode : 'both';
 
     const privateAdminFields = isAuthorizedAdminForResto ? {
       owner_name: resto.owner_name || '',
@@ -1682,6 +1687,7 @@ router.get('/info', async (req, res) => {
       cashfree_pg_enabled: false,
       cinema_payment_mode: resolvedInfoCinemaPayMode,
       counter_payment_mode: resolvedInfoCounterPayMode,
+      customer_payment_mode: resolvedInfoCustomerPayMode,
       counter_ordering_enabled: effectiveCounterOrdering,
       custom_domain: resto.custom_domain || '',
       table_verification_mode: resto.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
@@ -3873,6 +3879,18 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
             const sanitizedRef = payment_reference.trim().replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64);
             if (sanitizedRef.length >= 4) cleanPaymentRef = sanitizedRef;
           }
+        }
+        const customerPayModePolicy = String(parsedOrderRestoPrefs.customer_payment_mode || 'both').trim().toLowerCase();
+        if (!isCinemaSeatOrder && customerPayModePolicy === 'pay_after_only' && (rawPayIntent === 'phonepe_pg' || rawPayIntent === 'cashfree_pg')) {
+          const pgDisabledErr = new Error('Online payment gateway is currently disabled by this business. Please choose Pay After.');
+          pgDisabledErr.httpStatus = 400;
+          pgDisabledErr.code = 'payment_gateway_disabled';
+          throw pgDisabledErr;
+        }
+        if (rawPayIntent === 'room_folio' && resolvedSpaceType === 'room') {
+          // already handled above
+        } else if (rawPayIntent === 'upi_direct' && hasMerchantUpi) {
+          // already handled above
         } else if ((rawPayIntent === 'phonepe_pg' || rawPayIntent === 'cashfree_pg') && hasOnlinePg) {
           effectivePaymentMethod = 'phonepe_pg';
           effectivePaymentStatus = 'awaiting_pg';
@@ -3881,6 +3899,12 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
           preErr.httpStatus = 400;
           preErr.code = 'payment_required_prepaid';
           throw preErr;
+        }
+        if (!isCinemaSeatOrder && !isPureCounterOrder && customerPayModePolicy === 'gateway_only' && hasOnlinePg && effectivePaymentStatus !== 'awaiting_pg') {
+          const pgReqErr = new Error('Online PhonePe payment is required for orders.');
+          pgReqErr.httpStatus = 400;
+          pgReqErr.code = 'payment_required_online_pg';
+          throw pgReqErr;
         }
         const counterPayModePolicy = String(parsedOrderRestoPrefs.counter_payment_mode || 'allow_pay_later').trim().toLowerCase();
         if (isPureCounterOrder && counterPayModePolicy === 'prepaid_only' && (hasMerchantUpi || hasOnlinePg) && effectivePaymentStatus !== 'awaiting_pg' && effectivePaymentStatus !== 'awaiting_verification') {
