@@ -575,7 +575,7 @@ export default function CinemaPrepaidModal({
                     border: '1px solid var(--border-light, #CBD5E1)',
                     background: 'var(--theme-input-bg, #FFFFFF)',
                     color: 'var(--text-dark, #0F172A)',
-                    fontSize: '0.84rem',
+                    fontSize: '1rem',
                     fontWeight: 700
                   }}
                 />

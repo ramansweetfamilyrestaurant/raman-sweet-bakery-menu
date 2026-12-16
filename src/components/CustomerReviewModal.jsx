@@ -1043,7 +1043,7 @@ export default function CustomerReviewModal({ info, lang = 'en', orderedItems = 
                         padding: isNegativeRating ? '10px 12px' : 0,
                         resize: 'none',
                         fontFamily: 'inherit',
-                        fontSize: isNegativeRating ? '14.5px' : '14px',
+                        fontSize: '1rem',
                         lineHeight: 1.55,
                         color: 'var(--text-dark, #1E293B)',
                         fontWeight: 500,
@@ -1071,7 +1071,7 @@ export default function CustomerReviewModal({ info, lang = 'en', orderedItems = 
                           borderRadius: '10px',
                           padding: '9px 12px',
                           fontFamily: 'inherit',
-                          fontSize: '14px',
+                          fontSize: '1rem',
                           color: 'var(--text-dark, #1E293B)',
                           outline: 'none',
                           boxSizing: 'border-box'
@@ -1091,7 +1091,7 @@ export default function CustomerReviewModal({ info, lang = 'en', orderedItems = 
                           borderRadius: '10px',
                           padding: '9px 12px',
                           fontFamily: 'inherit',
-                          fontSize: '14px',
+                          fontSize: '1rem',
                           color: 'var(--text-dark, #1E293B)',
                           outline: 'none',
                           boxSizing: 'border-box'
