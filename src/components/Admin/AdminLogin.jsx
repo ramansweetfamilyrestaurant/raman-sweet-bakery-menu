@@ -194,23 +194,25 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
           </p>
         </div>
 
-        {/* Security Badge */}
-        <div style={{
-          background: '#F0FDF4',
-          border: '1px solid #BBF7D0',
-          borderRadius: '10px',
-          padding: '7px 12px',
-          fontSize: '0.76rem',
-          color: '#166534',
-          fontWeight: 700,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-          marginBottom: '20px'
-        }}>
-          <span>🔒 Secure Admin Portal</span>
-        </div>
+        {/* Security Badge (Login mode only) */}
+        {mode === 'login' && (
+          <div style={{
+            background: '#F0FDF4',
+            border: '1px solid #BBF7D0',
+            borderRadius: '10px',
+            padding: '7px 12px',
+            fontSize: '0.76rem',
+            color: '#166534',
+            fontWeight: 700,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            marginBottom: '20px'
+          }}>
+            <span>🔒 Secure Admin Portal</span>
+          </div>
+        )}
 
         {/* Form Alerts */}
         {successMsg && (
@@ -353,54 +355,36 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
               </button>
             </div>
           ) : mode === 'forgot' ? (
-            <div style={{
-              background: '#F0FDF4',
-              border: '1.5px solid #A7F3D0',
-              borderRadius: '14px',
-              padding: '16px',
-              textAlign: 'center',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px'
-            }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <button
                 type="submit"
                 disabled={loading}
                 style={{
                   width: '100%',
-                  padding: '11px 18px',
+                  height: '46px',
                   borderRadius: '12px',
                   border: 'none',
-                  background: '#064E3B',
+                  background: 'linear-gradient(135deg, #064E3B 0%, #059669 100%)',
                   color: '#FFFFFF',
                   fontWeight: 800,
-                  fontSize: '0.86rem',
-                  cursor: loading ? 'wait' : 'pointer'
+                  fontSize: '0.9rem',
+                  cursor: loading ? 'wait' : 'pointer',
+                  boxShadow: '0 6px 16px rgba(5, 150, 105, 0.22)'
                 }}
               >
-                {loading ? 'Sending...' : '📧 Send Reset Link via Email'}
+                {loading ? 'Sending Reset Link...' : 'Send Reset Link'}
               </button>
-              <div style={{ fontSize: '0.72rem', color: '#047857' }}>or contact Super Admin directly:</div>
-              <a
-                href={`https://wa.me/${(supportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my business: ' + (restaurantName || targetSlug || ''))}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  padding: '9px 16px',
-                  borderRadius: '12px',
-                  background: '#059669',
-                  color: '#FFFFFF',
-                  fontWeight: 800,
-                  fontSize: '0.80rem',
-                  textDecoration: 'none'
-                }}
-              >
-                💬 WhatsApp Support
-              </a>
+              <div style={{ textAlign: 'center', fontSize: '0.76rem', color: '#64748B' }}>
+                No email linked?{' '}
+                <a
+                  href={`https://wa.me/${(supportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my business: ' + (restaurantName || targetSlug || ''))}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#059669', fontWeight: 800, textDecoration: 'none' }}
+                >
+                  WhatsApp Support →
+                </a>
+              </div>
             </div>
           ) : (
             <div>
