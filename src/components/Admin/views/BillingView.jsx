@@ -473,7 +473,17 @@ export default function BillingView({
     }
   };
 
-  // Dedicated clean tax invoice printing handler
+  const formatReceiptCode = (invoice) => {
+    const parsed = parseSafeDate(invoice?.paid_at || invoice?.created_at);
+    const invYear = parsed ? parsed.getFullYear() : new Date().getFullYear();
+    const invMonth = parsed ? parsed.getMonth() : new Date().getMonth();
+    const fyStart = invMonth >= 3 ? invYear : invYear - 1;
+    const fyLabel = `FY${String(fyStart).slice(-2)}-${String(fyStart + 1).slice(-2)}`;
+    const seqNo = String(invoice?.id ?? '0').replace(/\D/g, '').padStart(4, '0');
+    return `TQ-${fyLabel}-${seqNo}`;
+  };
+
+  // Dedicated clean payment receipt printing handler
   const handlePrintInvoice = (invoice) => {
     if (!invoice) return;
     const escapeHtml = (value) => String(value ?? '')
@@ -483,12 +493,7 @@ export default function BillingView({
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
     const parsedInvDate = parseSafeDate(invoice.paid_at || invoice.created_at);
-    const invYear = parsedInvDate ? parsedInvDate.getFullYear() : new Date().getFullYear();
-    const invMonth = parsedInvDate ? parsedInvDate.getMonth() : new Date().getMonth();
-    const fyStart = invMonth >= 3 ? invYear : invYear - 1;
-    const fyLabel = `FY${String(fyStart).slice(-2)}-${String(fyStart + 1).slice(-2)}`;
-    const seqNo = String(invoice.id ?? '0').replace(/\D/g, '').padStart(4, '0');
-    const safeInvCode = escapeHtml(`TQ-${fyLabel}-${seqNo}`);
+    const safeInvCode = escapeHtml(formatReceiptCode(invoice));
     const safeInvId = escapeHtml(invoice.id);
     const rawPayRef = String(invoice.gateway_payment_id || '');
     const safePayRef = escapeHtml(rawPayRef);
@@ -576,7 +581,7 @@ export default function BillingView({
     <div style="text-align: right;">
       <span class="detail-heading">Receipt Details:</span>
       <div>Date: ${invDate}</div>
-      <div>Ref ID: #${safeInvId}${safePayRef ? ` • ${safePayRef}` : ''}</div>
+      <div>Ref ID: ${safePayRef || safeInvId}</div>
       <div>Payment Method: ${safePayMethod}</div>
       <div>Status: <strong>PAID</strong></div>
     </div>
@@ -1557,7 +1562,7 @@ export default function BillingView({
                           <FileText size={16} />
                         </div>
                         <div>
-                          <strong style={{ fontSize: '0.82rem', color: '#0F172A' }}>Tax Invoice #INV-{pay.id}</strong>
+                          <strong style={{ fontSize: '0.82rem', color: '#0F172A' }}>Payment Receipt {formatReceiptCode(pay)}</strong>
                           <div style={{ fontSize: '0.70rem', color: '#64748B' }}>
                             {payDate ? payDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'} • {sym}{formatPriceNumber(pay.amount)}
                           </div>
@@ -2012,7 +2017,7 @@ export default function BillingView({
                         <FileText size={18} />
                       </div>
                       <div>
-                        <strong style={{ fontSize: '0.84rem', color: '#0F172A' }}>Tax Invoice #INV-{pay.id}</strong>
+                        <strong style={{ fontSize: '0.84rem', color: '#0F172A' }}>Payment Receipt {formatReceiptCode(pay)}</strong>
                         <div style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '1px' }}>
                           Issued on {payDate ? payDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'} • {(pay.plan_name || pay.plan_key || currentPlanTier).toUpperCase()}
                         </div>
@@ -2195,7 +2200,7 @@ export default function BillingView({
                   TouchQR Payment Receipt
                 </span>
                 <h3 id="invoice-modal-title" style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0F172A', margin: '2px 0 0 0' }}>
-                  Receipt #{selectedInvoice.id}
+                  Receipt {formatReceiptCode(selectedInvoice)}
                 </h3>
               </div>
               <button
