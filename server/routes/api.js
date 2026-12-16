@@ -6135,7 +6135,7 @@ router.patch('/kitchen/orders/:id/recall', async (req, res) => {
 // POST /api/register/pre-validate - Validate form inputs & username/phone availability BEFORE payment
 router.post('/register/pre-validate', registrationRateLimiter, async (req, res) => {
   try {
-    const { name, phone, owner_username, owner_password } = req.body;
+    const { name, phone, owner_username, owner_password, owner_email } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'Restaurant Name is required!' });
@@ -6168,6 +6168,14 @@ router.post('/register/pre-validate', registrationRateLimiter, async (req, res) 
     const adminCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1)', [cleanUsername]);
     if (adminCheck.length > 0) {
       return res.status(400).json({ error: `Username '${owner_username}' is already taken! Please choose a different username.` });
+    }
+
+    const cleanEmail = owner_email && typeof owner_email === 'string' ? owner_email.trim().toLowerCase() : '';
+    if (cleanEmail) {
+      const emailCheck = await query('SELECT id FROM restaurants WHERE LOWER(owner_email) = LOWER($1)', [cleanEmail]);
+      if (emailCheck.length > 0) {
+        return res.status(400).json({ error: `Email '${cleanEmail}' is already registered with another business! Please sign in or use a different email.` });
+      }
     }
 
     res.json({ valid: true, cleanPhone, owner_username: cleanUsername });

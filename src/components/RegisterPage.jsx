@@ -31,19 +31,43 @@ export default function RegisterPage({ onRegisterSuccess }) {
   const [showCouponBox, setShowCouponBox] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [regStep, setRegStep] = useState(1);
+  const [checkingStep1, setCheckingStep1] = useState(false);
 
-  const handleNextStep = () => {
+  const handleNextStep = async () => {
     setError('');
     if (!formData.name.trim()) return setError('Please enter your Business / Outlet Name.');
     if (!formData.owner_name.trim()) return setError('Please enter Owner Full Name.');
     const cleanPhone = (formData.phone || '').replace(/[^0-9]/g, '');
     if (!/^[6-9]\d{9}$/.test(cleanPhone)) return setError('Please enter a valid 10-digit Mobile Number.');
-    const cleanEmail = (formData.owner_email || '').trim();
+    const cleanEmail = (formData.owner_email || '').trim().toLowerCase();
     if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return setError('Please enter a valid Email Address.');
     if (!formData.owner_username.trim()) return setError('Please choose an Admin Username.');
     if (!formData.owner_password || formData.owner_password.length < 4) return setError('Password must be at least 4 characters.');
     if (formData.owner_password !== formData.confirm_password) return setError('Passwords do not match.');
-    setRegStep(2);
+
+    setCheckingStep1(true);
+    try {
+      const res = await fetch('/api/register/pre-validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: formData.name.trim(),
+          phone: cleanPhone,
+          owner_username: formData.owner_username.trim(),
+          owner_password: formData.owner_password,
+          ...(cleanEmail ? { owner_email: cleanEmail } : {})
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return setError(data.message || data.error || 'Please check your registration details.');
+      }
+      setRegStep(2);
+    } catch {
+      setRegStep(2);
+    } finally {
+      setCheckingStep1(false);
+    }
   };
 
   useEffect(() => {
@@ -760,6 +784,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
             <button
               type="button"
               onClick={handleNextStep}
+              disabled={checkingStep1}
               style={{
                 marginTop: '4px',
                 padding: '13px',
@@ -769,7 +794,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 color: '#0A0A0A',
                 fontSize: '0.92rem',
                 fontWeight: 900,
-                cursor: 'pointer',
+                cursor: checkingStep1 ? 'wait' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -777,8 +802,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 boxShadow: '0 4px 16px rgba(245,158,11,0.35)'
               }}
             >
-              <span>Next: Choose Plan</span>
-              <ArrowRight size={18} />
+              <span>{checkingStep1 ? 'Checking availability...' : 'Next: Choose Plan'}</span>
+              {!checkingStep1 && <ArrowRight size={18} />}
             </button>
               </>
             ) : (
