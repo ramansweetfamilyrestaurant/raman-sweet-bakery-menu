@@ -144,7 +144,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
         maxWidth: '430px',
         boxShadow: '0 25px 60px -10px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(212, 175, 55, 0.35)',
         border: '1.5px solid rgba(212, 175, 55, 0.4)',
-        padding: '36px 28px 28px',
+        padding: 'clamp(24px, 5vw, 36px) clamp(18px, 5vw, 28px) clamp(20px, 4vw, 28px)',
         position: 'relative',
         zIndex: 2,
         boxSizing: 'border-box'
@@ -177,15 +177,16 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
           </div>
 
           <h1 style={{
-            fontSize: '1.4rem',
+            fontSize: 'clamp(1.22rem, 3.8vw, 1.45rem)',
             fontWeight: 900,
             color: '#0A2315',
             margin: '0 0 4px 0',
-            letterSpacing: '-0.02em'
+            letterSpacing: '-0.02em',
+            overflowWrap: 'anywhere'
           }}>
             {mode === 'reset' ? 'Set New Password' : mode === 'forgot' ? 'Reset Password' : (restaurantName ? `${restaurantName}` : <>Sign in to <TouchQrWordmark darkBg={false} /></>)}
           </h1>
-          <p style={{ fontSize: '0.80rem', color: '#64748B', margin: 0, fontWeight: 600, lineHeight: 1.4 }}>
+          <p style={{ fontSize: 'clamp(0.8rem, 2.2vw, 0.88rem)', color: '#64748B', margin: 0, fontWeight: 600, lineHeight: 1.45 }}>
             {mode === 'reset'
               ? 'Choose a strong password for your Admin account'
               : mode === 'forgot'
@@ -232,7 +233,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
               htmlFor="admin-username-input"
               style={{
                 display: 'block',
-                fontSize: '0.76rem',
+                fontSize: 'clamp(0.7rem, 2vw, 0.76rem)',
                 fontWeight: 800,
                 color: '#334155',
                 marginBottom: '6px',
