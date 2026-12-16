@@ -515,6 +515,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
           <style>{`
             .tq-reg-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
             .tq-reg-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+            .tq-reg-card input { background: #FFFFFF !important; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+            .tq-reg-card input::placeholder { color: #94A3B8; font-weight: 400; opacity: 1; }
+            .tq-reg-card input:focus { border-color: #059669 !important; box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15); }
             @media (max-width: 767px) {
               .tq-reg-hero { display: none !important; }
             }
@@ -563,12 +566,12 @@ export default function RegisterPage({ onRegisterSuccess }) {
         <div className="tq-reg-card" style={{
           minWidth: 0,
           boxSizing: 'border-box',
-          background: '#FFFFFF',
+          background: '#FCFBF8',
           color: '#0F172A',
-          border: '1px solid rgba(212, 175, 55, 0.35)',
+          border: '1.5px solid rgba(212, 175, 55, 0.45)',
           borderRadius: '22px',
           padding: '26px 24px',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)'
+          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.48)'
         }}>
           {/* Step Progress Header */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
