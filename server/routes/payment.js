@@ -187,8 +187,8 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       });
     }
 
-    if (!owner_password || owner_password.length < 4) {
-      return res.status(400).json({ error: 'Password must be at least 4 characters long!' });
+    if (!owner_password || owner_password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long!' });
     }
 
     let cleanOwnerEmail = null;

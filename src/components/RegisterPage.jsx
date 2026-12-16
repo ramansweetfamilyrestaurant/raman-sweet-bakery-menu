@@ -49,7 +49,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
     const cleanEmail = (formData.owner_email || '').trim().toLowerCase();
     if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return setError('Please enter a valid Email Address.');
     if (!formData.owner_username.trim()) return setError('Please choose an Admin Username.');
-    if (!formData.owner_password || formData.owner_password.length < 4) return setError('Password must be at least 4 characters.');
+    if (!formData.owner_password || formData.owner_password.length < 6) return setError('Password must be at least 6 characters.');
     if (formData.owner_password !== formData.confirm_password) return setError('Passwords do not match.');
 
     setCheckingStep1(true);
@@ -285,8 +285,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
       setError('Please enter a Password');
       return;
     }
-    if (formData.owner_password.length < 4) {
-      setError('Password must be at least 4 characters long');
+    if (formData.owner_password.length < 6) {
+      setError('Password must be at least 6 characters long');
       return;
     }
     if (formData.owner_password !== formData.confirm_password) {
@@ -740,7 +740,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     id="reg-password"
                     type={showPassword ? 'text' : 'password'}
                     required
-                    placeholder="Min 4 chars"
+                    placeholder="Min 6 chars"
                     value={formData.owner_password}
                     onChange={e => setFormData({ ...formData, owner_password: e.target.value })}
                     style={{
