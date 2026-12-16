@@ -1087,13 +1087,35 @@ const handleVerifySubscription = async (req, res) => {
     );
 
     if (isMandateActive) {
-      await query(`
-        UPDATE restaurants SET mandate_id = $1, mandate_status = 'active', auto_debit_enabled = 1 WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
-      `, [subscriptionId, restoId]);
+      const trialAlreadyEnded = Boolean(
+        restoRecord.trial_ends_at && new Date(restoRecord.trial_ends_at).getTime() <= Date.now()
+      );
+      const currentPlanExp = restoRecord.plan_expires_at ? new Date(restoRecord.plan_expires_at).getTime() : 0;
+      const needsRenewalActivation = Boolean(!restoRecord.active || trialAlreadyEnded || currentPlanExp <= Date.now());
+      const nextExpiresIso = cfStatus.next_schedule_date
+        ? new Date(cfStatus.next_schedule_date).toISOString()
+        : new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+
+      if (needsRenewalActivation) {
+        await query(`
+          UPDATE restaurants
+          SET mandate_id = $1,
+              mandate_status = 'active',
+              auto_debit_enabled = 1,
+              active = true,
+              subscription_type = 'PAID',
+              plan_expires_at = CASE WHEN plan_expires_at IS NULL OR plan_expires_at <= CURRENT_TIMESTAMP THEN $3 ELSE plan_expires_at END
+          WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
+        `, [subscriptionId, restoId, nextExpiresIso]);
+      } else {
+        await query(`
+          UPDATE restaurants SET mandate_id = $1, mandate_status = 'active', auto_debit_enabled = 1 WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
+        `, [subscriptionId, restoId]);
+      }
 
       await query(`
-        UPDATE subscriptions SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized')
-      `, [nextPendingSubStatus, restoId, subscriptionId]);
+        UPDATE subscriptions SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized', 'expired')
+      `, [nextPendingSubStatus === 'trialing' && needsRenewalActivation ? 'active' : nextPendingSubStatus, restoId, subscriptionId]);
 
       await logPaymentAudit(restoId, 'CASHFREE_SANDBOX_SUB_VERIFIED', {
         subscription_id: subscriptionId,

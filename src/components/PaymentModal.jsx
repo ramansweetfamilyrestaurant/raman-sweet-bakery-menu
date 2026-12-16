@@ -139,7 +139,12 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
           }
 
           if (data.subscription_id) {
-            const verifyRes = await verifyCashfreeSubscription(data.subscription_id, authToken);
+            let verifyRes = await verifyCashfreeSubscription(data.subscription_id, authToken);
+            for (let retry = 0; retry < 3 && !verifyRes?.authorized && verifyRes?.mandate_status !== 'failed'; retry++) {
+              setStatusMsg('⏳ Verifying Cashfree authorization...');
+              await new Promise(r => setTimeout(r, 2000));
+              verifyRes = await verifyCashfreeSubscription(data.subscription_id, authToken);
+            }
             if (verifyRes?.authorized) {
               setStatusMsg(
                 verifyRes.mandate_status === 'bank_approval_pending'
@@ -309,7 +314,7 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
                     padding: '7px 10px',
                     borderRadius: '8px',
                     border: '1px solid #CBD5E1',
-                    fontSize: '0.78rem',
+                    fontSize: '1rem',
                     fontWeight: 700,
                     textTransform: 'uppercase'
                   }}
@@ -351,7 +356,11 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
               fontSize: '0.78rem', fontWeight: 800, color: '#15803D'
             }}>
               <Sparkles size={16} style={{ flexShrink: 0 }} />
-              <span>🎁 Free trial period applies — no charges until your trial concludes. Auto-renew can be managed anytime from settings.</span>
+              <span>
+                {(restoInfo?.billing_required || restoInfo?.is_expired || (restoInfo?.trial_ends_at && new Date(restoInfo.trial_ends_at).getTime() <= Date.now()))
+                  ? '⚡ Immediate Renewal — Your subscription activates right after Cashfree authorization.'
+                  : '🎁 Free trial period applies — no charges until your trial concludes. Auto-renew can be managed anytime from settings.'}
+              </span>
             </div>
           </div>
 
