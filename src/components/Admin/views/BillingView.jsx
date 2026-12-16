@@ -490,13 +490,31 @@ export default function BillingView({
     const seqNo = String(invoice.id ?? '0').replace(/\D/g, '').padStart(4, '0');
     const safeInvCode = escapeHtml(`TQ-${fyLabel}-${seqNo}`);
     const safeInvId = escapeHtml(invoice.id);
-    const safePayRef = escapeHtml(invoice.gateway_payment_id || '');
-    const safePayMethod = escapeHtml(invoice.payment_method || 'AutoPay Mandate / Online UPI');
+    const rawPayRef = String(invoice.gateway_payment_id || '');
+    const safePayRef = escapeHtml(rawPayRef);
+    const derivedPayMethod = invoice.payment_method
+      || (rawPayRef.startsWith('ren_') ? 'Cashfree Online Payment' : 'AutoPay Mandate / Online UPI');
+    const safePayMethod = escapeHtml(derivedPayMethod);
+    const isYearlyCycle = String(invoice.payment_type || '').toLowerCase().includes('yearly');
+    const safeCycleLabel = escapeHtml(isYearlyCycle ? 'Yearly' : 'Monthly');
     const invDate = escapeHtml(parsedInvDate?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) || 'Recent');
     const bizName = escapeHtml(restaurantInfo?.name || 'Business Partner');
     const bizPhone = escapeHtml(restaurantInfo?.phone || '');
     const bizGst = escapeHtml(restaurantInfo?.gstin_number || '');
-    const bizAddress = escapeHtml(restaurantInfo?.address || '');
+    const rawAddrParts = String(restaurantInfo?.address || '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+    const seenAddr = new Set();
+    const dedupedAddr = [];
+    for (const part of rawAddrParts) {
+      const low = part.toLowerCase();
+      if (!seenAddr.has(low)) {
+        seenAddr.add(low);
+        dedupedAddr.push(part);
+      }
+    }
+    const bizAddress = escapeHtml(dedupedAddr.join(', '));
     const planName = escapeHtml(invoice.plan_name || (invoice.plan_key || currentPlanTier).toUpperCase());
     const formattedAmount = escapeHtml(formatPriceNumber(invoice.amount));
     const safeSym = escapeHtml(sym);
@@ -522,7 +540,7 @@ export default function BillingView({
     .invoice-title .badge { display: inline-block; background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 4px; margin-bottom: 4px; text-transform: uppercase; }
     .inv-num { font-size: 12px; color: #64748B; }
     .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 14px 16px; }
-    .details-grid strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748B; margin-bottom: 6px; }
+    .details-grid .detail-heading { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748B; margin-bottom: 6px; font-weight: 700; }
     .table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
     .table th { background: #064E3B; color: #FFFFFF; text-align: left; padding: 10px 12px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
     .table td { padding: 12px; border-bottom: 1px solid #E2E8F0; font-size: 13px; }
@@ -542,21 +560,21 @@ export default function BillingView({
     </div>
     <div class="invoice-title">
       <span class="badge">Paid</span>
-      <h2>INVOICE / RECEIPT</h2>
+      <h2>PAYMENT RECEIPT</h2>
       <div class="inv-num">${safeInvCode}</div>
     </div>
   </div>
 
   <div class="details-grid">
     <div>
-      <strong>Billed To:</strong>
+      <span class="detail-heading">Billed To:</span>
       <div style="font-weight: 700; font-size: 14px; color: #0F172A;">${bizName}</div>
       ${bizPhone ? `<div>Ph: ${bizPhone}</div>` : ''}
       ${bizGst ? `<div>GSTIN: ${bizGst}</div>` : ''}
       ${bizAddress ? `<div>${bizAddress}</div>` : ''}
     </div>
     <div style="text-align: right;">
-      <strong>Invoice Details:</strong>
+      <span class="detail-heading">Receipt Details:</span>
       <div>Date: ${invDate}</div>
       <div>Ref ID: #${safeInvId}${safePayRef ? ` • ${safePayRef}` : ''}</div>
       <div>Payment Method: ${safePayMethod}</div>
@@ -568,7 +586,7 @@ export default function BillingView({
     <thead>
       <tr>
         <th>Description</th>
-        <th style="text-align: center; width: 90px;">SAC</th>
+        <th style="text-align: center; width: 110px;">Cycle</th>
         <th style="text-align: right; width: 120px;">Amount</th>
       </tr>
     </thead>
@@ -578,7 +596,7 @@ export default function BillingView({
           <div style="font-weight: 700; color: #0F172A;">TouchQR ${planName} Subscription</div>
           <div style="font-size: 11px; color: #64748B; margin-top: 2px;">Cloud SaaS access for QR menus, POS billing, KDS, Waiter App and reports</div>
         </td>
-        <td style="text-align: center; color: #475569; font-weight: 600;">998314</td>
+        <td style="text-align: center; color: #475569; font-weight: 600;">${safeCycleLabel}</td>
         <td style="text-align: right; font-weight: 700;">${safeSym}${formattedAmount}</td>
       </tr>
     </tbody>
@@ -591,7 +609,7 @@ export default function BillingView({
   </table>
 
   <div class="footer">
-    Thank you for partnering with TouchQR Technologies.<br/>
+    Thank you for partnering with TouchQR (Owned &amp; Operated by Raman Kumar).<br/>
     This is a computer-generated subscription payment receipt (no signature required). For queries, contact support@touchqr.in
   </div>
 
@@ -2200,7 +2218,7 @@ export default function BillingView({
               </div>
               <div style={{ minWidth: 0 }}>
                 <strong>Issuer:</strong>
-                <div>TouchQR Technologies</div>
+                <div>TouchQR (Raman Kumar)</div>
                 <div>Date: {parseSafeDate(selectedInvoice.paid_at || selectedInvoice.created_at)?.toLocaleDateString('en-IN') || 'Recent'}</div>
                 <div>Status: <span style={{ color: '#059669', fontWeight: 800 }}>PAID</span></div>
               </div>
