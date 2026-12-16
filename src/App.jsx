@@ -795,7 +795,7 @@ export default function App() {
   // WhatsApp Direct Order Cart State & Handlers (persisted per tenant with 4h TTL so mobile refresh never wipes cart)
   const [cartItems, setCartItems] = useState(() => {
     try {
-      const s = String(slug || getActiveStorageTenantSlug() || '').trim().toLowerCase();
+      const s = String(slug || '').trim().toLowerCase();
       if (!s) return [];
       const raw = localStorage.getItem(`touchqr_cart_${s}`);
       if (!raw) return [];
@@ -808,7 +808,7 @@ export default function App() {
   });
   useEffect(() => {
     try {
-      const s = String(slug || getActiveStorageTenantSlug() || '').trim().toLowerCase();
+      const s = String(slug || '').trim().toLowerCase();
       if (!s) return;
       const key = `touchqr_cart_${s}`;
       if (!cartItems || cartItems.length === 0) {
