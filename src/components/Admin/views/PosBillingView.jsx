@@ -2349,12 +2349,12 @@ export default function PosBillingView({
                     onChange={(e) => setCashTendered(e.target.value)}
                     placeholder={String(Math.ceil(grandTotal))}
                     style={{
-                      width: '82px',
-                      height: '28px',
-                      padding: '0 6px',
+                      width: '88px',
+                      height: '34px',
+                      padding: '0 8px',
                       borderRadius: '6px',
                       border: '1px solid #CBD5E1',
-                      fontSize: '0.78rem',
+                      fontSize: '1rem',
                       fontWeight: 800,
                       color: '#0F172A',
                       textAlign: 'right',
