@@ -1,25 +1,25 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { 
-  CreditCard, 
-  CheckCircle2, 
-  AlertCircle, 
-  ShieldCheck, 
-  Calendar, 
-  Clock, 
-  ArrowRight, 
-  ChevronRight, 
-  RefreshCw, 
-  Zap, 
-  Crown, 
-  Rocket, 
-  Lock, 
-  Check, 
-  X, 
-  HelpCircle, 
-  Download, 
-  Printer, 
-  FileText, 
-  Sparkles, 
+import {
+  CreditCard,
+  CheckCircle2,
+  AlertCircle,
+  ShieldCheck,
+  Calendar,
+  Clock,
+  ArrowRight,
+  ChevronRight,
+  RefreshCw,
+  Zap,
+  Crown,
+  Rocket,
+  Lock,
+  Check,
+  X,
+  HelpCircle,
+  Download,
+  Printer,
+  FileText,
+  Sparkles,
   ExternalLink,
   Layers,
   Utensils,
@@ -29,13 +29,13 @@ import {
   AlertTriangle,
   Info
 } from 'lucide-react';
-import { 
-  fetchSubscriptionStatus, 
-  fetchPaymentHistory, 
-  fetchPublicPlans, 
-  cancelSubscription, 
+import {
+  fetchSubscriptionStatus,
+  fetchPaymentHistory,
+  fetchPublicPlans,
+  cancelSubscription,
   reactivateSubscription,
-  changePlan, 
+  changePlan,
   createCashfreeSubscription,
   verifyCashfreeSubscription,
   fetchDishes,
@@ -158,9 +158,9 @@ export default function BillingView({
 
   // Current Active Plan Details from Server
   const currentPlanTier = (
-    subData?.plan_tier || 
-    restaurantInfo?.plan_tier || 
-    settingsForm?.plan_tier || 
+    subData?.plan_tier ||
+    restaurantInfo?.plan_tier ||
+    settingsForm?.plan_tier ||
     'pro'
   ).toLowerCase();
 
@@ -197,11 +197,11 @@ export default function BillingView({
   const currentPlanPrice = isComplimentary
     ? 0
     : Number(
-        subData?.plan_price ??
-        restaurantInfo?.plan_price ??
-        getPlanDetails(currentPlanTier)?.price ??
-        999
-      );
+      subData?.plan_price ??
+      restaurantInfo?.plan_price ??
+      getPlanDetails(currentPlanTier)?.price ??
+      999
+    );
 
   const nextBillingDateObj = parseSafeDate(
     subData?.subscription?.current_period_end ||
@@ -212,7 +212,7 @@ export default function BillingView({
     restaurantInfo?.plan_expires_at
   );
 
-  const formattedRenewalDate = nextBillingDateObj 
+  const formattedRenewalDate = nextBillingDateObj
     ? nextBillingDateObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
     : 'Active';
 
@@ -235,23 +235,23 @@ export default function BillingView({
   const scheduledPlanInfo = scheduledPlanKey ? getPlanDetails(scheduledPlanKey) : null;
 
   const isExplicitLifetime = Boolean(
-    subData?.is_lifetime || 
-    restaurantInfo?.is_lifetime || 
+    subData?.is_lifetime ||
+    restaurantInfo?.is_lifetime ||
     String(subData?.access_until).toLowerCase() === 'lifetime'
   );
   const isLifetimeVip = isComplimentary && (isExplicitLifetime || (nextBillingDateObj && !isNaN(nextBillingDateObj.getTime()) && nextBillingDateObj.getFullYear() > 2030));
 
   const statusConfig = useMemo(() => {
     if (isComplimentary) {
-      return { 
-        label: isLifetimeVip ? 'VIP (Lifetime Complimentary)' : 'VIP (Complimentary)', 
-        bg: '#FAF5FF', 
-        color: '#7E22CE', 
-        border: '#E9D5FF', 
-        icon: Crown, 
-        desc: isLifetimeVip 
-          ? 'Lifetime complimentary SaaS access granted by platform.' 
-          : `Complimentary VIP access granted until ${formattedRenewalDate}.` 
+      return {
+        label: isLifetimeVip ? 'VIP (Lifetime Complimentary)' : 'VIP (Complimentary)',
+        bg: '#FAF5FF',
+        color: '#7E22CE',
+        border: '#E9D5FF',
+        icon: Crown,
+        desc: isLifetimeVip
+          ? 'Lifetime complimentary SaaS access granted by platform.'
+          : `Complimentary VIP access granted until ${formattedRenewalDate}.`
       };
     }
     if (rawStatus === 'trialing') {
@@ -271,8 +271,8 @@ export default function BillingView({
 
   // Quota usage computations
   const isUnlimitedPlan = Boolean(
-    currentPlanTier?.includes('enterprise') || 
-    currentPlanTier?.includes('vip') || 
+    currentPlanTier?.includes('enterprise') ||
+    currentPlanTier?.includes('vip') ||
     currentPlanTier === 'vip_ultra' ||
     resolvedCaps?.is_vip ||
     isComplimentary
@@ -303,12 +303,12 @@ export default function BillingView({
           setInternalDishesCount(cachedDishes.length);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (token) {
       fetchDishes({ adminView: true, token, slug: activeSlug }).then(d => {
         if (Array.isArray(d)) setInternalDishesCount(d.length);
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [dishes, token, settingsForm?.slug, restaurantInfo?.slug]);
 
@@ -325,12 +325,12 @@ export default function BillingView({
           setInternalCategoriesCount(cachedCats.length);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (token) {
       fetchCategories({ adminView: true, token, slug: activeSlug }).then(c => {
         if (Array.isArray(c)) setInternalCategoriesCount(c.length);
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [categories, token, settingsForm?.slug, restaurantInfo?.slug]);
 
@@ -347,7 +347,7 @@ export default function BillingView({
           setInternalCombosCount(cachedCombos.length);
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }, [combos, settingsForm?.slug, restaurantInfo?.slug]);
 
   const dishesCount = Array.isArray(dishes) && dishes.length > 0 ? dishes.length : internalDishesCount;
@@ -609,7 +609,7 @@ export default function BillingView({
   </table>
 
   <div class="footer">
-    Thank you for partnering with TouchQR (Owned &amp; Operated by Raman Kumar).<br/>
+    Thank you for partnering with TouchQR .<br/>
     This is a computer-generated subscription payment receipt (no signature required). For queries, contact support@touchqr.in
   </div>
 
@@ -2192,10 +2192,10 @@ export default function BillingView({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', borderBottom: '1px solid #EAE5DF', paddingBottom: '12px' }}>
               <div style={{ minWidth: 0 }}>
                 <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#059669', textTransform: 'uppercase' }}>
-                  TouchQR Official Tax Invoice
+                  TouchQR Payment Receipt
                 </span>
                 <h3 id="invoice-modal-title" style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0F172A', margin: '2px 0 0 0' }}>
-                  Invoice #INV-{selectedInvoice.id}
+                  Receipt #{selectedInvoice.id}
                 </h3>
               </div>
               <button
@@ -2231,7 +2231,7 @@ export default function BillingView({
                 <span>Amount</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', fontSize: '0.74rem', color: '#334155' }}>
-                <span style={{ minWidth: 0 }}>TouchQR {(selectedInvoice.plan_name || selectedInvoice.plan_key || currentPlanTier).toUpperCase()} SaaS Monthly Subscription</span>
+                <span style={{ minWidth: 0 }}>TouchQR {(selectedInvoice.plan_name || selectedInvoice.plan_key || currentPlanTier).toUpperCase()} {String(selectedInvoice.payment_type || '').toLowerCase().includes('yearly') ? 'Yearly' : 'Monthly'} Subscription</span>
                 <strong style={{ color: '#064E3B', flexShrink: 0 }}>{sym}{formatPriceNumber(selectedInvoice.amount)}</strong>
               </div>
             </div>
