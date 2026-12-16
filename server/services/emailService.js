@@ -16,6 +16,10 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+function sanitizeSubject(value) {
+  return String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+}
+
 export function isEmailConfigured() {
   return Boolean(String(process.env.RESEND_API_KEY || '').trim());
 }
@@ -32,8 +36,9 @@ export async function sendEmail({ to, subject, html, fromOverride, replyTo }) {
 
   const from = String(fromOverride || process.env.EMAIL_FROM || DEFAULT_FROM).trim();
   const resolvedReplyTo = String(replyTo || process.env.EMAIL_REPLY_TO || '').trim();
+  const cleanSubject = sanitizeSubject(subject);
   try {
-    const payload = { from, to: [recipient], subject, html };
+    const payload = { from, to: [recipient], subject: cleanSubject, html };
     if (resolvedReplyTo && resolvedReplyTo.includes('@')) payload.reply_to = resolvedReplyTo;
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -41,7 +46,8 @@ export async function sendEmail({ to, subject, html, fromOverride, replyTo }) {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000)
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -73,7 +79,7 @@ export async function sendPaymentSuccessEmail({ to, businessName, planName, amou
 
   return sendEmail({
     to,
-    subject: `Tax Invoice & Payment Received: ₹${safeAmount} — TouchQR ${safePlan}`,
+    subject: `Tax Invoice & Payment Received: ₹${numAmount.toFixed(2)} — TouchQR ${planName || 'TouchQR'}`,
     html: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
         <div style="background: #064E3B; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
@@ -109,7 +115,7 @@ export async function sendPaymentFailedEmail({ to, businessName, planName, amoun
 
   return sendEmail({
     to,
-    subject: `Action Needed: TouchQR ${safePlan} Payment Failed`,
+    subject: `Action Needed: TouchQR ${planName || 'TouchQR'} Payment Failed`,
     html: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
         <div style="background: #7F1D1D; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
@@ -172,10 +178,10 @@ export async function sendTrialReminderEmail({ to, businessName, slug, daysRemai
   const safePlan = escapeHtml(planName || 'TouchQR');
   const isExpired = Number(daysRemaining) <= 0;
   const appUrl = String(process.env.APP_BASE_URL || DEFAULT_APP_URL).replace(/\/+$/, '');
-  const billingUrl = escapeHtml(slug ? `${appUrl}/${encodeURIComponent(slug)}/billing` : `${appUrl}/admin?tab=billing`);
+  const billingUrl = escapeHtml(slug ? `${appUrl}/${encodeURIComponent(slug)}/admin?tab=billing` : `${appUrl}/billing`);
 
   const subject = isExpired
-    ? `Trial Ended: Renew ${safePlan} to Unlock Your TouchQR Menu`
+    ? `Trial Ended: Renew ${planName || 'TouchQR'} to Unlock Your TouchQR Menu`
     : `Reminder: Your TouchQR Free Trial Ends Tomorrow`;
 
   const headerBg = isExpired ? '#7F1D1D' : '#92400E';
@@ -215,7 +221,7 @@ export async function sendSubscriptionCancelledEmail({ to, businessName, planNam
 
   return sendEmail({
     to,
-    subject: `Subscription Cancelled — TouchQR ${safePlan}`,
+    subject: `Subscription Cancelled — TouchQR ${planName || 'TouchQR'}`,
     html: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
         <div style="background: #1E293B; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
@@ -246,7 +252,7 @@ export async function sendSupportReplyEmail({ to, businessName, ticketRef, ticke
   return sendEmail({
     to,
     fromOverride: process.env.EMAIL_FROM_SUPPORT || 'TouchQR Support <support@touchqr.in>',
-    subject: `Reply on [${safeRef}] ${safeSubj}`,
+    subject: `Reply on [${ticketRef || 'Support'}] ${ticketSubject || 'Your Support Ticket'}`,
     html: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
         <div style="background: #0F172A; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
@@ -313,7 +319,7 @@ export async function sendNewSignupAlertEmail({ businessName, slug, ownerEmail, 
           <div><strong>Owner Email:</strong> ${safeEmail}</div>
           <div><strong>Phone:</strong> ${safePhone}</div>
           <div style="margin-top: 14px;">
-            <a href="${escapeHtml(appUrl)}/superadmin" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 8px 14px; border-radius: 8px;">Open Super Admin →</a>
+            <a href="${escapeHtml(appUrl)}/super-admin" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 8px 14px; border-radius: 8px;">Open Super Admin →</a>
           </div>
         </div>
       </div>
@@ -345,7 +351,7 @@ export async function sendNewTicketAlertEmail({ businessName, ticketRef, subject
           <div><strong>Ticket:</strong> ${safeRef} (${safePriority})</div>
           <div><strong>Subject:</strong> ${safeSubj}</div>
           <div style="background: #F8FAFC; border-left: 4px solid #F59E0B; border-radius: 6px; padding: 10px 12px; margin: 12px 0;">${safeMsg}</div>
-          <a href="${escapeHtml(appUrl)}/superadmin?tab=support" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 8px 14px; border-radius: 8px;">Reply in Super Admin →</a>
+          <a href="${escapeHtml(appUrl)}/super-admin?tab=support" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 8px 14px; border-radius: 8px;">Reply in Super Admin →</a>
         </div>
       </div>
     `

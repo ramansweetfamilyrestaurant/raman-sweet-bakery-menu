@@ -199,7 +199,8 @@ export async function checkExpiredSubscriptions() {
         const trialCandidates = await query(`
           SELECT id, name, slug, owner_email, plan_tier, trial_ends_at, plan_expires_at, subscription_type, mandate_status
           FROM restaurants
-          WHERE owner_email IS NOT NULL AND TRIM(owner_email) != ''
+          WHERE LOWER(CAST(active AS TEXT)) IN ('1', 'true', 't')
+            AND owner_email IS NOT NULL AND TRIM(owner_email) != ''
             AND trial_ends_at IS NOT NULL
             AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted', 'revoked'))
             AND (subscription_type IS NULL OR subscription_type != 'ADMIN_GRANTED')
