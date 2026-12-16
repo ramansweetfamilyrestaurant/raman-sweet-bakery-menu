@@ -557,52 +557,6 @@ export default function CinemaPrepaidModal({
               </a>
             )}
 
-            <form onSubmit={handleSubmitUtr} style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderTop: '1px dashed rgba(148, 163, 184, 0.3)', paddingTop: '10px' }}>
-              <label style={{ fontSize: '0.73rem', fontWeight: 800, opacity: 0.88 }}>
-                {lang === 'hi' ? 'भुगतान के बाद UTR / ट्रांज़ैक्शन नंबर डालें (वैकल्पिक):' : 'Paid? Enter 12-digit UTR / Ref No. (helps instant counter verify):'}
-              </label>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <input
-                  type="text"
-                  maxLength={40}
-                  value={utrInput}
-                  onChange={(e) => setUtrInput(e.target.value)}
-                  placeholder="e.g. 432819048211"
-                  style={{
-                    flex: 1,
-                    padding: '9px 11px',
-                    borderRadius: '10px',
-                    border: '1px solid var(--border-light, #CBD5E1)',
-                    background: 'var(--theme-input-bg, #FFFFFF)',
-                    color: 'var(--text-dark, #0F172A)',
-                    fontSize: '1rem',
-                    fontWeight: 700
-                  }}
-                />
-                <button
-                  type="submit"
-                  disabled={submittingUtr}
-                  style={{
-                    padding: '9px 14px',
-                    borderRadius: '10px',
-                    border: 'none',
-                    background: '#F59E0B',
-                    color: '#090B10',
-                    fontWeight: 900,
-                    fontSize: '0.78rem',
-                    cursor: submittingUtr ? 'wait' : 'pointer'
-                  }}
-                >
-                  {submittingUtr ? '...' : (utrSubmitted ? (lang === 'hi' ? '✓ सेव' : '✓ Saved') : (lang === 'hi' ? 'रेफरेंस भेजें' : 'Submit Ref'))}
-                </button>
-              </div>
-              {utrSubmitted && (
-                <div style={{ fontSize: '0.74rem', color: 'var(--alert-success-text, #059669)', fontWeight: 800 }}>
-                  {lang === 'hi' ? '✓ UTR सेव हो गया! स्टाफ जल्द ही पेमेंट की पुष्टि करेगा।' : '✓ UTR saved! Staff will confirm receipt shortly.'}
-                </div>
-              )}
-            </form>
-
             <button
               type="button"
               onClick={onClose}

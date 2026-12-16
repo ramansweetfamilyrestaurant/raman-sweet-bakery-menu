@@ -3063,10 +3063,10 @@ export default function App() {
       return;
     }
     const isPrepaidIntentSelected = resolvedCinemaPaymentIntent === 'phonepe_pg' || resolvedCinemaPaymentIntent === 'upi_direct';
-    if (resolvedCinemaPaymentIntent === 'upi_direct' && !upiPrepaidConfirmed && cleanPrepaidUpiRef.length < 4) {
+    if (resolvedCinemaPaymentIntent === 'upi_direct' && !upiPrepaidConfirmed) {
       alert(lang === 'hi'
-        ? 'कृपया पहले ऊपर UPI से भुगतान करें और "मैंने भुगतान कर दिया है" या UTR नंबर कन्फर्म करें।'
-        : 'Please complete the UPI payment above and confirm or enter your UTR before placing the order.');
+        ? 'कृपया पहले ऊपर UPI से भुगतान करें और "मैंने UPI पेमेंट पूरा कर दिया है" पर टैप करें।'
+        : 'Please complete the UPI payment above and tap "I have completed UPI payment" before placing the order.');
       setPlacingOrder(false);
       isPlacingOrderRef.current = false;
       return;
@@ -8537,24 +8537,6 @@ export default function App() {
                                     </div>
                                   </div>
 
-                                  <input
-                                    type="text"
-                                    maxLength={64}
-                                    value={upiPrepaidRefInput}
-                                    onChange={(e) => setUpiPrepaidRefInput(e.target.value)}
-                                    placeholder={lang === 'hi' ? 'UTR / ट्रांजैक्शन रेफरेंस (जैसे 412345678901)' : 'Enter UTR / Transaction ID (4+ chars)'}
-                                    style={{
-                                      width: '100%',
-                                      padding: '8px 10px',
-                                      borderRadius: '8px',
-                                      border: '1px solid var(--border-light, #CBD5E1)',
-                                      fontSize: '1rem',
-                                      boxSizing: 'border-box',
-                                      background: 'var(--theme-input-bg, #FFFFFF)',
-                                      color: 'var(--text-dark, #0F172A)'
-                                    }}
-                                  />
-
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -8787,7 +8769,7 @@ export default function App() {
                     }}>
                       {isDirectOrderingActive && (() => {
                         const isStorePaused = info?.accepting_orders === false;
-                        const isUpiGatedWait = resolvedCartPaymentChoice === 'upi_direct' && !upiPrepaidConfirmed && cleanPrepaidUpiRef.length < 4;
+                        const isUpiGatedWait = resolvedCartPaymentChoice === 'upi_direct' && !upiPrepaidConfirmed;
                         const isCinemaMissingPrepaid = Boolean(isCinemaSeatPayCtx && !hasPgOptGlobal && !hasUpiOptGlobal);
                         const isPgLaunchingNow = Boolean(!pgSuccessAnimating && ((placingOrder && resolvedCartPaymentChoice === 'phonepe_pg') || (cinemaPrepaidOrder && cinemaPrepaidOrder._autoLaunchPg && cinemaPrepaidOrder.payment_status === 'awaiting_pg')));
                         const isCheckoutDisabled = isStorePaused || placingOrder || pgSuccessAnimating || isPgLaunchingNow || isUpiGatedWait || isCinemaMissingPrepaid;
@@ -8939,7 +8921,7 @@ export default function App() {
                                       const isRoom = !isCin && !isCounterSpace && (isHotelVenue || activeType === 'room' || String(effectiveTableNum || '').toLowerCase().includes('room'));
                                       const amtLabel = `${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)}`;
                                       if (resolvedCartPaymentChoice === 'upi_direct') {
-                                        if (!upiPrepaidConfirmed && cleanPrepaidUpiRef.length < 4) {
+                                        if (!upiPrepaidConfirmed) {
                                           return lang === 'hi' ? `📲 पहले ऊपर UPI पेमेंट कन्फर्म करें` : `📲 Complete & Confirm UPI Payment First`;
                                         }
                                         return lang === 'hi' ? `✓ पेमेंट कन्फर्म — ऑर्डर दें (${amtLabel})` : `✓ Payment Confirmed — Place Order (${amtLabel})`;
