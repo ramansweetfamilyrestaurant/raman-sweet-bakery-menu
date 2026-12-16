@@ -38,7 +38,7 @@ const isSubscriptionAllowedByPayload = (d) => {
   }
   const trialExpired = d.trial_ends_at && new Date(d.trial_ends_at).getTime() <= Date.now() && String(d.subscription_type || '').toUpperCase() !== 'PAID';
   if (trialExpired) return false;
-  return d.mandate_status === 'active';
+  return d.mandate_status === 'active' || (String(d.subscription_type || '').toUpperCase() === 'PAID' && st === 'active' && d.is_allowed !== false);
 };
 
 export default function SubscriptionBillingPage({ restoInfo, token, onProceedToDashboard }) {

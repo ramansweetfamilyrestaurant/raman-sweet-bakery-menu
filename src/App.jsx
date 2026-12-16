@@ -726,7 +726,11 @@ export default function App() {
         setAdminToken(tokenParam);
         setAdminUsername(userParam || 'admin');
         setAdminSlug(slugParam);
-        setView('admin-dashboard');
+        const targetAdminUrl = (currentSlug && currentSlug !== 'undefined' && currentSlug !== 'null') ? `/${currentSlug}/admin` : '/admin';
+    if (window.location.pathname === '/billing' || window.location.pathname === '/login') {
+      window.history.replaceState({}, '', targetAdminUrl);
+    }
+    setView('admin-dashboard');
         window.history.replaceState({}, '', `/${slugParam}/admin`);
       }
     }
@@ -3970,7 +3974,22 @@ export default function App() {
         }
       } else if (isBilling) {
         if (liveAdminToken) {
+          let storedSlug = safeStorageGet('touchqr_admin_slug', '', 'local');
+          if (storedSlug === 'undefined' || storedSlug === 'null') storedSlug = '';
+          const effectiveSlug = getSlugFromUrl() || (info && info.slug) || storedSlug || '';
           setView('billing');
+          checkMandateGating(liveAdminToken, effectiveSlug).then(gate => {
+            if (!gate || gate.aborted) return;
+            if (gate.unauthorized) {
+              setView('admin-login');
+              return;
+            }
+            if (gate.allowed) {
+              const targetAdminUrl = effectiveSlug ? `/${effectiveSlug}/admin` : '/admin';
+              window.history.replaceState({}, '', targetAdminUrl);
+              setView('admin-dashboard');
+            }
+          }).catch(() => { });
         } else {
           window.history.replaceState({}, '', '/register');
           setView('register');
@@ -4009,7 +4028,11 @@ export default function App() {
               window.history.replaceState({}, '', `${setupUrl}${searchSuffix}`);
             }
           } else {
-            setView('admin-dashboard');
+            const targetAdminUrl = (currentSlug && currentSlug !== 'undefined' && currentSlug !== 'null') ? `/${currentSlug}/admin` : '/admin';
+    if (window.location.pathname === '/billing' || window.location.pathname === '/login') {
+      window.history.replaceState({}, '', targetAdminUrl);
+    }
+    setView('admin-dashboard');
             const cleanUrl = (effectiveSlug && effectiveSlug !== 'undefined' && effectiveSlug !== 'null') ? `/${effectiveSlug}/admin` : '/admin';
             if (window.location.pathname !== cleanUrl) {
               window.history.replaceState({}, '', `${cleanUrl}${searchSuffix}`);
@@ -4151,6 +4174,10 @@ export default function App() {
       }
     } catch (_) { }
 
+    const targetAdminUrl = (currentSlug && currentSlug !== 'undefined' && currentSlug !== 'null') ? `/${currentSlug}/admin` : '/admin';
+    if (window.location.pathname === '/billing' || window.location.pathname === '/login') {
+      window.history.replaceState({}, '', targetAdminUrl);
+    }
     setView('admin-dashboard');
   }
 
@@ -4839,7 +4866,11 @@ export default function App() {
               setAdminSlug(targetSlug);
               setIsImpersonating(true);
               setImpersonatedRestoName(targetName);
-              setView('admin-dashboard');
+              const targetAdminUrl = (currentSlug && currentSlug !== 'undefined' && currentSlug !== 'null') ? `/${currentSlug}/admin` : '/admin';
+    if (window.location.pathname === '/billing' || window.location.pathname === '/login') {
+      window.history.replaceState({}, '', targetAdminUrl);
+    }
+    setView('admin-dashboard');
               window.history.pushState({}, '', targetSlug ? `/${targetSlug}/admin` : '/admin');
             }}
             onReturnToMenu={(tenantSlug) => {
@@ -5199,7 +5230,11 @@ export default function App() {
             onComplete={() => {
               safeStorageSet('touchqr_onboarding_completed', 'true', 'local');
               setInfo(prev => prev ? { ...prev, onboarding_completed: true } : { onboarding_completed: true });
-              setView('admin-dashboard');
+              const targetAdminUrl = (currentSlug && currentSlug !== 'undefined' && currentSlug !== 'null') ? `/${currentSlug}/admin` : '/admin';
+    if (window.location.pathname === '/billing' || window.location.pathname === '/login') {
+      window.history.replaceState({}, '', targetAdminUrl);
+    }
+    setView('admin-dashboard');
               window.history.pushState({}, '', activeAdminSlug ? `/${activeAdminSlug}/admin` : '/admin');
             }}
           />
