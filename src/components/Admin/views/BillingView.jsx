@@ -115,6 +115,12 @@ export default function BillingView({
 
   // Selected Invoice Modal for Viewing / Printing
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [selectedDocKind, setSelectedDocKind] = useState('PAYMENT_RECEIPT');
+
+  const openDocumentPreview = useCallback((doc, kind = 'PAYMENT_RECEIPT') => {
+    setSelectedDocKind(kind);
+    setSelectedInvoice(doc);
+  }, []);
 
   useEffect(() => {
     const onEsc = (e) => {
@@ -1712,8 +1718,8 @@ export default function BillingView({
                         <button
                           type="button"
                           onClick={() => isStructuredInv
-                            ? printBillingDocument(doc, 'PAYMENT_RECEIPT', { sym, onPopupBlocked: () => setErrorMsg('Popup blocked by browser.') })
-                            : setSelectedInvoice(doc)}
+                            ? openDocumentPreview(doc, 'PAYMENT_RECEIPT')
+                            : openDocumentPreview(doc, 'PAYMENT_RECEIPT')}
                           style={{
                             padding: '6px 12px',
                             borderRadius: '8px',
@@ -2088,11 +2094,7 @@ export default function BillingView({
           onPageChange={(p) => handleHistoryFilterChange(historyFilters, p)}
           onDownloadReceipt={(pay) => {
             const linkedInv = invoicesList.find((inv) => Number(inv.payment_id) === Number(pay.id));
-            if (linkedInv) {
-              printBillingDocument(linkedInv, 'PAYMENT_RECEIPT', { sym, onPopupBlocked: () => setErrorMsg('Popup blocked by browser.') });
-            } else {
-              handlePrintInvoice(pay);
-            }
+            openDocumentPreview(linkedInv || pay, 'PAYMENT_RECEIPT');
           }}
           sym={sym}
           parseSafeDate={parseSafeDate}
@@ -2254,7 +2256,7 @@ export default function BillingView({
                         <>
                           <button
                             type="button"
-                            onClick={() => printBillingDocument(item, isGstInv ? 'GST_TAX_INVOICE' : 'NORMAL_INVOICE', { sym, onPopupBlocked: () => setErrorMsg('Popup blocked by browser.') })}
+                            onClick={() => openDocumentPreview(item, isGstInv ? 'GST_TAX_INVOICE' : 'NORMAL_INVOICE')}
                             style={{ padding: '6px 11px', borderRadius: '8px', border: '1px solid #064E3B', background: '#ECFDF5', color: '#064E3B', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                           >
                             <Download size={13} />
@@ -2262,7 +2264,7 @@ export default function BillingView({
                           </button>
                           <button
                             type="button"
-                            onClick={() => printBillingDocument(item, 'PAYMENT_RECEIPT', { sym, onPopupBlocked: () => setErrorMsg('Popup blocked by browser.') })}
+                            onClick={() => openDocumentPreview(item, 'PAYMENT_RECEIPT')}
                             style={{ padding: '6px 11px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                           >
                             <Printer size={13} />
@@ -2424,100 +2426,161 @@ export default function BillingView({
             overflowY: 'auto',
             boxSizing: 'border-box'
           }}>
-            {/* Invoice Top */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', borderBottom: '1px solid #EAE5DF', paddingBottom: '12px' }}>
-              <div style={{ minWidth: 0 }}>
-                <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#059669', textTransform: 'uppercase' }}>
-                  TouchQR Payment Receipt
-                </span>
-                <h3 id="invoice-modal-title" style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0F172A', margin: '2px 0 0 0' }}>
-                  Receipt {formatReceiptCode(selectedInvoice)}
-                </h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Close invoice dialog"
-                onClick={() => setSelectedInvoice(null)}
-                style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', flexShrink: 0, minWidth: '36px', minHeight: '36px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: '8px' }}
-              >
-                <X size={18} />
-              </button>
-            </div>
+            {/* Document Preview Header */}
+            {(() => {
+              const isStruct = Boolean(selectedInvoice.invoice_number);
+              const isReceipt = selectedDocKind === 'PAYMENT_RECEIPT';
+              const isGstDoc = !isReceipt && Boolean(selectedInvoice.is_gst_applied);
+              const docHeading = isReceipt
+                ? 'PAYMENT RECEIPT'
+                : (isGstDoc ? 'TAX INVOICE' : 'INVOICE');
+              const docCode = isStruct
+                ? (isReceipt ? (selectedInvoice.receipt_number || selectedInvoice.invoice_number) : selectedInvoice.invoice_number)
+                : formatReceiptCode(selectedInvoice);
+              const totalVal = selectedInvoice.total_amount ?? selectedInvoice.amount ?? 0;
+              const taxableVal = selectedInvoice.taxable_amount ?? totalVal;
+              const cgstVal = Number(selectedInvoice.cgst_amount || 0);
+              const sgstVal = Number(selectedInvoice.sgst_amount || 0);
+              const igstVal = Number(selectedInvoice.igst_amount || 0);
 
-            {/* Bill Details */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', fontSize: '0.74rem', color: '#475569' }}>
-              <div style={{ minWidth: 0 }}>
-                <strong>Billed To:</strong>
-                <div>{restaurantInfo?.name || 'Business Partner'}</div>
-                <div>Ph: {restaurantInfo?.phone || 'N/A'}</div>
-                {restaurantInfo?.gstin_number && <div>GSTIN: {restaurantInfo.gstin_number}</div>}
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <strong>Issuer:</strong>
-                <div>TouchQR</div>
-                <div>Date: {parseSafeDate(selectedInvoice.paid_at || selectedInvoice.created_at)?.toLocaleDateString('en-IN') || 'Recent'}</div>
-                <div>Status: <span style={{ color: '#059669', fontWeight: 800 }}>PAID</span></div>
-              </div>
-            </div>
+              return (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', borderBottom: '1px solid #EAE5DF', paddingBottom: '12px' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#059669', textTransform: 'uppercase' }}>
+                        TouchQR {docHeading}
+                      </span>
+                      <h3 id="invoice-modal-title" style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0F172A', margin: '2px 0 0 0' }}>
+                        {docCode}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Close invoice dialog"
+                      onClick={() => setSelectedInvoice(null)}
+                      style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', flexShrink: 0, minWidth: '36px', minHeight: '36px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: '8px' }}
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
 
-            {/* Line Items Table */}
-            <div style={{ background: '#FAF8F5', borderRadius: '10px', border: '1px solid #EAE5DF', padding: '12px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '0.76rem', fontWeight: 800, color: '#0F172A', borderBottom: '1px solid #E2E8F0', paddingBottom: '6px', marginBottom: '6px' }}>
-                <span>Description</span>
-                <span>Amount</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', fontSize: '0.74rem', color: '#334155' }}>
-                <span style={{ minWidth: 0 }}>TouchQR {(selectedInvoice.plan_name || selectedInvoice.plan_key || currentPlanTier).toUpperCase()} {String(selectedInvoice.payment_type || '').toLowerCase().includes('yearly') ? 'Yearly' : 'Monthly'} Subscription</span>
-                <strong style={{ color: '#064E3B', flexShrink: 0 }}>{sym}{formatPriceNumber(selectedInvoice.amount)}</strong>
-              </div>
-            </div>
+                  {/* Bill Details */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', fontSize: '0.74rem', color: '#475569' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <strong>Billed To:</strong>
+                      <div>{selectedInvoice.customer_legal_name || selectedInvoice.customer_name || restaurantInfo?.name || 'Business Partner'}</div>
+                      <div>Ph: {selectedInvoice.customer_phone || restaurantInfo?.phone || 'N/A'}</div>
+                      {(selectedInvoice.customer_gstin || restaurantInfo?.gstin_number) && (
+                        <div>GSTIN: {selectedInvoice.customer_gstin || restaurantInfo?.gstin_number}</div>
+                      )}
+                      {isGstDoc && selectedInvoice.supplier_gstin && (
+                        <div style={{ marginTop: '4px' }}><strong>Supplier GSTIN:</strong> {selectedInvoice.supplier_gstin}</div>
+                      )}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <strong>{isReceipt ? 'Receipt Details:' : 'Invoice Details:'}</strong>
+                      <div>Date: {parseSafeDate(selectedInvoice.issued_at || selectedInvoice.paid_at || selectedInvoice.created_at)?.toLocaleDateString('en-IN') || 'Recent'}</div>
+                      {isReceipt && selectedInvoice.invoice_number && <div>Related Invoice: {selectedInvoice.invoice_number}</div>}
+                      {selectedInvoice.gateway_payment_id && <div>Txn ID: {selectedInvoice.gateway_payment_id}</div>}
+                      {isGstDoc && <div>Place of Supply: {selectedInvoice.place_of_supply || 'India'}</div>}
+                      <div>Status: <span style={{ color: '#059669', fontWeight: 800 }}>{String(selectedInvoice.refund_status || '').toUpperCase() === 'REFUNDED' ? 'REFUNDED' : 'PAID'}</span></div>
+                    </div>
+                  </div>
 
-            {errorMsg && (
-              <div role="alert" style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '10px 12px', borderRadius: '10px', fontSize: '0.74rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertCircle size={15} style={{ flexShrink: 0 }} />
-                <span>{errorMsg}</span>
-              </div>
-            )}
+                  {/* Line Items Table */}
+                  <div style={{ background: '#FAF8F5', borderRadius: '10px', border: '1px solid #EAE5DF', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '0.76rem', fontWeight: 800, color: '#0F172A', borderBottom: '1px solid #E2E8F0', paddingBottom: '6px' }}>
+                      <span>Description</span>
+                      <span>Amount</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', fontSize: '0.74rem', color: '#334155' }}>
+                      <span style={{ minWidth: 0 }}>
+                        TouchQR {(selectedInvoice.plan_name || selectedInvoice.plan_key || currentPlanTier).toUpperCase()} ({selectedInvoice.billing_cycle || (String(selectedInvoice.payment_type || '').toLowerCase().includes('yearly') ? 'yearly' : 'monthly')})
+                        {isGstDoc ? ` • SAC ${selectedInvoice.sac_code || '998314'}` : ''}
+                      </span>
+                      <strong style={{ color: '#0F172A', flexShrink: 0 }}>{sym}{formatPriceNumber(isGstDoc ? taxableVal : totalVal)}</strong>
+                    </div>
+                    {isGstDoc && cgstVal > 0 && (
+                      <>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#475569' }}>
+                          <span>CGST ({selectedInvoice.cgst_rate}%)</span>
+                          <span>{sym}{formatPriceNumber(cgstVal)}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#475569' }}>
+                          <span>SGST ({selectedInvoice.sgst_rate}%)</span>
+                          <span>{sym}{formatPriceNumber(sgstVal)}</span>
+                        </div>
+                      </>
+                    )}
+                    {isGstDoc && igstVal > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#475569' }}>
+                        <span>IGST ({selectedInvoice.igst_rate}%)</span>
+                        <span>{sym}{formatPriceNumber(igstVal)}</span>
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 900, color: '#064E3B', borderTop: '1px solid #E2E8F0', paddingTop: '6px', marginTop: '2px' }}>
+                      <span>{isReceipt ? 'Amount Paid' : 'Total Amount'}</span>
+                      <span>{sym}{formatPriceNumber(totalVal)}</span>
+                    </div>
+                  </div>
 
-            {/* Print & Close Buttons */}
-            <div className="billing-modal-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '10px', marginTop: '10px' }}>
-              <button
-                type="button"
-                onClick={() => handlePrintInvoice(selectedInvoice)}
-                style={{
-                  padding: '8px 16px',
-                  borderRadius: '8px',
-                  border: '1px solid #064E3B',
-                  background: '#ECFDF5',
-                  color: '#064E3B',
-                  fontSize: '0.76rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px'
-                }}
-              >
-                <Printer size={14} />
-                <span>Print Invoice</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedInvoice(null)}
-                style={{
-                  padding: '8px 18px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  background: '#064E3B',
-                  color: '#FFFFFF',
-                  fontSize: '0.76rem',
-                  fontWeight: 800,
-                  cursor: 'pointer'
-                }}
-              >
-                Close
-              </button>
-            </div>
+                  {!isReceipt && !isGstDoc && (
+                    <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', border: '1px dashed #CBD5E1', borderRadius: '8px', padding: '8px 10px' }}>
+                      GST not charged because supplier is not registered under GST.
+                    </div>
+                  )}
+
+                  {errorMsg && (
+                    <div role="alert" style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '10px 12px', borderRadius: '10px', fontSize: '0.74rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                      <span>{errorMsg}</span>
+                    </div>
+                  )}
+
+                  {/* Print & Close Buttons */}
+                  <div className="billing-modal-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '10px', marginTop: '10px' }}>
+                    <button
+                      type="button"
+                      onClick={() => isStruct
+                        ? printBillingDocument(selectedInvoice, selectedDocKind, { sym, onPopupBlocked: () => setErrorMsg('Popup blocked by browser. Please allow popups for this site to print.') })
+                        : handlePrintInvoice(selectedInvoice)}
+                      style={{
+                        padding: '8px 16px',
+                        borderRadius: '8px',
+                        border: '1px solid #064E3B',
+                        background: '#ECFDF5',
+                        color: '#064E3B',
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px'
+                      }}
+                    >
+                      <Printer size={14} />
+                      <span>Print / Save PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedInvoice(null)}
+                      style={{
+                        padding: '8px 18px',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: '#064E3B',
+                        color: '#FFFFFF',
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
