@@ -57,8 +57,29 @@ export function PaymentHistorySection({
   sym = '₹',
   parseSafeDate
 }) {
+  const [searchInput, setSearchInput] = useState(filters?.search || '');
+
+  useEffect(() => {
+    setSearchInput(filters?.search || '');
+  }, [filters?.search]);
+
+  useEffect(() => {
+    if (searchInput === (filters?.search || '')) return;
+    const timer = setTimeout(() => {
+      onFilterChange({ ...filters, search: searchInput });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
   return (
     <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #EAE5DF', padding: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+      <style>{`
+        .tx-mobile-cards { display: none; }
+        @media (max-width: 768px) {
+          .tx-desktop-table { display: none !important; }
+          .tx-mobile-cards { display: flex !important; flex-direction: column; gap: 10px; }
+        }
+      `}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
         <div>
           <h2 style={{ fontSize: '1rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>Payment History</h2>
@@ -96,8 +117,8 @@ export function PaymentHistorySection({
           <input
             type="text"
             placeholder="Search ID, plan, invoice..."
-            value={filters.search}
-            onChange={(e) => onFilterChange({ ...filters, search: e.target.value })}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             style={{ ...inputStyle, paddingLeft: '34px' }}
           />
         </div>
@@ -120,18 +141,15 @@ export function PaymentHistorySection({
         </div>
       ) : (
         <>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '720px' }}>
+          <div className="tx-desktop-table" style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
               <thead>
                 <tr style={{ borderBottom: '1.5px solid #EAE5DF', color: '#64748B', fontSize: '0.70rem', fontWeight: 800, textTransform: 'uppercase' }}>
-                  <th style={{ padding: '10px 8px' }}>Transaction ID</th>
                   <th style={{ padding: '10px 8px' }}>Date</th>
-                  <th style={{ padding: '10px 8px' }}>Description</th>
-                  <th style={{ padding: '10px 8px' }}>Plan</th>
-                  <th style={{ padding: '10px 8px' }}>Method</th>
+                  <th style={{ padding: '10px 8px' }}>Plan &amp; Details</th>
+                  <th style={{ padding: '10px 8px' }}>Transaction &amp; Method</th>
                   <th style={{ padding: '10px 8px' }}>Amount</th>
                   <th style={{ padding: '10px 8px' }}>Status</th>
-                  <th style={{ padding: '10px 8px' }}>Refund</th>
                   <th style={{ padding: '10px 8px', textAlign: 'right' }}>Receipt</th>
                 </tr>
               </thead>
@@ -140,33 +158,41 @@ export function PaymentHistorySection({
                   const dt = parseSafeDate(pay.paid_at || pay.created_at);
                   const st = String(pay.status || '').toUpperCase();
                   const refSt = String(pay.refund_status || 'NONE').toUpperCase();
-                  const isSuccess = st === 'SUCCESS';
+                  const isRefunded = refSt === 'REFUNDED' || st === 'REFUNDED';
+                  const isSuccess = st === 'SUCCESS' && !isRefunded;
                   const isFailed = ['FAILED', 'DECLINED', 'CANCELLED'].includes(st);
+                  const descText = pay.description || (pay.payment_type === 'authorization' ? 'AutoPay Mandate Verification' : (String(pay.gateway_payment_id || '').startsWith('ren_') ? 'Instant Plan Renewal' : 'Subscription Payment'));
+                  const badgeLabel = isRefunded ? 'REFUNDED' : (isSuccess ? 'PAID' : st);
                   return (
                     <tr key={pay.id} style={{ borderBottom: '1px solid #F1F5F9', fontSize: '0.78rem', color: '#334155' }}>
-                      <td style={{ padding: '10px 8px', fontWeight: 700, color: '#0F172A' }}>{pay.gateway_payment_id || `PAY-${pay.id}`}</td>
-                      <td style={{ padding: '10px 8px' }}>{dt ? dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}</td>
-                      <td style={{ padding: '10px 8px' }}>{pay.description || (pay.payment_type === 'authorization' ? 'AutoPay Mandate Auth' : 'Subscription Payment')}</td>
-                      <td style={{ padding: '10px 8px', fontWeight: 700 }}>{pay.plan_name || pay.plan_key || '-'}</td>
-                      <td style={{ padding: '10px 8px', color: '#64748B' }}>{pay.payment_method || 'Cashfree'}</td>
-                      <td style={{ padding: '10px 8px', fontWeight: 800, color: '#064E3B' }}>{sym}{formatPriceNumber(pay.amount)}</td>
-                      <td style={{ padding: '10px 8px' }}>
+                      <td style={{ padding: '12px 8px', whiteSpace: 'nowrap', color: '#475569' }}>
+                        {dt ? dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
+                      </td>
+                      <td style={{ padding: '12px 8px' }}>
+                        <div style={{ fontWeight: 800, color: '#0F172A' }}>{pay.plan_name || (pay.plan_key ? String(pay.plan_key).toUpperCase() : 'Subscription')}</div>
+                        <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: '2px' }}>{descText}</div>
+                      </td>
+                      <td style={{ padding: '12px 8px' }}>
+                        <div style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.73rem', color: '#0F172A', wordBreak: 'break-all' }}>
+                          {pay.gateway_payment_id || `PAY-${pay.id}`}
+                        </div>
+                        <div style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '2px' }}>{pay.payment_method || 'Cashfree'}</div>
+                      </td>
+                      <td style={{ padding: '12px 8px', fontWeight: 900, color: '#064E3B', whiteSpace: 'nowrap' }}>{sym}{formatPriceNumber(pay.amount)}</td>
+                      <td style={{ padding: '12px 8px' }}>
                         <span style={{
-                          padding: '3px 8px',
+                          padding: '3px 9px',
                           borderRadius: '999px',
                           fontSize: '0.68rem',
                           fontWeight: 800,
-                          background: isSuccess ? '#ECFDF5' : (isFailed ? '#FEF2F2' : '#FEF3C7'),
-                          color: isSuccess ? '#059669' : (isFailed ? '#DC2626' : '#B45309')
+                          background: isRefunded ? '#EFF6FF' : (isSuccess ? '#ECFDF5' : (isFailed ? '#FEF2F2' : '#FEF3C7')),
+                          color: isRefunded ? '#1D4ED8' : (isSuccess ? '#059669' : (isFailed ? '#DC2626' : '#B45309'))
                         }}>
-                          {isSuccess ? 'PAID' : st}
+                          {badgeLabel}
                         </span>
                       </td>
-                      <td style={{ padding: '10px 8px', fontSize: '0.72rem', fontWeight: 700, color: refSt === 'REFUNDED' ? '#2563EB' : '#94A3B8' }}>
-                        {refSt === 'REFUNDED' ? 'REFUNDED' : '-'}
-                      </td>
-                      <td style={{ padding: '10px 8px', textAlign: 'right' }}>
-                        {isSuccess && Number(pay.amount || 0) > 0 && pay.payment_type !== 'authorization' ? (
+                      <td style={{ padding: '12px 8px', textAlign: 'right' }}>
+                        {st === 'SUCCESS' && Number(pay.amount || 0) > 0 && pay.payment_type !== 'authorization' ? (
                           <button
                             type="button"
                             onClick={() => onDownloadReceipt(pay)}
@@ -181,6 +207,58 @@ export function PaymentHistorySection({
                 })}
               </tbody>
             </table>
+          </div>
+
+          {/* Mobile Cards View */}
+          <div className="tx-mobile-cards">
+            {payments.map((pay) => {
+              const dt = parseSafeDate(pay.paid_at || pay.created_at);
+              const st = String(pay.status || '').toUpperCase();
+              const refSt = String(pay.refund_status || 'NONE').toUpperCase();
+              const isRefunded = refSt === 'REFUNDED' || st === 'REFUNDED';
+              const isSuccess = st === 'SUCCESS' && !isRefunded;
+              const isFailed = ['FAILED', 'DECLINED', 'CANCELLED'].includes(st);
+              const descText = pay.description || (pay.payment_type === 'authorization' ? 'AutoPay Mandate Verification' : (String(pay.gateway_payment_id || '').startsWith('ren_') ? 'Instant Plan Renewal' : 'Subscription Payment'));
+              const badgeLabel = isRefunded ? 'REFUNDED' : (isSuccess ? 'PAID' : st);
+              return (
+                <div key={pay.id} style={{ background: '#FAF8F5', border: '1px solid #EAE5DF', borderRadius: '12px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <strong style={{ fontSize: '0.84rem', color: '#0F172A' }}>{pay.plan_name || (pay.plan_key ? String(pay.plan_key).toUpperCase() : 'Subscription')}</strong>
+                    <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#064E3B' }}>{sym}{formatPriceNumber(pay.amount)}</span>
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: '#475569' }}>{descText}</div>
+                  <div style={{ fontSize: '0.70rem', color: '#64748B', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', wordBreak: 'break-all' }}>
+                    {pay.gateway_payment_id || `PAY-${pay.id}`} &bull; {pay.payment_method || 'Cashfree'}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        background: isRefunded ? '#EFF6FF' : (isSuccess ? '#ECFDF5' : (isFailed ? '#FEF2F2' : '#FEF3C7')),
+                        color: isRefunded ? '#1D4ED8' : (isSuccess ? '#059669' : (isFailed ? '#DC2626' : '#B45309'))
+                      }}>
+                        {badgeLabel}
+                      </span>
+                      <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
+                        {dt ? dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
+                      </span>
+                    </div>
+                    {st === 'SUCCESS' && Number(pay.amount || 0) > 0 && pay.payment_type !== 'authorization' && (
+                      <button
+                        type="button"
+                        onClick={() => onDownloadReceipt(pay)}
+                        style={{ padding: '4px 10px', borderRadius: '8px', border: '1px solid #064E3B', background: '#ECFDF5', color: '#064E3B', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                      >
+                        <Download size={12} /> Receipt
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           {/* Pagination */}
