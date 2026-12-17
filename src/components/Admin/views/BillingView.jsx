@@ -1035,7 +1035,6 @@ export default function BillingView({
             fontSize: '0.76rem',
             fontWeight: 800
           }}>
-            <statusConfig.icon size={15} />
             <span className="billing-status-dot-pulse" aria-hidden="true" />
             <span>{statusConfig.label}</span>
           </div>
