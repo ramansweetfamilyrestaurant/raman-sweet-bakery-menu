@@ -3811,7 +3811,7 @@ export default function SetupView({
         </div>
 
         {/* STICKY BOTTOM SAVE AREA */}
-        <div style={{
+        <div className="setup-sticky-bar" style={{
           position: 'fixed',
           bottom: 0,
           left: 0,
@@ -5285,7 +5285,7 @@ export default function SetupView({
 
         {/* STICKY BOTTOM ACTION BAR (ONLY WHEN UNSAVED CHANGES EXIST) */}
         {hasPrefChanges && (
-          <div style={{
+          <div className="setup-sticky-bar" style={{
             position: 'fixed',
             bottom: 0,
             left: 0,
@@ -6461,7 +6461,7 @@ export default function SetupView({
 
         {/* STICKY BOTTOM ACTION BAR (ONLY WHEN UNSAVED CHANGES EXIST) */}
         {hasDeviceChanges && (
-          <div style={{
+          <div className="setup-sticky-bar" style={{
             position: 'fixed',
             bottom: 0,
             left: 0,
@@ -10467,8 +10467,41 @@ export default function SetupView({
           from { opacity: 0; }
           to { opacity: 1; }
         }
+        @keyframes settingsCardEnter {
+          from { opacity: 0; transform: translateY(10px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes settingsStickySlide {
+          from { opacity: 0; transform: translateY(16px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
         .settings-subpage-fade {
           animation: settingsSubpageFade 0.2s ease-out both;
+        }
+        .setup-subpage-active .settings-subpage-fade > div > div:not(.setup-sticky-bar):not([role="dialog"]),
+        .setup-subpage-active .location-page-grid > div > div,
+        .setup-subpage-active .security-page-grid > div > div {
+          animation: settingsCardEnter 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .setup-subpage-active .settings-subpage-fade > div > div:nth-child(2) { animation-delay: 35ms; }
+        .setup-subpage-active .settings-subpage-fade > div > div:nth-child(3) { animation-delay: 70ms; }
+        .setup-subpage-active .settings-subpage-fade > div > div:nth-child(4) { animation-delay: 105ms; }
+        .setup-subpage-active .settings-subpage-fade > div > div:nth-child(5) { animation-delay: 140ms; }
+        .setup-subpage-active .settings-subpage-fade > div > div:nth-child(6) { animation-delay: 175ms; }
+        .setup-subpage-active .location-page-grid > div > div:nth-child(2),
+        .setup-subpage-active .security-page-grid > div > div:nth-child(2) { animation-delay: 50ms; }
+        .setup-subpage-active .location-page-grid > div > div:nth-child(3),
+        .setup-subpage-active .security-page-grid > div > div:nth-child(3) { animation-delay: 100ms; }
+        .setup-sticky-bar {
+          animation: settingsStickySlide 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @media (max-width: 640px) {
+          .setup-subpage-active .settings-subpage-fade > div {
+            gap: 12px !important;
+          }
+          .setup-sticky-bar {
+            padding: 10px 12px 18px 12px !important;
+          }
         }
         .setup-view-wrapper button:not(:disabled) {
           transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
