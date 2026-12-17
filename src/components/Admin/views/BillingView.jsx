@@ -614,7 +614,7 @@ export default function BillingView({
   </table>
 
   <div class="footer">
-    Thank you for partnering with TouchQR .<br/>
+    Thank you for partnering with TouchQR.<br/>
     This is a computer-generated subscription payment receipt (no signature required). For queries, contact support@touchqr.in
   </div>
 
