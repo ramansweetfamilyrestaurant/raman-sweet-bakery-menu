@@ -2250,7 +2250,7 @@ export default function SetupView({
   const isAlertsConfigured = Boolean(settingsForm?.audio_alarm_enabled !== false && settingsForm?.audio_alarm_enabled !== 0);
   const isSecurityConfigured = isAlertsConfigured;
   const isMenuTaxGstOn = Boolean(isGstRegistered || settingsForm?.gst_enabled === 1 || settingsForm?.gst_enabled === true || settingsForm?.gst_enabled === '1' || settingsForm?.gst_number || settingsForm?.gstin_number);
-  const rawGstRateVal = settingsForm?.gst_rate ?? restaurantInfo?.gst_rate ?? 5;
+  const rawGstRateVal = settingsForm?.tax_rate ?? settingsForm?.gst_rate ?? restaurantInfo?.tax_rate ?? restaurantInfo?.gst_rate ?? 5;
   const activeGstRateLabel = (typeof rawGstRateVal === 'number' || typeof rawGstRateVal === 'string') ? rawGstRateVal : 5;
   const isPrinterConfigured = Boolean(
     (settingsForm?.main_printer && settingsForm.main_printer !== 'Default System Thermal Printer') ||
@@ -4479,6 +4479,7 @@ export default function SetupView({
             </div>
 
             {isGstActive && (
+              <>
               <div style={{
                 background: '#F8FAFC',
                 borderRadius: '12px',
@@ -4528,34 +4529,35 @@ export default function SetupView({
                   }}
                 />
               </div>
-            )}
 
-            {/* Default GST Rate Row inside Customer Bill GST & Tax */}
-            <div
-              onClick={() => setActivePrefModal('tax')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '10px 12px',
-                borderRadius: '12px',
-                border: '1px solid #E2E8F0',
-                background: '#F8FAFC',
-                cursor: 'pointer'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <FileText size={17} color="#064E3B" />
-                <div>
-                  <strong style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Default GST Rate</strong>
-                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Applied on customer checkout & POS bills</span>
+              {/* Default GST Rate Row inside Customer Bill GST & Tax (only when GST Active) */}
+              <div
+                onClick={() => setActivePrefModal('tax')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '10px 12px',
+                  borderRadius: '12px',
+                  border: '1px solid #E2E8F0',
+                  background: '#F8FAFC',
+                  cursor: 'pointer'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <FileText size={17} color="#064E3B" />
+                  <div>
+                    <strong style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Default GST Rate</strong>
+                    <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Applied on customer checkout & POS bills</span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#064E3B' }}>{prefGst}</span>
+                  <ChevronRight size={15} color="#94A3B8" />
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#064E3B' }}>{prefGst}</span>
-                <ChevronRight size={15} color="#94A3B8" />
-              </div>
-            </div>
+              </>
+            )}
           </div>
         </div>
 
