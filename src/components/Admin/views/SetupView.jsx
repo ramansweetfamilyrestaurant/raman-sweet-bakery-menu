@@ -10908,7 +10908,14 @@ export default function SetupView({
           width: 240px;
           flex-shrink: 0;
         }
-        @media (max-width: 640px) {
+        .settings-search-wrap input {
+          transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .settings-search-wrap input:focus {
+          border-color: #064E3B !important;
+          box-shadow: 0 0 0 3px rgba(6, 78, 59, 0.10);
+        }
+        @media (max-width: 768px) {
           .settings-search-wrap {
             width: 100%;
           }
@@ -11095,12 +11102,6 @@ export default function SetupView({
           }
         }
         @media (max-width: 860px) {
-          .settings-left-sidebar {
-            display: none !important;
-          }
-          .settings-mobile-tabs {
-            display: flex !important;
-          }
           .quick-actions-desktop {
             display: grid !important;
             grid-template-columns: repeat(3, 1fr) !important;
