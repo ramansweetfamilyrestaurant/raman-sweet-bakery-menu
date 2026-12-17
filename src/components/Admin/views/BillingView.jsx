@@ -533,26 +533,29 @@ export default function BillingView({
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Invoice ${safeInvCode} - TouchQR</title>
+  <title>Payment Receipt ${safeInvCode} - TouchQR</title>
   <style>
-    @page { size: A4 portrait; margin: 20mm 15mm; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0F172A; margin: 0; padding: 24px; font-size: 13px; line-height: 1.5; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #064E3B; padding-bottom: 16px; margin-bottom: 24px; }
+    @page { size: A4 portrait; margin: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0F172A; margin: 0; padding: 28px 32px; font-size: 13px; line-height: 1.5; background: #FFFFFF; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #064E3B; padding-bottom: 16px; margin-bottom: 22px; }
     .brand { font-size: 26px; font-weight: 900; color: #064E3B; letter-spacing: -0.5px; }
-    .subbrand { font-size: 12px; color: #64748B; margin-top: 2px; }
+    .subbrand { font-size: 12px; color: #475569; margin-top: 2px; font-weight: 600; }
+    .brand-meta { font-size: 11px; color: #64748B; margin-top: 4px; }
     .invoice-title { text-align: right; }
-    .invoice-title h2 { margin: 0; font-size: 20px; font-weight: 900; color: #0F172A; }
-    .invoice-title .badge { display: inline-block; background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 4px; margin-bottom: 4px; text-transform: uppercase; }
-    .inv-num { font-size: 12px; color: #64748B; }
-    .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 24px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 14px 16px; }
-    .details-grid .detail-heading { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748B; margin-bottom: 6px; font-weight: 700; }
-    .table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
-    .table th { background: #064E3B; color: #FFFFFF; text-align: left; padding: 10px 12px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
-    .table td { padding: 12px; border-bottom: 1px solid #E2E8F0; font-size: 13px; }
-    .table tfoot td { font-weight: 800; border-top: 2px solid #064E3B; border-bottom: none; font-size: 15px; color: #064E3B; }
-    .footer { text-align: center; margin-top: 40px; font-size: 11px; color: #64748B; border-top: 1px solid #E2E8F0; padding-top: 16px; }
+    .invoice-title h2 { margin: 0; font-size: 20px; font-weight: 900; color: #0F172A; letter-spacing: 0.3px; }
+    .invoice-title .badge { display: inline-block; background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; font-size: 11px; font-weight: 800; padding: 2px 10px; border-radius: 999px; margin-bottom: 5px; text-transform: uppercase; }
+    .inv-num { font-size: 12px; color: #475569; font-weight: 700; margin-top: 2px; }
+    .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 22px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px 18px; }
+    .details-grid .detail-heading { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: #64748B; margin-bottom: 6px; font-weight: 800; }
+    .table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+    .table th { background: #064E3B; color: #FFFFFF; text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+    .table td { padding: 13px 12px; border-bottom: 1px solid #E2E8F0; font-size: 13px; }
+    .summary-box { margin-left: auto; width: 270px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 16px; margin-bottom: 28px; }
+    .summary-row { display: flex; justify-content: space-between; font-size: 12.5px; color: #475569; padding: 3px 0; }
+    .summary-total { display: flex; justify-content: space-between; font-size: 15px; font-weight: 900; color: #064E3B; border-top: 1.5px solid #064E3B; margin-top: 6px; padding-top: 8px; }
+    .footer { text-align: center; margin-top: 36px; font-size: 11px; color: #64748B; border-top: 1px solid #E2E8F0; padding-top: 16px; line-height: 1.6; }
     @media print {
-      body { padding: 0; }
+      body { padding: 16mm 14mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .no-print { display: none !important; }
     }
   </style>
@@ -562,6 +565,7 @@ export default function BillingView({
     <div>
       <div class="brand"><span style="color:#0A7A22;">Touch</span><span style="color:#D97706;">QR</span></div>
       <div class="subbrand">Smart QR Ordering &amp; Operations Platform</div>
+      <div class="brand-meta">touchqr.in &bull; support@touchqr.in</div>
     </div>
     <div class="invoice-title">
       <span class="badge">Paid</span>
@@ -572,18 +576,18 @@ export default function BillingView({
 
   <div class="details-grid">
     <div>
-      <span class="detail-heading">Billed To:</span>
-      <div style="font-weight: 700; font-size: 14px; color: #0F172A;">${bizName}</div>
+      <span class="detail-heading">Billed To</span>
+      <div style="font-weight: 800; font-size: 14px; color: #0F172A; margin-bottom: 2px;">${bizName}</div>
       ${bizPhone ? `<div>Ph: ${bizPhone}</div>` : ''}
       ${bizGst ? `<div>GSTIN: ${bizGst}</div>` : ''}
-      ${bizAddress ? `<div>${bizAddress}</div>` : ''}
+      ${bizAddress ? `<div style="color:#475569; margin-top:2px;">${bizAddress}</div>` : ''}
     </div>
     <div style="text-align: right;">
-      <span class="detail-heading">Receipt Details:</span>
-      <div>Date: ${invDate}</div>
-      <div>Ref ID: ${safePayRef || safeInvId}</div>
-      <div>Payment Method: ${safePayMethod}</div>
-      <div>Status: <strong>PAID</strong></div>
+      <span class="detail-heading">Receipt Details</span>
+      <div><strong>Date:</strong> ${invDate}</div>
+      <div><strong>Ref ID:</strong> ${safePayRef || safeInvId}</div>
+      <div><strong>Payment Method:</strong> ${safePayMethod}</div>
+      <div><strong>Status:</strong> <span style="color:#059669; font-weight:800;">PAID</span></div>
     </div>
   </div>
 
@@ -605,16 +609,25 @@ export default function BillingView({
         <td style="text-align: right; font-weight: 700;">${safeSym}${formattedAmount}</td>
       </tr>
     </tbody>
-    <tfoot>
-      <tr>
-        <td colspan="2">Total Amount Paid:</td>
-        <td style="text-align: right;">${safeSym}${formattedAmount}</td>
-      </tr>
-    </tfoot>
   </table>
 
+  <div class="summary-box">
+    <div class="summary-row">
+      <span>Subtotal</span>
+      <span>${safeSym}${formattedAmount}</span>
+    </div>
+    <div class="summary-row">
+      <span>Balance Due</span>
+      <span>${safeSym}0</span>
+    </div>
+    <div class="summary-total">
+      <span>Total Paid</span>
+      <span>${safeSym}${formattedAmount}</span>
+    </div>
+  </div>
+
   <div class="footer">
-    Thank you for partnering with TouchQR.<br/>
+    <strong>Thank you for partnering with TouchQR.</strong><br/>
     This is a computer-generated subscription payment receipt (no signature required). For queries, contact support@touchqr.in
   </div>
 
