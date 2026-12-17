@@ -6346,7 +6346,7 @@ export default function SetupView({
             }}
           >
             <ArrowLeft size={14} />
-            <span>← Back to Settings Overview</span>
+            <span>Back to Settings Overview</span>
           </button>
         </div>
         <BillingView
