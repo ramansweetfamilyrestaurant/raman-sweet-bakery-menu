@@ -828,22 +828,84 @@ export default function BillingView({
       fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
     }}>
       <style>{`
+        @keyframes billingTabEnter {
+          from {
+            opacity: 0;
+            transform: translateY(8px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        @keyframes billingModalBackdrop {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes billingModalPop {
+          from {
+            opacity: 0;
+            transform: translateY(10px) scale(0.965);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+        @keyframes billingStatusPulse {
+          0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.35); }
+          50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+        }
+        .billing-tab-panel {
+          animation: billingTabEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .billing-modal-backdrop {
+          animation: billingModalBackdrop 0.18s ease-out both;
+        }
+        .billing-modal-card {
+          animation: billingModalPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .billing-status-dot-pulse {
+          display: inline-block;
+          width: 7px;
+          height: 7px;
+          border-radius: 999px;
+          background: currentColor;
+          animation: billingStatusPulse 2.2s ease-in-out infinite;
+        }
         .billing-nav-tab-btn {
-          transition: all 0.15s ease;
+          transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
         }
         .billing-nav-tab-btn:not(.is-active):hover {
           border-color: #064E3B !important;
           color: #064E3B !important;
+          transform: translateY(-1px);
+        }
+        .billing-nav-tab-btn:active {
+          transform: scale(0.97);
         }
         .billing-nav-tab-btn.is-active {
           color: #FFFFFF !important;
+          box-shadow: 0 4px 12px rgba(6, 78, 59, 0.22);
         }
         .plan-card-item {
-          transition: transform 0.2s ease, box-shadow 0.2s ease;
+          transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
         }
         .plan-card-item:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 8px 20px rgba(0,0,0,0.06) !important;
+          transform: translateY(-4px);
+          box-shadow: 0 12px 24px rgba(6, 78, 59, 0.08) !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .billing-tab-panel,
+          .billing-modal-backdrop,
+          .billing-modal-card,
+          .billing-status-dot-pulse {
+            animation: none !important;
+          }
+          .billing-nav-tab-btn,
+          .plan-card-item {
+            transition: none !important;
+          }
         }
         @media (max-width: 900px) {
           .billing-main-grid {
@@ -944,7 +1006,8 @@ export default function BillingView({
             fontWeight: 800
           }}>
             <statusConfig.icon size={15} />
-            <span>● {statusConfig.label}</span>
+            <span className="billing-status-dot-pulse" aria-hidden="true" />
+            <span>{statusConfig.label}</span>
           </div>
 
           {/* Refresh Action */}
@@ -1102,8 +1165,9 @@ export default function BillingView({
       </div>
 
       {/* =========================================================================
-          3. TAB CONTENT: OVERVIEW
+          3. TAB CONTENT (animated per tab switch)
          ========================================================================= */}
+      <div key={activeTab} className="billing-tab-panel" style={{ width: '100%' }}>
       {activeTab === 'overview' && (
         <div style={{
           display: 'flex',
@@ -2361,12 +2425,14 @@ export default function BillingView({
           )}
         </div>
       )}
+      </div>
 
       {/* =========================================================================
           7. MODAL: AUTO-RENEW TURN OFF CONFIRMATION
          ========================================================================= */}
       {showAutoRenewModal && (
         <div
+          className="billing-modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-labelledby="autorenew-modal-title"
@@ -2465,6 +2531,7 @@ export default function BillingView({
          ========================================================================= */}
       {selectedInvoice && (
         <div
+          className="billing-modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-labelledby="invoice-modal-title"
