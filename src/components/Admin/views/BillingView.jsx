@@ -137,6 +137,8 @@ export default function BillingView({
   // Plan Change In-Progress State
   const [changingPlanKey, setChangingPlanKey] = useState(null);
   const [showAllFeatures, setShowAllFeatures] = useState(false);
+  const [showUsageDetails, setShowUsageDetails] = useState(false);
+  const [paymentsSubView, setPaymentsSubView] = useState('invoices'); // 'invoices' | 'transactions' | 'reports'
 
   // Load live subscription status, payment history, and public plans catalog
   const loadBillingData = useCallback(async (isManual = false) => {
@@ -1074,12 +1076,9 @@ export default function BillingView({
       }}>
         {[
           { id: 'overview', label: 'Overview' },
-          { id: 'plans', label: 'My Plan' },
-          { id: 'history', label: 'Payment History' },
-          { id: 'invoices', label: invoicesList.length > 0 ? `Invoices & Receipts (${invoicesList.length})` : 'Invoices & Receipts' },
-          { id: 'methods', label: 'Payment Methods' },
-          { id: 'details', label: 'Billing Details' },
-          { id: 'reports', label: 'Billing Reports' }
+          { id: 'plans', label: 'Plans' },
+          { id: 'invoices', label: invoicesList.length > 0 ? `Payments & Invoices (${invoicesList.length})` : 'Payments & Invoices' },
+          { id: 'details', label: 'Billing Details' }
         ].map(tab => {
           const active = activeTab === tab.id;
           return (
@@ -1397,6 +1396,47 @@ export default function BillingView({
             </div>
           </div>
 
+          {/* 2. COMPACT EXPANDABLE PLAN CAPACITY & FEATURES */}
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: '16px',
+            border: '1px solid #EAE5DF',
+            padding: '14px 20px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <TrendingUp size={17} color="#064E3B" />
+              <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A' }}>
+                Plan Usage &amp; Included Features
+              </span>
+              <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
+                ({dishes.length} items • {categories.length} categories • {totalTablesCount} {isHotel ? 'rooms' : isCinema ? 'seats' : 'tables'})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowUsageDetails((v) => !v)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid #CBD5E1',
+                background: '#FAF8F5',
+                color: '#064E3B',
+                fontSize: '0.74rem',
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              {showUsageDetails ? 'Hide Details' : 'View Details'}
+            </button>
+          </div>
+
+          {showUsageDetails && (
+          <>
           {/* 2. PLAN CAPACITY & USAGE (CLEAN 4-METRIC STRIP) */}
           <div style={{
             background: '#FFFFFF',
@@ -1631,6 +1671,8 @@ export default function BillingView({
               </div>
             )}
           </div>
+          </>
+          )}
 
           {/* 4. RECENT INVOICES & RECEIPTS EMBEDDED DIRECTLY */}
           <div style={{
@@ -2092,42 +2134,6 @@ export default function BillingView({
       )}
 
       {/* =========================================================================
-          4B. TAB CONTENT: PAYMENT HISTORY
-         ========================================================================= */}
-      {activeTab === 'history' && (
-        <PaymentHistorySection
-          payments={paymentsList}
-          pagination={paymentPagination}
-          filters={historyFilters}
-          onFilterChange={(f) => handleHistoryFilterChange(f, 1)}
-          onPageChange={(p) => handleHistoryFilterChange(historyFilters, p)}
-          onDownloadReceipt={(pay) => {
-            const linkedInv = invoicesList.find((inv) => Number(inv.payment_id) === Number(pay.id));
-            openDocumentPreview(linkedInv || pay, 'PAYMENT_RECEIPT');
-          }}
-          sym={sym}
-          parseSafeDate={parseSafeDate}
-        />
-      )}
-
-      {/* =========================================================================
-          4C. TAB CONTENT: PAYMENT METHODS
-         ========================================================================= */}
-      {activeTab === 'methods' && (
-        <PaymentMethodsSection
-          isComplimentary={isComplimentary}
-          isMandateActive={isMandateActive}
-          autoRenewEnabled={autoRenewEnabled}
-          subData={subData}
-          onAuthorizeAutoPay={onOpenBillingModal}
-          onOpenCancelModal={() => { setAutoRenewError(''); setShowAutoRenewModal(true); }}
-          onReactivateAutoRenew={handleReactivateAutoRenew}
-          reactivatingAutoRenew={reactivatingAutoRenew}
-          currentPlanTier={currentPlanTier}
-        />
-      )}
-
-      {/* =========================================================================
           4D. TAB CONTENT: BILLING DETAILS
          ========================================================================= */}
       {activeTab === 'details' && (
@@ -2138,22 +2144,66 @@ export default function BillingView({
       )}
 
       {/* =========================================================================
-          4E. TAB CONTENT: BILLING REPORTS
-         ========================================================================= */}
-      {activeTab === 'reports' && (
-        <BillingReportsSection
-          reportFilters={reportFilters}
-          onFilterChange={setReportFilters}
-          onExportCsv={handleExportCsvReport}
-          onDownloadMonthlyPdf={handleDownloadMonthlyPdfReport}
-          exporting={exportingReport}
-        />
-      )}
-
-      {/* =========================================================================
-          5. TAB CONTENT: PAYMENT HISTORY
+          5. TAB CONTENT: PAYMENTS, INVOICES & REPORTS (UNIFIED)
          ========================================================================= */}
       {activeTab === 'invoices' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {[
+              { id: 'invoices', label: 'Invoices & Receipts' },
+              { id: 'transactions', label: 'All Transactions' },
+              { id: 'reports', label: 'Export & Reports' }
+            ].map((sub) => {
+              const isSubActive = paymentsSubView === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => setPaymentsSubView(sub.id)}
+                  style={{
+                    padding: '7px 14px',
+                    borderRadius: '999px',
+                    fontSize: '0.75rem',
+                    fontWeight: isSubActive ? 800 : 600,
+                    border: isSubActive ? '1.5px solid #064E3B' : '1px solid #CBD5E1',
+                    background: isSubActive ? '#ECFDF5' : '#FFFFFF',
+                    color: isSubActive ? '#064E3B' : '#475569',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {sub.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {paymentsSubView === 'transactions' && (
+            <PaymentHistorySection
+              payments={paymentsList}
+              pagination={paymentPagination}
+              filters={historyFilters}
+              onFilterChange={(f) => handleHistoryFilterChange(f, 1)}
+              onPageChange={(p) => handleHistoryFilterChange(historyFilters, p)}
+              onDownloadReceipt={(pay) => {
+                const linkedInv = invoicesList.find((inv) => Number(inv.payment_id) === Number(pay.id));
+                openDocumentPreview(linkedInv || pay, 'PAYMENT_RECEIPT');
+              }}
+              sym={sym}
+              parseSafeDate={parseSafeDate}
+            />
+          )}
+
+          {paymentsSubView === 'reports' && (
+            <BillingReportsSection
+              reportFilters={reportFilters}
+              onFilterChange={setReportFilters}
+              onExportCsv={handleExportCsvReport}
+              onDownloadMonthlyPdf={handleDownloadMonthlyPdfReport}
+              exporting={exportingReport}
+            />
+          )}
+
+          {paymentsSubView === 'invoices' && (
         <div style={{
           background: '#FFFFFF',
           borderRadius: '16px',
@@ -2295,6 +2345,8 @@ export default function BillingView({
                 );
               })}
             </div>
+          )}
+        </div>
           )}
         </div>
       )}
