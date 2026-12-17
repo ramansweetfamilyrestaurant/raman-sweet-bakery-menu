@@ -1841,8 +1841,40 @@ export default function AdminDashboard({
     return text;
   };
 
-  // 🖨️ Silent Thermal Printer Engine (Zero-Popup Hidden Iframe / RawBT Printer)
-  const silentIframePrint = (htmlContent, order = null, type = 'kot', isReprint = false, paymentMode = 'CASH', upiUri = null, billDataOverride = null) => {
+  // 🖨️ Silent Thermal Printer Engine (Dual LAN Print Bridge / RawBT / Hidden Iframe)
+  const silentIframePrint = async (htmlContent, order = null, type = 'kot', isReprint = false, paymentMode = 'CASH', upiUri = null, billDataOverride = null) => {
+    if (order) {
+      const isDual = settingsForm?.printer_mode === 'dual';
+      const rawTarget = isDual
+        ? (type === 'kot' ? settingsForm?.kot_printer : settingsForm?.bill_printer)
+        : settingsForm?.main_printer;
+      const cleanTarget = String(rawTarget || '').trim();
+      const isLanTarget = /^(\d{1,3}(?:\.\d{1,3}){3}|[a-zA-Z0-9-]+\.local)(?::\d{1,5})?$/.test(cleanTarget);
+
+      if (isLanTarget) {
+        try {
+          const rawText = generateRawBTText(order, type, mergedRestaurantInfo, isReprint, paymentMode, upiUri, settingsForm?.printer_paper_width || '80mm', billDataOverride);
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+          const bridgeRes = await fetch('http://127.0.0.1:9101/print', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target: cleanTarget, rawText }),
+            ...(controller ? { signal: controller.signal } : {})
+          });
+          if (timer) clearTimeout(timer);
+          if (bridgeRes.ok) {
+            const bridgeData = await bridgeRes.json().catch(() => null);
+            if (bridgeData?.ok) {
+              return true;
+            }
+          }
+        } catch (bridgeErr) {
+          console.warn('Local Print Bridge unavailable, falling back to browser/RawBT print:', bridgeErr?.message || bridgeErr);
+        }
+      }
+    }
+
     return new Promise((resolve, reject) => {
       try {
         const isAndroid = /Android/i.test(navigator.userAgent);

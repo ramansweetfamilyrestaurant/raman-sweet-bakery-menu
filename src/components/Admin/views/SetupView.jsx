@@ -871,6 +871,7 @@ export default function SetupView({
   const [devicePrinterSectionExpanded, setDevicePrinterSectionExpanded] = useState(true);
   const [deviceSaveSuccess, setDeviceSaveSuccess] = useState(false);
   const [showPrinterPairingModal, setShowPrinterPairingModal] = useState(false);
+  const [bridgeTestState, setBridgeTestState] = useState(null); // null | 'checking' | 'connected' | 'offline'
 
   // Per-Business PhonePe PG Credentials (Standard Checkout v2 OAuth)
   const [ppClientId, setPpClientId] = useState(settingsForm?.phonepe_client_id || '');
@@ -5255,6 +5256,52 @@ export default function SetupView({
                       <span>Print Test KOT</span>
                     </button>
                   </div>
+                </div>
+
+                <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: '0.82rem', color: '#0F172A' }}>Local Print Bridge (Counter PC Dual LAN)</strong>
+                    <span style={{
+                      fontSize: '0.68rem',
+                      fontWeight: 800,
+                      padding: '2px 8px',
+                      borderRadius: '8px',
+                      background: bridgeTestState === 'connected' ? '#DCFCE7' : bridgeTestState === 'offline' ? '#FEF2F2' : '#E2E8F0',
+                      color: bridgeTestState === 'connected' ? '#15803D' : bridgeTestState === 'offline' ? '#DC2626' : '#475569'
+                    }}>
+                      {bridgeTestState === 'connected' ? '● Connected (127.0.0.1:9101)' : bridgeTestState === 'offline' ? '○ Not Running' : bridgeTestState === 'checking' ? 'Checking...' : 'Optional Helper'}
+                    </span>
+                  </div>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B', lineHeight: 1.45 }}>
+                    Run <code>print-bridge/Start-PrintBridge.bat</code> on your Counter PC to send 1-click silent prints directly to separate Kitchen &amp; Counter LAN printer IPs (port 9100).
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setBridgeTestState('checking');
+                      try {
+                        const res = await fetch('http://127.0.0.1:9101/health');
+                        const data = await res.json().catch(() => null);
+                        setBridgeTestState(res.ok && data?.ok ? 'connected' : 'offline');
+                      } catch {
+                        setBridgeTestState('offline');
+                      }
+                    }}
+                    style={{
+                      alignSelf: 'flex-start',
+                      height: '34px',
+                      padding: '0 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #CBD5E1',
+                      background: '#FFFFFF',
+                      color: '#0F172A',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Test Bridge Connection
+                  </button>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', background: '#ECFDF5', borderRadius: '10px', border: '1px solid #A7F3D0', fontSize: '0.74rem', color: '#065F46' }}>
@@ -11162,10 +11209,6 @@ export default function SetupView({
                           <div className="health-item-row-mobile">
                             <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isProfileConfigured ? '#DCFCE7' : '#F1F5F9', color: isProfileConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.70rem', fontWeight: 900 }}>✓</span>
                             <span>Business Profile</span>
-                          </div>
-                          <div className="health-item-row-mobile">
-                            <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isGpsConfigured ? '#DCFCE7' : '#F1F5F9', color: isGpsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.70rem', fontWeight: 900 }}>✓</span>
-                            <span>Location & GPS</span>
                           </div>
                           <div className="health-item-row-mobile">
                             <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isAlertsConfigured ? '#DCFCE7' : '#F1F5F9', color: isAlertsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.70rem', fontWeight: 900 }}>✓</span>
