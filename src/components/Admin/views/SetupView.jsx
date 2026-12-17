@@ -2249,6 +2249,10 @@ export default function SetupView({
     (settingsForm?.connection_type && settingsForm.connection_type !== 'browser_dialog')
   );
   const isKdsPinConfigured = Boolean(restaurantInfo?.kds_pin_configured || settingsForm?.kds_pin_configured);
+  const rawPlanTier = String(subData?.plan_name || restaurantInfo?.subscription_plan || restaurantInfo?.plan || 'Active').trim();
+  const formattedPlanBadge = restaurantInfo?.subscription_status === 'trialing'
+    ? 'Free Trial'
+    : (rawPlanTier.charAt(0).toUpperCase() + rawPlanTier.slice(1));
 
   const totalChecks = 4;
   const passedChecks = [isProfileConfigured, isLogoConfigured, isGpsConfigured, isAlertsConfigured].filter(Boolean).length;
@@ -11655,7 +11659,7 @@ export default function SetupView({
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
                           <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                            {subData?.plan_name || restaurantInfo?.subscription_plan || 'Active Plan'}
+                            {formattedPlanBadge}
                           </span>
                           <ChevronRight size={16} color="#94A3B8" />
                         </div>
@@ -11718,7 +11722,7 @@ export default function SetupView({
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                            {subData?.plan_name || restaurantInfo?.subscription_plan || 'Active Plan'}
+                            {formattedPlanBadge}
                           </span>
                           <ChevronRight size={16} color="#94A3B8" />
                         </div>
@@ -12160,7 +12164,7 @@ export default function SetupView({
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
                     <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                      {subData?.plan_name || restaurantInfo?.subscription_plan || 'Active Plan'}
+                      {formattedPlanBadge}
                     </span>
                     <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Open Billing →</span>
                   </div>
