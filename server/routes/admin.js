@@ -1226,7 +1226,9 @@ const handleUpdateSettings = async (req, res) => {
       'packaging_charge_enabled',
       'packaging_charge_amount',
       'service_charge_enabled',
-      'service_charge_rate'
+      'service_charge_rate',
+      'kot_paper_width',
+      'bill_paper_width'
     ];
     const hasMenuPrefMutation = menu_preferences !== undefined || MENU_PREF_KEYS.some(k => req.body[k] !== undefined);
     let cleanMenuPrefsJson = undefined;

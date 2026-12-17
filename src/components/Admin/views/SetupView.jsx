@@ -865,6 +865,12 @@ export default function SetupView({
   const [deviceAutoPrintBill, setDeviceAutoPrintBill] = useState(Boolean(settingsForm.auto_print_bill === 1 || settingsForm.auto_print_bill === true));
   const [deviceKotTarget, setDeviceKotTarget] = useState(settingsForm.kot_printer_target || '');
   const [deviceBillTarget, setDeviceBillTarget] = useState(settingsForm.bill_printer_target || '');
+  const [deviceKotPaperWidth, setDeviceKotPaperWidth] = useState(
+    settingsForm.kot_paper_width || settingsForm.menu_preferences?.kot_paper_width || settingsForm.printer_paper_width || '80mm'
+  );
+  const [deviceBillPaperWidth, setDeviceBillPaperWidth] = useState(
+    settingsForm.bill_paper_width || settingsForm.menu_preferences?.bill_paper_width || settingsForm.printer_paper_width || '80mm'
+  );
   const [devicePrintUpiQr, setDevicePrintUpiQr] = useState(isSetupFlagOn(settingsForm.print_upi_qr, true));
   const [deviceUpiId, setDeviceUpiId] = useState(settingsForm.upi_id || '');
   const [deviceUpiPayeeName, setDeviceUpiPayeeName] = useState(settingsForm.upi_payee_name || '');
@@ -972,6 +978,8 @@ export default function SetupView({
     if (settingsForm?.connection_type) setDeviceConnectionType(settingsForm.connection_type);
     if (settingsForm?.kot_printer_target !== undefined) setDeviceKotTarget(settingsForm.kot_printer_target || '');
     if (settingsForm?.bill_printer_target !== undefined) setDeviceBillTarget(settingsForm.bill_printer_target || '');
+    setDeviceKotPaperWidth(settingsForm?.kot_paper_width || settingsForm?.menu_preferences?.kot_paper_width || settingsForm?.printer_paper_width || '80mm');
+    setDeviceBillPaperWidth(settingsForm?.bill_paper_width || settingsForm?.menu_preferences?.bill_paper_width || settingsForm?.printer_paper_width || '80mm');
   }, [
     settingsForm?.id,
     settingsForm?.order_alarm_enabled,
@@ -1179,6 +1187,8 @@ export default function SetupView({
         auto_print_bill: deviceAutoPrintBill ? 1 : 0,
         kot_printer_target: deviceKotTarget,
         bill_printer_target: deviceBillTarget,
+        kot_paper_width: deviceKotPaperWidth,
+        bill_paper_width: deviceBillPaperWidth,
         print_upi_qr: devicePrintUpiQr ? 1 : 0,
         upi_id: deviceUpiId ? deviceUpiId.trim() : '',
         upi_payee_name: deviceUpiPayeeName ? deviceUpiPayeeName.trim() : '',
@@ -5107,6 +5117,8 @@ export default function SetupView({
       deviceAutoPrintBill !== Boolean(settingsForm.auto_print_bill === 1 || settingsForm.auto_print_bill === true) ||
       deviceKotTarget !== (settingsForm.kot_printer_target || '') ||
       deviceBillTarget !== (settingsForm.bill_printer_target || '') ||
+      deviceKotPaperWidth !== (settingsForm.kot_paper_width || settingsForm.menu_preferences?.kot_paper_width || settingsForm.printer_paper_width || '80mm') ||
+      deviceBillPaperWidth !== (settingsForm.bill_paper_width || settingsForm.menu_preferences?.bill_paper_width || settingsForm.printer_paper_width || '80mm') ||
       devicePrintUpiQr !== isSetupFlagOn(settingsForm.print_upi_qr, true) ||
       deviceUpiId !== (settingsForm.upi_id || '') ||
       deviceUpiPayeeName !== (settingsForm.upi_payee_name || '') ||
@@ -5123,6 +5135,8 @@ export default function SetupView({
       setDeviceAutoPrintBill(Boolean(settingsForm.auto_print_bill === 1 || settingsForm.auto_print_bill === true));
       setDeviceKotTarget(settingsForm.kot_printer_target || '');
       setDeviceBillTarget(settingsForm.bill_printer_target || '');
+      setDeviceKotPaperWidth(settingsForm.kot_paper_width || settingsForm.menu_preferences?.kot_paper_width || settingsForm.printer_paper_width || '80mm');
+      setDeviceBillPaperWidth(settingsForm.bill_paper_width || settingsForm.menu_preferences?.bill_paper_width || settingsForm.printer_paper_width || '80mm');
       setDevicePrintUpiQr(isSetupFlagOn(settingsForm.print_upi_qr, true));
       setDeviceUpiId(settingsForm.upi_id || '');
       setDeviceUpiPayeeName(settingsForm.upi_payee_name || '');
@@ -5724,10 +5738,39 @@ export default function SetupView({
                       style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '16px', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
                     />
                   </div>
+                  <div>
+                    <label htmlFor="setup-kot-paper-width" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#065F46', display: 'block', marginBottom: '4px', textTransform: 'uppercase' }}>
+                      Kitchen KOT Paper Width
+                    </label>
+                    <select
+                      id="setup-kot-paper-width"
+                      value={deviceKotPaperWidth}
+                      onChange={(e) => setDeviceKotPaperWidth(e.target.value)}
+                      style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, color: '#0F172A', boxSizing: 'border-box', background: '#FFFFFF' }}
+                    >
+                      <option value="80mm">80mm (Standard 3-inch)</option>
+                      <option value="58mm">58mm (Compact 2-inch)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="setup-bill-paper-width" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#065F46', display: 'block', marginBottom: '4px', textTransform: 'uppercase' }}>
+                      Billing Counter Paper Width
+                    </label>
+                    <select
+                      id="setup-bill-paper-width"
+                      value={deviceBillPaperWidth}
+                      onChange={(e) => setDeviceBillPaperWidth(e.target.value)}
+                      style={{ width: '100%', height: '40px', padding: '0 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, color: '#0F172A', boxSizing: 'border-box', background: '#FFFFFF' }}
+                    >
+                      <option value="80mm">80mm (Standard 3-inch)</option>
+                      <option value="58mm">58mm (Compact 2-inch)</option>
+                    </select>
+                  </div>
                 </div>
               )}
 
-              {/* 2. PAPER WIDTH (Printer & connection auto-detected) */}
+              {/* 2. PAPER WIDTH (Single Printer Mode — Printer & connection auto-detected) */}
+              {devicePrinterMode !== 'dual' && (
               <div style={{
                 background: '#FAF8F5',
                 borderRadius: '14px',
@@ -5769,6 +5812,7 @@ export default function SetupView({
                   <option value="58mm">58mm (Compact 2-inch)</option>
                 </select>
               </div>
+              )}
 
               {/* 3. TWO COMPACT PREFERENCE TOGGLE ROWS */}
               <div style={{

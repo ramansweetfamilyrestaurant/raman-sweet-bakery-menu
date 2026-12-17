@@ -1841,6 +1841,16 @@ export default function AdminDashboard({
     return text;
   };
 
+  const resolvePaperWidthForType = (type = 'kot') => {
+    if (settingsForm?.printer_mode === 'dual') {
+      if (type === 'kot') {
+        return settingsForm?.kot_paper_width || settingsForm?.menu_preferences?.kot_paper_width || settingsForm?.printer_paper_width || '80mm';
+      }
+      return settingsForm?.bill_paper_width || settingsForm?.menu_preferences?.bill_paper_width || settingsForm?.printer_paper_width || '80mm';
+    }
+    return settingsForm?.printer_paper_width || '80mm';
+  };
+
   // 🖨️ Silent Thermal Printer Engine (Dual LAN Print Bridge / RawBT / Hidden Iframe)
   const silentIframePrint = async (htmlContent, order = null, type = 'kot', isReprint = false, paymentMode = 'CASH', upiUri = null, billDataOverride = null) => {
     if (order) {
@@ -1850,14 +1860,14 @@ export default function AdminDashboard({
         resolveTenantCapabilities(restaurantInfo, settingsForm)?.dual_printer_enabled
       ));
       const rawTarget = isDual
-        ? (type === 'kot' ? settingsForm?.kot_printer : settingsForm?.bill_printer)
+        ? (type === 'kot' ? settingsForm?.kot_printer_target || settingsForm?.kot_printer : settingsForm?.bill_printer_target || settingsForm?.bill_printer)
         : settingsForm?.main_printer;
       const cleanTarget = String(rawTarget || '').trim();
       const isLanTarget = /^(\d{1,3}(?:\.\d{1,3}){3}|[a-zA-Z0-9-]+\.local)(?::\d{1,5})?$/.test(cleanTarget);
 
       if (isLanTarget) {
         try {
-          const rawText = generateRawBTText(order, type, mergedRestaurantInfo, isReprint, paymentMode, upiUri, settingsForm?.printer_paper_width || '80mm', billDataOverride);
+          const rawText = generateRawBTText(order, type, mergedRestaurantInfo, isReprint, paymentMode, upiUri, resolvePaperWidthForType(type), billDataOverride);
           const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
           const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
           const bridgeRes = await fetch('http://127.0.0.1:9101/print', {
@@ -2408,7 +2418,7 @@ export default function AdminDashboard({
           resolveTenantCapabilities(restaurantInfo, settingsForm)?.dual_printer_enabled
         ));
         const printerRole = isDual ? 'kitchen' : 'single';
-        const paperWidth = settingsForm.printer_paper_width || '80mm';
+        const paperWidth = resolvePaperWidthForType('kot');
 
         // Log print attempt and sync cross-device reprint state
         try {
@@ -2467,7 +2477,7 @@ export default function AdminDashboard({
   };
 
   const handleTestPrinterOutput = async (sampleOrder, testType = 'kot') => {
-    const paperWidth = settingsForm.printer_paper_width || '80mm';
+    const paperWidth = resolvePaperWidthForType(testType);
     try {
       const htmlContent = testType === 'kot'
         ? getKOTHTML(sampleOrder, false, paperWidth)
@@ -2747,7 +2757,7 @@ export default function AdminDashboard({
     const isReprint = Boolean(printedOrdersMap[`${order.id}_${type}`]);
     let htmlContent = '';
     if (type === 'kot') {
-      htmlContent = getKOTHTML(order, isReprint, settingsForm.printer_paper_width || '80mm');
+      htmlContent = getKOTHTML(order, isReprint, resolvePaperWidthForType('kot'));
     } else {
       const upiId = mergedRestaurantInfo?.upi_id;
       const payeeName = mergedRestaurantInfo?.upi_payee_name || mergedRestaurantInfo?.name;
