@@ -2243,7 +2243,11 @@ export default function SetupView({
   const isSecurityConfigured = isAlertsConfigured;
   const isMenuTaxGstOn = Boolean(isGstRegistered || settingsForm?.gst_enabled === 1 || settingsForm?.gst_enabled === true || settingsForm?.gst_enabled === '1' || settingsForm?.gst_number || settingsForm?.gstin_number);
   const activeGstRateLabel = settingsForm?.gst_rate ?? restaurantInfo?.gst_rate ?? 5;
-  const isPrinterConfigured = Boolean(settingsForm?.main_printer || settingsForm?.printer_mode === 'dual' || settingsForm?.connection_type);
+  const isPrinterConfigured = Boolean(
+    (settingsForm?.main_printer && settingsForm.main_printer !== 'Default System Thermal Printer') ||
+    settingsForm?.printer_mode === 'dual' ||
+    (settingsForm?.connection_type && settingsForm.connection_type !== 'browser_dialog')
+  );
   const isKdsPinConfigured = Boolean(restaurantInfo?.kds_pin_configured || settingsForm?.kds_pin_configured);
 
   const totalChecks = 4;
@@ -4642,7 +4646,7 @@ export default function SetupView({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', color: '#FF5A1F', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', border: '1px solid #BBF7D0', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
                   {SERVICE_MODEL_METADATA[prefServiceModel || 'dine_in']?.icon || '🍽️'}
                 </div>
                 <div>
@@ -12258,7 +12262,11 @@ export default function SetupView({
 
               <div className="tab-content-grid-3col">
                 {/* Card 1: Data Refresh & Sync */}
-                <div className="settings-card-primary" onClick={() => onRefreshInfo && onRefreshInfo()}>
+                <div className="settings-card-primary" onClick={async () => {
+                  if (onRefreshInfo) await onRefreshInfo();
+                  setSaveSuccessMsg('✓ Workspace settings & live data synced!');
+                  setTimeout(() => setSaveSuccessMsg(''), 3000);
+                }}>
                   <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Zap size={22} />
                   </div>
