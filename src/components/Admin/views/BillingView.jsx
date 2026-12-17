@@ -48,8 +48,7 @@ import {
 import { printBillingDocument, printMonthlyBillingReport } from '../../../utils/billingDocumentPrinter';
 import {
   PaymentHistorySection,
-  BillingDetailsSection,
-  BillingReportsSection
+  BillingDetailsSection
 } from './BillingSubSections';
 import { resolveTenantCapabilities } from '../../../utils/planCapabilities';
 import { getCurrencySymbol, formatPriceNumber } from '../../../utils/currencyHelper';
@@ -2151,8 +2150,7 @@ export default function BillingView({
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             {[
               { id: 'invoices', label: 'Invoices & Receipts' },
-              { id: 'transactions', label: 'All Transactions' },
-              { id: 'reports', label: 'Export & Reports' }
+              { id: 'transactions', label: 'All Transactions' }
             ].map((sub) => {
               const isSubActive = paymentsSubView === sub.id;
               return (
@@ -2188,18 +2186,10 @@ export default function BillingView({
                 const linkedInv = invoicesList.find((inv) => Number(inv.payment_id) === Number(pay.id));
                 openDocumentPreview(linkedInv || pay, 'PAYMENT_RECEIPT');
               }}
+              onExportCsv={() => handleExportCsvReport('payments')}
+              exporting={exportingReport}
               sym={sym}
               parseSafeDate={parseSafeDate}
-            />
-          )}
-
-          {paymentsSubView === 'reports' && (
-            <BillingReportsSection
-              reportFilters={reportFilters}
-              onFilterChange={setReportFilters}
-              onExportCsv={handleExportCsvReport}
-              onDownloadMonthlyPdf={handleDownloadMonthlyPdfReport}
-              exporting={exportingReport}
             />
           )}
 
@@ -2220,27 +2210,53 @@ export default function BillingView({
                 Official subscription payment receipts for business accounting
               </span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               {(invoicesList.length > 0 || paymentsList.length > 0) && (
-                <button
-                  type="button"
-                  disabled={exportingReport}
-                  onClick={() => handleExportCsvReport('invoices')}
-                  style={{
-                    background: '#ECFDF5',
-                    border: '1px solid #10B981',
-                    color: '#065F46',
-                    borderRadius: '8px',
-                    padding: '6px 12px',
-                    fontSize: '0.75rem',
-                    fontWeight: 800,
-                    cursor: exportingReport ? 'not-allowed' : 'pointer'
-                  }}
-                >
-                  {exportingReport ? 'Exporting...' : '📥 Export Invoices (CSV)'}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={exportingReport}
+                    onClick={() => handleExportCsvReport('invoices')}
+                    style={{
+                      background: '#ECFDF5',
+                      border: '1px solid #10B981',
+                      color: '#065F46',
+                      borderRadius: '8px',
+                      padding: '6px 12px',
+                      fontSize: '0.75rem',
+                      fontWeight: 800,
+                      cursor: exportingReport ? 'not-allowed' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px'
+                    }}
+                  >
+                    <Download size={13} />
+                    <span>{exportingReport ? 'Exporting...' : 'Export CSV'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exportingReport}
+                    onClick={handleDownloadMonthlyPdfReport}
+                    style={{
+                      background: '#064E3B',
+                      border: 'none',
+                      color: '#FFFFFF',
+                      borderRadius: '8px',
+                      padding: '6px 12px',
+                      fontSize: '0.75rem',
+                      fontWeight: 800,
+                      cursor: exportingReport ? 'not-allowed' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px'
+                    }}
+                  >
+                    <Printer size={13} />
+                    <span>Statement PDF</span>
+                  </button>
+                </>
               )}
-              <FileText size={20} color="#064E3B" />
             </div>
           </div>
 

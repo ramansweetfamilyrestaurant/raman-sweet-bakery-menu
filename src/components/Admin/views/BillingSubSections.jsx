@@ -52,6 +52,8 @@ export function PaymentHistorySection({
   onFilterChange,
   onPageChange,
   onDownloadReceipt,
+  onExportCsv,
+  exporting = false,
   sym = '₹',
   parseSafeDate
 }) {
@@ -62,6 +64,29 @@ export function PaymentHistorySection({
           <h2 style={{ fontSize: '1rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>Payment History</h2>
           <span style={{ fontSize: '0.74rem', color: '#64748B' }}>All verified subscription, renewal, and authorization transactions</span>
         </div>
+        {typeof onExportCsv === 'function' && payments.length > 0 && (
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={onExportCsv}
+            style={{
+              background: '#ECFDF5',
+              border: '1px solid #10B981',
+              color: '#065F46',
+              borderRadius: '8px',
+              padding: '6px 12px',
+              fontSize: '0.75rem',
+              fontWeight: 800,
+              cursor: exporting ? 'not-allowed' : 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px'
+            }}
+          >
+            <Download size={13} />
+            <span>{exporting ? 'Exporting...' : 'Export CSV'}</span>
+          </button>
+        )}
       </div>
 
       {/* Filters Bar */}
