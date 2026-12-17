@@ -465,6 +465,8 @@ function isSensitiveSettingKey(key) {
 // ONLY safe public display properties are ever returned to unauthenticated clients
 const PUBLIC_SETTINGS_WHITELIST = new Set([
   'support_whatsapp',
+  'support_phone',
+  'support_email',
   'default_trial_days',
   'platform_logo_url'
 ]);
@@ -472,7 +474,7 @@ const PUBLIC_SETTINGS_WHITELIST = new Set([
 // GET public system settings (e.g. Master Super Admin WhatsApp Support Number, Trial Days)
 router.get('/settings', async (req, res) => {
   try {
-    const rows = await query("SELECT key, value FROM system_settings WHERE key IN ('support_whatsapp', 'default_trial_days', 'platform_logo_url')");
+    const rows = await query("SELECT key, value FROM system_settings WHERE key IN ('support_whatsapp', 'support_phone', 'support_email', 'default_trial_days', 'platform_logo_url')");
     const settings = { support_whatsapp: '919876543210' };
     (rows || []).forEach(r => {
       if (r && r.key && PUBLIC_SETTINGS_WHITELIST.has(r.key) && !isSensitiveSettingKey(r.key)) {

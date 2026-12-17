@@ -4,7 +4,10 @@ import { Mail, Phone, MessageSquare, Clock, CheckCircle, Send, MapPin } from 'lu
 
 export default function ContactSupport({ onOpenLogin, onStartTrial }) {
   const { merchantInfo, loadingMerchant, merchantError, hasSlug } = useMerchantLegalInfo('Contact Us');
-  const [supportPhone, setSupportPhone] = useState('919876543210');
+  const [supportWhatsapp, setSupportWhatsapp] = useState('919876543210');
+  const [supportPhone, setSupportPhone] = useState('');
+  const [supportEmail, setSupportEmail] = useState('support@touchqr.in');
+  const [trialDays, setTrialDays] = useState(16);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -18,8 +21,16 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
       .then(res => res.json())
       .then(data => {
         if (data && data.support_whatsapp) {
-          setSupportPhone(data.support_whatsapp);
+          setSupportWhatsapp(data.support_whatsapp);
         }
+        if (data && data.support_phone) {
+          setSupportPhone(String(data.support_phone).trim());
+        }
+        if (data && data.support_email && String(data.support_email).includes('@')) {
+          setSupportEmail(String(data.support_email).trim());
+        }
+        const td = parseInt(data?.default_trial_days, 10);
+        if (Number.isFinite(td) && td > 0) setTrialDays(td);
       })
       .catch(() => { });
   }, [hasSlug, merchantInfo]);
@@ -65,7 +76,7 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
     }
 
     // 2. Build WhatsApp support inquiry URL
-    const targetPhone = supportPhone.replace(/[^0-9]/g, '') || '919876543210';
+    const targetPhone = (supportWhatsapp || supportPhone || '919876543210').replace(/[^0-9]/g, '') || '919876543210';
     const waText = `*New TouchQR Support Request*\n\n` +
       `👤 *Name:* ${formData.name}\n` +
       `📞 *Phone:* ${formData.phone}\n` +
@@ -149,23 +160,44 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
           Whether you need assistance setting up your digital QR menu, configuring Bluetooth thermal printers, managing live KOT orders, or updating your subscription plan, our dedicated support team is here to assist your restaurant.
         </p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '16px', margin: '24px 0' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '16px', margin: '24px 0' }}>
+          <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px', boxSizing: 'border-box' }}>
+            <div style={{ color: '#059669', marginBottom: '8px' }}><Mail size={20} /></div>
+            <strong style={{ display: 'block', color: 'var(--km-text)', fontSize: '0.95rem', marginBottom: '4px' }}>Official Support Email</strong>
+            <a href={`mailto:${supportEmail}`} style={{ fontSize: '0.88rem', color: '#059669', fontWeight: 700, textDecoration: 'none', wordBreak: 'break-all' }}>
+              {supportEmail}
+            </a>
+            <div style={{ fontSize: '0.78rem', color: 'var(--km-muted)', marginTop: '4px' }}>
+              Owned &amp; Operated by Raman Kumar
+            </div>
+          </div>
+
           <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px', boxSizing: 'border-box' }}>
             <div style={{ color: '#D4AF37', marginBottom: '8px' }}><Phone size={20} /></div>
-            <strong style={{ display: 'block', color: 'var(--km-text)', fontSize: '0.95rem' }}>Phone & WhatsApp Support</strong>
-            <span style={{ fontSize: '0.84rem', color: 'var(--km-muted)' }}>Priority assistance for active Pro & Enterprise subscribers.</span>
+            <strong style={{ display: 'block', color: 'var(--km-text)', fontSize: '0.95rem', marginBottom: '4px' }}>Phone &amp; WhatsApp Support</strong>
+            {(supportPhone || supportWhatsapp) && (
+              <a
+                href={`https://wa.me/${(supportWhatsapp || supportPhone).replace(/[^0-9]/g, '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ fontSize: '0.86rem', color: '#059669', fontWeight: 700, textDecoration: 'none', display: 'inline-block', marginBottom: '4px' }}
+              >
+                {supportPhone || `+${supportWhatsapp.replace(/[^0-9]/g, '')}`}
+              </a>
+            )}
+            <span style={{ display: 'block', fontSize: '0.82rem', color: 'var(--km-muted)' }}>Priority assistance for active subscribers.</span>
           </div>
 
           <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px', boxSizing: 'border-box' }}>
             <div style={{ color: '#10B981', marginBottom: '8px' }}><Clock size={20} /></div>
-            <strong style={{ display: 'block', color: 'var(--km-text)', fontSize: '0.95rem' }}>Support Hours</strong>
+            <strong style={{ display: 'block', color: 'var(--km-text)', fontSize: '0.95rem', marginBottom: '4px' }}>Support Hours</strong>
             <span style={{ fontSize: '0.84rem', color: 'var(--km-muted)' }}>Monday to Saturday: 9:00 AM – 9:00 PM IST.</span>
           </div>
 
           <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px', boxSizing: 'border-box' }}>
             <div style={{ color: '#6366F1', marginBottom: '8px' }}><MessageSquare size={20} /></div>
-            <strong style={{ display: 'block', color: 'var(--km-text)', fontSize: '0.95rem' }}>Instant Menu Setup</strong>
-            <span style={{ fontSize: '0.84rem', color: 'var(--km-muted)' }}>Start your 16-day free trial instantly without waiting.</span>
+            <strong style={{ display: 'block', color: 'var(--km-text)', fontSize: '0.95rem', marginBottom: '4px' }}>Instant Menu Setup</strong>
+            <span style={{ fontSize: '0.84rem', color: 'var(--km-muted)' }}>Start your {trialDays}-day free trial instantly without waiting.</span>
           </div>
         </div>
 

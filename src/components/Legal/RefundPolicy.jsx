@@ -1,14 +1,27 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import LegalPageLayout, { useMerchantLegalInfo } from './LegalPageLayout';
 
 export default function RefundPolicy({ onOpenLogin, onStartTrial }) {
   const { merchantInfo, loadingMerchant, merchantError, hasSlug } = useMerchantLegalInfo('Refund & Cancellation Policy');
+  const [trialDays, setTrialDays] = useState(16);
+  const [supportEmail, setSupportEmail] = useState('support@touchqr.in');
 
   useEffect(() => {
     if (!hasSlug && !merchantInfo) {
       document.title = 'TouchQR - Refund & Cancellation Policy';
     }
     window.scrollTo(0, 0);
+    if (hasSlug) return;
+    fetch('/api/settings')
+      .then(res => res.json())
+      .then(data => {
+        const td = parseInt(data?.default_trial_days, 10);
+        if (Number.isFinite(td) && td > 0) setTrialDays(td);
+        if (data?.support_email && String(data.support_email).includes('@')) {
+          setSupportEmail(String(data.support_email).trim());
+        }
+      })
+      .catch(() => { });
   }, [hasSlug, merchantInfo]);
 
   if (hasSlug && (loadingMerchant || merchantError)) {
@@ -87,7 +100,7 @@ export default function RefundPolicy({ onOpenLogin, onStartTrial }) {
   }
 
   const tocItems = [
-    { id: 'free-trial', title: '16-Day Free Trial Policy' },
+    { id: 'free-trial', title: `${trialDays}-Day Free Trial Policy` },
     { id: 'subscription-billing', title: 'Subscription Billing Cycle' },
     { id: 'cancellation', title: 'Account Cancellation Requests' },
     { id: 'refund-eligibility', title: 'Refund Eligibility' },
@@ -108,9 +121,9 @@ export default function RefundPolicy({ onOpenLogin, onStartTrial }) {
       onStartTrial={onStartTrial}
     >
       <section id="free-trial" className="km-legal-section">
-        <h2 className="km-legal-h2">1. 16-Day Free Trial Policy</h2>
+        <h2 className="km-legal-h2">1. {trialDays}-Day Free Trial Policy</h2>
         <p className="km-legal-p">
-          TouchQR provides a <strong>16-Day Free Trial</strong> for all new accounts with ₹0 subscription plan charges during the trial window. Signup authorizes a recurring UPI/Card AutoPay mandate for post-trial billing (a standard refundable verification micro-charge may apply per payment gateway rules). You can cancel anytime from your dashboard before the trial expires with zero subscription fee billed.
+          TouchQR provides a <strong>{trialDays}-Day Free Trial</strong> for all new accounts with ₹0 subscription plan charges during the trial window. Signup authorizes a recurring UPI/Card AutoPay mandate for post-trial billing (a standard refundable verification micro-charge may apply per payment gateway rules). You can cancel anytime from your dashboard before the trial expires with zero subscription fee billed.
         </p>
       </section>
 
@@ -131,7 +144,7 @@ export default function RefundPolicy({ onOpenLogin, onStartTrial }) {
       <section id="refund-eligibility" className="km-legal-section">
         <h2 className="km-legal-h2">4. Refund Eligibility</h2>
         <p className="km-legal-p">
-          Because TouchQR offers an unrestricted 16-day free trial, subscription payments are generally non-refundable once a billing cycle commences. However, refund requests are evaluated fairly on a case-by-case basis under the following eligible circumstances:
+          Because TouchQR offers an unrestricted {trialDays}-day free trial, subscription payments are generally non-refundable once a billing cycle commences. However, refund requests are evaluated fairly on a case-by-case basis under the following eligible circumstances:
         </p>
         <ul className="km-legal-list">
           <li>Duplicate billing or technical system overcharges resulting from payment gateway errors.</li>
@@ -177,7 +190,9 @@ export default function RefundPolicy({ onOpenLogin, onStartTrial }) {
       <section id="contact" className="km-legal-section">
         <h2 className="km-legal-h2">9. Support Contact</h2>
         <p className="km-legal-p">
-          For any billing or subscription assistance, please reach out to our dedicated team via the <a href="/contact" style={{ color: 'var(--km-green)', fontWeight: 700 }}>TouchQR Support Center</a>.
+          For any billing, cancellation, or refund assistance regarding TouchQR (owned and operated by <strong>Raman Kumar</strong>), please email us at{' '}
+          <a href={`mailto:${supportEmail}`} style={{ color: 'var(--km-green)', fontWeight: 700 }}>{supportEmail}</a>{' '}
+          or reach out via the <a href="/contact" style={{ color: 'var(--km-green)', fontWeight: 700 }}>TouchQR Support Center</a>.
         </p>
       </section>
     </LegalPageLayout>

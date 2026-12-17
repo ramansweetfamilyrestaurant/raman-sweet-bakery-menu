@@ -262,7 +262,7 @@ export default function PrivacyPolicy({ onOpenLogin, onStartTrial }) {
           In accordance with the Digital Personal Data Protection Act, 2023 (DPDPA), TouchQR has established a dedicated Grievance Redressal mechanism for all data privacy inquiries, complaints, and statutory data principal requests.
         </p>
         <p className="km-legal-p">
-          <strong>Grievance Redressal Officer / Data Protection Inquiries:</strong><br />
+          <strong>Grievance Redressal Officer / Proprietor:</strong> Raman Kumar<br />
           Email: <a href="mailto:grievance@touchqr.in" style={{ color: 'var(--km-green)', fontWeight: 700 }}>grievance@touchqr.in</a> or <a href="mailto:support@touchqr.in" style={{ color: 'var(--km-green)', fontWeight: 700 }}>support@touchqr.in</a><br />
           Direct Helpdesk: <a href="/contact" style={{ color: 'var(--km-green)', fontWeight: 700 }}>Support Contact Page</a>
         </p>
