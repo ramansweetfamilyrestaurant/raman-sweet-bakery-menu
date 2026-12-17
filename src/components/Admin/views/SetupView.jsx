@@ -3812,16 +3812,17 @@ export default function SetupView({
 
         {/* STICKY BOTTOM SAVE AREA */}
         <div className="setup-sticky-bar" style={{
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
+          position: 'sticky',
+          bottom: '12px',
           background: '#FFFFFF',
-          borderTop: '1px solid #EAE5DF',
-          padding: '12px 16px 24px 16px',
-          boxShadow: '0 -4px 16px rgba(0,0,0,0.06)',
-          zIndex: 1050,
-          boxSizing: 'border-box'
+          border: '1px solid #EAE5DF',
+          borderRadius: '16px',
+          padding: '12px 16px',
+          boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
+          zIndex: 50,
+          width: '100%',
+          boxSizing: 'border-box',
+          marginTop: '4px'
         }}>
           <div style={{ maxWidth: '1320px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {bpSaveSuccess && (
@@ -5286,16 +5287,17 @@ export default function SetupView({
         {/* STICKY BOTTOM ACTION BAR (ONLY WHEN UNSAVED CHANGES EXIST) */}
         {hasPrefChanges && (
           <div className="setup-sticky-bar" style={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
+            position: 'sticky',
+            bottom: '12px',
             background: '#FFFFFF',
-            borderTop: '1px solid #EAE5DF',
-            padding: '12px 16px 24px 16px',
-            boxShadow: '0 -4px 16px rgba(0,0,0,0.08)',
-            zIndex: 1050,
-            boxSizing: 'border-box'
+            border: '1px solid #EAE5DF',
+            borderRadius: '16px',
+            padding: '12px 16px',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
+            zIndex: 50,
+            width: '100%',
+            boxSizing: 'border-box',
+            marginTop: '4px'
           }}>
             <div style={{
               maxWidth: '1320px',
@@ -6462,16 +6464,17 @@ export default function SetupView({
         {/* STICKY BOTTOM ACTION BAR (ONLY WHEN UNSAVED CHANGES EXIST) */}
         {hasDeviceChanges && (
           <div className="setup-sticky-bar" style={{
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
+            position: 'sticky',
+            bottom: '12px',
             background: '#FFFFFF',
-            borderTop: '1px solid #EAE5DF',
-            padding: '12px 16px 24px 16px',
-            boxShadow: '0 -4px 16px rgba(0,0,0,0.08)',
-            zIndex: 1050,
-            boxSizing: 'border-box'
+            border: '1px solid #EAE5DF',
+            borderRadius: '16px',
+            padding: '12px 16px',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
+            zIndex: 50,
+            width: '100%',
+            boxSizing: 'border-box',
+            marginTop: '4px'
           }}>
             <div style={{
               maxWidth: '1320px',
@@ -10500,7 +10503,7 @@ export default function SetupView({
         margin: '0 auto',
         width: '100%',
         boxSizing: 'border-box',
-        overflowX: 'hidden',
+        overflowX: 'clip',
         fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
       }}
     >
