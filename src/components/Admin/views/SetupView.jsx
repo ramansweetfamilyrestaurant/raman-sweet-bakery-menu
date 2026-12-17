@@ -8577,60 +8577,7 @@ export default function SetupView({
           {/* LEFT / MAIN COLUMN */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
-            {/* SECTION 1 — ACCOUNT ACCESS */}
-            <div style={{
-              background: '#FFFFFF',
-              borderRadius: '16px',
-              border: '1px solid #EAE5DF',
-              padding: '20px 22px',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px'
-            }}>
-              <div>
-                <strong style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  ADMIN USERNAME
-                </strong>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '6px', flexWrap: 'wrap', gap: '8px' }}>
-                  <div>
-                    <span style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F172A' }}>
-                      {currentAdminUsername}
-                    </span>
-                    <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block', marginTop: '2px' }}>
-                      Used to sign in to your business admin dashboard.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSecMsg(null);
-                      setSecNewUsername(currentAdminUsername);
-                      setSecCurrentPassword('');
-                      setSecurityModal('username');
-                    }}
-                    style={{
-                      padding: '8px 14px',
-                      borderRadius: '10px',
-                      border: '1px solid #CBD5E1',
-                      background: '#FAF8F5',
-                      color: '#0F172A',
-                      fontSize: '0.78rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px'
-                    }}
-                  >
-                    <span>Change Username</span>
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* SECTION 2 — PASSWORD & AUTHENTICATION */}
+            {/* SECTION 1 — ACCOUNT CREDENTIALS (USERNAME + PASSWORD) */}
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
@@ -8643,14 +8590,14 @@ export default function SetupView({
             }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#0F172A' }}>
-                  Password & Authentication
+                  Account Credentials
                 </h3>
                 <p style={{ margin: '3px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
-                  Manage admin password with encrypted hash protection.
+                  Manage your admin sign-in username and encrypted password.
                 </p>
               </div>
 
-              {/* Password Row Item */}
+              {/* Row 1: Username */}
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -8663,7 +8610,57 @@ export default function SetupView({
                 gap: '12px'
               }}>
                 <div>
-                  <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>
+                  <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block' }}>
+                    Admin Username
+                  </span>
+                  <strong style={{ fontSize: '1.0rem', fontWeight: 900, color: '#0F172A', display: 'block', marginTop: '2px' }}>
+                    {currentAdminUsername}
+                  </strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
+                    Used to sign in to your business admin dashboard
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSecMsg(null);
+                    setSecNewUsername(currentAdminUsername);
+                    setSecCurrentPassword('');
+                    setSecurityModal('username');
+                  }}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '10px',
+                    border: '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    color: '#0F172A',
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  <span>Change Username</span>
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+
+              {/* Row 2: Password */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                padding: '12px 14px',
+                background: '#FAF8F5',
+                borderRadius: '12px',
+                border: '1px solid #EAE5DF',
+                gap: '12px'
+              }}>
+                <div>
+                  <strong style={{ fontSize: '0.86rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>
                     Admin Password
                   </strong>
                   <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
@@ -8830,7 +8827,7 @@ export default function SetupView({
           {/* RIGHT COLUMN */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
-            {/* SECURITY OVERVIEW CARD */}
+            {/* SECURITY HEALTH CHECKLIST */}
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
@@ -8841,42 +8838,74 @@ export default function SetupView({
               flexDirection: 'column',
               gap: '12px'
             }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                 <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: '#0F172A' }}>
-                  Security Overview
+                  Security Health
                 </h3>
-                <span style={{ fontSize: '0.70rem', fontWeight: 900, color: '#059669', background: '#ECFDF5', padding: '2px 8px', borderRadius: '10px', border: '1px solid #A7F3D0' }}>
-                  Protected
+                <span style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 800,
+                  color: isKdsConfigured || !isKdsPlanAllowed ? '#059669' : '#B45309',
+                  background: isKdsConfigured || !isKdsPlanAllowed ? '#ECFDF5' : '#FEF3C7',
+                  padding: '3px 9px',
+                  borderRadius: '10px',
+                  border: `1px solid ${isKdsConfigured || !isKdsPlanAllowed ? '#A7F3D0' : '#FDE68A'}`
+                }}>
+                  {isKdsConfigured || !isKdsPlanAllowed ? 'Protected' : '1 Recommended'}
                 </span>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.76rem', color: '#334155' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '9px', fontSize: '0.76rem', color: '#334155' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Check size={14} color="#059669" strokeWidth={3} />
-                  <span>Strong password authentication</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Check size={14} color="#059669" strokeWidth={3} />
-                  <span>Admin account protected by token hash</span>
+                  <span>Password encrypted with bcrypt hash</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Check size={14} color="#059669" strokeWidth={3} />
-                  <span>{token ? 'Encrypted JWT session active' : 'No active session token'}</span>
+                  <span>{token ? 'Signed JWT session active (token_version enforced)' : 'No active session token'}</span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {isKdsConfigured ? (
-                    <Check size={14} color="#059669" strokeWidth={3} />
-                  ) : (
-                    <AlertTriangle size={14} color="#D97706" />
-                  )}
-                  <span style={{ color: isKdsConfigured ? '#334155' : '#D97706' }}>
-                    {isKdsConfigured ? 'KDS Kitchen PIN configured' : 'KDS PIN not set (Recommended)'}
-                  </span>
-                </div>
+                {isKdsPlanAllowed && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {isKdsConfigured ? (
+                        <Check size={14} color="#059669" strokeWidth={3} />
+                      ) : (
+                        <AlertTriangle size={14} color="#D97706" />
+                      )}
+                      <span style={{ color: isKdsConfigured ? '#334155' : '#B45309', fontWeight: isKdsConfigured ? 500 : 700 }}>
+                        {isKdsConfigured ? 'KDS Kitchen PIN configured' : 'KDS PIN not set (Recommended)'}
+                      </span>
+                    </div>
+                    {!isKdsConfigured && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSecKdsMsg(null);
+                          setSecKdsPin('');
+                          setSecConfirmKdsPin('');
+                          setSecurityModal('kds_pin');
+                        }}
+                        style={{
+                          padding: '3px 9px',
+                          borderRadius: '7px',
+                          border: '1px solid #FDE68A',
+                          background: '#FEF3C7',
+                          color: '#B45309',
+                          fontSize: '0.70rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          flexShrink: 0
+                        }}
+                      >
+                        Set PIN →
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* SECTION 5 — ACTIVE SESSIONS */}
+            {/* ACTIVE SESSION & DEVICE */}
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
@@ -8887,113 +8916,53 @@ export default function SetupView({
               flexDirection: 'column',
               gap: '12px'
             }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
-                  <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: '#0F172A' }}>
-                    Active Sessions
-                  </h3>
-                  <span style={{ fontSize: '0.65rem', fontWeight: 800, color: '#64748B', background: '#F1F5F9', padding: '2px 8px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
-                    Stateless JWT
-                  </span>
-                </div>
-                <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block', lineHeight: 1.4 }}>
-                  TouchQR uses client-side stateless tokens. Remote device discovery and per-device revocation are unavailable without a centralized session registry.
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: '#0F172A' }}>
+                  Active Session &amp; Device
+                </h3>
+                <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', padding: '2px 8px', borderRadius: '8px', border: '1px solid #A7F3D0' }}>
+                  ● Current Device
                 </span>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {secSessionsList.map(sess => (
-                  <div
-                    key={sess.id}
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: '10px',
-                      background: '#FAF8F5',
-                      border: '1px solid #EAE5DF',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '8px'
-                    }}
-                  >
-                    <div>
-                      <strong style={{ fontSize: '0.80rem', color: '#0F172A', display: 'block' }}>
-                        {sess.device}
-                      </strong>
-                      <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                        {sess.time} • {sess.location}
-                      </span>
-                    </div>
-
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', padding: '2px 8px', borderRadius: '8px', border: '1px solid #A7F3D0' }}>
-                      ● Current Device
-                    </span>
-                  </div>
-                ))}
               </div>
 
               <div style={{
                 padding: '10px 12px',
-                borderRadius: '8px',
+                borderRadius: '10px',
+                background: '#FAF8F5',
+                border: '1px solid #EAE5DF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px'
+              }}>
+                <div>
+                  <strong style={{ fontSize: '0.80rem', color: '#0F172A', display: 'block' }}>
+                    {typeof navigator !== 'undefined'
+                      ? `${/Edg/.test(navigator.userAgent) ? 'Edge' : /Chrome/.test(navigator.userAgent) ? 'Chrome' : /Firefox/.test(navigator.userAgent) ? 'Firefox' : /Safari/.test(navigator.userAgent) ? 'Safari' : 'Browser'} on ${/Windows/.test(navigator.userAgent) ? 'Windows' : /Mac/.test(navigator.userAgent) ? 'macOS' : /Android/.test(navigator.userAgent) ? 'Android' : /iPhone|iPad/.test(navigator.userAgent) ? 'iOS' : 'Device'}`
+                      : 'Current Browser Session'}
+                  </strong>
+                  <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                    Active now • Encrypted JWT verified
+                  </span>
+                </div>
+                <span style={{ fontSize: '0.68rem', color: token ? '#059669' : '#DC2626', fontWeight: 800 }}>
+                  {token ? 'Valid' : 'Inactive'}
+                </span>
+              </div>
+
+              <div style={{
+                padding: '10px 12px',
+                borderRadius: '10px',
                 background: '#F8FAFC',
                 border: '1px solid #E2E8F0',
                 fontSize: '0.72rem',
                 color: '#64748B',
-                lineHeight: 1.45,
-                marginTop: '4px'
+                lineHeight: 1.45
               }}>
                 <strong style={{ color: '#334155', display: 'block', marginBottom: '2px' }}>
-                  Remote Device Management
+                  Sign Out Other Devices
                 </strong>
-                Because tokens are stored on client browsers, remote sign-out is unavailable. To invalidate existing access tokens across all devices, change your Admin Password above.
-              </div>
-            </div>
-
-            {/* SECTION 6 — RECENT SECURITY ACTIVITY */}
-            <div style={{
-              background: '#FFFFFF',
-              borderRadius: '16px',
-              border: '1px solid #EAE5DF',
-              padding: '20px 22px',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: '#0F172A' }}>
-                  Recent Security Activity
-                </h3>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.74rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #F1F5F9' }}>
-                  <div>
-                    <strong style={{ color: '#0F172A', display: 'block' }}>Current admin session</strong>
-                    <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                      {typeof navigator !== 'undefined'
-                        ? `${/Edg/.test(navigator.userAgent) ? 'Edge' : /Chrome/.test(navigator.userAgent) ? 'Chrome' : /Firefox/.test(navigator.userAgent) ? 'Firefox' : /Safari/.test(navigator.userAgent) ? 'Safari' : 'Browser'} on ${/Windows/.test(navigator.userAgent) ? 'Windows' : /Mac/.test(navigator.userAgent) ? 'macOS' : /Android/.test(navigator.userAgent) ? 'Android' : /iPhone|iPad/.test(navigator.userAgent) ? 'iOS' : 'Device'}`
-                        : 'Web Browser'}
-                    </span>
-                  </div>
-                  <span style={{ fontSize: '0.68rem', color: '#059669', fontWeight: 700 }}>Active Now</span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #F1F5F9' }}>
-                  <div>
-                    <strong style={{ color: '#0F172A', display: 'block' }}>Session token</strong>
-                    <span style={{ fontSize: '0.68rem', color: '#64748B' }}>{token ? 'Encrypted JWT verified' : 'Not authenticated'}</span>
-                  </div>
-                  <span style={{ fontSize: '0.68rem', color: token ? '#059669' : '#DC2626', fontWeight: 700 }}>{token ? 'Valid' : 'Inactive'}</span>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0' }}>
-                  <div>
-                    <strong style={{ color: '#0F172A', display: 'block' }}>KDS PIN status</strong>
-                    <span style={{ fontSize: '0.68rem', color: '#64748B' }}>{isKdsConfigured ? '4-Digit PIN configured' : 'Not set yet'}</span>
-                  </div>
-                  <span style={{ fontSize: '0.68rem', color: isKdsConfigured ? '#059669' : '#D97706', fontWeight: 700 }}>{isKdsConfigured ? 'Protected' : 'Unset'}</span>
-                </div>
+                Changing your Admin Password immediately invalidates all previously issued session tokens on other browsers and devices.
               </div>
             </div>
 
