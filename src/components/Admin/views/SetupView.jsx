@@ -5140,6 +5140,12 @@ export default function SetupView({
       setDevicePrintUpiQr(isSetupFlagOn(settingsForm.print_upi_qr, true));
       setDeviceUpiId(settingsForm.upi_id || '');
       setDeviceUpiPayeeName(settingsForm.upi_payee_name || '');
+      const origPayMode = restaurantInfo?.customer_payment_mode || restaurantInfo?.menu_preferences?.customer_payment_mode || 'both';
+      setSettingsForm(prev => ({
+        ...(prev || {}),
+        customer_payment_mode: origPayMode,
+        menu_preferences: { ...((prev && prev.menu_preferences) || {}), customer_payment_mode: origPayMode }
+      }));
     };
 
     return (
