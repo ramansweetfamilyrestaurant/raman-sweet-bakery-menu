@@ -1453,7 +1453,7 @@ export default function HomeView({
 
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
                   <span style={{ fontSize: '1.75rem', fontWeight: 900, color: '#FFFFFF', letterSpacing: '-0.02em' }}>
-                    ₹{planPrice.toLocaleString('en-IN')}
+                    {currSym}{planPrice.toLocaleString('en-IN')}
                   </span>
                   <span style={{ fontSize: '0.82rem', color: '#94A3B8', fontWeight: 500 }}>
                     {isComplimentary ? '· Complimentary' : '/ month'}
@@ -1788,7 +1788,7 @@ export default function HomeView({
                 {/* KDS */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#0F172A', fontWeight: 600 }}>
-                    <ChefHat size={16} color={isAccountSuspended && isKdsLive ? "#DC2626" : (isKdsLive ? "#16A34A" : (capabilities?.kds_enabled ? "#64748B" : "#F59E0B"))} />
+                    <ChefHat size={16} color={isAccountSuspended && isKdsLive ? "#DC2626" : (isKdsLive ? "#16A34A" : (isKdsSupported ? "#64748B" : "#F59E0B"))} />
                     <span>KDS</span>
                   </div>
                   <span 
@@ -1796,12 +1796,12 @@ export default function HomeView({
                     style={{ 
                       fontSize: '0.70rem', 
                       fontWeight: 700, 
-                      color: isAccountSuspended && isKdsLive ? '#DC2626' : (isKdsLive ? '#16A34A' : (capabilities?.kds_enabled ? '#64748B' : '#D97706')), 
-                      background: isAccountSuspended && isKdsLive ? '#FEE2E2' : (isKdsLive ? '#DCFCE7' : (capabilities?.kds_enabled ? '#F1F5F9' : '#FEF3C7')), 
+                      color: isAccountSuspended && isKdsLive ? '#DC2626' : (isKdsLive ? '#16A34A' : (isKdsSupported ? '#64748B' : '#D97706')), 
+                      background: isAccountSuspended && isKdsLive ? '#FEE2E2' : (isKdsLive ? '#DCFCE7' : (isKdsSupported ? '#F1F5F9' : '#FEF3C7')), 
                       padding: '2px 8px', 
                       borderRadius: '6px' 
                     }}>
-                    {isAccountSuspended && isKdsLive ? 'Suspended' : (isKdsLive ? 'Enabled' : (capabilities?.kds_enabled ? 'Off' : 'Locked'))}
+                    {isAccountSuspended && isKdsLive ? 'Suspended' : (isKdsLive ? 'Enabled' : (isKdsSupported ? 'Off' : 'Locked'))}
                   </span>
                 </div>
               </div>
