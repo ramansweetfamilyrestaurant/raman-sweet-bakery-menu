@@ -339,6 +339,18 @@ export default function CustomersView({
             min-height: 40px !important;
             height: 40px !important;
           }
+          .guest-kpi-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 10px !important;
+          }
+          .guest-kpi-grid > div {
+            padding: 12px !important;
+            gap: 8px !important;
+            min-width: 0;
+          }
+          .guest-kpi-grid > div > div:first-child > div {
+            font-size: clamp(1.1rem, 4.4vw, 1.35rem) !important;
+          }
         }
         @media (min-width: 901px) {
           .desktop-table-container {
@@ -460,29 +472,6 @@ export default function CustomersView({
         </div>
       </div>
 
-      {/* Retention Policy Sub-Banner */}
-      <div style={{
-        background: '#FAF8F5',
-        border: '1px solid #EAE5DF',
-        borderRadius: '12px',
-        padding: '10px 14px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '10px',
-        flexWrap: 'wrap'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Info size={16} color="#064E3B" style={{ flexShrink: 0 }} />
-          <span style={{ fontSize: '0.74rem', color: '#475569', lineHeight: 1.4 }}>
-            <strong>Privacy & Architecture Note:</strong> Guest activity older than the configured {retentionDays}-day retention period is automatically removed. Guests can place orders without creating a TouchQR account.
-          </span>
-        </div>
-        <span style={{ fontSize: '0.70rem', color: '#059669', fontWeight: 800, whiteSpace: 'nowrap' }}>
-          🔒 Zero Permanent Tracking
-        </span>
-      </div>
-
       {/* Fetch Error / Loading Feedback */}
       {errorMsg && (
         <div style={{
@@ -522,7 +511,7 @@ export default function CustomersView({
       {/* =========================================================================
           2. TOP SUMMARY METRICS
          ========================================================================= */}
-      <div style={{
+      <div className="guest-kpi-grid" style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
         gap: '12px'
