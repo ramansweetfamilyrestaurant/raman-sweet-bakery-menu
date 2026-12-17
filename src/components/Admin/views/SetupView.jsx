@@ -7621,7 +7621,7 @@ export default function SetupView({
                     setSettingsForm(prev => ({ ...prev, address: e.target.value }));
                     setHasUnsavedLocation(true);
                   }}
-                  placeholder="e.g. HawaiAdda Chowk, Near Katchari Gumti, Motihari, Bihar"
+                  placeholder="e.g. Main Market Road, City, State, PIN"
                   style={{
                     width: '100%',
                     padding: '10px 14px',
@@ -8243,8 +8243,8 @@ export default function SetupView({
               {/* Status footer */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '6px', borderTop: '1px solid #F1F5F9', fontSize: '0.74rem' }}>
                 <span style={{ color: '#64748B', fontWeight: 600 }}>Geofence Radius: <strong>{currentRadius} m</strong></span>
-                <span style={{ color: '#059669', fontWeight: 800, background: '#ECFDF5', padding: '2px 8px', borderRadius: '10px', border: '1px solid #A7F3D0' }}>
-                  ● Active
+                <span style={{ color: isGpsConfigured ? '#059669' : '#D97706', fontWeight: 800, background: isGpsConfigured ? '#ECFDF5' : '#FEF3C7', padding: '2px 8px', borderRadius: '10px', border: `1px solid ${isGpsConfigured ? '#A7F3D0' : '#FDE68A'}` }}>
+                  {isGpsConfigured ? '● Active' : '○ Setup Required'}
                 </span>
               </div>
             </div>
