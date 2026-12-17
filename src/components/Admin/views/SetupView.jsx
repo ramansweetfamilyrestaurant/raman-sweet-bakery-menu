@@ -10668,6 +10668,26 @@ export default function SetupView({
           .settings-search-wrap {
             width: 100%;
           }
+          .setup-view-wrapper .settings-header-card h2 {
+            font-size: 1.12rem !important;
+          }
+        }
+        @media (max-width: 640px) {
+          .settings-search-wrap input {
+            font-size: 0.88rem !important;
+            height: 40px !important;
+          }
+          .setup-subpage-active input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+          .setup-subpage-active select,
+          .setup-subpage-active textarea {
+            font-size: 16px !important;
+          }
+          .setup-subpage-active label {
+            font-size: 0.78rem !important;
+          }
+          .setup-subpage-active strong {
+            font-size: 0.88rem !important;
+          }
         }
         .settings-main-content {
           width: 100%;
