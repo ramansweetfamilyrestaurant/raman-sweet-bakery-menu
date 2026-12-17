@@ -2281,8 +2281,7 @@ export default function SetupView({
     { id: 'restaurant', label: terms.businessNoun ? `${terms.businessNoun} Profile` : 'Business Profile', icon: Store },
     { id: 'operations', label: 'Operations & POS', icon: Sliders },
     { id: 'menu-billing', label: 'Menu & Tax', icon: Utensils },
-    { id: 'security', label: 'Security', icon: Lock },
-    { id: 'advanced', label: 'Sync & Tools', icon: Zap }
+    { id: 'security', label: 'Security', icon: Lock }
   ];
 
   const renderBpModal = () => {
@@ -11367,8 +11366,7 @@ export default function SetupView({
               { title: 'Thermal POS Printer', desc: '58mm/80mm thermal receipt & KOT printer', badge: isPrinterConfigured ? 'Configured' : 'Default / Setup', action: () => (setShowPrinterModal ? setShowPrinterModal(true) : setActiveSubPage('orders-devices')), keys: 'printer thermal pos kot receipt bluetooth usb' },
               { title: 'Admin Password & Username', desc: 'Update login credentials & security', badge: 'Secure', action: () => { setActiveSubPage('security'); setSecurityModal('password'); }, keys: 'password username login admin credentials security' },
               { title: 'KDS 4-Digit Kitchen PIN', desc: 'Lock kitchen display console with PIN', badge: isKdsPinConfigured ? 'PIN Protected' : 'Not Set', action: () => { setActiveSubPage('security'); setSecurityModal('kds_pin'); }, keys: 'kds kitchen pin 4 digit lock' },
-              { title: 'Billing & Subscription', desc: 'TouchQR plan, invoices & payment history', badge: formattedPlanBadge, action: () => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription')), keys: 'billing subscription plan upgrade invoice receipt' },
-              { title: 'Live Workspace Sync', desc: 'Reload latest settings, menu & order streams', badge: 'Realtime', action: () => { setSettingsSearch(''); setSettingsTab('advanced'); }, keys: 'sync cache refresh reload tools' }
+              { title: 'Billing & Subscription', desc: 'TouchQR plan, invoices & payment history', badge: formattedPlanBadge, action: () => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription')), keys: 'billing subscription plan upgrade invoice receipt' }
             ].filter(item => item.title.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q) || item.keys.includes(q));
 
             return (
@@ -12019,85 +12017,6 @@ export default function SetupView({
                       Active
                     </span>
                     <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>View Security →</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ========================================================
-              TAB VIEW 6: ADVANCED
-             ======================================================== */}
-          {settingsTab === 'advanced' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
-                  ⚡ Sync & System Tools
-                </h3>
-                <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
-                  Synchronize live menu/orders cache, test thermal printouts, and open QR standee tools.
-                </span>
-              </div>
-
-              <div className="tab-content-grid-3col">
-                {/* Card 1: Data Refresh & Sync */}
-                <div className="settings-card-primary" onClick={async () => {
-                  if (onRefreshInfo) await onRefreshInfo();
-                  setSaveSuccessMsg('✓ Workspace settings & live data synced!');
-                  setTimeout(() => setSaveSuccessMsg(''), 3000);
-                }}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Zap size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Live Workspace Sync</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Reload latest restaurant settings, menu catalog, and real-time order streams.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#E0F2FE', color: '#0284C7', border: '1px solid #BAE6FD' }}>
-                      Realtime
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#0284C7', fontWeight: 700 }}>Sync Now →</span>
-                  </div>
-                </div>
-
-                {/* Card 2: TouchQR Billing & Invoices */}
-                <div className="settings-card-primary" onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <CreditCard size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>TouchQR Plan & Invoices</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Manage your TouchQR SaaS subscription, AutoPay, payment history, and GST invoices.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      {formattedPlanBadge}
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Open Billing →</span>
-                  </div>
-                </div>
-
-                {/* Card 3: Security & Activity Check */}
-                <div className="settings-card-primary" onClick={() => setSettingsTab('security')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <ShieldCheck size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Security & KDS Lock</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Review active admin session, password protection, and 4-digit KDS Kitchen PIN.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isKdsPinConfigured ? '#DCFCE7' : '#FEF3C7', color: isKdsPinConfigured ? '#15803D' : '#D97706', border: isKdsPinConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
-                      {isKdsPinConfigured ? 'PIN Protected' : 'KDS PIN Unset'}
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#D97706', fontWeight: 700 }}>Review Security →</span>
                   </div>
                 </div>
               </div>
