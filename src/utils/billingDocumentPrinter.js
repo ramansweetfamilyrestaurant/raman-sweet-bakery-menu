@@ -43,15 +43,55 @@ const BASE_A4_STYLES = `
 `;
 
 export function openPrintHtml(html, onPopupBlocked) {
-  const win = window.open('', '_blank', 'width=760,height=840');
-  if (!win) {
+  try {
+    const cleanHtml = String(html || '').replace(/<script>[\s\S]*?<\/script>/gi, '');
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.visibility = 'hidden';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document || iframe.contentDocument;
+    if (!doc) {
+      iframe.remove();
+      if (typeof onPopupBlocked === 'function') onPopupBlocked();
+      return false;
+    }
+
+    doc.open();
+    doc.write(cleanHtml);
+    doc.close();
+
+    let printed = false;
+    const triggerPrint = () => {
+      if (printed) return;
+      printed = true;
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } catch {
+        if (typeof onPopupBlocked === 'function') onPopupBlocked();
+      }
+      const cleanup = () => {
+        try { iframe.remove(); } catch {}
+      };
+      if (iframe.contentWindow) {
+        iframe.contentWindow.onafterprint = cleanup;
+      }
+      setTimeout(cleanup, 60000);
+    };
+
+    setTimeout(triggerPrint, 120);
+    return true;
+  } catch {
     if (typeof onPopupBlocked === 'function') onPopupBlocked();
     return false;
   }
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  return true;
 }
 
 export function printBillingDocument(doc, docKind = 'PAYMENT_RECEIPT', { sym = '₹', onPopupBlocked } = {}) {
