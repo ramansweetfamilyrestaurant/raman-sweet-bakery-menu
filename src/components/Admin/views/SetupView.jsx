@@ -2930,7 +2930,7 @@ export default function SetupView({
         width: '100%',
         maxWidth: '100%',
         boxSizing: 'border-box',
-        paddingBottom: '140px'
+        paddingBottom: '32px'
       }}>
         {/* TOP HEADER */}
         <div style={{
@@ -4286,7 +4286,7 @@ export default function SetupView({
         margin: '0 auto',
         width: '100%',
         boxSizing: 'border-box',
-        paddingBottom: hasPrefChanges ? '140px' : '40px'
+        paddingBottom: '32px'
       }}>
         {/* Render selection modal */}
         {renderPrefModal()}
@@ -5424,7 +5424,7 @@ export default function SetupView({
         margin: '0 auto',
         width: '100%',
         boxSizing: 'border-box',
-        paddingBottom: hasDeviceChanges ? '140px' : '40px'
+        paddingBottom: '32px'
       }}>
         {/* Modal: Printer Pairing Guide & Test Suite */}
         {showPrinterPairingModal && (
@@ -7476,7 +7476,7 @@ export default function SetupView({
         margin: '0 auto',
         width: '100%',
         boxSizing: 'border-box',
-        paddingBottom: '120px',
+        paddingBottom: '32px',
         fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
       }}>
         {/* Responsive CSS */}
@@ -8428,26 +8428,22 @@ export default function SetupView({
 
         {/* BOTTOM ACTION AREA — STICKY SAVE BAR */}
         {hasUnsavedLocation ? (
-          <div style={{
-            position: 'fixed',
-            bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 1050,
-            maxWidth: '1320px',
-            width: 'calc(100% - 24px)',
+          <div className="setup-sticky-bar" style={{
+            position: 'sticky',
+            bottom: '12px',
+            zIndex: 50,
+            width: '100%',
             background: '#FFFFFF',
             borderRadius: '16px',
             border: '1px solid #EAE5DF',
             padding: '12px 16px',
-            boxShadow: '0 10px 25px rgba(0,0,0,0.15)',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: '10px',
-            boxSizing: 'border-box',
-            animation: 'fadeIn 0.2s ease-out'
+            boxSizing: 'border-box'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#D97706' }} />
@@ -10590,7 +10586,7 @@ export default function SetupView({
           }
           .bp-container {
             gap: 12px !important;
-            padding-bottom: 110px !important;
+            padding-bottom: 24px !important;
           }
           .bp-header-card {
             padding: 12px 14px !important;
