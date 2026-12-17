@@ -304,12 +304,20 @@ export default function NotificationView({
 
     // 5. Security Notification
     if (prefSecurityAlerts) {
+      const isKdsPinSet = Boolean(
+        restaurantInfo?.kds_pin_configured ||
+        settingsForm?.kds_pin_configured ||
+        restaurantInfo?.kds_pin ||
+        settingsForm?.kds_pin
+      );
       list.push({
         id: 'notif-sec-1',
         type: 'security',
         priority: 'normal',
         title: 'Admin Session Verified',
-        description: 'Verified session active. Your credentials and KDS PIN are protected.',
+        description: isKdsPinSet
+          ? 'Verified session active. Your credentials and KDS PIN are protected.'
+          : 'Verified session active. Admin credentials are protected; set a 4-digit KDS PIN for extra kitchen security.',
         timestamp: 'Security',
         group: 'earlier',
         read: true,
@@ -499,7 +507,7 @@ export default function NotificationView({
       display: 'flex',
       flexDirection: 'column',
       gap: '14px',
-      maxWidth: '1240px',
+      maxWidth: '1320px',
       margin: '0 auto',
       width: '100%',
       boxSizing: 'border-box',
