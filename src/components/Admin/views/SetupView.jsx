@@ -2243,14 +2243,18 @@ export default function SetupView({
   const isAlertsConfigured = Boolean(settingsForm?.audio_alarm_enabled !== false && settingsForm?.audio_alarm_enabled !== 0);
   const isSecurityConfigured = isAlertsConfigured;
   const isMenuTaxGstOn = Boolean(isGstRegistered || settingsForm?.gst_enabled === 1 || settingsForm?.gst_enabled === true || settingsForm?.gst_enabled === '1' || settingsForm?.gst_number || settingsForm?.gstin_number);
-  const activeGstRateLabel = settingsForm?.gst_rate ?? restaurantInfo?.gst_rate ?? 5;
+  const rawGstRateVal = settingsForm?.gst_rate ?? restaurantInfo?.gst_rate ?? 5;
+  const activeGstRateLabel = (typeof rawGstRateVal === 'number' || typeof rawGstRateVal === 'string') ? rawGstRateVal : 5;
   const isPrinterConfigured = Boolean(
     (settingsForm?.main_printer && settingsForm.main_printer !== 'Default System Thermal Printer') ||
     settingsForm?.printer_mode === 'dual' ||
     (settingsForm?.connection_type && settingsForm.connection_type !== 'browser_dialog')
   );
   const isKdsPinConfigured = Boolean(restaurantInfo?.kds_pin_configured || settingsForm?.kds_pin_configured);
-  const rawPlanTier = String(subData?.plan_name || restaurantInfo?.subscription_plan || restaurantInfo?.plan || 'Active').trim();
+  const rawPlanCandidate = subData?.plan_name || restaurantInfo?.subscription_plan || restaurantInfo?.plan;
+  const rawPlanTier = typeof rawPlanCandidate === 'string' && rawPlanCandidate.trim()
+    ? rawPlanCandidate.trim()
+    : (typeof rawPlanCandidate?.name === 'string' && rawPlanCandidate.name.trim() ? rawPlanCandidate.name.trim() : 'Active');
   const formattedPlanBadge = restaurantInfo?.subscription_status === 'trialing'
     ? 'Free Trial'
     : (rawPlanTier.charAt(0).toUpperCase() + rawPlanTier.slice(1));
