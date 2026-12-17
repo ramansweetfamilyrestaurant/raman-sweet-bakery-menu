@@ -4354,10 +4354,10 @@ export default function SetupView({
           </div>
         </div>
 
-        {/* SECTION 1 — ESSENTIAL SETTINGS */}
-        <div>
+        {/* SECTION 1 — MENU BASICS */}
+        <div id="menu-basics-section">
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
-            Essential Settings
+            Menu Basics
           </div>
           <div style={{
             background: '#FFFFFF',
@@ -4386,7 +4386,7 @@ export default function SetupView({
                 </div>
                 <div>
                   <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Food Type</strong>
-                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Master dietary profile • Synced with Business Profile</span>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Pure Veg, Veg & Non-Veg, or Non-Veg</span>
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -4397,38 +4397,7 @@ export default function SetupView({
               </div>
             </div>
 
-            {/* Row 3: Service Mode */}
-            <div
-              onClick={() => setActivePrefModal('service_model')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '13px 16px',
-                borderBottom: '1px solid #F1F5F9',
-                cursor: 'pointer',
-                minHeight: '52px',
-                boxSizing: 'border-box'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', border: '1px solid #BBF7D0', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-                  {SERVICE_MODEL_METADATA[prefServiceModel || 'dine_in']?.icon || '🍽️'}
-                </div>
-                <div>
-                  <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Service Mode</strong>
-                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Ordering fulfillment model</span>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A' }}>
-                  {SERVICE_MODEL_METADATA[prefServiceModel || 'dine_in']?.label || 'Dine-In'}
-                </span>
-                <ChevronRight size={15} color="#94A3B8" />
-              </div>
-            </div>
-
-            {/* Row 4: Currency */}
+            {/* Row 2: Currency */}
             <div
               onClick={() => setActivePrefModal('currency')}
               style={{
@@ -4436,7 +4405,6 @@ export default function SetupView({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '13px 16px',
-                borderBottom: '1px solid #F1F5F9',
                 cursor: 'pointer',
                 minHeight: '52px',
                 boxSizing: 'border-box'
@@ -4456,68 +4424,11 @@ export default function SetupView({
                 <ChevronRight size={15} color="#94A3B8" />
               </div>
             </div>
-
-            {/* Row 5: GST & Tax */}
-            <div
-              onClick={() => setActivePrefModal('tax')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '13px 16px',
-                borderBottom: '1px solid #F1F5F9',
-                cursor: 'pointer',
-                minHeight: '52px',
-                boxSizing: 'border-box'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <FileText size={17} />
-                </div>
-                <div>
-                  <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>GST & Tax</strong>
-                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Automatic billing tax rate calculation</span>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A' }}>{prefGst}</span>
-                <ChevronRight size={15} color="#94A3B8" />
-              </div>
-            </div>
-
-            {/* Row 6: Menu Language */}
-            <div
-              onClick={() => setActivePrefModal('language')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '13px 16px',
-                cursor: 'pointer',
-                minHeight: '52px',
-                boxSizing: 'border-box'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Globe size={17} />
-                </div>
-                <div>
-                  <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Menu Language</strong>
-                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Default language for customer menu</span>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A' }}>{prefLanguage}</span>
-                <ChevronRight size={15} color="#94A3B8" />
-              </div>
-            </div>
           </div>
         </div>
 
         {/* SECTION 1.5 — CUSTOMER BILL GST & TAX */}
-        <div>
+        <div id="menu-gst-section">
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
             Customer Bill GST & Tax
           </div>
@@ -4618,11 +4529,38 @@ export default function SetupView({
                 />
               </div>
             )}
+
+            {/* Default GST Rate Row inside Customer Bill GST & Tax */}
+            <div
+              onClick={() => setActivePrefModal('tax')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '10px 12px',
+                borderRadius: '12px',
+                border: '1px solid #E2E8F0',
+                background: '#F8FAFC',
+                cursor: 'pointer'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <FileText size={17} color="#064E3B" />
+                <div>
+                  <strong style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Default GST Rate</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Applied on customer checkout & POS bills</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#064E3B' }}>{prefGst}</span>
+                <ChevronRight size={15} color="#94A3B8" />
+              </div>
+            </div>
           </div>
         </div>
 
         {/* SECTION 1.6 — MENU APPEARANCE & THEME */}
-        <div>
+        <div id="menu-theme-section">
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
             Menu Appearance & Theme
           </div>
@@ -5319,57 +5257,6 @@ export default function SetupView({
                       onChange={resolvedCaps?.seat_assistance_enabled === false ? () => { } : setPrefWaiterCall}
                       disabled={resolvedCaps?.seat_assistance_enabled === false}
                     />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Accordion 3: Menu SEO & Sharing */}
-            <div>
-              <div
-                onClick={() => toggleAccordion('seo')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '14px 16px',
-                  cursor: 'pointer',
-                  background: openPrefAccordion === 'seo' ? '#F8FAFC' : '#FFFFFF'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <Globe size={17} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Menu SEO & Sharing</strong>
-                    <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Google rich snippet schema & WhatsApp preview cards</span>
-                  </div>
-                </div>
-                <ChevronDown
-                  size={16}
-                  color="#64748B"
-                  style={{
-                    transform: openPrefAccordion === 'seo' ? 'rotate(180deg)' : 'rotate(0deg)',
-                    transition: 'transform 0.2s ease'
-                  }}
-                />
-              </div>
-              {openPrefAccordion === 'seo' && (
-                <div style={{ padding: '12px 16px', background: '#F8FAFC', borderTop: '1px solid #F1F5F9', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div>
-                      <strong style={{ fontSize: '0.82rem', color: '#0F172A', display: 'block' }}>Google Rich Structured Snippets</strong>
-                      <span style={{ fontSize: '0.68rem', color: '#64748B' }}>Auto-generate Schema.org markup for Google Search</span>
-                    </div>
-                    <ToggleSwitch checked={prefSeoRichSnippets} onChange={setPrefSeoRichSnippets} />
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div>
-                      <strong style={{ fontSize: '0.82rem', color: '#0F172A', display: 'block' }}>WhatsApp & Social Preview Cards</strong>
-                      <span style={{ fontSize: '0.68rem', color: '#64748B' }}>Generate dynamic rich preview banner for shared links</span>
-                    </div>
-                    <ToggleSwitch checked={prefSocialCards} onChange={setPrefSocialCards} />
                   </div>
                 </div>
               )}
@@ -11889,7 +11776,7 @@ export default function SetupView({
 
               <div className="tab-content-grid-3col">
                 {/* Card 1: Dietary & Menu Preferences */}
-                <div className="settings-card-primary" onClick={() => setActiveSubPage('menu-preferences')}>
+                <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-basics-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
                   <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Utensils size={22} />
                   </div>
@@ -11908,7 +11795,7 @@ export default function SetupView({
                 </div>
 
                 {/* Card 2: GST & Tax Calculation */}
-                <div className="settings-card-primary" onClick={() => setActiveSubPage('menu-preferences')}>
+                <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-gst-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
                   <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <FileText size={22} />
                   </div>
@@ -11927,7 +11814,7 @@ export default function SetupView({
                 </div>
 
                 {/* Card 3: Currency & Display Theme */}
-                <div className="settings-card-primary" onClick={() => setActiveSubPage('menu-preferences')}>
+                <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-theme-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
                   <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Palette size={22} />
                   </div>
