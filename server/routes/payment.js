@@ -2580,24 +2580,47 @@ router.get('/reports/export-csv', authenticateToken, requireAdminRole, async (re
         return true;
       });
       const headers = [
-        'Transaction ID', 'Payment Date', 'Description', 'Plan', 'Payment Method',
-        'Amount (INR)', 'Payment Status', 'Refund Status', 'Related Invoice Number'
+        'Transaction ID', 'Payment Date', 'Time (IST)', 'Business / Venue', 'Description', 'Plan',
+        'Billing Cycle', 'Payment Method', 'Currency', 'Amount (INR)', 'Payment Status',
+        'Refund Status', 'Refund Amount (INR)', 'Related Invoice Number', 'Failure Reason'
       ];
-      const csvRows = filtered.map((p) => [
-        p.gateway_payment_id || `PAY-${p.id}`,
-        String(p.paid_at || p.created_at || '').slice(0, 10),
-        p.description || (p.payment_type === 'authorization' ? 'AutoPay Mandate Auth' : 'Subscription Payment'),
-        p.plan_name || p.plan_key || 'Subscription',
-        p.payment_method || 'Cashfree',
-        Number(p.amount ?? 0).toFixed(2),
-        p.status || '',
-        p.refund_status || 'NONE',
-        p.invoice_number || '-'
-      ].map(sanitizeCsvCell).join(','));
+      let successSum = 0;
+      let refundSum = 0;
+      const csvRows = filtered.map((p) => {
+        const dtObj = p.paid_at || p.created_at ? new Date(String(p.paid_at || p.created_at).replace(' ', 'T')) : null;
+        const validDt = dtObj && !isNaN(dtObj.getTime()) ? dtObj : null;
+        const dateStr = validDt ? validDt.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : '';
+        const timeStr = validDt ? validDt.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : '';
+        const amt = Number(p.amount ?? 0);
+        const refAmt = Number(p.refund_amount ?? 0);
+        if (String(p.status || '').toUpperCase() === 'SUCCESS') successSum = round2(successSum + amt);
+        if (String(p.refund_status || '').toUpperCase() === 'REFUNDED') refundSum = round2(refundSum + (refAmt || amt));
+        return [
+          p.gateway_payment_id || `PAY-${p.id}`,
+          dateStr,
+          timeStr,
+          p.restaurant_name || '',
+          p.description || (p.payment_type === 'authorization' ? 'AutoPay Mandate Auth' : 'Subscription Payment'),
+          p.plan_name || p.plan_key || 'Subscription',
+          p.billing_cycle || (String(p.payment_type || '').includes('yearly') ? 'yearly' : 'monthly'),
+          p.payment_method || 'Cashfree',
+          p.currency || 'INR',
+          amt.toFixed(2),
+          p.status || '',
+          p.refund_status || 'NONE',
+          refAmt.toFixed(2),
+          p.invoice_number || '-',
+          p.failure_reason || ''
+        ].map(sanitizeCsvCell).join(',');
+      });
+      const summaryRow = [
+        'TOTAL (SUCCESS / REFUNDED)', '', '', '', '', '', '', '', 'INR',
+        successSum.toFixed(2), '', '', refundSum.toFixed(2), '', ''
+      ].map(sanitizeCsvCell).join(',');
 
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="touchqr-payment-history-${new Date().toISOString().slice(0, 10)}.csv"`);
-      return res.send([headers.join(','), ...csvRows].join('\n'));
+      return res.send(`\uFEFF${[headers.join(','), ...csvRows, summaryRow].join('\n')}`);
     }
 
     const invRows = await query(
@@ -2617,29 +2640,63 @@ router.get('/reports/export-csv', authenticateToken, requireAdminRole, async (re
 
     const headers = [
       'Invoice Number', 'Date', 'Restaurant Name', 'Plan', 'Billing Period',
-      'Taxable Amount (INR)', 'GST Amount (INR)', 'Total Amount (INR)', 'Payment Status', 'Transaction ID'
+      'Taxable Amount (INR)', 'GST Amount (INR)', 'Total Amount (INR)', 'Payment Status', 'Transaction ID',
+      'Invoice Type', 'Customer GSTIN', 'Place of Supply', 'SAC Code', 'GST Rate (%)',
+      'CGST (INR)', 'SGST (INR)', 'IGST (INR)'
     ];
+    let sumTaxable = 0;
+    let sumGst = 0;
+    let sumTotal = 0;
+    let sumCgst = 0;
+    let sumSgst = 0;
+    let sumIgst = 0;
     const csvRows = filtered.map((inv) => {
       const pStart = String(inv.billing_period_start || inv.issued_at || '').slice(0, 10);
       const pEnd = String(inv.billing_period_end || '').slice(0, 10);
       const periodLabel = pEnd ? `${pStart} to ${pEnd}` : (inv.billing_cycle || 'monthly');
+      const taxable = Number(inv.taxable_amount || 0);
+      const gst = Number(inv.gst_amount || 0);
+      const total = Number(inv.total_amount || 0);
+      const cgst = Number(inv.cgst_amount || 0);
+      const sgst = Number(inv.sgst_amount || 0);
+      const igst = Number(inv.igst_amount || 0);
+      sumTaxable = round2(sumTaxable + taxable);
+      sumGst = round2(sumGst + gst);
+      sumTotal = round2(sumTotal + total);
+      sumCgst = round2(sumCgst + cgst);
+      sumSgst = round2(sumSgst + sgst);
+      sumIgst = round2(sumIgst + igst);
       return [
         inv.invoice_number,
         String(inv.issued_at || inv.created_at || '').slice(0, 10),
-        inv.customer_name || '',
+        inv.customer_legal_name || inv.customer_name || '',
         inv.plan_name || inv.plan_key || '',
         periodLabel,
-        Number(inv.taxable_amount || 0).toFixed(2),
-        Number(inv.gst_amount || 0).toFixed(2),
-        Number(inv.total_amount || 0).toFixed(2),
+        taxable.toFixed(2),
+        gst.toFixed(2),
+        total.toFixed(2),
         String(inv.refund_status || '').toUpperCase() === 'REFUNDED' ? 'REFUNDED' : (inv.payment_status || 'SUCCESS'),
-        inv.gateway_payment_id || ''
+        inv.gateway_payment_id || '',
+        inv.document_type === 'GST_TAX_INVOICE' ? 'GST Tax Invoice' : 'Normal Invoice',
+        inv.customer_gstin || '',
+        inv.place_of_supply || '',
+        inv.is_gst_applied ? (inv.sac_code || '998314') : '',
+        inv.is_gst_applied ? Number(inv.gst_rate || 0).toFixed(2) : '0.00',
+        cgst.toFixed(2),
+        sgst.toFixed(2),
+        igst.toFixed(2)
       ].map(sanitizeCsvCell).join(',');
     });
+    const summaryRow = [
+      'TOTAL', '', '', '', '',
+      sumTaxable.toFixed(2), sumGst.toFixed(2), sumTotal.toFixed(2), '', '',
+      '', '', '', '', '',
+      sumCgst.toFixed(2), sumSgst.toFixed(2), sumIgst.toFixed(2)
+    ].map(sanitizeCsvCell).join(',');
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="touchqr-invoices-${new Date().toISOString().slice(0, 10)}.csv"`);
-    return res.send([headers.join(','), ...csvRows].join('\n'));
+    return res.send(`\uFEFF${[headers.join(','), ...csvRows, summaryRow].join('\n')}`);
   } catch (err) {
     console.error('Export CSV error:', err);
     return res.status(500).json({ error: 'Failed to export CSV' });
