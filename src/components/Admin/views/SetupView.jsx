@@ -3410,57 +3410,10 @@ export default function SetupView({
                 </div>
               </div>
             )}
-
-            <div style={{
-              marginTop: '12px',
-              padding: '14px',
-              borderRadius: '12px',
-              background: '#F8FAFC',
-              border: '1px solid #E2E8F0',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px'
-            }}>
-              <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#0F172A' }}>
-                Social Media &amp; Website Links (Optional)
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px' }}>
-                <div>
-                  <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Instagram URL</label>
-                  <input
-                    type="text"
-                    value={settingsForm.instagram_url || ''}
-                    onChange={(e) => setSettingsForm({ ...settingsForm, instagram_url: e.target.value })}
-                    placeholder="https://instagram.com/yourpage"
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Facebook URL</label>
-                  <input
-                    type="text"
-                    value={settingsForm.facebook_url || ''}
-                    onChange={(e) => setSettingsForm({ ...settingsForm, facebook_url: e.target.value })}
-                    placeholder="https://facebook.com/yourpage"
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Website / YouTube URL</label>
-                  <input
-                    type="text"
-                    value={settingsForm.website_url || ''}
-                    onChange={(e) => setSettingsForm({ ...settingsForm, website_url: e.target.value })}
-                    placeholder="https://yourwebsite.com or YouTube link"
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
-                  />
-                </div>
-              </div>
-            </div>
           </div>
         </div>
 
-        {/* SECTION 3 — CONTACT & LOCATION */}
+        {/* SECTION 2 — CONTACT & LOCATION */}
         <div>
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
             Contact & Location
@@ -3483,7 +3436,7 @@ export default function SetupView({
               </label>
               <input
                 type="text"
-                placeholder="e.g. John Doe"
+                placeholder="e.g. Rajesh Kumar"
                 value={settingsForm.owner_name || ''}
                 onChange={(e) => setSettingsForm({ ...settingsForm, owner_name: e.target.value })}
                 style={{
@@ -3614,7 +3567,7 @@ export default function SetupView({
               </label>
               <textarea
                 rows={3}
-                placeholder="Hawai Adda Chowk, Near Katchari Gumti, Motihari, Bihar - 845401"
+                placeholder="e.g. Shop 12, Main Market Road, City, State - PIN"
                 value={settingsForm.address || ''}
                 onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })}
                 style={{
@@ -3687,7 +3640,7 @@ export default function SetupView({
           </div>
         </div>
 
-        {/* SECTION 4 — LEGAL COMPLIANCE (FSSAI) */}
+        {/* SECTION 3 — LEGAL COMPLIANCE (FSSAI) */}
         <div>
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
             Legal Compliance (FSSAI)
@@ -3735,7 +3688,7 @@ export default function SetupView({
           </div>
         </div>
 
-        {/* SECTION 5 — ONLINE PRESENCE */}
+        {/* SECTION 4 — ONLINE PRESENCE */}
         <div>
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
             Online Presence
@@ -3808,6 +3761,52 @@ export default function SetupView({
                 </div>
               ) : null;
             })()}
+            <div style={{
+              marginTop: '14px',
+              padding: '14px',
+              borderRadius: '12px',
+              background: '#F8FAFC',
+              border: '1px solid #E2E8F0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px'
+            }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#0F172A' }}>
+                Social Media &amp; Website Links (Optional)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px' }}>
+                <div>
+                  <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Instagram URL</label>
+                  <input
+                    type="text"
+                    value={settingsForm.instagram_url || ''}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, instagram_url: e.target.value })}
+                    placeholder="https://instagram.com/yourpage"
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Facebook URL</label>
+                  <input
+                    type="text"
+                    value={settingsForm.facebook_url || ''}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, facebook_url: e.target.value })}
+                    placeholder="https://facebook.com/yourpage"
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Website / YouTube URL</label>
+                  <input
+                    type="text"
+                    value={settingsForm.website_url || ''}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, website_url: e.target.value })}
+                    placeholder="https://yourwebsite.com or YouTube link"
+                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
