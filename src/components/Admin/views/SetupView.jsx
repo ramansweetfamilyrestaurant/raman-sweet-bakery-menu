@@ -1005,11 +1005,18 @@ export default function SetupView({
         social_share_cards: prefSocialCards,
         ...(isCinema ? { cinema_payment_mode: prefCinemaPaymentMode } : {})
       };
+      const rawGstinMenu = (settingsForm.gstin_number || settingsForm.gst_number || settingsForm.gstin || '').trim().toUpperCase();
+      const gstActiveFlag = Boolean(isGstRegistered || settingsForm.gst_enabled === 1 || settingsForm.gst_enabled === true || settingsForm.gst_enabled === '1');
       const updatedPatch = {
         food_type: prefFoodType,
         resto_type: prefFoodType === 'pure_veg' ? 'pure_veg' : prefFoodType === 'non_veg' ? 'non_veg' : 'veg_nonveg',
         service_model: prefServiceModel,
         currency_symbol: resolvedSymbol,
+        theme_color: settingsForm.theme_color || settingsForm.theme,
+        is_gst_registered: gstActiveFlag,
+        gst_enabled: gstActiveFlag ? 1 : 0,
+        gstin_number: gstActiveFlag ? rawGstinMenu : '',
+        gst_number: gstActiveFlag ? rawGstinMenu : '',
         ...(isCinema ? { cinema_payment_mode: prefCinemaPaymentMode } : {}),
         ...prefPayload,
         menu_preferences: prefPayload,
@@ -2866,16 +2873,12 @@ export default function SetupView({
           }
         }
 
-        const rawGstin = (settingsForm.gstin_number || settingsForm.gst_number || settingsForm.gstin || '').trim().toUpperCase();
         const nextDomain = (settingsForm.custom_domain || '').trim();
         const prevDomain = (restaurantInfo?.custom_domain || '').trim();
         const profilePatch = {
           name: settingsForm.name,
           tagline: settingsForm.tagline,
           logo: settingsForm.logo,
-          theme_color: settingsForm.theme_color || settingsForm.theme,
-          food_type: settingsForm.food_type,
-          resto_type: settingsForm.resto_type,
           owner_name: settingsForm.owner_name,
           phone: settingsForm.phone,
           owner_email: settingsForm.owner_email,
@@ -2890,11 +2893,6 @@ export default function SetupView({
           instagram_url: settingsForm.instagram_url || '',
           facebook_url: settingsForm.facebook_url || '',
           website_url: settingsForm.website_url || '',
-          cuisines: settingsForm.cuisines,
-          is_gst_registered: isGstRegistered,
-          gst_enabled: isGstRegistered ? 1 : 0,
-          gstin_number: isGstRegistered ? rawGstin : '',
-          gst_number: isGstRegistered ? rawGstin : '',
           ...((isCustomDomainPlanAllowed || nextDomain !== prevDomain) ? { custom_domain: nextDomain } : {}),
           ...(isHotel ? {
             total_rooms: settingsForm.total_rooms !== undefined && settingsForm.total_rooms !== '' ? Math.max(0, parseInt(settingsForm.total_rooms, 10) || 0) : 0,
@@ -3462,109 +3460,6 @@ export default function SetupView({
           </div>
         </div>
 
-        {/* SECTION 2 — FOOD DETAILS */}
-        <div>
-          <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
-            Food Details
-          </div>
-          <div style={{
-            background: '#FFFFFF',
-            borderRadius: '16px',
-            border: '1px solid #EAE5DF',
-            padding: '16px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '14px',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-            boxSizing: 'border-box'
-          }}>
-            {/* Food Type Segmented Cards */}
-            <div>
-              <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '8px' }}>
-                Food Type <span style={{ color: '#EF4444' }}>*</span>
-              </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(105px, 1fr))', gap: '8px' }}>
-                {[
-                  { id: 'pure_veg', label: 'Vegetarian', icon: '🟢', sub: 'Pure Veg' },
-                  { id: 'veg_nonveg', label: 'Both', icon: '🥗', sub: 'Veg & Non-Veg' },
-                  { id: 'non_veg', label: 'Non-Veg', icon: '🔴', sub: 'Non-Vegetarian' }
-                ].map(item => {
-                  const isSelected = currentFoodType === item.id || (item.id === 'veg_nonveg' && currentFoodType === 'mixed');
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => {
-                        setSettingsForm({
-                          ...settingsForm,
-                          food_type: item.id,
-                          resto_type: item.id === 'pure_veg' ? 'pure_veg' : item.id === 'veg_nonveg' ? 'veg_nonveg' : 'pure_veg'
-                        });
-                      }}
-                      style={{
-                        padding: '12px 8px',
-                        borderRadius: '12px',
-                        border: isSelected ? '2px solid #064E3B' : '1px solid #E2E8F0',
-                        background: isSelected ? '#ECFDF5' : '#FAFAF9',
-                        textAlign: 'center',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                        boxSizing: 'border-box'
-                      }}
-                    >
-                      <div style={{ fontSize: '1.2rem', marginBottom: '4px' }}>{item.icon}</div>
-                      <strong style={{ fontSize: '0.78rem', color: isSelected ? '#064E3B' : '#0F172A', display: 'block', fontWeight: 800 }}>
-                        {item.label}
-                      </strong>
-                      <span style={{ fontSize: '0.64rem', color: '#64748B' }}>{item.sub}</span>
-                    </div>
-                  );
-                })}
-              </div>
-              <div style={{ marginTop: '8px', fontSize: '0.68rem', color: '#64748B', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#059669', flexShrink: 0 }} />
-                <span>Master Dietary Control: Automatically syncs across Customer QR Menu, Counter POS, and Dish management.</span>
-              </div>
-            </div>
-
-            {/* Cuisine / Specialization Multi-select Chips */}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155' }}>
-                  Cuisine / Specialization <span style={{ color: '#94A3B8', fontWeight: 500 }}>(Optional)</span>
-                </label>
-                <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                  {currentCuisines.length} selected
-                </span>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
-                {availableCuisines.map(cuisine => {
-                  const isChecked = currentCuisines.includes(cuisine);
-                  return (
-                    <button
-                      key={cuisine}
-                      type="button"
-                      onClick={() => toggleCuisine(cuisine)}
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '20px',
-                        border: isChecked ? '1px solid #064E3B' : '1px solid #E2E8F0',
-                        background: isChecked ? '#064E3B' : '#F8FAFC',
-                        color: isChecked ? '#FFFFFF' : '#334155',
-                        fontSize: '0.76rem',
-                        fontWeight: isChecked ? 800 : 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      {isChecked ? `✓ ${cuisine}` : `+ ${cuisine}`}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* SECTION 3 — CONTACT & LOCATION */}
         <div>
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
@@ -3792,10 +3687,10 @@ export default function SetupView({
           </div>
         </div>
 
-        {/* SECTION 4 — TAX & LEGAL */}
+        {/* SECTION 4 — LEGAL COMPLIANCE (FSSAI) */}
         <div>
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
-            Tax & Legal
+            Legal Compliance (FSSAI)
           </div>
           <div style={{
             background: '#FFFFFF',
@@ -3808,95 +3703,6 @@ export default function SetupView({
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             boxSizing: 'border-box'
           }}>
-            {/* GST Registered Toggle Row */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div>
-                <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>
-                  GST Registered Business?
-                </strong>
-                <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
-                  {(resolvedCaps?.gst_invoice_enabled === false || settingsForm.gst_invoice_enabled === 0 || settingsForm.gst_invoice_enabled === false)
-                    ? 'GST tax invoicing is locked on your current SaaS plan'
-                    : 'Enable if your business has an active GSTIN'}
-                </span>
-              </div>
-              <ToggleSwitch
-                checked={isGstActive}
-                disabled={resolvedCaps?.gst_invoice_enabled === false || settingsForm.gst_invoice_enabled === 0 || settingsForm.gst_invoice_enabled === false}
-                onChange={(val) => {
-                  setIsGstRegistered(val);
-                  if (!val) {
-                    setSettingsForm({
-                      ...settingsForm,
-                      gst_number: '',
-                      gstin_number: '',
-                      is_gst_registered: false,
-                      gst_enabled: 0
-                    });
-                  } else {
-                    setSettingsForm({
-                      ...settingsForm,
-                      is_gst_registered: true,
-                      gst_enabled: 1
-                    });
-                  }
-                }}
-              />
-            </div>
-
-            {/* Conditional GSTIN Field */}
-            {isGstActive && (
-              <div style={{
-                background: '#F8FAFC',
-                borderRadius: '12px',
-                border: '1px solid #E2E8F0',
-                padding: '12px 14px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155' }}>
-                    GST Number (GSTIN)
-                  </label>
-                  {isGstValid ? (
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '2px 8px', borderRadius: '6px' }}>
-                      🛡️ GSTIN Verified
-                    </span>
-                  ) : (
-                    <span style={{ fontSize: '0.68rem', color: '#94A3B8' }}>
-                      15 characters required
-                    </span>
-                  )}
-                </div>
-                <input
-                  type="text"
-                  maxLength={15}
-                  placeholder="10AAAAA0000A1Z5"
-                  value={settingsForm.gstin_number || settingsForm.gst_number || settingsForm.gstin || ''}
-                  onChange={(e) => {
-                    const val = e.target.value.toUpperCase();
-                    setSettingsForm({
-                      ...settingsForm,
-                      gst_number: val,
-                      gstin_number: val
-                    });
-                  }}
-                  style={{
-                    width: '100%',
-                    height: '46px',
-                    padding: '0 12px',
-                    borderRadius: '10px',
-                    border: isGstValid ? '1px solid #10B981' : '1px solid #CBD5E1',
-                    background: '#FFFFFF',
-                    fontSize: '0.86rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.04em',
-                    color: '#0F172A',
-                    boxSizing: 'border-box',
-                    textTransform: 'uppercase'
-                  }}
-                />
-              </div>
-            )}
-
             {/* FSSAI License Number */}
             <div>
               <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '6px' }}>
@@ -4002,27 +3808,6 @@ export default function SetupView({
                 </div>
               ) : null;
             })()}
-          </div>
-        </div>
-
-        {/* SECTION 6 — MENU APPEARANCE */}
-        <div>
-          <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
-            Menu Appearance
-          </div>
-          <div style={{
-            background: '#FFFFFF',
-            borderRadius: '16px',
-            border: '1px solid #EAE5DF',
-            padding: '16px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '14px',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-            boxSizing: 'border-box'
-          }}>
-            {/* Theme Row & Preview */}
-            {renderThemeBrandingContent()}
           </div>
         </div>
 
@@ -4422,6 +4207,8 @@ export default function SetupView({
   };
 
   const renderMenuPreferencesFullPage = () => {
+    const isGstActive = Boolean(isGstRegistered || settingsForm.gst_number || settingsForm.gstin || settingsForm.gstin_number || settingsForm.gst_enabled === 1 || settingsForm.gst_enabled === true || settingsForm.gst_enabled === '1');
+    const isGstValid = Boolean((settingsForm.gstin_number || settingsForm.gst_number || settingsForm.gstin || '').trim().length >= 15);
     // Check if there are unsaved changes
     const hasPrefChanges =
       prefFoodType !== (settingsForm.food_type || 'pure_veg') ||
@@ -4449,6 +4236,8 @@ export default function SetupView({
       prefSeoRichSnippets !== (settingsForm.seo_rich_snippets ?? true) ||
       prefSocialCards !== (settingsForm.social_share_cards ?? true) ||
       (isCinema && prefCinemaPaymentMode !== (settingsForm.cinema_payment_mode || settingsForm.menu_preferences?.cinema_payment_mode || 'prepaid_only')) ||
+      Boolean(isGstActive) !== Boolean(restaurantInfo?.is_gst_registered || restaurantInfo?.gst_enabled === 1 || restaurantInfo?.gst_enabled === true || restaurantInfo?.gst_enabled === '1' || restaurantInfo?.gst_number || restaurantInfo?.gstin_number) ||
+      String(settingsForm.gstin_number || settingsForm.gst_number || settingsForm.gstin || '').trim().toUpperCase() !== String(restaurantInfo?.gstin_number || restaurantInfo?.gst_number || restaurantInfo?.gstin || '').trim().toUpperCase() ||
       JSON.stringify(prefFiltersVisibility) !== JSON.stringify({ ...defaultFiltersVis, ...(settingsForm.filters_visibility || {}) });
 
     const handleDiscardMenuPreferences = () => {
@@ -4478,6 +4267,10 @@ export default function SetupView({
       setPrefSocialCards(settingsForm.social_share_cards ?? true);
       setPrefCinemaPaymentMode(settingsForm.cinema_payment_mode || settingsForm.menu_preferences?.cinema_payment_mode || 'prepaid_only');
       setPrefFiltersVisibility({ ...defaultFiltersVis, ...(settingsForm.filters_visibility || {}) });
+      const origGst = Boolean(restaurantInfo?.is_gst_registered || restaurantInfo?.gst_enabled === 1 || restaurantInfo?.gst_enabled === true || restaurantInfo?.gst_enabled === '1' || restaurantInfo?.gst_number || restaurantInfo?.gstin_number);
+      const origGstin = restaurantInfo?.gstin_number || restaurantInfo?.gst_number || restaurantInfo?.gstin || '';
+      setIsGstRegistered(origGst);
+      setSettingsForm(prev => ({ ...(prev || {}), is_gst_registered: origGst, gst_enabled: origGst ? 1 : 0, gst_number: origGstin, gstin_number: origGstin }));
     };
 
     const toggleAccordion = (section) => {
@@ -4574,42 +4367,7 @@ export default function SetupView({
             overflow: 'hidden',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
           }}>
-            {/* Row 1: Business Category (Verified & Locked) */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '13px 16px',
-                borderBottom: '1px solid #F1F5F9',
-                cursor: 'not-allowed',
-                minHeight: '52px',
-                boxSizing: 'border-box',
-                background: '#F8FAFC'
-              }}
-              title="Business category is locked to your SaaS plan. To change industry, please contact SuperAdmin."
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', border: '1px solid #A7F3D0', color: '#065F46', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-                  {BUSINESS_TYPE_METADATA[settingsForm.business_type || restaurantInfo?.business_type]?.icon || '🏢'}
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A' }}>Business Category</strong>
-                    <span style={{ fontSize: '0.62rem', fontWeight: 700, color: '#065F46', background: '#D1FAE5', padding: '1px 6px', borderRadius: '4px' }}>🔒 Verified</span>
-                  </div>
-                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Managed centrally by SuperAdmin</span>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A' }}>
-                  {BUSINESS_TYPE_METADATA[settingsForm.business_type || restaurantInfo?.business_type]?.label?.replace(/\s*\(.*\)/, '') || 'Business Outlet'}
-                </span>
-                <Lock size={14} color="#94A3B8" />
-              </div>
-            </div>
-
-            {/* Row 2: Food Type */}
+            {/* Row 1: Food Type */}
             <div
               onClick={() => setActivePrefModal('food_type')}
               style={{
@@ -4756,6 +4514,131 @@ export default function SetupView({
                 <ChevronRight size={15} color="#94A3B8" />
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* SECTION 1.5 — CUSTOMER BILL GST & TAX */}
+        <div>
+          <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
+            Customer Bill GST & Tax
+          </div>
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: '16px',
+            border: '1px solid #EAE5DF',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+            boxSizing: 'border-box'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>
+                  GST Registered Business?
+                </strong>
+                <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
+                  {(resolvedCaps?.gst_invoice_enabled === false || settingsForm.gst_invoice_enabled === 0 || settingsForm.gst_invoice_enabled === false)
+                    ? 'GST tax invoicing is locked on your current SaaS plan'
+                    : 'Enable if your outlet charges GST on customer bills'}
+                </span>
+              </div>
+              <ToggleSwitch
+                checked={isGstActive}
+                disabled={resolvedCaps?.gst_invoice_enabled === false || settingsForm.gst_invoice_enabled === 0 || settingsForm.gst_invoice_enabled === false}
+                onChange={(val) => {
+                  setIsGstRegistered(val);
+                  if (!val) {
+                    setSettingsForm({
+                      ...settingsForm,
+                      gst_number: '',
+                      gstin_number: '',
+                      is_gst_registered: false,
+                      gst_enabled: 0
+                    });
+                  } else {
+                    setSettingsForm({
+                      ...settingsForm,
+                      is_gst_registered: true,
+                      gst_enabled: 1
+                    });
+                  }
+                }}
+              />
+            </div>
+
+            {isGstActive && (
+              <div style={{
+                background: '#F8FAFC',
+                borderRadius: '12px',
+                border: '1px solid #E2E8F0',
+                padding: '12px 14px'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155' }}>
+                    Outlet GST Number (GSTIN)
+                  </label>
+                  {isGstValid ? (
+                    <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '2px 8px', borderRadius: '6px' }}>
+                      🛡️ GSTIN Verified
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: '0.68rem', color: '#94A3B8' }}>
+                      15 characters required
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  maxLength={15}
+                  placeholder="10AAAAA0000A1Z5"
+                  value={settingsForm.gstin_number || settingsForm.gst_number || settingsForm.gstin || ''}
+                  onChange={(e) => {
+                    const val = e.target.value.toUpperCase();
+                    setSettingsForm({
+                      ...settingsForm,
+                      gst_number: val,
+                      gstin_number: val
+                    });
+                  }}
+                  style={{
+                    width: '100%',
+                    height: '44px',
+                    padding: '0 12px',
+                    borderRadius: '10px',
+                    border: isGstValid ? '1px solid #10B981' : '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    fontSize: '0.86rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.04em',
+                    color: '#0F172A',
+                    boxSizing: 'border-box',
+                    textTransform: 'uppercase'
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* SECTION 1.6 — MENU APPEARANCE & THEME */}
+        <div>
+          <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
+            Menu Appearance & Theme
+          </div>
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: '16px',
+            border: '1px solid #EAE5DF',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+            boxSizing: 'border-box'
+          }}>
+            {renderThemeBrandingContent()}
           </div>
         </div>
 
@@ -9295,45 +9178,6 @@ export default function SetupView({
                 </div>
               </div>
             </div>
-
-            {/* SECTION 7 — DANGER ZONE */}
-            <div style={{
-              background: '#FFF5F5',
-              borderRadius: '16px',
-              border: '1px solid #FECACA',
-              padding: '18px 20px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '12px'
-            }}>
-              <div>
-                <strong style={{ fontSize: '0.88rem', color: '#DC2626', fontWeight: 900, display: 'block' }}>
-                  Danger Zone
-                </strong>
-                <span style={{ fontSize: '0.72rem', color: '#991B1B' }}>
-                  Terminate all active sessions except your current browser session.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSecurityModal('signout_all')}
-                style={{
-                  height: '36px',
-                  padding: '0 14px',
-                  borderRadius: '10px',
-                  border: '1px solid #FCA5A5',
-                  background: '#FFFFFF',
-                  color: '#DC2626',
-                  fontSize: '0.78rem',
-                  fontWeight: 800,
-                  cursor: 'pointer'
-                }}
-              >
-                Sign out all other devices
-              </button>
-            </div>
           </div>
 
           {/* RIGHT COLUMN */}
@@ -9524,6 +9368,45 @@ export default function SetupView({
                   <span style={{ fontSize: '0.68rem', color: isKdsConfigured ? '#059669' : '#D97706', fontWeight: 700 }}>{isKdsConfigured ? 'Protected' : 'Unset'}</span>
                 </div>
               </div>
+            </div>
+
+            {/* SECTION 7 — DANGER ZONE (At bottom) */}
+            <div style={{
+              background: '#FFF5F5',
+              borderRadius: '16px',
+              border: '1px solid #FECACA',
+              padding: '18px 20px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px'
+            }}>
+              <div>
+                <strong style={{ fontSize: '0.88rem', color: '#DC2626', fontWeight: 900, display: 'block' }}>
+                  Danger Zone
+                </strong>
+                <span style={{ fontSize: '0.72rem', color: '#991B1B' }}>
+                  Terminate all active sessions except your current browser session.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSecurityModal('signout_all')}
+                style={{
+                  height: '36px',
+                  padding: '0 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #FCA5A5',
+                  background: '#FFFFFF',
+                  color: '#DC2626',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                Sign out all other devices
+              </button>
             </div>
           </div>
         </div>
