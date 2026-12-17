@@ -333,11 +333,23 @@ export default function CustomersView({
           }
         }
         @media (max-width: 768px) {
-          .guest-timeframe-select,
+          .guest-timeframe-select {
+            font-size: 0.80rem !important;
+            min-height: 36px !important;
+            height: 36px !important;
+          }
           .guest-search-input {
-            font-size: 16px !important;
+            font-size: 15px !important;
             min-height: 40px !important;
             height: 40px !important;
+          }
+          .guest-filter-chips {
+            flex-wrap: wrap !important;
+            overflow-x: visible !important;
+          }
+          .guest-header-actions {
+            width: 100%;
+            justify-content: space-between !important;
           }
           .guest-kpi-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -410,7 +422,7 @@ export default function CustomersView({
         </div>
 
         {/* Right Side: Data Retention Indicator + Refresh */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        <div className="guest-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{
             background: '#FAF8F5',
             border: '1px solid #EAE5DF',
@@ -647,7 +659,7 @@ export default function CustomersView({
           gap: '10px'
         }}>
           {/* Filter Categories Chips */}
-          <div style={{
+          <div className="guest-filter-chips" style={{
             display: 'flex',
             alignItems: 'center',
             gap: '6px',
