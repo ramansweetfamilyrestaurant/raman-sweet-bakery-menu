@@ -5727,101 +5727,47 @@ export default function SetupView({
                 </div>
               )}
 
-              {/* 2. SELECT MAIN PRINTER STRUCTURED SETTINGS */}
+              {/* 2. PAPER WIDTH (Printer & connection auto-detected) */}
               <div style={{
                 background: '#FAF8F5',
                 borderRadius: '14px',
                 border: '1px solid #EAE5DF',
-                padding: '16px',
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: '14px'
+                padding: '14px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px'
               }}>
-                {/* Field 1: Main Printer */}
                 <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '6px', letterSpacing: '0.03em' }}>
-                    MAIN PRINTER
+                  <label htmlFor="setup-paper-width" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '2px' }}>
+                    Thermal Paper Roll Width
                   </label>
-                  <select
-                    value={deviceMainPrinter}
-                    onChange={(e) => setDeviceMainPrinter(e.target.value)}
-                    style={{
-                      width: '100%',
-                      height: '42px',
-                      borderRadius: '10px',
-                      border: '1px solid #CBD5E1',
-                      background: '#FFFFFF',
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
-                      color: '#0F172A',
-                      padding: '0 10px',
-                      boxSizing: 'border-box'
-                    }}
-                  >
-                    <option value="Default System Thermal Printer">Main Receipt Printer (KOT & Billing)</option>
-                    <option value="EPSON TM-T88VI">EPSON TM-T88VI (Kitchen/POS)</option>
-                    <option value="POS-80 Series Thermal">POS-80 Series Thermal (USB/LAN)</option>
-                    <option value="Sunmi / Android Built-in POS">Sunmi / Android Built-in POS</option>
-                  </select>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
+                    Printer &amp; connection are detected automatically (OS Print on Desktop, RawBT on Android).
+                  </span>
                 </div>
-
-                {/* Field 2: Paper Width */}
-                <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '6px', letterSpacing: '0.03em' }}>
-                    PAPER WIDTH
-                  </label>
-                  <select
-                    value={devicePaperWidth}
-                    onChange={(e) => setDevicePaperWidth(e.target.value)}
-                    style={{
-                      width: '100%',
-                      height: '42px',
-                      borderRadius: '10px',
-                      border: '1px solid #CBD5E1',
-                      background: '#FFFFFF',
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
-                      color: '#0F172A',
-                      padding: '0 10px',
-                      boxSizing: 'border-box'
-                    }}
-                  >
-                    <option value="80mm">80mm (Standard 3-inch)</option>
-                    <option value="58mm">58mm (Compact 2-inch)</option>
-                  </select>
-                </div>
-
-                {/* Field 3: Connection */}
-                <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '6px', letterSpacing: '0.03em' }}>
-                    CONNECTION
-                  </label>
-                  <select
-                    value={deviceConnectionType}
-                    onChange={(e) => setDeviceConnectionType(e.target.value)}
-                    style={{
-                      width: '100%',
-                      height: '42px',
-                      borderRadius: '10px',
-                      border: '1px solid #CBD5E1',
-                      background: '#FFFFFF',
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
-                      color: '#0F172A',
-                      padding: '0 10px',
-                      boxSizing: 'border-box'
-                    }}
-                  >
-                    <option value="browser_dialog">Default OS / Browser</option>
-                    <option value="rawbt" disabled={!isBluetoothAllowed}>
-                      Android RawBT Direct App{!isBluetoothAllowed ? ' (Locked by Plan)' : ''}
-                    </option>
-                    <option value="direct_esc">USB / LAN Direct ESC/POS</option>
-                    <option value="bluetooth" disabled={!isBluetoothAllowed}>
-                      Bluetooth Thermal Printer{!isBluetoothAllowed ? ' (Locked by Plan)' : ''}
-                    </option>
-                  </select>
-                </div>
+                <select
+                  id="setup-paper-width"
+                  value={devicePaperWidth}
+                  onChange={(e) => setDevicePaperWidth(e.target.value)}
+                  style={{
+                    minWidth: '210px',
+                    flex: '0 1 240px',
+                    height: '42px',
+                    borderRadius: '10px',
+                    border: '1px solid #CBD5E1',
+                    background: '#FFFFFF',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    color: '#0F172A',
+                    padding: '0 12px',
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  <option value="80mm">80mm (Standard 3-inch)</option>
+                  <option value="58mm">58mm (Compact 2-inch)</option>
+                </select>
               </div>
 
               {/* 3. TWO COMPACT PREFERENCE TOGGLE ROWS */}
