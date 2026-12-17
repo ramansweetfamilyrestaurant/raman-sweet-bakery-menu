@@ -2218,7 +2218,7 @@ export default function BillingView({
               </div>
               <div style={{ minWidth: 0 }}>
                 <strong>Issuer:</strong>
-                <div>TouchQR (Raman Kumar)</div>
+                <div>TouchQR</div>
                 <div>Date: {parseSafeDate(selectedInvoice.paid_at || selectedInvoice.created_at)?.toLocaleDateString('en-IN') || 'Recent'}</div>
                 <div>Status: <span style={{ color: '#059669', fontWeight: 800 }}>PAID</span></div>
               </div>
