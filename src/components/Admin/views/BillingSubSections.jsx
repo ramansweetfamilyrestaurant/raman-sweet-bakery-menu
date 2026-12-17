@@ -394,7 +394,7 @@ export function BillingDetailsSection({ initialDetails, onSave }) {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
           <div>
             <label style={labelStyle}>Contact Email *</label>
-            <input type="email" required value={form.billing_email} onChange={(e) => setForm({ ...form, billing_email: e.target.value })} style={inputStyle} />
+            <input type="email" required placeholder="e.g. billing@restaurant.com" value={form.billing_email} onChange={(e) => setForm({ ...form, billing_email: e.target.value })} style={inputStyle} />
           </div>
           <div>
             <label style={labelStyle}>Contact Phone *</label>

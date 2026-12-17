@@ -2322,7 +2322,7 @@ router.get('/history', authenticateToken, requireAdminRole, async (req, res) => 
       billing_details: {
         business_legal_name: r.billing_legal_name || r.name || '',
         restaurant_name: r.name || '',
-        billing_address: r.billing_address || r.address || '',
+        billing_address: dedupeAddressParts(r.billing_address || r.address || ''),
         billing_state: r.billing_state || r.state || '',
         billing_state_code: resolveStateCode(r.billing_state || r.state || '', r.billing_state_code || ''),
         billing_pincode: r.billing_pincode || r.pincode || '',
@@ -2390,6 +2390,20 @@ router.get('/invoices/:id', authenticateToken, requireAdminRole, async (req, res
   }
 });
 
+function dedupeAddressParts(rawAddress) {
+  const parts = String(rawAddress || '').split(',').map(s => s.trim()).filter(Boolean);
+  const seen = new Set();
+  const out = [];
+  for (const p of parts) {
+    const k = p.toLowerCase();
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(p);
+    }
+  }
+  return out.join(', ');
+}
+
 router.get('/billing-details', authenticateToken, requireAdminRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
@@ -2408,7 +2422,7 @@ router.get('/billing-details', authenticateToken, requireAdminRole, async (req, 
       billing_details: {
         business_legal_name: r.billing_legal_name || r.name || '',
         restaurant_name: r.name || '',
-        billing_address: r.billing_address || r.address || '',
+        billing_address: dedupeAddressParts(r.billing_address || r.address || ''),
         billing_state: r.billing_state || r.state || '',
         billing_state_code: resolveStateCode(r.billing_state || r.state || '', r.billing_state_code || ''),
         billing_pincode: r.billing_pincode || r.pincode || '',
