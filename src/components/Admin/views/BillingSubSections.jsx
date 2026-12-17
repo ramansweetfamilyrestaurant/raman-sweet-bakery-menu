@@ -90,7 +90,7 @@ export function PaymentHistorySection({
       </div>
 
       {/* Filters Bar */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginBottom: '16px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', marginBottom: '16px' }}>
         <div style={{ position: 'relative' }}>
           <Search size={15} color="#64748B" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)' }} />
           <input
@@ -112,20 +112,6 @@ export function PaymentHistorySection({
           <option value="failed">Failed</option>
           <option value="refunded">Refunded</option>
         </select>
-        <input
-          type="date"
-          aria-label="From date"
-          value={filters.from}
-          onChange={(e) => onFilterChange({ ...filters, from: e.target.value })}
-          style={inputStyle}
-        />
-        <input
-          type="date"
-          aria-label="To date"
-          value={filters.to}
-          onChange={(e) => onFilterChange({ ...filters, to: e.target.value })}
-          style={inputStyle}
-        />
       </div>
 
       {payments.length === 0 ? (

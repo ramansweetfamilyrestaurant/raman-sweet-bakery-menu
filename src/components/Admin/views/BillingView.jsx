@@ -96,8 +96,7 @@ export default function BillingView({
   const [billingSummary, setBillingSummary] = useState(null);
   const [supplierGstConfig, setSupplierGstConfig] = useState(null);
   const [paymentPagination, setPaymentPagination] = useState({ page: 1, limit: 10, total: 0, total_pages: 1 });
-  const [historyFilters, setHistoryFilters] = useState({ search: '', status: 'all', from: '', to: '', page: 1 });
-  const [reportFilters, setReportFilters] = useState({ from: '', to: '', status: 'all' });
+  const [historyFilters, setHistoryFilters] = useState({ search: '', status: 'all', page: 1 });
   const [exportingReport, setExportingReport] = useState(false);
   const [plansCatalog, setPlansCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -210,19 +209,10 @@ export default function BillingView({
 
   const handleExportCsvReport = useCallback(async (mode = 'invoices') => {
     if (!token) return;
-    if (reportFilters.from && reportFilters.to && reportFilters.from > reportFilters.to) {
-      setErrorMsg('From Date cannot be after To Date.');
-      return;
-    }
     setExportingReport(true);
     setErrorMsg('');
     try {
-      const csvText = await downloadBillingCsv(token, {
-        mode,
-        from: reportFilters.from,
-        to: reportFilters.to,
-        status: reportFilters.status
-      });
+      const csvText = await downloadBillingCsv(token, { mode });
       const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -235,28 +225,17 @@ export default function BillingView({
     } finally {
       setExportingReport(false);
     }
-  }, [token, reportFilters]);
+  }, [token]);
 
   const handleDownloadMonthlyPdfReport = useCallback(async () => {
     if (!token) return;
-    if (reportFilters.from && reportFilters.to && reportFilters.from > reportFilters.to) {
-      setErrorMsg('From Date cannot be after To Date.');
-      return;
-    }
     setExportingReport(true);
     setErrorMsg('');
     try {
-      const rep = await fetchMonthlyBillingReport(token, {
-        from: reportFilters.from,
-        to: reportFilters.to,
-        status: reportFilters.status
-      });
+      const rep = await fetchMonthlyBillingReport(token, {});
       printMonthlyBillingReport({
         reportData: rep,
         billingDetails,
-        fromDate: reportFilters.from,
-        toDate: reportFilters.to,
-        statusFilter: reportFilters.status,
         sym: getCurrencySymbol(settingsForm?.currency_symbol !== undefined ? settingsForm.currency_symbol : (restaurantInfo?.currency_symbol || currencySymbol)),
         onPopupBlocked: () => setErrorMsg('Popup blocked by browser. Please allow popups for this site to print the report.')
       });
@@ -265,7 +244,7 @@ export default function BillingView({
     } finally {
       setExportingReport(false);
     }
-  }, [token, reportFilters, billingDetails, settingsForm, restaurantInfo, currencySymbol]);
+  }, [token, billingDetails, settingsForm, restaurantInfo, currencySymbol]);
 
   // Current Active Plan Details from Server
   const currentPlanTier = (
