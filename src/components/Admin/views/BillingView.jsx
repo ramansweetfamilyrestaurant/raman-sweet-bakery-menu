@@ -48,7 +48,6 @@ import {
 import { printBillingDocument, printMonthlyBillingReport } from '../../../utils/billingDocumentPrinter';
 import {
   PaymentHistorySection,
-  PaymentMethodsSection,
   BillingDetailsSection,
   BillingReportsSection
 } from './BillingSubSections';
@@ -2333,7 +2332,7 @@ export default function BillingView({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setSelectedInvoice(item)}
+                          onClick={() => openDocumentPreview(item, 'PAYMENT_RECEIPT')}
                           style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #064E3B', background: '#FFFFFF', color: '#064E3B', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                         >
                           <Printer size={13} />
