@@ -9,7 +9,13 @@ function pdfEsc(str) {
 
 function fmtDate(d) {
   if (!d) return '-';
-  const dt = new Date(String(d).replace(' ', 'T'));
+  let dt;
+  if (d instanceof Date) {
+    dt = d;
+  } else {
+    const s = String(d).trim();
+    dt = new Date(s.includes('T') || /^\w{3}\s/.test(s) ? s : s.replace(' ', 'T'));
+  }
   if (isNaN(dt.getTime())) return String(d).slice(0, 10);
   return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
@@ -53,16 +59,29 @@ export function generateInvoicePdfBuffer(inv, kind = 'invoice') {
     cmds.push(`${width} w ${rgb[0]} ${rgb[1]} ${rgb[2]} RG ${x1} ${y1} m ${x2} ${y2} l S`);
   };
 
-  // Top Header Bar
-  rect(40, 745, 515, 62, [0.024, 0.306, 0.231]); // #064E3B
-  text(56, 782, 'TouchQR', 20, true, [1, 1, 1]);
-  text(56, 764, `${inv.supplier_legal_name || 'TouchQR'} | Smart QR Ordering & Operations Platform`, 9, false, [0.82, 0.98, 0.9]);
-  text(56, 752, 'touchqr.in  |  support@touchqr.in', 8.5, false, [0.82, 0.98, 0.9]);
+  // Top Clean White Header (matches TouchQR A4 HTML template)
+  text(40, 792, 'Touch', 22, true, [0.039, 0.478, 0.133]); // #0A7A22
+  text(104, 792, 'QR', 22, true, [0.851, 0.467, 0.024]);   // #D97706
+  const subBrand = inv.supplier_legal_name && inv.supplier_legal_name !== 'TouchQR'
+    ? `${inv.supplier_legal_name} | Smart QR Ordering & Operations Platform`
+    : 'Smart QR Ordering & Operations Platform';
+  text(40, 776, subBrand, 9, false, [0.39, 0.45, 0.55]);
+  text(40, 764, 'touchqr.in  |  support@touchqr.in', 8.5, false, [0.39, 0.45, 0.55]);
+  if (isGst && inv.supplier_gstin) {
+    text(40, 752, `GSTIN: ${inv.supplier_gstin}`, 8.5, true, [0.06, 0.09, 0.16]);
+  }
 
-  text(390, 782, title, 15, true, [1, 1, 1]);
-  text(390, 764, code, 10, true, [0.98, 0.75, 0.14]);
   const statusStr = String(inv.refund_status || '').toUpperCase() === 'REFUNDED' ? 'REFUNDED' : 'PAID';
-  text(390, 752, `Status: ${statusStr}`, 8.5, true, [0.82, 0.98, 0.9]);
+  const badgeW = statusStr === 'REFUNDED' ? 68 : 48;
+  const badgeX = 555 - badgeW;
+  rect(badgeX, 804, badgeW, 16, statusStr === 'REFUNDED' ? [0.996, 0.949, 0.949] : [0.925, 0.992, 0.961]);
+  text(badgeX + 10, 809, statusStr, 8.5, true, statusStr === 'REFUNDED' ? [0.86, 0.15, 0.15] : [0.02, 0.588, 0.412]);
+
+  const titleX = title === 'PAYMENT RECEIPT' ? 405 : (title === 'TAX INVOICE' ? 445 : 478);
+  text(titleX, 783, title, 16, true, [0.059, 0.09, 0.165]); // #0F172A
+  const codeX = Math.max(380, 555 - (String(code).length * 5.6));
+  text(codeX, 768, code, 9.5, true, [0.28, 0.33, 0.41]);
+  line(40, 745, 555, 745, 2, [0.024, 0.306, 0.231]); // 2px #064E3B bottom border
 
   // Details Box
   rect(40, 608, 515, 122, [0.973, 0.98, 0.988]);
@@ -124,8 +143,8 @@ export function generateInvoicePdfBuffer(inv, kind = 'invoice') {
   // Table Header
   rect(40, 575, 515, 24, [0.024, 0.306, 0.231]);
   text(52, 583, 'DESCRIPTION', 9, true, [1, 1, 1]);
-  if (isGst) text(320, 583, 'SAC', 9, true, [1, 1, 1]);
-  text(375, 583, 'PERIOD', 9, true, [1, 1, 1]);
+  if (isGst) text(305, 583, 'SAC', 9, true, [1, 1, 1]);
+  text(355, 583, 'PERIOD', 9, true, [1, 1, 1]);
   text(485, 583, 'AMOUNT', 9, true, [1, 1, 1]);
 
   // Table Row
@@ -138,8 +157,8 @@ export function generateInvoicePdfBuffer(inv, kind = 'invoice') {
 
   text(52, 553, planTitle, 10, true);
   text(52, 539, `Cloud SaaS platform (${inv.billing_cycle || 'monthly'})`, 8.5, false, [0.39, 0.45, 0.55]);
-  if (isGst) text(320, 553, inv.sac_code || '998314', 9.5, false);
-  text(375, 553, periodTxt.slice(0, 24), 8.5, false, [0.28, 0.33, 0.41]);
+  if (isGst) text(305, 553, inv.sac_code || '998314', 9.5, false);
+  text(355, 553, periodTxt.slice(0, 32), 8.5, false, [0.28, 0.33, 0.41]);
   text(475, 553, fmtMoney(isGst ? taxableVal : totalVal), 10, true);
   line(40, 526, 555, 526, 0.8);
 
