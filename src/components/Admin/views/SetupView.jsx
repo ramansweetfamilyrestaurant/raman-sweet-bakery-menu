@@ -10463,6 +10463,26 @@ export default function SetupView({
       }}
     >
       <style>{`
+        @keyframes settingsSubpageFade {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        .settings-subpage-fade {
+          animation: settingsSubpageFade 0.2s ease-out both;
+        }
+        .setup-view-wrapper button:not(:disabled) {
+          transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+        }
+        .setup-view-wrapper button:not(:disabled):active {
+          transform: scale(0.97);
+        }
+        .setup-view-wrapper input:focus,
+        .setup-view-wrapper select:focus,
+        .setup-view-wrapper textarea:focus {
+          border-color: #064E3B !important;
+          box-shadow: 0 0 0 3px rgba(6, 78, 59, 0.10);
+          outline: none;
+        }
         @media (max-width: 900px) {
           body.setup-subpage-active .adm-mobile-only-bottom-bar,
           body:has(.setup-subpage-active) .adm-mobile-only-bottom-bar,
@@ -10771,8 +10791,8 @@ export default function SetupView({
           box-shadow: 0 6px 16px rgba(6, 78, 59, 0.08);
         }
         @media (prefers-reduced-motion: reduce) {
-          .settings-tab-panel { animation: none !important; }
-          .settings-card-primary, .settings-card-secondary, .quick-action-card-desktop { transition: none !important; }
+          .settings-tab-panel, .settings-subpage-fade { animation: none !important; }
+          .settings-card-primary, .settings-card-secondary, .quick-action-card-desktop, .setup-view-wrapper button { transition: none !important; }
         }
         .tab-content-grid-3col {
           display: grid;
@@ -10852,6 +10872,7 @@ export default function SetupView({
         }
       `}</style>
 
+      <div key={activeSubPage || 'main'} className="settings-subpage-fade" style={{ width: '100%' }}>
       {activeSubPage === 'profile' ? (
         renderBusinessProfileFullPage()
       ) : activeSubPage === 'menu-preferences' ? (
@@ -11856,6 +11877,7 @@ export default function SetupView({
         </>
       )
 }
+      </div>
 
 {/* Drawer 1: Business Profile (Mobile-First Polish) */ }
 <AdminDrawer
