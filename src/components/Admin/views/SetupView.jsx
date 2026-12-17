@@ -8329,6 +8329,7 @@ export default function SetupView({
           if (data.token) {
             localStorage.setItem('touchqr_admin_token', data.token);
             localStorage.setItem('admin_token', data.token);
+            setTimeout(() => window.location.reload(), 900);
           }
           const updatedUser = data.username || secNewUsername.trim();
           localStorage.setItem('touchqr_admin_user', updatedUser);
@@ -8382,6 +8383,7 @@ export default function SetupView({
           if (data.token) {
             localStorage.setItem('touchqr_admin_token', data.token);
             localStorage.setItem('admin_token', data.token);
+            setTimeout(() => window.location.reload(), 900);
           }
           setSaveSuccessMsg('✓ Password updated successfully! Keep your new credentials safe.');
           setTimeout(() => setSaveSuccessMsg(''), 4000);
@@ -8665,7 +8667,7 @@ export default function SetupView({
                     Admin Password
                   </strong>
                   <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
-                    Password last updated: <strong>Recently</strong>
+                    Protected by bcrypt hash • Changing signs out other devices
                   </span>
                 </div>
                 <button

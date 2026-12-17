@@ -610,7 +610,7 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
     const slug = resto?.slug || '';
 
     const token = jwt.sign(
-      { id: admin.id, username: admin.username, restaurant_id: admin.restaurant_id, role: admin.role || 'restaurant_admin' },
+      { id: admin.id, username: admin.username, restaurant_id: admin.restaurant_id, role: admin.role || 'restaurant_admin', token_version: Number(admin.token_version ?? 1) },
       JWT_SECRET,
       { expiresIn: '30d' }
     );
@@ -2713,10 +2713,14 @@ const handleChangeCredentials = async (req, res) => {
       passwordUpdated = true;
     }
 
-    await query('UPDATE admins SET username = $1, password_hash = $2 WHERE id = $3', [updatedUsername, updatedHash, adminId]);
+    const nextTokenVersion = passwordUpdated
+      ? (Number(admin.token_version ?? 1) + 1)
+      : Number(admin.token_version ?? 1);
+
+    await query('UPDATE admins SET username = $1, password_hash = $2, token_version = $3 WHERE id = $4', [updatedUsername, updatedHash, nextTokenVersion, adminId]);
 
     const token = jwt.sign(
-      { id: admin.id, username: updatedUsername, role: admin.role || 'restaurant_admin', restaurant_id: admin.restaurant_id },
+      { id: admin.id, username: updatedUsername, role: admin.role || 'restaurant_admin', restaurant_id: admin.restaurant_id, token_version: nextTokenVersion },
       JWT_SECRET,
       { expiresIn: '30d' }
     );

@@ -924,6 +924,7 @@ async function createTables(options = {}) {
       `ALTER TABLE dishes ADD COLUMN IF NOT EXISTS restaurant_id INT REFERENCES restaurants(id) ON DELETE CASCADE;`,
       `ALTER TABLE admins ADD COLUMN IF NOT EXISTS restaurant_id INT REFERENCES restaurants(id) ON DELETE CASCADE;`,
       `ALTER TABLE admins ADD COLUMN IF NOT EXISTS role VARCHAR(50) DEFAULT 'restaurant_admin';`,
+      `ALTER TABLE admins ADD COLUMN IF NOT EXISTS token_version INT DEFAULT 1;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS tagline TEXT;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS logo TEXT;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS phone TEXT;`,
@@ -2096,6 +2097,7 @@ async function createTables(options = {}) {
       const adminCols = sqliteDb.pragma('table_info(admins)');
       if (!adminCols.some(c => c.name === 'restaurant_id')) sqliteDb.exec('ALTER TABLE admins ADD COLUMN restaurant_id INTEGER DEFAULT 1');
       if (!adminCols.some(c => c.name === 'role')) sqliteDb.exec("ALTER TABLE admins ADD COLUMN role TEXT DEFAULT 'restaurant_admin'");
+      if (!adminCols.some(c => c.name === 'token_version')) sqliteDb.exec('ALTER TABLE admins ADD COLUMN token_version INTEGER DEFAULT 1');
 
       const restoCols = sqliteDb.pragma('table_info(restaurants)');
       if (!restoCols.some(c => c.name === 'currency_symbol')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN currency_symbol TEXT DEFAULT '₹'");

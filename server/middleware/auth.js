@@ -113,6 +113,22 @@ export function authenticateToken(req, res, next) {
     try {
       req.user = user;
 
+      // Enforce token_version invalidation when admin password changes
+      if (user && user.id && user.role !== 'superadmin') {
+        try {
+          const tvRows = await query('SELECT COALESCE(token_version, 1) AS token_version FROM admins WHERE id = $1', [user.id]);
+          if (tvRows && tvRows.length > 0) {
+            const dbVersion = Number(tvRows[0].token_version ?? 1);
+            const tokVersion = Number(user.token_version ?? 1);
+            if (tokVersion !== dbVersion) {
+              return res.status(401).json({ error: 'Session expired because your password was changed. Please log in again.' });
+            }
+          }
+        } catch (_) {
+          // Ignore if column doesn't exist yet during early boot
+        }
+      }
+
       // Attach subscription status for tenant admins without failing open on missing restaurant_id
       if (user && user.role === 'superadmin') {
         req.subscriptionStatus = 'active';
