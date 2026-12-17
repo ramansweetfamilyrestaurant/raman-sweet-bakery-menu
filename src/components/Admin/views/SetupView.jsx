@@ -8997,44 +8997,6 @@ export default function SetupView({
               </div>
             </div>
 
-            {/* SECTION 7 — DANGER ZONE (At bottom) */}
-            <div style={{
-              background: '#FFF5F5',
-              borderRadius: '16px',
-              border: '1px solid #FECACA',
-              padding: '18px 20px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '12px'
-            }}>
-              <div>
-                <strong style={{ fontSize: '0.88rem', color: '#DC2626', fontWeight: 900, display: 'block' }}>
-                  Account Security Reset
-                </strong>
-                <span style={{ fontSize: '0.72rem', color: '#991B1B' }}>
-                  Suspect unauthorized access? Change your Admin Password immediately to secure your account.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => { setSecMsg(null); setSecurityModal('password'); }}
-                style={{
-                  height: '36px',
-                  padding: '0 14px',
-                  borderRadius: '10px',
-                  border: '1px solid #FCA5A5',
-                  background: '#FFFFFF',
-                  color: '#DC2626',
-                  fontSize: '0.78rem',
-                  fontWeight: 800,
-                  cursor: 'pointer'
-                }}
-              >
-                Change Password Now
-              </button>
-            </div>
           </div>
         </div>
 
