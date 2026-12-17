@@ -2241,6 +2241,10 @@ export default function SetupView({
   const isGpsConfigured = Boolean(settingsForm?.latitude && settingsForm?.longitude);
   const isAlertsConfigured = Boolean(settingsForm?.audio_alarm_enabled !== false && settingsForm?.audio_alarm_enabled !== 0);
   const isSecurityConfigured = isAlertsConfigured;
+  const isMenuTaxGstOn = Boolean(isGstRegistered || settingsForm?.gst_enabled === 1 || settingsForm?.gst_enabled === true || settingsForm?.gst_enabled === '1' || settingsForm?.gst_number || settingsForm?.gstin_number);
+  const activeGstRateLabel = settingsForm?.gst_rate ?? restaurantInfo?.gst_rate ?? 5;
+  const isPrinterConfigured = Boolean(settingsForm?.main_printer || settingsForm?.printer_mode === 'dual' || settingsForm?.connection_type);
+  const isKdsPinConfigured = Boolean(restaurantInfo?.kds_pin_configured || settingsForm?.kds_pin_configured);
 
   const totalChecks = 4;
   const passedChecks = [isProfileConfigured, isLogoConfigured, isGpsConfigured, isAlertsConfigured].filter(Boolean).length;
@@ -2253,12 +2257,12 @@ export default function SetupView({
   const showOperations = showAll || settingsTab === 'operations';
   const showMenuBilling = showAll || settingsTab === 'menu-billing';
   const navTabs = [
-    { id: 'general', label: 'General', icon: Home },
+    { id: 'general', label: 'Overview', icon: Home },
     { id: 'restaurant', label: terms.businessNoun ? `${terms.businessNoun} Profile` : 'Business Profile', icon: Store },
-    { id: 'operations', label: 'Operations', icon: Sliders },
-    { id: 'menu-billing', label: 'Menu & Billing', icon: Utensils },
+    { id: 'operations', label: 'Operations & POS', icon: Sliders },
+    { id: 'menu-billing', label: 'Menu & Tax', icon: Utensils },
     { id: 'security', label: 'Security', icon: Lock },
-    { id: 'advanced', label: 'Advanced', icon: Code2 }
+    { id: 'advanced', label: 'Sync & Tools', icon: Zap }
   ];
 
   const renderBpModal = () => {
@@ -10865,15 +10869,22 @@ export default function SetupView({
           border: 1px solid transparent;
           user-select: none;
         }
+        @keyframes settingsTabEnter {
+          from { opacity: 0; transform: translateY(8px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .settings-tab-panel {
+          animation: settingsTabEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
         .settings-sidebar-link:hover:not(.active) {
-          background: #FAF8F5;
+          background: #F8FAFC;
           color: #0F172A;
         }
         .settings-sidebar-link.active {
-          background: #FFF4EE;
-          color: #FF5A1F;
+          background: #ECFDF5;
+          color: #064E3B;
           font-weight: 800;
-          border-left: 3px solid #FF5A1F;
+          border-left: 3px solid #064E3B;
           border-radius: 4px 10px 10px 4px;
         }
         .settings-main-content {
@@ -10914,10 +10925,10 @@ export default function SetupView({
           transition: all 0.15s ease;
         }
         .settings-mobile-tab-btn.active {
-          border-color: #261B14;
-          background: #261B14;
+          border-color: #064E3B;
+          background: #064E3B;
           color: #FFFFFF;
-          box-shadow: 0 2px 6px rgba(38, 27, 20, 0.15);
+          box-shadow: 0 2px 8px rgba(6, 78, 59, 0.2);
         }
         .quick-actions-desktop {
           display: grid;
@@ -10937,9 +10948,9 @@ export default function SetupView({
           box-shadow: 0 1px 3px rgba(0,0,0,0.02);
         }
         .quick-action-card-desktop:hover {
-          border-color: #FF5A1F;
+          border-color: #064E3B;
           transform: translateY(-2px);
-          box-shadow: 0 6px 16px rgba(255, 90, 31, 0.08);
+          box-shadow: 0 6px 16px rgba(6, 78, 59, 0.08);
         }
         .quick-action-tile-mobile {
           cursor: pointer;
@@ -11034,8 +11045,8 @@ export default function SetupView({
           transition: all 0.15s ease;
         }
         .mobile-list-item-row:active {
-          background: #FAF8F5;
-          border-color: #FF5A1F;
+          background: #F8FAFC;
+          border-color: #064E3B;
         }
         .settings-card-primary {
           cursor: pointer;
@@ -11051,9 +11062,9 @@ export default function SetupView({
           transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .settings-card-primary:hover {
-          border-color: #FF5A1F;
-          transform: translateY(-2px);
-          box-shadow: 0 8px 20px rgba(255, 90, 31, 0.08);
+          border-color: #064E3B;
+          transform: translateY(-3px);
+          box-shadow: 0 10px 22px rgba(6, 78, 59, 0.08);
         }
         .settings-card-secondary {
           cursor: pointer;
@@ -11069,9 +11080,13 @@ export default function SetupView({
           transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .settings-card-secondary:hover {
-          border-color: #FF5A1F;
+          border-color: #064E3B;
           transform: translateY(-2px);
-          box-shadow: 0 6px 16px rgba(255, 90, 31, 0.08);
+          box-shadow: 0 6px 16px rgba(6, 78, 59, 0.08);
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .settings-tab-panel { animation: none !important; }
+          .settings-card-primary, .settings-card-secondary, .quick-action-card-desktop { transition: none !important; }
         }
         .tab-content-grid-3col {
           display: grid;
@@ -11406,7 +11421,7 @@ export default function SetupView({
                   className={`settings-mobile-tab-btn ${isActive ? 'active' : ''}`}
                 >
                   {isActive && (
-                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#FF5A1F' }} />
+                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#10B981' }} />
                   )}
                   <span>{tab.label}</span>
                 </button>
@@ -11429,7 +11444,7 @@ export default function SetupView({
                     onClick={() => setSettingsTab(tab.id)}
                     className={`settings-sidebar-link ${isActive ? 'active' : ''}`}
                   >
-                    <IconComponent size={17} color={isActive ? '#FF5A1F' : '#64748B'} />
+                    <IconComponent size={17} color={isActive ? '#064E3B' : '#64748B'} />
                     <span>{tab.label}</span>
                   </div>
                 );
@@ -11437,7 +11452,7 @@ export default function SetupView({
             </div>
 
             {/* RIGHT MAIN CONTENT CONTAINER */}
-            <div className="settings-main-content">
+            <div key={settingsTab} className="settings-main-content settings-tab-panel">
               {/* ========================================================
               TAB VIEW 1: GENERAL (DASHBOARD OVERVIEW)
              ======================================================== */}
@@ -11447,7 +11462,7 @@ export default function SetupView({
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
                       <strong style={{ fontSize: '0.88rem', color: '#0F172A', fontWeight: 800 }}>Quick Actions</strong>
-                      <span style={{ fontSize: '0.72rem', color: '#FF5A1F', fontWeight: 700, cursor: 'pointer' }} onClick={() => setSettingsTab('operations')}>View all</span>
+                      <span style={{ fontSize: '0.72rem', color: '#064E3B', fontWeight: 700, cursor: 'pointer' }} onClick={() => setSettingsTab('operations')}>View all</span>
                     </div>
 
                     {/* DESKTOP: 3 Cards Row */}
@@ -11502,10 +11517,10 @@ export default function SetupView({
                           <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>Business Health</strong>
                         </div>
                         <p style={{ fontSize: '0.74rem', color: '#64748B', margin: '2px 0 0 0' }}>
-                          All core settings are configured and ready.
+                          {isFullySetup ? 'All core settings are configured and ready.' : `${passedChecks} of ${totalChecks} core setup steps completed — finish remaining items below.`}
                         </p>
                       </div>
-                      <span style={{ fontSize: '0.72rem', color: '#FF5A1F', fontWeight: 700, cursor: 'pointer' }} onClick={() => setSettingsTab('restaurant')}>View all</span>
+                      <span style={{ fontSize: '0.72rem', color: '#064E3B', fontWeight: 700, cursor: 'pointer' }} onClick={() => setSettingsTab('restaurant')}>View all</span>
                     </div>
 
                     {/* Desktop 4-col */}
@@ -11567,13 +11582,13 @@ export default function SetupView({
                         <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Frequently Used</strong>
                         <span style={{ fontSize: '0.74rem', color: '#64748B' }}>Quick access to the most important settings.</span>
                       </div>
-                      <span style={{ fontSize: '0.72rem', color: '#FF5A1F', fontWeight: 700, cursor: 'pointer' }} onClick={() => setSettingsTab('restaurant')}>View all</span>
+                      <span style={{ fontSize: '0.72rem', color: '#064E3B', fontWeight: 700, cursor: 'pointer' }} onClick={() => setSettingsTab('restaurant')}>View all</span>
                     </div>
 
                     {/* Desktop 4-col Cards */}
                     <div className="frequently-used-grid">
                       <div className="settings-card-primary" onClick={() => setActiveSubPage('profile')}>
-                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#FFF4EE', color: '#FF5A1F', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <Store size={20} />
                         </div>
                         <div>
@@ -11583,26 +11598,26 @@ export default function SetupView({
                           </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                            Configured
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isProfileConfigured ? '#DCFCE7' : '#FEF3C7', color: isProfileConfigured ? '#15803D' : '#D97706', border: isProfileConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                            {isProfileConfigured ? 'Configured' : 'Needs Attention'}
                           </span>
                           <ChevronRight size={16} color="#94A3B8" />
                         </div>
                       </div>
 
                       <div className="settings-card-primary" onClick={() => setActiveSubPage('menu-preferences')}>
-                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#FFF4EE', color: '#FF5A1F', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <Utensils size={20} />
                         </div>
                         <div>
-                          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Menu Preferences</strong>
+                          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Menu & Tax</strong>
                           <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
-                            Currency, GST, categories and more
+                            Currency, customer bill GST, categories and badges
                           </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                            Configured
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isMenuTaxGstOn ? '#DCFCE7' : '#F1F5F9', color: isMenuTaxGstOn ? '#15803D' : '#475569', border: isMenuTaxGstOn ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
+                            {isMenuTaxGstOn ? `${activeGstRateLabel}% GST On` : 'GST Off'}
                           </span>
                           <ChevronRight size={16} color="#94A3B8" />
                         </div>
@@ -11619,14 +11634,14 @@ export default function SetupView({
                           </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#E0F2FE', color: '#0284C7', border: '1px solid #BAE6FD' }}>
-                            Connected
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isAlertsConfigured ? '#E0F2FE' : '#FEF3C7', color: isAlertsConfigured ? '#0284C7' : '#D97706', border: isAlertsConfigured ? '1px solid #BAE6FD' : '1px solid #FDE68A' }}>
+                            {isAlertsConfigured ? 'Alerts On' : 'Muted'}
                           </span>
                           <ChevronRight size={16} color="#94A3B8" />
                         </div>
                       </div>
 
-                      <div className="settings-card-primary" onClick={() => setActiveSubPage('subscription')}>
+                      <div className="settings-card-primary" onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}>
                         <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <CreditCard size={20} />
                         </div>
@@ -11638,7 +11653,7 @@ export default function SetupView({
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
                           <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                            Active Plan
+                            {subData?.plan_name || restaurantInfo?.subscription_plan || 'Active Plan'}
                           </span>
                           <ChevronRight size={16} color="#94A3B8" />
                         </div>
@@ -11649,14 +11664,14 @@ export default function SetupView({
                     <div className="frequently-used-list-mobile">
                       <div className="mobile-list-item-row" onClick={() => setActiveSubPage('profile')}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#FFF4EE', color: '#FF5A1F', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <Store size={18} />
                           </div>
                           <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Business Profile</strong>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                            Configured
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isProfileConfigured ? '#DCFCE7' : '#FEF3C7', color: isProfileConfigured ? '#15803D' : '#D97706', border: isProfileConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                            {isProfileConfigured ? 'Configured' : 'Needs Attention'}
                           </span>
                           <ChevronRight size={16} color="#94A3B8" />
                         </div>
@@ -11664,14 +11679,14 @@ export default function SetupView({
 
                       <div className="mobile-list-item-row" onClick={() => setActiveSubPage('menu-preferences')}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#FFF4EE', color: '#FF5A1F', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <Utensils size={18} />
                           </div>
-                          <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Menu Preferences</strong>
+                          <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Menu & Tax</strong>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                            Configured
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isMenuTaxGstOn ? '#DCFCE7' : '#F1F5F9', color: isMenuTaxGstOn ? '#15803D' : '#475569', border: isMenuTaxGstOn ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
+                            {isMenuTaxGstOn ? `${activeGstRateLabel}% GST On` : 'GST Off'}
                           </span>
                           <ChevronRight size={16} color="#94A3B8" />
                         </div>
@@ -11685,14 +11700,14 @@ export default function SetupView({
                           <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Orders & Devices</strong>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#E0F2FE', color: '#0284C7', border: '1px solid #BAE6FD' }}>
-                            Connected
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isAlertsConfigured ? '#E0F2FE' : '#FEF3C7', color: isAlertsConfigured ? '#0284C7' : '#D97706', border: isAlertsConfigured ? '1px solid #BAE6FD' : '1px solid #FDE68A' }}>
+                            {isAlertsConfigured ? 'Alerts On' : 'Muted'}
                           </span>
                           <ChevronRight size={16} color="#94A3B8" />
                         </div>
                       </div>
 
-                      <div className="mobile-list-item-row" onClick={() => setActiveSubPage('subscription')}>
+                      <div className="mobile-list-item-row" onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                           <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <CreditCard size={18} />
@@ -11701,7 +11716,7 @@ export default function SetupView({
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                            Active Plan
+                            {subData?.plan_name || restaurantInfo?.subscription_plan || 'Active Plan'}
                           </span>
                           <ChevronRight size={16} color="#94A3B8" />
                         </div>
@@ -11729,8 +11744,8 @@ export default function SetupView({
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
-                    <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px', borderRadius: '5px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      Connected
+                    <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px', borderRadius: '5px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                      {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
                     </span>
                   </div>
                 </div>
@@ -11786,19 +11801,19 @@ export default function SetupView({
                   </div>
                 </div>
 
-                <div className="settings-card-secondary" onClick={() => setActiveSubPage('database')}>
-                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#DCFCE7', color: '#15803D', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Upload size={18} />
+                <div className="settings-card-secondary" onClick={() => setSettingsTab('advanced')}>
+                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Zap size={18} />
                   </div>
                   <div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '2px' }}>Database Tools</strong>
+                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '2px' }}>Sync & System Tools</strong>
                     <span style={{ fontSize: '0.70rem', color: '#64748B', lineHeight: 1.35, display: 'block' }}>
-                      Database health, cleanup and optimization
+                      Refresh live data, sync devices & workspace health
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
                     <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px', borderRadius: '5px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      Optimized
+                      Realtime
                     </span>
                   </div>
                 </div>
@@ -11814,8 +11829,8 @@ export default function SetupView({
                     <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Location & GPS</strong>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      Connected
+                    <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                      {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
                     </span>
                     <ChevronRight size={16} color="#94A3B8" />
                   </div>
@@ -11866,16 +11881,16 @@ export default function SetupView({
                   </div>
                 </div>
 
-                <div className="mobile-list-item-row" onClick={() => setActiveSubPage('database')}>
+                <div className="mobile-list-item-row" onClick={() => setSettingsTab('advanced')}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#DCFCE7', color: '#15803D', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Upload size={18} />
+                    <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <Zap size={18} />
                     </div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Database Tools</strong>
+                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Sync & System Tools</strong>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      Optimized
+                      Realtime
                     </span>
                     <ChevronRight size={16} color="#94A3B8" />
                   </div>
@@ -11902,7 +11917,7 @@ export default function SetupView({
               <div className="tab-content-grid-3col">
                 {/* Card 1: Business Profile & Branding */}
                 <div className="settings-card-primary" onClick={() => setActiveSubPage('profile')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FFF4EE', color: '#FF5A1F', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Store size={22} />
                   </div>
                   <div>
@@ -11915,7 +11930,7 @@ export default function SetupView({
                     <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isProfileConfigured ? '#DCFCE7' : '#FEF3C7', color: isProfileConfigured ? '#15803D' : '#D97706', border: isProfileConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
                       {isProfileConfigured ? 'Configured' : 'Needs Attention'}
                     </span>
-                    <span style={{ fontSize: '0.78rem', color: '#FF5A1F', fontWeight: 700 }}>Edit Profile & Logo →</span>
+                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Edit Profile & Logo →</span>
                   </div>
                 </div>
 
@@ -11987,8 +12002,8 @@ export default function SetupView({
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#E0F2FE', color: '#0284C7', border: '1px solid #BAE6FD' }}>
-                      Alerts Enabled
+                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isAlertsConfigured ? '#E0F2FE' : '#FEF3C7', color: isAlertsConfigured ? '#0284C7' : '#D97706', border: isAlertsConfigured ? '1px solid #BAE6FD' : '1px solid #FDE68A' }}>
+                      {isAlertsConfigured ? 'Alerts Enabled' : 'Alerts Muted'}
                     </span>
                     <span style={{ fontSize: '0.78rem', color: '#0284C7', fontWeight: 700 }}>Device Settings →</span>
                   </div>
@@ -12025,8 +12040,8 @@ export default function SetupView({
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                      Connected
+                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isPrinterConfigured ? '#DCFCE7' : '#F1F5F9', color: isPrinterConfigured ? '#16A34A' : '#475569', border: isPrinterConfigured ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
+                      {isPrinterConfigured ? 'Configured' : 'Default / Setup'}
                     </span>
                     <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Open Printer Setup →</span>
                   </div>
@@ -12084,17 +12099,17 @@ export default function SetupView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
                 <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
-                  🍽️ Menu & Billing Preferences
+                  🍽️ Menu & Customer Tax Settings
                 </h3>
                 <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
-                  Configure dish badges, 5% GST calculation, currency symbol, and TouchQR subscription plan.
+                  Configure dish badges, customer bill GST calculation, currency symbol, and billing shortcut.
                 </span>
               </div>
 
               <div className="tab-content-grid-3col">
                 {/* Card 1: Dietary & Menu Preferences */}
                 <div className="settings-card-primary" onClick={() => setActiveSubPage('menu-preferences')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FFF4EE', color: '#FF5A1F', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Utensils size={22} />
                   </div>
                   <div>
@@ -12105,47 +12120,47 @@ export default function SetupView({
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
                     <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      Configured
+                      Active
                     </span>
-                    <span style={{ fontSize: '0.78rem', color: '#FF5A1F', fontWeight: 700 }}>Menu Settings →</span>
+                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Menu Settings →</span>
                   </div>
                 </div>
 
                 {/* Card 2: GST & Tax Calculation */}
                 <div className="settings-card-primary" onClick={() => setActiveSubPage('menu-preferences')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FFF4EE', color: '#FF5A1F', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <FileText size={22} />
                   </div>
                   <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>5% GST & Tax Billing</strong>
+                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Customer Bill GST & Tax</strong>
                     <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Automatic GST tax calculation on checkout bills, CGST/SGST breakdown, and GSTIN registration display.
+                      Automatic GST tax calculation on customer checkout bills, CGST/SGST breakdown, and GSTIN registration display.
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      5% GST Active
+                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isMenuTaxGstOn ? '#DCFCE7' : '#F1F5F9', color: isMenuTaxGstOn ? '#15803D' : '#475569', border: isMenuTaxGstOn ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
+                      {isMenuTaxGstOn ? `${activeGstRateLabel}% GST Active` : 'GST Off'}
                     </span>
-                    <span style={{ fontSize: '0.78rem', color: '#FF5A1F', fontWeight: 700 }}>Configure Tax →</span>
+                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Configure Tax →</span>
                   </div>
                 </div>
 
                 {/* Card 3: Billing & Subscription */}
-                <div className="settings-card-primary" onClick={() => setActiveSubPage('subscription')}>
+                <div className="settings-card-primary" onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}>
                   <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <CreditCard size={22} />
                   </div>
                   <div>
                     <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Billing & Subscription</strong>
                     <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Current active SaaS plan, usage limits, invoice receipts, and plan upgrades.
+                      Open your dedicated TouchQR Billing page for plan upgrades, invoices, and payment history.
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
                     <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                      Active Plan
+                      {subData?.plan_name || restaurantInfo?.subscription_plan || 'Active Plan'}
                     </span>
-                    <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Manage Billing →</span>
+                    <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Open Billing →</span>
                   </div>
                 </div>
               </div>
@@ -12198,10 +12213,10 @@ export default function SetupView({
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#FEF3C7', color: '#D97706', border: '1px solid #FDE68A' }}>
-                      PIN Protected
+                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isKdsPinConfigured ? '#DCFCE7' : '#FEF3C7', color: isKdsPinConfigured ? '#15803D' : '#D97706', border: isKdsPinConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                      {isKdsPinConfigured ? 'PIN Protected' : 'Not Set'}
                     </span>
-                    <span style={{ fontSize: '0.78rem', color: '#D97706', fontWeight: 700 }}>Set PIN →</span>
+                    <span style={{ fontSize: '0.78rem', color: '#D97706', fontWeight: 700 }}>{isKdsPinConfigured ? 'Update PIN →' : 'Set PIN →'}</span>
                   </div>
                 </div>
 
@@ -12234,61 +12249,23 @@ export default function SetupView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
                 <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
-                  🚀 Advanced Tools & System Health
+                  ⚡ Sync & System Tools
                 </h3>
                 <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
-                  Google Reviews link connection, database optimization, and data export.
+                  Synchronize live menu/orders cache, test thermal printouts, and open QR standee tools.
                 </span>
               </div>
 
               <div className="tab-content-grid-3col">
-                {/* Card 1: Google Reviews Link */}
-                <div className="settings-card-primary" onClick={() => setActiveBpModal('google_review')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: settingsForm.google_review_url ? '#ECFDF5' : '#FEF3C7', color: settingsForm.google_review_url ? '#059669' : '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Globe size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Google Reviews Link</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      {settingsForm.google_review_url ? 'Diners are routed to your public Google Business review page.' : 'Connect your Google Business review URL so diners can rate on Google.'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: settingsForm.google_review_url ? '#ECFDF5' : '#F1F5F9', color: settingsForm.google_review_url ? '#059669' : '#64748B', border: settingsForm.google_review_url ? '1px solid #A7F3D0' : '1px solid #CBD5E1' }}>
-                      {settingsForm.google_review_url ? 'Connected' : 'Configure Link'}
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Manage Link →</span>
-                  </div>
-                </div>
-
-                {/* Card 2: Database Tools */}
-                <div className="settings-card-primary" onClick={() => setActiveSubPage('database')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#DCFCE7', color: '#15803D', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Upload size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Database Maintenance</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Purge temporary logs, compact database tables, and optimize query indexes.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      Optimized
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#15803D', fontWeight: 700 }}>Run Optimizer →</span>
-                  </div>
-                </div>
-
-                {/* Card 3: Data Refresh & Sync */}
+                {/* Card 1: Data Refresh & Sync */}
                 <div className="settings-card-primary" onClick={() => onRefreshInfo && onRefreshInfo()}>
                   <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Zap size={22} />
                   </div>
                   <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>System Cache & Sync</strong>
+                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Live Workspace Sync</strong>
                     <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Force reload cache, synchronize real-time socket connections, and verify server health.
+                      Reload latest restaurant settings, menu catalog, and real-time order streams.
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
@@ -12296,6 +12273,44 @@ export default function SetupView({
                       Realtime
                     </span>
                     <span style={{ fontSize: '0.78rem', color: '#0284C7', fontWeight: 700 }}>Sync Now →</span>
+                  </div>
+                </div>
+
+                {/* Card 2: Print Test Bill & KOT */}
+                <div className="settings-card-primary" onClick={handlePrintSampleThermalBill}>
+                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Printer size={22} />
+                  </div>
+                  <div>
+                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Test Thermal Printout</strong>
+                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                      Run a quick sample receipt print to verify your 58mm/80mm POS printer alignment.
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
+                      {isPrinterConfigured ? 'Printer Ready' : 'System Print'}
+                    </span>
+                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Print Test Bill →</span>
+                  </div>
+                </div>
+
+                {/* Card 3: QR Standees & Stickers */}
+                <div className="settings-card-primary" onClick={() => onNavigate && onNavigate('qr-generator')}>
+                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Globe size={22} />
+                  </div>
+                  <div>
+                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>QR Standees & Stickers</strong>
+                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                      Generate print-ready table, room, or counter QR standees for your outlet.
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#FEF3C7', color: '#D97706', border: '1px solid #FDE68A' }}>
+                      Ready
+                    </span>
+                    <span style={{ fontSize: '0.78rem', color: '#D97706', fontWeight: 700 }}>Open Generator →</span>
                   </div>
                 </div>
               </div>
