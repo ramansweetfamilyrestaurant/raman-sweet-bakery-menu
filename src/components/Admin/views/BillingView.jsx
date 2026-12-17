@@ -36,6 +36,7 @@ import {
   updateBillingDetails,
   fetchMonthlyBillingReport,
   downloadBillingCsv,
+  downloadBillingInvoicePdf,
   fetchPublicPlans,
   cancelSubscription,
   reactivateSubscription,
@@ -186,6 +187,23 @@ export default function BillingView({
       loadBillingData(true);
     }
   }, [refreshKey, loadBillingData]);
+
+  const handleDownloadDirectPdf = useCallback(async (doc, kind = 'invoice') => {
+    if (!token || !doc?.id) return;
+    setErrorMsg('');
+    try {
+      const pdfBlob = await downloadBillingInvoicePdf(token, doc.id, kind);
+      const url = URL.createObjectURL(pdfBlob);
+      const a = document.createElement('a');
+      const code = (kind === 'receipt' ? (doc.receipt_number || doc.invoice_number) : doc.invoice_number) || `TouchQR-${doc.id}`;
+      a.href = url;
+      a.download = `${String(code).replace(/[^A-Za-z0-9_-]/g, '_')}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to download PDF.');
+    }
+  }, [token]);
 
   const handleHistoryFilterChange = useCallback(async (nextFilters, nextPage = 1) => {
     const merged = { ...nextFilters, page: nextPage };
@@ -2308,7 +2326,7 @@ export default function BillingView({
                         <>
                           <button
                             type="button"
-                            onClick={() => openDocumentPreview(item, isGstInv ? 'GST_TAX_INVOICE' : 'NORMAL_INVOICE')}
+                            onClick={() => handleDownloadDirectPdf(item, 'invoice')}
                             style={{ padding: '6px 11px', borderRadius: '8px', border: '1px solid #064E3B', background: '#ECFDF5', color: '#064E3B', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                           >
                             <Download size={13} />

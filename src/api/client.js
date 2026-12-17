@@ -1561,6 +1561,14 @@ export async function downloadBillingCsv(token, params = {}) {
   return res.text();
 }
 
+export async function downloadBillingInvoicePdf(token, invoiceId, kind = 'invoice') {
+  const res = await fetch(`${API_BASE}/payment/invoices/${encodeURIComponent(invoiceId)}/pdf?kind=${encodeURIComponent(kind)}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) throw new Error('Failed to download PDF');
+  return res.blob();
+}
+
 export async function fetchSubscriptionStatus(token) {
   const res = await fetch(`${API_BASE}/admin/subscription-status`, {
     headers: { Authorization: `Bearer ${token}` }

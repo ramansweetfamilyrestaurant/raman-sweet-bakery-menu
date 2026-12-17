@@ -166,6 +166,21 @@ test('4. Tenant isolation, billing details validation, CSV export & monthly repo
   const repData = await repRes.json();
   assert.equal(repData.totals.count, 1);
   assert.equal(repData.totals.total_amount, 999);
+
+  // Direct PDF download works for own invoice and blocks cross-tenant
+  const aInvs = await query('SELECT id FROM billing_invoices WHERE restaurant_id = 101 LIMIT 1');
+  const pdfRes = await fetch(`${baseUrl}/api/payment/invoices/${aInvs[0].id}/pdf?kind=invoice`, {
+    headers: { Authorization: `Bearer ${tokenA}` }
+  });
+  assert.equal(pdfRes.status, 200);
+  assert.equal(pdfRes.headers.get('content-type'), 'application/pdf');
+  const pdfBuf = Buffer.from(await pdfRes.arrayBuffer());
+  assert.ok(pdfBuf.toString('utf8', 0, 8).startsWith('%PDF-1.4'));
+
+  const crossPdfRes = await fetch(`${baseUrl}/api/payment/invoices/${bInvs[0].id}/pdf?kind=invoice`, {
+    headers: { Authorization: `Bearer ${tokenA}` }
+  });
+  assert.equal(crossPdfRes.status, 404);
 });
 
 test.after(async () => {

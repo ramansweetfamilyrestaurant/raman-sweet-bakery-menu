@@ -25,6 +25,7 @@ import {
   resolveStateCode,
   round2
 } from '../services/billingService.js';
+import { generateInvoicePdfBuffer } from '../utils/pdfGenerator.js';
 
 async function ensureSettledCounterToken(orderId, restaurantId) {
   try {
@@ -2366,6 +2367,36 @@ router.get('/invoices', authenticateToken, requireAdminRole, async (req, res) =>
   } catch (err) {
     console.error('Fetch invoices error:', err);
     return res.status(500).json({ error: 'Failed to fetch invoices' });
+  }
+});
+
+router.get('/invoices/:id/pdf', authenticateToken, requireAdminRole, async (req, res) => {
+  try {
+    const targetRestoId = req.user?.restaurant_id;
+    const invId = parseInt(req.params.id, 10);
+    if (!targetRestoId || !invId || invId <= 0) {
+      return res.status(400).json({ error: 'Invalid invoice request' });
+    }
+    const rows = await query(
+      `SELECT * FROM billing_invoices WHERE id = $1 AND restaurant_id = $2 LIMIT 1`,
+      [invId, targetRestoId]
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ error: 'Invoice not found' });
+    }
+    const inv = rows[0];
+    const kind = String(req.query?.kind || 'invoice').toLowerCase() === 'receipt' ? 'receipt' : 'invoice';
+    const pdfBuffer = generateInvoicePdfBuffer(inv, kind);
+    const fileCode = (kind === 'receipt' ? (inv.receipt_number || inv.invoice_number) : inv.invoice_number) || `TQ-${inv.id}`;
+    const safeName = String(fileCode).replace(/[^A-Za-z0-9_-]/g, '_');
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}.pdf"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.send(pdfBuffer);
+  } catch (err) {
+    console.error('Generate invoice PDF error:', err);
+    return res.status(500).json({ error: 'Failed to generate PDF' });
   }
 });
 
