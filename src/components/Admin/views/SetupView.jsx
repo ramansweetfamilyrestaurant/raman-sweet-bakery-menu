@@ -5957,7 +5957,7 @@ export default function SetupView({
             </div>
 
             {/* Per-Business PhonePe Payment Gateway (Standard Checkout v2) */}
-            <div style={{ padding: '14px 16px', background: '#FAF5FF', borderTop: '1px solid #E9D5FF', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ padding: '16px', background: '#FAF8F5', borderTop: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                 <div>
                   <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A' }}>
@@ -5980,10 +5980,10 @@ export default function SetupView({
                 </span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: '10px' }}>
                 <div>
-                  <label htmlFor="pp-client-id" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                    CLIENT ID
+                  <label htmlFor="pp-client-id" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    Client ID
                   </label>
                   <input
                     id="pp-client-id"
@@ -5995,8 +5995,8 @@ export default function SetupView({
                   />
                 </div>
                 <div>
-                  <label htmlFor="pp-client-secret" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                    CLIENT SECRET {ppSecretConfigured ? '✓' : ''}
+                  <label htmlFor="pp-client-secret" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    Client Secret {ppSecretConfigured ? '✓' : ''}
                   </label>
                   <input
                     id="pp-client-secret"
@@ -6008,47 +6008,8 @@ export default function SetupView({
                   />
                 </div>
                 <div>
-                  <label htmlFor="pp-client-version" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                    CLIENT VERSION
-                  </label>
-                  <input
-                    id="pp-client-version"
-                    type="text"
-                    value={ppClientVersion}
-                    onChange={(e) => setPpClientVersion(e.target.value)}
-                    placeholder="1"
-                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="pp-wh-user" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                    WEBHOOK USERNAME (OPTIONAL)
-                  </label>
-                  <input
-                    id="pp-wh-user"
-                    type="text"
-                    value={ppWebhookUser}
-                    onChange={(e) => setPpWebhookUser(e.target.value)}
-                    placeholder="PhonePe Webhook Username"
-                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="pp-wh-pass" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                    WEBHOOK PASSWORD {ppWhPassConfigured ? '✓' : '(OPTIONAL)'}
-                  </label>
-                  <input
-                    id="pp-wh-pass"
-                    type="password"
-                    value={ppWebhookPass}
-                    onChange={(e) => setPpWebhookPass(e.target.value)}
-                    placeholder={ppWhPassConfigured ? 'Saved ✓ (leave blank to keep)' : 'PhonePe Webhook Password'}
-                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="pp-env" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                    ENVIRONMENT
+                  <label htmlFor="pp-env" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    Environment
                   </label>
                   <select
                     id="pp-env"
@@ -6060,10 +6021,63 @@ export default function SetupView({
                     <option value="production">Production (Live Payments)</option>
                   </select>
                 </div>
+                <div>
+                  <label htmlFor="pp-client-version" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    Client Version
+                  </label>
+                  <input
+                    id="pp-client-version"
+                    type="text"
+                    value={ppClientVersion}
+                    onChange={(e) => setPpClientVersion(e.target.value)}
+                    placeholder="1"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pp-wh-user" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    Webhook Username (Optional)
+                  </label>
+                  <input
+                    id="pp-wh-user"
+                    type="text"
+                    value={ppWebhookUser}
+                    onChange={(e) => setPpWebhookUser(e.target.value)}
+                    placeholder="PhonePe Webhook Username"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pp-wh-pass" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    Webhook Password {ppWhPassConfigured ? '✓' : '(Optional)'}
+                  </label>
+                  <input
+                    id="pp-wh-pass"
+                    type="password"
+                    value={ppWebhookPass}
+                    onChange={(e) => setPpWebhookPass(e.target.value)}
+                    placeholder={ppWhPassConfigured ? 'Saved ✓ (leave blank to keep)' : 'PhonePe Webhook Password'}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                </div>
               </div>
 
-              <div style={{ fontSize: '0.70rem', color: '#475569', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '6px 10px', wordBreak: 'break-all' }}>
-                <strong>Webhook / Callback URL:</strong> {typeof window !== 'undefined' && window.location?.origin ? `${window.location.origin}/api/payment/phonepe-webhook` : '/api/payment/phonepe-webhook'}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', fontSize: '0.72rem', color: '#475569', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '10px', padding: '8px 12px' }}>
+                <span style={{ wordBreak: 'break-all', flex: '1 1 220px' }}>
+                  <strong>Webhook / Callback URL:</strong> {typeof window !== 'undefined' && window.location?.origin ? `${window.location.origin}/api/payment/phonepe-webhook` : '/api/payment/phonepe-webhook'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = typeof window !== 'undefined' && window.location?.origin ? `${window.location.origin}/api/payment/phonepe-webhook` : '/api/payment/phonepe-webhook';
+                    if (navigator?.clipboard?.writeText) {
+                      navigator.clipboard.writeText(url).then(() => setPpStatusMsg('✅ Webhook URL copied!')).catch(() => {});
+                    }
+                  }}
+                  style={{ padding: '4px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0F172A', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
+                >
+                  Copy URL
+                </button>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -6095,15 +6109,17 @@ export default function SetupView({
                     }
                   }}
                   style={{
-                    padding: '8px 14px',
+                    height: '40px',
+                    padding: '0 18px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: '#5F259F',
+                    background: '#064E3B',
                     color: '#FFFFFF',
-                    fontSize: '0.78rem',
+                    fontSize: '0.80rem',
                     fontWeight: 800,
                     cursor: ppSaving ? 'wait' : 'pointer',
-                    opacity: (ppSaving || !ppClientId.trim() || (!ppClientSecret.trim() && !ppSecretConfigured)) ? 0.6 : 1
+                    opacity: (ppSaving || !ppClientId.trim() || (!ppClientSecret.trim() && !ppSecretConfigured)) ? 0.55 : 1,
+                    boxShadow: '0 2px 6px rgba(6, 78, 59, 0.20)'
                   }}
                 >
                   {ppSaving ? 'Saving...' : 'Save PhonePe Keys'}
@@ -6134,12 +6150,13 @@ export default function SetupView({
                       }
                     }}
                     style={{
-                      padding: '8px 12px',
+                      height: '40px',
+                      padding: '0 14px',
                       borderRadius: '10px',
                       border: '1px solid #FECACA',
                       background: '#FEF2F2',
                       color: '#DC2626',
-                      fontSize: '0.76rem',
+                      fontSize: '0.78rem',
                       fontWeight: 800,
                       cursor: 'pointer'
                     }}
@@ -6148,47 +6165,53 @@ export default function SetupView({
                   </button>
                 )}
                 {ppStatusMsg && (
-                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: ppStatusMsg.startsWith('❌') ? '#DC2626' : '#166534' }}>
+                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: ppStatusMsg.startsWith('❌') ? '#DC2626' : '#064E3B' }}>
                     {ppStatusMsg}
                   </span>
                 )}
               </div>
+            </div>
 
-              {/* Customer Checkout Payment Mode Control (Both / Pay After Only / Gateway Only) */}
-              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed #DDD6FE' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#3B0764' }}>
-                    🎛️ Customer Cart Payment Mode ({isCinema ? 'Cinema Seat' : isHotel ? 'Hotel Room' : 'Dine-In'})
+            {/* Customer Checkout Payment Mode Control (Both / Pay After Only / Gateway Only) */}
+            <div style={{ padding: '14px 16px', background: '#FFFFFF', borderTop: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                <div>
+                  <label htmlFor="customer-payment-mode-select" style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>
+                    Customer Cart Payment Mode ({isCinema ? 'Cinema Seat' : isHotel ? 'Hotel Room' : 'Dine-In'})
                   </label>
-                  {isCinema ? (
-                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#5F259F', background: '#F3E8FF', padding: '4px 10px', borderRadius: '8px' }}>
-                      🔒 Payment Gateway Only
-                    </span>
-                  ) : (
-                    <select
-                      value={settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode || 'both'}
-                      onChange={(e) => {
-                        const mode = e.target.value;
-                        setSettingsForm(prev => ({
-                          ...prev,
-                          customer_payment_mode: mode,
-                          menu_preferences: { ...(prev?.menu_preferences || {}), customer_payment_mode: mode }
-                        }));
-                      }}
-                      style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #C4B5FD', fontSize: '0.78rem', fontWeight: 800, background: '#FFFFFF', color: '#0F172A' }}
-                    >
-                      <option value="both">Both (Payment Gateway + Pay After)</option>
-                      <option value="pay_after_only">Pay After Only (Cash / Room Bill)</option>
-                      <option value="gateway_only">Payment Gateway Only (Prepaid)</option>
-                    </select>
-                  )}
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
+                    Choose whether guests can pay online, pay after meal/at counter, or both
+                  </span>
                 </div>
-                {!isCinema && (settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode) === 'gateway_only' && !ppConfigured && (
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#B45309', background: '#FEF3C7', border: '1px solid #FDE68A', padding: '6px 10px', borderRadius: '8px' }}>
-                    ⚠️ Please save PhonePe keys above to enforce Payment Gateway Only (until then Pay After remains available as fallback).
-                  </div>
+                {isCinema ? (
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#064E3B', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '5px 12px', borderRadius: '8px' }}>
+                    🔒 Payment Gateway Only
+                  </span>
+                ) : (
+                  <select
+                    id="customer-payment-mode-select"
+                    value={settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode || 'both'}
+                    onChange={(e) => {
+                      const mode = e.target.value;
+                      setSettingsForm(prev => ({
+                        ...prev,
+                        customer_payment_mode: mode,
+                        menu_preferences: { ...(prev?.menu_preferences || {}), customer_payment_mode: mode }
+                      }));
+                    }}
+                    style={{ minWidth: '220px', flex: '0 1 280px', height: '40px', padding: '0 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.80rem', fontWeight: 700, background: '#FFFFFF', color: '#0F172A' }}
+                  >
+                    <option value="both">Both (Payment Gateway + Pay After)</option>
+                    <option value="pay_after_only">Pay After Only (Cash / Room Bill)</option>
+                    <option value="gateway_only">Payment Gateway Only (Prepaid)</option>
+                  </select>
                 )}
               </div>
+              {!isCinema && (settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode) === 'gateway_only' && !ppConfigured && (
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#B45309', background: '#FEF3C7', border: '1px solid #FDE68A', padding: '8px 12px', borderRadius: '8px' }}>
+                  ⚠️ Please save PhonePe keys above to enforce Payment Gateway Only (until then Pay After remains available as fallback).
+                </div>
+              )}
             </div>
           </div>
         </div>
