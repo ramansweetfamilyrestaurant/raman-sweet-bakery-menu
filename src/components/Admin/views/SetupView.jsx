@@ -8995,119 +8995,6 @@ export default function SetupView({
                 </div>
               )}
             </div>
-
-            {/* SECTION 4 — SECURITY CONTROLS */}
-            <div style={{
-              background: '#FFFFFF',
-              borderRadius: '16px',
-              border: '1px solid #EAE5DF',
-              padding: '20px 22px',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px'
-            }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#0F172A' }}>
-                  Security Controls
-                </h3>
-                <p style={{ margin: '3px 0 0', fontSize: '0.74rem', color: '#64748B' }}>
-                  Fine-tune session policies and admin access alerts.
-                </p>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {/* Control 1: Login Alerts */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '12px 14px',
-                  background: '#FAF8F5',
-                  borderRadius: '12px',
-                  border: '1px solid #EAE5DF',
-                  gap: '12px'
-                }}>
-                  <div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>
-                      Login Alerts
-                    </strong>
-                    <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
-                      Notify me about new admin sign-ins and unusual devices.
-                    </span>
-                  </div>
-                  <ToggleSwitch
-                    checked={secLoginAlerts}
-                    onChange={(checked) => setSecLoginAlerts(checked)}
-                  />
-                </div>
-
-                {/* Control 2: Session Timeout */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  padding: '12px 14px',
-                  background: '#FAF8F5',
-                  borderRadius: '12px',
-                  border: '1px solid #EAE5DF',
-                  gap: '12px'
-                }}>
-                  <div style={{ minWidth: 0, flex: '1 1 180px' }}>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>
-                      Session Timeout
-                    </strong>
-                    <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
-                      Automatically sign out after period of inactivity.
-                    </span>
-                  </div>
-                  <select
-                    value={secSessionTimeout}
-                    onChange={(e) => setSecSessionTimeout(e.target.value)}
-                    style={{
-                      padding: '6px 10px',
-                      minHeight: '36px',
-                      borderRadius: '8px',
-                      border: '1px solid #CBD5E1',
-                      background: '#FFFFFF',
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
-                      color: '#0F172A'
-                    }}
-                  >
-                    <option value="30m">30 minutes</option>
-                    <option value="1h">1 hour</option>
-                    <option value="4h">4 hours</option>
-                  </select>
-                </div>
-
-                {/* Control 3: Require Re-authentication */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '12px 14px',
-                  background: '#FAF8F5',
-                  borderRadius: '12px',
-                  border: '1px solid #EAE5DF',
-                  gap: '12px'
-                }}>
-                  <div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>
-                      Require Re-authentication
-                    </strong>
-                    <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
-                      Confirm current password before saving sensitive business changes.
-                    </span>
-                  </div>
-                  <ToggleSwitch
-                    checked={secRequireReauth}
-                    onChange={(checked) => setSecRequireReauth(checked)}
-                  />
-                </div>
-              </div>
-            </div>
           </div>
 
           {/* RIGHT COLUMN */}
@@ -9144,7 +9031,7 @@ export default function SetupView({
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Check size={14} color="#059669" strokeWidth={3} />
-                  <span>Active session monitoring active</span>
+                  <span>{token ? 'Encrypted JWT session active' : 'No active session token'}</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   {isKdsConfigured ? (
@@ -9230,26 +9117,6 @@ export default function SetupView({
                 </strong>
                 Because tokens are stored on client browsers, remote sign-out is unavailable. To invalidate existing access tokens across all devices, change your Admin Password above.
               </div>
-
-              <button
-                type="button"
-                disabled={true}
-                title="Remote session tracking is unavailable under stateless JWT authentication. Change password to invalidate sessions."
-                style={{
-                  width: '100%',
-                  height: '36px',
-                  borderRadius: '10px',
-                  border: '1px solid #E2E8F0',
-                  background: '#F8FAFC',
-                  color: '#94A3B8',
-                  fontSize: '0.78rem',
-                  fontWeight: 800,
-                  cursor: 'not-allowed',
-                  marginTop: '4px'
-                }}
-              >
-                Remote Sign Out Unavailable
-              </button>
             </div>
 
             {/* SECTION 6 — RECENT SECURITY ACTIVITY */}
@@ -9314,15 +9181,15 @@ export default function SetupView({
             }}>
               <div>
                 <strong style={{ fontSize: '0.88rem', color: '#DC2626', fontWeight: 900, display: 'block' }}>
-                  Danger Zone
+                  Account Security Reset
                 </strong>
                 <span style={{ fontSize: '0.72rem', color: '#991B1B' }}>
-                  Terminate all active sessions except your current browser session.
+                  Suspect unauthorized access? Change your Admin Password immediately to secure your account.
                 </span>
               </div>
               <button
                 type="button"
-                onClick={() => setSecurityModal('signout_all')}
+                onClick={() => { setSecMsg(null); setSecurityModal('password'); }}
                 style={{
                   height: '36px',
                   padding: '0 14px',
@@ -9335,7 +9202,7 @@ export default function SetupView({
                   cursor: 'pointer'
                 }}
               >
-                Sign out all other devices
+                Change Password Now
               </button>
             </div>
           </div>
