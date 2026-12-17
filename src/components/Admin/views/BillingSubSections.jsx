@@ -366,14 +366,14 @@ export function BillingDetailsSection({ initialDetails, onSave }) {
           <input
             type="text"
             required
-            placeholder="e.g. Royal Sweets & Bakery or Pvt Ltd / Firm Name"
+            placeholder="e.g. Registered Company, Firm or Business Name"
             value={form.business_legal_name}
             onChange={(e) => setForm({ ...form, business_legal_name: e.target.value })}
             style={inputStyle}
           />
           {form.restaurant_name && (
             <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: '4px' }}>
-              Outlet Name: <strong>{form.restaurant_name}</strong> (used on QR menu; enter your firm/company name above if different)
+              Venue / Brand Name: <strong>{form.restaurant_name}</strong> (used on digital menu; enter legal firm name above if different)
             </div>
           )}
         </div>
@@ -400,7 +400,7 @@ export function BillingDetailsSection({ initialDetails, onSave }) {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
           <div>
             <label style={labelStyle}>Contact Email *</label>
-            <input type="email" required placeholder="e.g. billing@restaurant.com" value={form.billing_email} onChange={(e) => setForm({ ...form, billing_email: e.target.value })} style={inputStyle} />
+            <input type="email" required placeholder="e.g. billing@yourbusiness.com" value={form.billing_email} onChange={(e) => setForm({ ...form, billing_email: e.target.value })} style={inputStyle} />
           </div>
           <div>
             <label style={labelStyle}>Contact Phone *</label>
