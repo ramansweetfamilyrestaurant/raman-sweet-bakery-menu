@@ -1,14 +1,23 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import LegalPageLayout, { useMerchantLegalInfo } from './LegalPageLayout';
 
 export default function TermsOfService({ onOpenLogin, onStartTrial }) {
   const { merchantInfo, loadingMerchant, merchantError, hasSlug } = useMerchantLegalInfo('Terms of Service');
+  const [trialDays, setTrialDays] = useState(16);
 
   useEffect(() => {
     if (!hasSlug && !merchantInfo) {
       document.title = 'TouchQR - Terms of Service';
     }
     window.scrollTo(0, 0);
+    if (hasSlug) return;
+    fetch('/api/settings')
+      .then(res => res.json())
+      .then(data => {
+        const td = parseInt(data?.default_trial_days, 10);
+        if (Number.isFinite(td) && td > 0) setTrialDays(td);
+      })
+      .catch(() => { });
   }, [hasSlug, merchantInfo]);
 
   if (hasSlug && (loadingMerchant || merchantError)) {
@@ -151,7 +160,7 @@ export default function TermsOfService({ onOpenLogin, onStartTrial }) {
       <section id="free-trial" className="km-legal-section">
         <h2 className="km-legal-h2">7. Free Trial Terms</h2>
         <p className="km-legal-p">
-          New accounts are eligible for a 16-Day Free Trial with ₹0 subscription plan fee during the trial period (a UPI/Card AutoPay mandate authorization is required during signup and may involve a refundable ₹1 verification charge per payment gateway rules). You may cancel anytime before the trial period expires to avoid recurring charges.
+          New accounts are eligible for a {trialDays}-Day Free Trial with ₹0 subscription plan fee during the trial period (a UPI/Card AutoPay mandate authorization is required during signup and may involve a refundable ₹1 verification charge per payment gateway rules). You may cancel anytime before the trial period expires to avoid recurring charges.
         </p>
       </section>
 

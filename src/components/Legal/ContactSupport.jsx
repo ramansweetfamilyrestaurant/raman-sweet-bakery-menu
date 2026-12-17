@@ -175,7 +175,7 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
           <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px', boxSizing: 'border-box' }}>
             <div style={{ color: '#D4AF37', marginBottom: '8px' }}><Phone size={20} /></div>
             <strong style={{ display: 'block', color: 'var(--km-text)', fontSize: '0.95rem', marginBottom: '4px' }}>Phone &amp; WhatsApp Support</strong>
-            {(supportPhone || supportWhatsapp) && (
+            {(supportPhone || (supportWhatsapp && supportWhatsapp.replace(/[^0-9]/g, '') !== '919876543210')) && (
               <a
                 href={`https://wa.me/${(supportWhatsapp || supportPhone).replace(/[^0-9]/g, '')}`}
                 target="_blank"
