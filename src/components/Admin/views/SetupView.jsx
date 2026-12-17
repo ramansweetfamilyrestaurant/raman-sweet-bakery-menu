@@ -6186,7 +6186,11 @@ export default function SetupView({
                     Customer Cart Payment Mode ({isCinema ? 'Cinema Seat' : isHotel ? 'Hotel Room' : 'Dine-In'})
                   </label>
                   <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
-                    Choose whether guests can pay online, pay after meal/at counter, or both
+                    {isCinema
+                      ? 'In-seat cinema orders require prepaid online payment'
+                      : isHotel
+                        ? 'Choose whether guests can pay online, add to room bill / pay at checkout, or both'
+                        : 'Choose whether customers can pay online, pay at counter / cash, or both'}
                   </span>
                 </div>
                 {isCinema ? (
@@ -6207,8 +6211,8 @@ export default function SetupView({
                     }}
                     style={{ minWidth: '220px', flex: '0 1 280px', height: '40px', padding: '0 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.80rem', fontWeight: 700, background: '#FFFFFF', color: '#0F172A' }}
                   >
-                    <option value="both">Both (Payment Gateway + Pay After)</option>
-                    <option value="pay_after_only">Pay After Only (Cash / Room Bill)</option>
+                    <option value="both">Both (Payment Gateway + {isHotel ? 'Room Bill / Cash' : 'Pay at Counter'})</option>
+                    <option value="pay_after_only">{isHotel ? 'Pay Later Only (Room Bill / Cash)' : 'Pay at Counter / Cash Only'}</option>
                     <option value="gateway_only">Payment Gateway Only (Prepaid)</option>
                   </select>
                 )}
