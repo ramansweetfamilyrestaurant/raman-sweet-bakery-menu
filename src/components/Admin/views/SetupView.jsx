@@ -10476,6 +10476,10 @@ export default function SetupView({
           to { opacity: 1; transform: translateY(0); }
         }
         .settings-subpage-fade {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+          width: 100%;
           animation: settingsSubpageFade 0.2s ease-out both;
         }
         .setup-subpage-active .settings-subpage-fade > div > div:not(.setup-sticky-bar):not([role="dialog"]),
