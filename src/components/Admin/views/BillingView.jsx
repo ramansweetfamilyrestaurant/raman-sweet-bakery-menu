@@ -257,6 +257,7 @@ export default function BillingView({
         billingDetails,
         fromDate: reportFilters.from,
         toDate: reportFilters.to,
+        statusFilter: reportFilters.status,
         sym: getCurrencySymbol(settingsForm?.currency_symbol !== undefined ? settingsForm.currency_symbol : (restaurantInfo?.currency_symbol || currencySymbol)),
         onPopupBlocked: () => setErrorMsg('Popup blocked by browser. Please allow popups for this site to print the report.')
       });
