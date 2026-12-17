@@ -818,9 +818,12 @@ export default function BillingView({
         .billing-nav-tab-btn {
           transition: all 0.15s ease;
         }
-        .billing-nav-tab-btn:hover {
+        .billing-nav-tab-btn:not(.is-active):hover {
           border-color: #064E3B !important;
           color: #064E3B !important;
+        }
+        .billing-nav-tab-btn.is-active {
+          color: #FFFFFF !important;
         }
         .plan-card-item {
           transition: transform 0.2s ease, box-shadow 0.2s ease;
@@ -1069,7 +1072,7 @@ export default function BillingView({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className="billing-nav-tab-btn"
+              className={`billing-nav-tab-btn ${active ? 'is-active' : ''}`}
               style={{
                 padding: '8px 16px',
                 borderRadius: '10px',
