@@ -2580,20 +2580,19 @@ router.get('/reports/export-csv', authenticateToken, requireAdminRole, async (re
         return true;
       });
       const headers = [
-        'Invoice Number', 'Date', 'Restaurant Name', 'Plan', 'Billing Period',
-        'Taxable Amount (INR)', 'GST Amount (INR)', 'Total Amount (INR)', 'Payment Status', 'Transaction ID'
+        'Transaction ID', 'Payment Date', 'Description', 'Plan', 'Payment Method',
+        'Amount (INR)', 'Payment Status', 'Refund Status', 'Related Invoice Number'
       ];
       const csvRows = filtered.map((p) => [
-        p.invoice_number || `PAY-${p.id}`,
+        p.gateway_payment_id || `PAY-${p.id}`,
         String(p.paid_at || p.created_at || '').slice(0, 10),
-        p.restaurant_name || '',
+        p.description || (p.payment_type === 'authorization' ? 'AutoPay Mandate Auth' : 'Subscription Payment'),
         p.plan_name || p.plan_key || 'Subscription',
-        p.billing_cycle || (String(p.payment_type || '').includes('yearly') ? 'yearly' : 'monthly'),
-        Number(p.taxable_amount ?? p.amount ?? 0).toFixed(2),
-        Number(p.gst_amount ?? 0).toFixed(2),
+        p.payment_method || 'Cashfree',
         Number(p.amount ?? 0).toFixed(2),
-        String(p.refund_status || '').toUpperCase() === 'REFUNDED' ? 'REFUNDED' : (p.status || ''),
-        p.gateway_payment_id || ''
+        p.status || '',
+        p.refund_status || 'NONE',
+        p.invoice_number || '-'
       ].map(sanitizeCsvCell).join(','));
 
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
