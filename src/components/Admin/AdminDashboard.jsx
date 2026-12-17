@@ -1844,7 +1844,11 @@ export default function AdminDashboard({
   // 🖨️ Silent Thermal Printer Engine (Dual LAN Print Bridge / RawBT / Hidden Iframe)
   const silentIframePrint = async (htmlContent, order = null, type = 'kot', isReprint = false, paymentMode = 'CASH', upiUri = null, billDataOverride = null) => {
     if (order) {
-      const isDual = settingsForm?.printer_mode === 'dual';
+      const isDual = (settingsForm?.printer_mode === 'dual' && Boolean(
+        restaurantInfo?.dual_printer_enabled === 1 ||
+        restaurantInfo?.permissions?.dual_printer_enabled ||
+        resolveTenantCapabilities(restaurantInfo, settingsForm)?.dual_printer_enabled
+      ));
       const rawTarget = isDual
         ? (type === 'kot' ? settingsForm?.kot_printer : settingsForm?.bill_printer)
         : settingsForm?.main_printer;
