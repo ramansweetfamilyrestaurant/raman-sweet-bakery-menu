@@ -10776,8 +10776,18 @@ export default function SetupView({
         }
         .tab-content-grid-3col {
           display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+          grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
           gap: 14px;
+        }
+        @media (max-width: 480px) {
+          .quick-action-card-desktop strong {
+            font-size: 0.72rem !important;
+            line-height: 1.25 !important;
+          }
+          .settings-pill-tab-btn {
+            padding: 7px 11px !important;
+            font-size: 0.74rem !important;
+          }
         }
         @media (max-width: 1200px) {
           .frequently-used-grid {
@@ -11218,7 +11228,6 @@ export default function SetupView({
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
                       <strong style={{ fontSize: '0.88rem', color: '#0F172A', fontWeight: 800 }}>Quick Actions</strong>
-                      <span style={{ fontSize: '0.72rem', color: '#064E3B', fontWeight: 700, cursor: 'pointer' }} onClick={() => setSettingsTab('operations')}>View all</span>
                     </div>
 
                     {/* DESKTOP: 3 Cards Row */}
@@ -11277,7 +11286,6 @@ export default function SetupView({
                           {isFullySetup ? 'All core settings are configured and ready.' : `${passedChecks} of ${totalChecks} core setup steps completed — finish remaining items below.`}
                         </p>
                       </div>
-                      <span style={{ fontSize: '0.72rem', color: '#064E3B', fontWeight: 700, cursor: 'pointer' }} onClick={() => setSettingsTab('restaurant')}>View all</span>
                     </div>
 
                     {/* Desktop 4-col */}
@@ -11340,7 +11348,6 @@ export default function SetupView({
                         <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Frequently Used</strong>
                         <span style={{ fontSize: '0.74rem', color: '#64748B' }}>Quick access to the most important settings.</span>
                       </div>
-                      <span style={{ fontSize: '0.72rem', color: '#064E3B', fontWeight: 700, cursor: 'pointer' }} onClick={() => setSettingsTab('restaurant')}>View all</span>
                     </div>
 
                     {/* Desktop 4-col Cards */}
