@@ -11797,181 +11797,7 @@ export default function SetupView({
                       </div>
                     </div>
                   </div>
-
-              {/* SECTION 4: MORE SETTINGS */}
-              <div>
-                <div style={{ marginBottom: '10px' }}>
-                  <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>More Settings</strong>
-                  <span style={{ fontSize: '0.74rem', color: '#64748B' }}>Additional settings and tools for your business.</span>
                 </div>
-
-              {/* Desktop 5-col Grid */}
-              <div className="more-settings-grid">
-                <div className="settings-card-secondary" onClick={() => setActiveSubPage('location')}>
-                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <MapPin size={18} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '2px' }}>Location & GPS</strong>
-                    <span style={{ fontSize: '0.70rem', color: '#64748B', lineHeight: 1.35, display: 'block' }}>
-                      Manage location, geofence & presence
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
-                    <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px', borderRadius: '5px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
-                      {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="settings-card-secondary" onClick={() => onNavigate && onNavigate('qr-generator')}>
-                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Printer size={18} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '2px' }}>QR Standees & Space Stickers</strong>
-                    <span style={{ fontSize: '0.70rem', color: '#64748B', lineHeight: 1.35, display: 'block' }}>
-                      Generate & manage QR codes
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
-                    <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px', borderRadius: '5px', background: '#FEF3C7', color: '#D97706', border: '1px solid #FDE68A' }}>
-                      Ready
-                    </span>
-                  </div>
-                </div>
-
-                <div className="settings-card-secondary" onClick={() => setActiveSubPage('security')}>
-                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEE2E2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Lock size={18} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '2px' }}>Security & Credentials</strong>
-                    <span style={{ fontSize: '0.70rem', color: '#64748B', lineHeight: 1.35, display: 'block' }}>
-                      Admin login, password and security
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
-                    <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px', borderRadius: '5px', background: '#FEE2E2', color: '#DC2626', border: '1px solid #FECACA' }}>
-                      Secure
-                    </span>
-                  </div>
-                </div>
-
-                <div className="settings-card-secondary" onClick={() => setActiveBpModal('google_review')}>
-                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: settingsForm.google_review_url ? '#ECFDF5' : '#FEF3C7', color: settingsForm.google_review_url ? '#059669' : '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Globe size={18} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '2px' }}>Google Reviews Link</strong>
-                    <span style={{ fontSize: '0.70rem', color: '#64748B', lineHeight: 1.35, display: 'block' }}>
-                      {settingsForm.google_review_url ? 'Connected to Google Maps' : 'Connect Google review link'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
-                    <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px', borderRadius: '5px', background: settingsForm.google_review_url ? '#ECFDF5' : '#F1F5F9', color: settingsForm.google_review_url ? '#059669' : '#64748B', border: settingsForm.google_review_url ? '1px solid #A7F3D0' : '1px solid #CBD5E1' }}>
-                      {settingsForm.google_review_url ? 'Connected' : 'Not Set'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="settings-card-secondary" onClick={() => setSettingsTab('advanced')}>
-                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Zap size={18} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '2px' }}>Sync & System Tools</strong>
-                    <span style={{ fontSize: '0.70rem', color: '#64748B', lineHeight: 1.35, display: 'block' }}>
-                      Refresh live data, sync devices & workspace health
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
-                    <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px', borderRadius: '5px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      Realtime
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Mobile Compact List Rows for More Settings */}
-              <div className="more-settings-list-mobile">
-                <div className="mobile-list-item-row" onClick={() => setActiveSubPage('location')}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <MapPin size={18} />
-                    </div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Location & GPS</strong>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
-                      {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
-                    </span>
-                    <ChevronRight size={16} color="#94A3B8" />
-                  </div>
-                </div>
-
-                <div className="mobile-list-item-row" onClick={() => onNavigate && onNavigate('qr-generator')}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Printer size={18} />
-                    </div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>QR Standees & Space Stickers</strong>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#FEF3C7', color: '#D97706', border: '1px solid #FDE68A' }}>
-                      Ready
-                    </span>
-                    <ChevronRight size={16} color="#94A3B8" />
-                  </div>
-                </div>
-
-                <div className="mobile-list-item-row" onClick={() => setActiveSubPage('security')}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#FEE2E2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Lock size={18} />
-                    </div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Security & Credentials</strong>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#FEE2E2', color: '#DC2626', border: '1px solid #FECACA' }}>
-                      Secure
-                    </span>
-                    <ChevronRight size={16} color="#94A3B8" />
-                  </div>
-                </div>
-
-                <div className="mobile-list-item-row" onClick={() => setActiveBpModal('google_review')}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: settingsForm.google_review_url ? '#ECFDF5' : '#FEF3C7', color: settingsForm.google_review_url ? '#059669' : '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Globe size={18} />
-                    </div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Google Reviews Link</strong>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: settingsForm.google_review_url ? '#ECFDF5' : '#F1F5F9', color: settingsForm.google_review_url ? '#059669' : '#64748B', border: settingsForm.google_review_url ? '1px solid #A7F3D0' : '1px solid #CBD5E1' }}>
-                      {settingsForm.google_review_url ? 'Connected' : 'Not Set'}
-                    </span>
-                    <ChevronRight size={16} color="#94A3B8" />
-                  </div>
-                </div>
-
-                <div className="mobile-list-item-row" onClick={() => setSettingsTab('advanced')}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Zap size={18} />
-                    </div>
-                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Sync & System Tools</strong>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      Realtime
-                    </span>
-                    <ChevronRight size={16} color="#94A3B8" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
               )}
 
           {/* ========================================================
@@ -12219,22 +12045,22 @@ export default function SetupView({
                   </div>
                 </div>
 
-                {/* Card 3: Billing & Subscription */}
-                <div className="settings-card-primary" onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <CreditCard size={22} />
+                {/* Card 3: Currency & Display Theme */}
+                <div className="settings-card-primary" onClick={() => setActiveSubPage('menu-preferences')}>
+                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Palette size={22} />
                   </div>
                   <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Billing & Subscription</strong>
+                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Currency & Menu Theme</strong>
                     <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Open your dedicated TouchQR Billing page for plan upgrades, invoices, and payment history.
+                      Set menu currency symbol, customer storefront theme, and service mode defaults.
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                      {formattedPlanBadge}
+                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
+                      {settingsForm?.currency_symbol || restaurantInfo?.currency_symbol || '₹'} Active
                     </span>
-                    <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Open Billing →</span>
+                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Customize →</span>
                   </div>
                 </div>
               </div>
@@ -12354,41 +12180,41 @@ export default function SetupView({
                   </div>
                 </div>
 
-                {/* Card 2: Print Test Bill & KOT */}
-                <div className="settings-card-primary" onClick={handlePrintSampleThermalBill}>
+                {/* Card 2: TouchQR Billing & Invoices */}
+                <div className="settings-card-primary" onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}>
                   <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Printer size={22} />
+                    <CreditCard size={22} />
                   </div>
                   <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Test Thermal Printout</strong>
+                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>TouchQR Plan & Invoices</strong>
                     <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Run a quick sample receipt print to verify your 58mm/80mm POS printer alignment.
+                      Manage your TouchQR SaaS subscription, AutoPay, payment history, and GST invoices.
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
                     <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      {isPrinterConfigured ? 'Printer Ready' : 'System Print'}
+                      {formattedPlanBadge}
                     </span>
-                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Print Test Bill →</span>
+                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Open Billing →</span>
                   </div>
                 </div>
 
-                {/* Card 3: QR Standees & Stickers */}
-                <div className="settings-card-primary" onClick={() => onNavigate && onNavigate('qr-generator')}>
+                {/* Card 3: Security & Activity Check */}
+                <div className="settings-card-primary" onClick={() => setSettingsTab('security')}>
                   <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Globe size={22} />
+                    <ShieldCheck size={22} />
                   </div>
                   <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>QR Standees & Stickers</strong>
+                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Security & KDS Lock</strong>
                     <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Generate print-ready table, room, or counter QR standees for your outlet.
+                      Review active admin session, password protection, and 4-digit KDS Kitchen PIN.
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#FEF3C7', color: '#D97706', border: '1px solid #FDE68A' }}>
-                      Ready
+                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isKdsPinConfigured ? '#DCFCE7' : '#FEF3C7', color: isKdsPinConfigured ? '#15803D' : '#D97706', border: isKdsPinConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                      {isKdsPinConfigured ? 'PIN Protected' : 'KDS PIN Unset'}
                     </span>
-                    <span style={{ fontSize: '0.78rem', color: '#D97706', fontWeight: 700 }}>Open Generator →</span>
+                    <span style={{ fontSize: '0.78rem', color: '#D97706', fontWeight: 700 }}>Review Security →</span>
                   </div>
                 </div>
               </div>
