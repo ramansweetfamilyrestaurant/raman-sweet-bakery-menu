@@ -816,6 +816,18 @@ export default function SetupView({
   const [prefCinemaPaymentMode, setPrefCinemaPaymentMode] = useState(
     settingsForm.cinema_payment_mode || settingsForm.menu_preferences?.cinema_payment_mode || 'prepaid_only'
   );
+  const [prefPackagingChargeEnabled, setPrefPackagingChargeEnabled] = useState(
+    Boolean(settingsForm.packaging_charge_enabled ?? settingsForm.menu_preferences?.packaging_charge_enabled)
+  );
+  const [prefPackagingChargeAmount, setPrefPackagingChargeAmount] = useState(
+    Number(settingsForm.packaging_charge_amount ?? settingsForm.menu_preferences?.packaging_charge_amount ?? 15)
+  );
+  const [prefServiceChargeEnabled, setPrefServiceChargeEnabled] = useState(
+    Boolean(settingsForm.service_charge_enabled ?? settingsForm.menu_preferences?.service_charge_enabled)
+  );
+  const [prefServiceChargeRate, setPrefServiceChargeRate] = useState(
+    Number(settingsForm.service_charge_rate ?? settingsForm.menu_preferences?.service_charge_rate ?? 5)
+  );
   const defaultFiltersVis = {
     must_try: true,
     combo: true,
@@ -922,7 +934,7 @@ export default function SetupView({
     setPrefGst(formatTaxRateLabel(settingsForm?.tax_rate));
     setPrefPriceDisplay(settingsForm?.price_display || 'Full & Half');
     setPrefLanguage(settingsForm?.language || 'English');
-    setPrefShowSoldOut(settingsForm?.show_sold_out ?? false);
+    setPrefShowSoldOut(settingsForm?.show_sold_out !== false);
     setPrefShowOutOfStock(settingsForm?.show_out_of_stock ?? true);
     setPrefShowDishImages(settingsForm?.show_dish_images ?? true);
     setPrefAllowSearch(settingsForm?.allow_search ?? true);
@@ -941,6 +953,10 @@ export default function SetupView({
     setPrefSeoRichSnippets(settingsForm?.seo_rich_snippets ?? true);
     setPrefSocialCards(settingsForm?.social_share_cards ?? true);
     setPrefCinemaPaymentMode(settingsForm?.cinema_payment_mode || settingsForm?.menu_preferences?.cinema_payment_mode || 'prepaid_only');
+    setPrefPackagingChargeEnabled(Boolean(settingsForm?.packaging_charge_enabled ?? settingsForm?.menu_preferences?.packaging_charge_enabled));
+    setPrefPackagingChargeAmount(Number(settingsForm?.packaging_charge_amount ?? settingsForm?.menu_preferences?.packaging_charge_amount ?? 15));
+    setPrefServiceChargeEnabled(Boolean(settingsForm?.service_charge_enabled ?? settingsForm?.menu_preferences?.service_charge_enabled));
+    setPrefServiceChargeRate(Number(settingsForm?.service_charge_rate ?? settingsForm?.menu_preferences?.service_charge_rate ?? 5));
     setPrefFiltersVisibility({ ...defaultFiltersVis, ...(settingsForm?.filters_visibility || {}) });
   }, [settingsForm?.id, settingsForm?.currency_symbol, settingsForm?.menu_preferences, settingsForm?.filters_visibility, settingsForm?.food_type, settingsForm?.service_model, settingsForm?.tax_rate, settingsForm?.cinema_payment_mode]);
 
@@ -1050,6 +1066,10 @@ export default function SetupView({
           : prefWaiterCall,
         seo_rich_snippets: prefSeoRichSnippets,
         social_share_cards: prefSocialCards,
+        packaging_charge_enabled: Boolean(prefPackagingChargeEnabled),
+        packaging_charge_amount: Math.min(500, Math.max(0, Number(prefPackagingChargeAmount) || 0)),
+        service_charge_enabled: Boolean(prefServiceChargeEnabled),
+        service_charge_rate: Math.min(20, Math.max(0, Number(prefServiceChargeRate) || 0)),
         ...(isCinema ? { cinema_payment_mode: prefCinemaPaymentMode } : {})
       };
       const rawGstinMenu = (settingsForm.gstin_number || settingsForm.gst_number || settingsForm.gstin || '').trim().toUpperCase();
@@ -4304,7 +4324,11 @@ export default function SetupView({
       prefGst !== formatTaxRateLabel(settingsForm.tax_rate) ||
       prefPriceDisplay !== (settingsForm.price_display || 'Full & Half') ||
       prefLanguage !== (settingsForm.language || 'English') ||
-      prefShowSoldOut !== (settingsForm.show_sold_out ?? false) ||
+      prefShowSoldOut !== (settingsForm.show_sold_out !== false) ||
+      Boolean(prefPackagingChargeEnabled) !== Boolean(settingsForm.packaging_charge_enabled ?? settingsForm.menu_preferences?.packaging_charge_enabled) ||
+      Number(prefPackagingChargeAmount || 0) !== Number(settingsForm.packaging_charge_amount ?? settingsForm.menu_preferences?.packaging_charge_amount ?? 15) ||
+      Boolean(prefServiceChargeEnabled) !== Boolean(settingsForm.service_charge_enabled ?? settingsForm.menu_preferences?.service_charge_enabled) ||
+      Number(prefServiceChargeRate || 0) !== Number(settingsForm.service_charge_rate ?? settingsForm.menu_preferences?.service_charge_rate ?? 5) ||
       prefShowOutOfStock !== (settingsForm.show_out_of_stock ?? true) ||
       prefShowDishImages !== (settingsForm.show_dish_images ?? true) ||
       prefAllowSearch !== (settingsForm.allow_search ?? true) ||
@@ -4334,7 +4358,11 @@ export default function SetupView({
       setPrefGst(formatTaxRateLabel(settingsForm.tax_rate));
       setPrefPriceDisplay(settingsForm.price_display || 'Full & Half');
       setPrefLanguage(settingsForm.language || 'English');
-      setPrefShowSoldOut(settingsForm.show_sold_out ?? false);
+      setPrefShowSoldOut(settingsForm.show_sold_out !== false);
+      setPrefPackagingChargeEnabled(Boolean(settingsForm.packaging_charge_enabled ?? settingsForm.menu_preferences?.packaging_charge_enabled));
+      setPrefPackagingChargeAmount(Number(settingsForm.packaging_charge_amount ?? settingsForm.menu_preferences?.packaging_charge_amount ?? 15));
+      setPrefServiceChargeEnabled(Boolean(settingsForm.service_charge_enabled ?? settingsForm.menu_preferences?.service_charge_enabled));
+      setPrefServiceChargeRate(Number(settingsForm.service_charge_rate ?? settingsForm.menu_preferences?.service_charge_rate ?? 5));
       setPrefShowOutOfStock(settingsForm.show_out_of_stock ?? true);
       setPrefShowDishImages(settingsForm.show_dish_images ?? true);
       setPrefAllowSearch(settingsForm.allow_search ?? true);
@@ -4646,6 +4674,61 @@ export default function SetupView({
               </div>
               </>
             )}
+
+            {/* Takeaway Packaging / Parcel Charge */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '10px', borderTop: '1px solid #F1F5F9' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Takeaway Packaging / Parcel Charge</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Flat container charge automatically added on takeaway & parcel orders</span>
+                </div>
+                <ToggleSwitch checked={prefPackagingChargeEnabled} onChange={setPrefPackagingChargeEnabled} />
+              </div>
+              {prefPackagingChargeEnabled && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 14px', borderRadius: '12px', border: '1px solid #E2E8F0', background: '#F8FAFC', flexWrap: 'wrap' }}>
+                  <label htmlFor="pref-packaging-amount" style={{ fontSize: '0.80rem', fontWeight: 700, color: '#334155' }}>
+                    Packaging Fee per Order (₹):
+                  </label>
+                  <input
+                    id="pref-packaging-amount"
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={prefPackagingChargeAmount}
+                    onChange={(e) => setPrefPackagingChargeAmount(e.target.value === '' ? '' : Math.min(500, Math.max(0, Number(e.target.value) || 0)))}
+                    style={{ width: '100px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 800, textAlign: 'center', color: '#064E3B', background: '#FFFFFF' }}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Dine-In Service Charge */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '10px', borderTop: '1px solid #F1F5F9' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Dine-In Service Charge</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Optional percentage charge applied on dine-in table orders</span>
+                </div>
+                <ToggleSwitch checked={prefServiceChargeEnabled} onChange={setPrefServiceChargeEnabled} />
+              </div>
+              {prefServiceChargeEnabled && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 14px', borderRadius: '12px', border: '1px solid #E2E8F0', background: '#F8FAFC', flexWrap: 'wrap' }}>
+                  <label htmlFor="pref-service-charge-rate" style={{ fontSize: '0.80rem', fontWeight: 700, color: '#334155' }}>
+                    Service Charge Rate (%):
+                  </label>
+                  <input
+                    id="pref-service-charge-rate"
+                    type="number"
+                    min={0}
+                    max={20}
+                    step={0.5}
+                    value={prefServiceChargeRate}
+                    onChange={(e) => setPrefServiceChargeRate(e.target.value === '' ? '' : Math.min(20, Math.max(0, Number(e.target.value) || 0)))}
+                    style={{ width: '100px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 800, textAlign: 'center', color: '#064E3B', background: '#FFFFFF' }}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -4837,18 +4920,32 @@ export default function SetupView({
           </div>
         )}
 
-        {/* SECTION 6 — CUSTOMER SERVICE CALL */}
+        {/* SECTION 6 — MENU AVAILABILITY & SERVICE CALL */}
         <div>
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '8px', paddingLeft: '4px' }}>
-            Customer Service Call
+            Menu Availability &amp; Service Call
           </div>
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
             border: '1px solid #EAE5DF',
             padding: '14px 16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
           }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', paddingBottom: '12px', borderBottom: '1px solid #F1F5F9' }}>
+              <div>
+                <strong style={{ fontSize: '0.86rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>
+                  Show Sold-Out Dishes on Menu
+                </strong>
+                <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
+                  When ON, unavailable items show a &ldquo;Sold Out&rdquo; badge. Turn OFF to completely hide sold-out dishes from guests.
+                </span>
+              </div>
+              <ToggleSwitch checked={prefShowSoldOut} onChange={setPrefShowSoldOut} />
+            </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', opacity: resolvedCaps?.seat_assistance_enabled === false ? 0.65 : 1 }}>
               <div>
                 <strong style={{ fontSize: '0.86rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>

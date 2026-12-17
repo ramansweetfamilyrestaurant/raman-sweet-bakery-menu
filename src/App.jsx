@@ -2830,13 +2830,27 @@ export default function App() {
     return defaultPayLaterId;
   })();
   const cleanPrepaidUpiRef = String(upiPrepaidRefInput || '').trim().replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64);
+  const computeCustomerOrderCharges = (subtotalAmt, restoInfo, isTakeaway) => {
+    const sub = Number(subtotalAmt) || 0;
+    const isGst = isFlagEnabled(restoInfo?.gst_enabled, false);
+    const gstRateNum = Number(restoInfo?.gst_rate) > 0 ? Number(restoInfo.gst_rate) : 5;
+    const halfRate = gstRateNum / 200;
+    const cgst = isGst ? Math.round(sub * halfRate * 100) / 100 : 0;
+    const sgst = isGst ? Math.round(sub * halfRate * 100) / 100 : 0;
+    const packagingCharge = (isTakeaway && restoInfo?.packaging_charge_enabled === true)
+      ? Math.round(Math.min(500, Math.max(0, Number(restoInfo?.packaging_charge_amount) || 0)) * 100) / 100
+      : 0;
+    const serviceChargeRate = (!isTakeaway && restoInfo?.service_charge_enabled === true)
+      ? Math.min(20, Math.max(0, Number(restoInfo?.service_charge_rate) || 0))
+      : 0;
+    const serviceCharge = serviceChargeRate > 0
+      ? Math.round(sub * (serviceChargeRate / 100) * 100) / 100
+      : 0;
+    const grandTotal = Math.round((sub + cgst + sgst + packagingCharge + serviceCharge) * 100) / 100;
+    return { isGst, gstRate: gstRateNum, cgst, sgst, packagingCharge, serviceCharge, serviceChargeRate, grandTotal };
+  };
   const cartPaySubtotal = cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
-  const cartPayIsGst = isFlagEnabled(info?.gst_enabled, false);
-  const cartPayGstRate = Number(info?.gst_rate) > 0 ? Number(info.gst_rate) : 5;
-  const cartPayHalfRate = cartPayGstRate / 200;
-  const cartPayGrandTotal = cartPayIsGst
-    ? Math.round((cartPaySubtotal + Math.round(cartPaySubtotal * cartPayHalfRate * 100) / 100 + Math.round(cartPaySubtotal * cartPayHalfRate * 100) / 100) * 100) / 100
-    : Math.round(cartPaySubtotal * 100) / 100;
+  const cartPayGrandTotal = computeCustomerOrderCharges(cartPaySubtotal, info, isCounterSpace).grandTotal;
   const cartUpiId = String(info?.upi_id || '').trim();
   const cartUpiDeepLink = (resolvedCartPaymentChoice === 'upi_direct' && cartUpiId && cartPayGrandTotal > 0)
     ? `upi://pay?pa=${encodeURIComponent(cartUpiId).replace(/%40/g, '@')}&pn=${encodeURIComponent(String(info?.upi_payee_name || info?.name || 'Merchant').trim())}&am=${cartPayGrandTotal.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Order ${info?.name || ''}`.trim())}`
@@ -4359,6 +4373,9 @@ export default function App() {
   // Group dishes by category with in-memory multi-field tokenized search & quick filters
   const { groupedDishes, totalMatchingDishesCount } = useMemo(() => {
     let list = Array.isArray(dishes) ? dishes : [];
+    if (info?.show_sold_out === false) {
+      list = list.filter(d => d && isFlagEnabled(d.available, true));
+    }
 
     // 1. Quick Filter (Dietary / Badge / Price)
     if (activeQuickFilter) {
@@ -4471,24 +4488,27 @@ export default function App() {
       + ((q || activeQuickFilter || selectedCategory === 'combos-section') ? filteredCombos.length : 0);
 
     return { groupedDishes: results, totalMatchingDishesCount: visibleDishesCount };
-  }, [dishes, categories, searchQuery, activeQuickFilter, selectedCategory, filteredCombos, isPureVegResto]);
+  }, [dishes, categories, searchQuery, activeQuickFilter, selectedCategory, filteredCombos, isPureVegResto, info?.show_sold_out]);
 
   // Categories that contain at least one dish (auto-hides blank categories for customers)
   const populatedCategories = useMemo(() => {
     if (!Array.isArray(categories)) return [];
+    const visibleDishes = info?.show_sold_out === false
+      ? (dishes || []).filter(d => d && isFlagEnabled(d.available, true))
+      : (dishes || []);
     const dishCatIds = new Set(
-      (dishes || [])
+      visibleDishes
         .map(d => d && d.category_id !== null && d.category_id !== undefined ? String(d.category_id) : null)
         .filter(Boolean)
     );
     const activeCatIdSet = new Set(categories.filter(c => c && c.id).map(c => String(c.id)));
     const result = categories.filter(c => c && c.id && dishCatIds.has(String(c.id)));
-    const hasOrphaned = (dishes || []).some(d => d && (!d.category_id || !activeCatIdSet.has(String(d.category_id))));
+    const hasOrphaned = visibleDishes.some(d => d && (!d.category_id || !activeCatIdSet.has(String(d.category_id))));
     if (hasOrphaned) {
       result.push({ id: 'uncategorized', name: 'Special Treats', name_hi: 'विशेष व्यंजन' });
     }
     return result;
-  }, [categories, dishes]);
+  }, [categories, dishes, info?.show_sold_out]);
 
   const handleSearchChange = (val) => {
     setSearchQuery(val);
@@ -7617,12 +7637,7 @@ export default function App() {
                       {(() => {
                         const sym = getCurrencySymbol(info?.currency_symbol);
                         const subtotal = cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-                        const isGst = isFlagEnabled(info?.gst_enabled, false);
-                        const gstRateNum = Number(info?.gst_rate) > 0 ? Number(info.gst_rate) : 5;
-                        const halfRate = gstRateNum / 200;
-                        const cgst = isGst ? Math.round(subtotal * halfRate * 100) / 100 : 0;
-                        const sgst = isGst ? Math.round(subtotal * halfRate * 100) / 100 : 0;
-                        const grandTotal = isGst ? Math.round((subtotal + cgst + sgst) * 100) / 100 : subtotal;
+                        const { grandTotal } = computeCustomerOrderCharges(subtotal, info, isCounterSpace);
                         return `${sym}${formatPriceNumber(grandTotal)}`;
                       })()}
                     </span>
@@ -7824,12 +7839,7 @@ export default function App() {
             const sym = getCurrencySymbol(info?.currency_symbol);
             const cartTotal = cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
             const subtotal = cartTotal;
-            const isGst = isFlagEnabled(info?.gst_enabled, false);
-            const gstRate = Number(info?.gst_rate) > 0 ? Number(info.gst_rate) : 5;
-            const halfRate = gstRate / 200;
-            const cgst = isGst ? Math.round(subtotal * halfRate * 100) / 100 : 0;
-            const sgst = isGst ? Math.round(subtotal * halfRate * 100) / 100 : 0;
-            const grandTotal = isGst ? Math.round((subtotal + cgst + sgst) * 100) / 100 : subtotal;
+            const { isGst, gstRate, cgst, sgst, packagingCharge, serviceCharge, serviceChargeRate, grandTotal } = computeCustomerOrderCharges(subtotal, info, isCounterSpace);
             const totalItemCount = cartItems.reduce((acc, i) => acc + i.quantity, 0);
 
             return (
@@ -8716,7 +8726,7 @@ export default function App() {
                         {/* 🏷️ Authoritative Bill & Offer Savings Summary */}
                         {(() => {
                           const totalSavings = cartItems.reduce((sum, item) => sum + ((item.discount_amount || 0) * (item.quantity || 1)), 0);
-                          if (!isGst && totalSavings <= 0) return null;
+                          if (!isGst && totalSavings <= 0 && packagingCharge <= 0 && serviceCharge <= 0) return null;
                           return (
                             <div style={{
                               background: 'var(--bg-card-soft, #F8FAFC)',
@@ -8738,6 +8748,18 @@ export default function App() {
                                   <span>-{sym}{formatPriceNumber(totalSavings)}</span>
                                 </div>
                               )}
+                              {packagingCharge > 0 && (
+                                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #64748B)' }}>
+                                  <span>{lang === 'hi' ? 'पैकेजिंग शुल्क' : 'Packaging Charge'}</span>
+                                  <span>{sym}{formatPriceNumber(packagingCharge)}</span>
+                                </div>
+                              )}
+                              {serviceCharge > 0 && (
+                                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #64748B)' }}>
+                                  <span>{lang === 'hi' ? `सर्विस चार्ज (${serviceChargeRate}%)` : `Service Charge (${serviceChargeRate}%)`}</span>
+                                  <span>{sym}{formatPriceNumber(serviceCharge)}</span>
+                                </div>
+                              )}
                               {isGst && (
                                 <>
                                   <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted, #64748B)' }}>
@@ -8748,19 +8770,21 @@ export default function App() {
                                     <span>SGST ({gstRate / 2}%)</span>
                                     <span>{sym}{formatPriceNumber(sgst)}</span>
                                   </div>
-                                  <div style={{
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    fontWeight: 800,
-                                    color: 'var(--text-dark, #0F172A)',
-                                    borderTop: '1px dashed var(--border-light, #CBD5E1)',
-                                    paddingTop: '4px',
-                                    marginTop: '2px'
-                                  }}>
-                                    <span>{lang === 'hi' ? `कुल योग (${gstRate}% GST सहित)` : `Grand Total (Inc. ${gstRate}% GST)`}</span>
-                                    <span>{sym}{formatPriceNumber(grandTotal)}</span>
-                                  </div>
                                 </>
+                              )}
+                              {(isGst || packagingCharge > 0 || serviceCharge > 0) && (
+                                <div style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  fontWeight: 800,
+                                  color: 'var(--text-dark, #0F172A)',
+                                  borderTop: '1px dashed var(--border-light, #CBD5E1)',
+                                  paddingTop: '4px',
+                                  marginTop: '2px'
+                                }}>
+                                  <span>{lang === 'hi' ? (isGst ? `कुल योग (${gstRate}% GST सहित)` : 'कुल देय राशि') : (isGst ? `Grand Total (Inc. ${gstRate}% GST)` : 'Grand Total')}</span>
+                                  <span>{sym}{formatPriceNumber(grandTotal)}</span>
+                                </div>
                               )}
                             </div>
                           );

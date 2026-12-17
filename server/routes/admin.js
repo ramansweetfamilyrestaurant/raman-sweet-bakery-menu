@@ -1222,7 +1222,11 @@ const handleUpdateSettings = async (req, res) => {
       'standee_qr_logo_mode', 'standee_show_reassurance', 'standee_print_layout',
       'cinema_payment_mode',
       'counter_payment_mode',
-      'customer_payment_mode'
+      'customer_payment_mode',
+      'packaging_charge_enabled',
+      'packaging_charge_amount',
+      'service_charge_enabled',
+      'service_charge_rate'
     ];
     const hasMenuPrefMutation = menu_preferences !== undefined || MENU_PREF_KEYS.some(k => req.body[k] !== undefined);
     let cleanMenuPrefsJson = undefined;

@@ -3415,6 +3415,24 @@ router.post('/orders', orderCreationRateLimiter, async (req, res) => {
       isFlagEnabled(resto.gst_enabled, false)
     );
     const taxBreakdown = calculateOrderTax(serverVerifiedTotal, isEffectiveGst);
+    let orderMenuPrefsEarly = {};
+    if (resto.menu_preferences && typeof resto.menu_preferences === 'object') {
+      orderMenuPrefsEarly = resto.menu_preferences;
+    } else if (typeof resto.menu_preferences === 'string' && resto.menu_preferences.trim()) {
+      try { orderMenuPrefsEarly = JSON.parse(resto.menu_preferences); } catch (_) { orderMenuPrefsEarly = {}; }
+    }
+    const packagingChargeAmt = (isTakeawayOrder && orderMenuPrefsEarly.packaging_charge_enabled === true)
+      ? Math.round(Math.min(500, Math.max(0, Number(orderMenuPrefsEarly.packaging_charge_amount) || 0)) * 100) / 100
+      : 0;
+    const serviceChargeRate = (!isTakeawayOrder && orderMenuPrefsEarly.service_charge_enabled === true)
+      ? Math.min(20, Math.max(0, Number(orderMenuPrefsEarly.service_charge_rate) || 0))
+      : 0;
+    const serviceChargeAmt = serviceChargeRate > 0
+      ? Math.round(serverVerifiedTotal * (serviceChargeRate / 100) * 100) / 100
+      : 0;
+    taxBreakdown.packaging_charge = packagingChargeAmt;
+    taxBreakdown.service_charge = serviceChargeAmt;
+    taxBreakdown.grand_total = Math.round((taxBreakdown.grand_total + packagingChargeAmt + serviceChargeAmt) * 100) / 100;
 
     const normalizedSlot = normalizeDeliverySlot(delivery_slot);
     const normalizedPayIntent = String(payment_intent || '').trim().toLowerCase();
