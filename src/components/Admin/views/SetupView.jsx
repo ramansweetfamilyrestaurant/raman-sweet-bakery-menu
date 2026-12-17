@@ -3823,7 +3823,7 @@ export default function SetupView({
           zIndex: 1050,
           boxSizing: 'border-box'
         }}>
-          <div style={{ maxWidth: '540px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ maxWidth: '1320px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {bpSaveSuccess && (
               <div style={{
                 display: 'flex',
@@ -4281,7 +4281,7 @@ export default function SetupView({
         display: 'flex',
         flexDirection: 'column',
         gap: '16px',
-        maxWidth: '880px',
+        maxWidth: '1320px',
         margin: '0 auto',
         width: '100%',
         boxSizing: 'border-box',
@@ -5298,7 +5298,7 @@ export default function SetupView({
             boxSizing: 'border-box'
           }}>
             <div style={{
-              maxWidth: '880px',
+              maxWidth: '1320px',
               margin: '0 auto',
               display: 'flex',
               alignItems: 'center',
@@ -5418,7 +5418,7 @@ export default function SetupView({
         display: 'flex',
         flexDirection: 'column',
         gap: '16px',
-        maxWidth: '880px',
+        maxWidth: '1320px',
         margin: '0 auto',
         width: '100%',
         boxSizing: 'border-box',
@@ -6474,7 +6474,7 @@ export default function SetupView({
             boxSizing: 'border-box'
           }}>
             <div style={{
-              maxWidth: '880px',
+              maxWidth: '1320px',
               margin: '0 auto',
               display: 'flex',
               alignItems: 'center',
@@ -7469,7 +7469,7 @@ export default function SetupView({
         display: 'flex',
         flexDirection: 'column',
         gap: '16px',
-        maxWidth: '1120px',
+        maxWidth: '1320px',
         margin: '0 auto',
         width: '100%',
         boxSizing: 'border-box',
@@ -8389,7 +8389,7 @@ export default function SetupView({
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 1050,
-            maxWidth: '680px',
+            maxWidth: '1320px',
             width: 'calc(100% - 24px)',
             background: '#FFFFFF',
             borderRadius: '16px',
@@ -8628,7 +8628,7 @@ export default function SetupView({
         display: 'flex',
         flexDirection: 'column',
         gap: '16px',
-        maxWidth: '1120px',
+        maxWidth: '1320px',
         margin: '0 auto',
         width: '100%',
         boxSizing: 'border-box',
