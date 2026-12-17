@@ -6088,6 +6088,74 @@ export default function SetupView({
                   </div>
                   <ToggleSwitch checked={deviceAutoPrintBill} onChange={setDeviceAutoPrintBill} />
                 </div>
+              </div>
+
+              {/* 4. BOTTOM ACTION */}
+              <button
+                type="button"
+                onClick={() => setShowPrinterPairingModal(true)}
+                style={{
+                  width: '100%',
+                  height: '42px',
+                  borderRadius: '10px',
+                  border: '1px solid #CBD5E1',
+                  background: '#FAF8F5',
+                  color: '#0F172A',
+                  fontSize: '0.82rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <span>🖨 Open Printer Pairing Guide & Test Suite →</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* SECTION 4 — CUSTOMER PAYMENTS & UPI */}
+        <div id="ops-payments-section" style={{
+          background: '#FFFFFF',
+          borderRadius: '16px',
+          border: '1px solid #EAE5DF',
+          padding: '18px 20px',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '14px'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #BBF7D0', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <CreditCard size={19} />
+              </div>
+              <div>
+                <strong style={{ fontSize: '0.94rem', fontWeight: 900, color: '#0F172A', display: 'block' }}>
+                  Customer Payments & UPI
+                </strong>
+                <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
+                  Dynamic UPI QR on bills, PhonePe merchant gateway & checkout payment mode
+                </span>
+              </div>
+            </div>
+            <span style={{
+              fontSize: '0.70rem',
+              fontWeight: 800,
+              padding: '3px 9px',
+              borderRadius: '8px',
+              background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? '#ECFDF5' : '#F1F5F9'),
+              color: ppConfigured ? '#15803D' : (devicePrintUpiQr ? '#064E3B' : '#475569'),
+              border: `1px solid ${ppConfigured || devicePrintUpiQr ? '#BBF7D0' : '#CBD5E1'}`
+            }}>
+              {ppConfigured ? 'PhonePe Connected' : (devicePrintUpiQr ? 'UPI QR Active' : 'Pay at Counter')}
+            </span>
+          </div>
+
+          <div style={{ border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden' }}>
 
                 <div style={{ padding: '13px 16px', background: '#F8FAFC' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: devicePrintUpiQr ? '10px' : '0' }}>
@@ -6366,33 +6434,7 @@ export default function SetupView({
                     )}
                   </div>
                 </div>
-              </div>
-
-              {/* 4. BOTTOM ACTION */}
-              <button
-                type="button"
-                onClick={() => setShowPrinterPairingModal(true)}
-                style={{
-                  width: '100%',
-                  height: '42px',
-                  borderRadius: '10px',
-                  border: '1px solid #CBD5E1',
-                  background: '#FAF8F5',
-                  color: '#0F172A',
-                  fontSize: '0.82rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <span>🖨 Open Printer Pairing Guide & Test Suite →</span>
-              </button>
-            </div>
-          )}
+          </div>
         </div>
 
         {/* SUBTLE AUTOMATIC SAVE NOTICE (When no unsaved changes) */}
@@ -11714,6 +11756,25 @@ export default function SetupView({
                       {isPrinterConfigured ? 'Configured' : 'Default / Setup'}
                     </span>
                     <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Open Printer Setup →</span>
+                  </div>
+                </div>
+
+                {/* Card 4: Customer Payments & PhonePe UPI */}
+                <div className="settings-card-primary" onClick={() => { setActiveSubPage('orders-devices'); setTimeout(() => document.getElementById('ops-payments-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
+                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <CreditCard size={22} />
+                  </div>
+                  <div>
+                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Customer Payments & UPI</strong>
+                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                      Dynamic UPI QR on bills, PhonePe merchant gateway & prepaid/pay-after mode.
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? '#ECFDF5' : '#F1F5F9'), color: ppConfigured ? '#16A34A' : (devicePrintUpiQr ? '#064E3B' : '#475569'), border: `1px solid ${ppConfigured || devicePrintUpiQr ? '#BBF7D0' : '#CBD5E1'}` }}>
+                      {ppConfigured ? 'PhonePe Connected' : (devicePrintUpiQr ? 'UPI QR Active' : 'Pay at Counter')}
+                    </span>
+                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Configure Payments →</span>
                   </div>
                 </div>
 
