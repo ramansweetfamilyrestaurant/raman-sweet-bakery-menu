@@ -563,6 +563,53 @@ export default function SetupView({
   const [dbConfirmType, setDbConfirmType] = useState(null); // 'optimize' | 'clear_logs' | 'clean_drafts' | 'purge_cache'
   const [dbLogs, setDbLogs] = useState([]);
 
+  // Business Profile Dirty-State Snapshot
+  const buildProfileSnapshot = (form) => ({
+    name: form?.name || '',
+    tagline: form?.tagline || '',
+    logo: form?.logo || '',
+    owner_name: form?.owner_name || '',
+    phone: form?.phone || '',
+    owner_email: form?.owner_email || '',
+    openingHours: form?.openingHours || '',
+    address: form?.address || '',
+    city: form?.city || '',
+    state: form?.state || '',
+    pincode: form?.pincode || '',
+    fssai_lic_no: form?.fssai_lic_no || '',
+    google_maps_url: form?.google_maps_url || '',
+    google_review_url: form?.google_review_url || '',
+    instagram_url: form?.instagram_url || '',
+    facebook_url: form?.facebook_url || '',
+    website_url: form?.website_url || '',
+    custom_domain: form?.custom_domain || '',
+    total_rooms: form?.total_rooms ?? '',
+    hotel_wifi_ssid: form?.hotel_wifi_ssid || '',
+    hotel_wifi_password: form?.hotel_wifi_password || '',
+    hotel_reception_phone: form?.hotel_reception_phone || '',
+    hotel_breakfast_hours: form?.hotel_breakfast_hours || '',
+    hotel_checkin_time: form?.hotel_checkin_time || '',
+    hotel_checkout_time: form?.hotel_checkout_time || '',
+    hotel_facilities_hours: form?.hotel_facilities_hours || '',
+    hotel_nearby_places: form?.hotel_nearby_places || ''
+  });
+  const [initialProfileSnapshot, setInitialProfileSnapshot] = useState(() => buildProfileSnapshot(settingsForm));
+
+  useEffect(() => {
+    if (activeSubPage !== 'profile') {
+      setInitialProfileSnapshot(buildProfileSnapshot(settingsForm));
+    }
+  }, [activeSubPage, settingsForm]);
+
+  const hasBpChanges = JSON.stringify(buildProfileSnapshot(settingsForm)) !== JSON.stringify(initialProfileSnapshot);
+
+  const handleDiscardBusinessProfile = () => {
+    setSettingsForm(prev => ({
+      ...(prev || {}),
+      ...initialProfileSnapshot
+    }));
+  };
+
   // Location & GPS Full-Page State
   const [hasUnsavedLocation, setHasUnsavedLocation] = useState(false);
   const buildLocationSnapshot = (form) => ({
@@ -2910,6 +2957,7 @@ export default function SetupView({
           await handleSaveSettings(profilePatch);
         }
         if (setSettingsForm) setSettingsForm(prev => ({ ...(prev || {}), ...profilePatch }));
+        setInitialProfileSnapshot(buildProfileSnapshot({ ...(settingsForm || {}), ...profilePatch }));
         if (isHotel && profilePatch?.total_rooms !== undefined) {
           initialTotalRoomsRef.current = Number(profilePatch.total_rooms) || 0;
         }
@@ -3810,66 +3858,103 @@ export default function SetupView({
           </div>
         </div>
 
-        {/* STICKY BOTTOM SAVE AREA */}
-        <div className="setup-sticky-bar" style={{
-          position: 'sticky',
-          bottom: '12px',
-          background: '#FFFFFF',
-          border: '1px solid #EAE5DF',
-          borderRadius: '16px',
-          padding: '12px 16px',
-          boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
-          zIndex: 50,
-          width: '100%',
-          boxSizing: 'border-box',
-          marginTop: '4px'
-        }}>
-          <div style={{ maxWidth: '1320px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {bpSaveSuccess && (
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                background: '#ECFDF5',
-                color: '#064E3B',
-                border: '1px solid #A7F3D0',
-                padding: '6px 12px',
-                borderRadius: '8px',
-                fontSize: '0.76rem',
-                fontWeight: 800
-              }}>
-                <Check size={14} color="#059669" />
-                <span>All changes saved successfully!</span>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={handleSaveBusinessProfile}
-              disabled={savingForm}
-              style={{
-                width: '100%',
-                height: '48px',
-                borderRadius: '12px',
-                background: '#064E3B',
-                color: '#FFFFFF',
-                fontSize: '0.90rem',
-                fontWeight: 800,
-                border: 'none',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                boxShadow: '0 3px 10px rgba(6, 78, 59, 0.25)',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <Check size={18} />
-              <span>{savingForm ? 'Saving Changes...' : 'Save Changes'}</span>
-            </button>
+        {/* STICKY BOTTOM SAVE AREA (REAL-WORLD DIRTY-STATE FLOW) */}
+        {(hasBpChanges || bpSaveSuccess) && (
+          <div className="setup-sticky-bar" style={{
+            position: 'sticky',
+            bottom: '12px',
+            background: '#FFFFFF',
+            border: '1px solid #EAE5DF',
+            borderRadius: '16px',
+            padding: '12px 16px',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
+            zIndex: 50,
+            width: '100%',
+            boxSizing: 'border-box',
+            marginTop: '4px'
+          }}>
+            <div style={{
+              maxWidth: '1320px',
+              margin: '0 auto',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap'
+            }}>
+              {bpSaveSuccess && !hasBpChanges ? (
+                <div style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  background: '#ECFDF5',
+                  color: '#064E3B',
+                  border: '1px solid #A7F3D0',
+                  padding: '8px 12px',
+                  borderRadius: '10px',
+                  fontSize: '0.80rem',
+                  fontWeight: 800
+                }}>
+                  <Check size={15} color="#059669" />
+                  <span>All changes saved successfully!</span>
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#D97706' }} />
+                    <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>Unsaved changes</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 auto', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={handleDiscardBusinessProfile}
+                      disabled={savingForm}
+                      style={{
+                        height: '40px',
+                        padding: '0 16px',
+                        borderRadius: '10px',
+                        border: '1px solid #E2E8F0',
+                        background: '#FFFFFF',
+                        color: '#475569',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        cursor: savingForm ? 'not-allowed' : 'pointer'
+                      }}
+                    >
+                      Discard
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveBusinessProfile}
+                      disabled={savingForm}
+                      style={{
+                        height: '40px',
+                        padding: '0 20px',
+                        borderRadius: '10px',
+                        background: '#064E3B',
+                        color: '#FFFFFF',
+                        fontSize: '0.82rem',
+                        fontWeight: 800,
+                        border: 'none',
+                        cursor: savingForm ? 'not-allowed' : 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        boxShadow: '0 2px 8px rgba(6, 78, 59, 0.25)'
+                      }}
+                    >
+                      <Check size={15} />
+                      <span>{savingForm ? 'Saving...' : 'Save Changes'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     );
   };
