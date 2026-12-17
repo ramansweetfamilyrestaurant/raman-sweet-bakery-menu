@@ -220,6 +220,36 @@ export async function sendTrialReminderEmail({ to, businessName, slug, daysRemai
   });
 }
 
+export async function sendUpcomingRenewalReminderEmail({ to, businessName, slug, daysRemaining, planName, renewalAmount, renewalDate }) {
+  const safeBiz = escapeHtml(businessName || 'Partner');
+  const safePlan = escapeHtml(planName || 'TouchQR');
+  const safeAmt = Number(renewalAmount || 0) > 0 ? `₹${escapeHtml(Number(renewalAmount).toFixed(2))}` : '';
+  const safeDate = renewalDate
+    ? escapeHtml(new Date(renewalDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))
+    : 'soon';
+  const appUrl = String(process.env.APP_BASE_URL || DEFAULT_APP_URL).replace(/\/+$/, '');
+  const billingUrl = escapeHtml(slug ? `${appUrl}/${encodeURIComponent(slug)}/admin?tab=billing` : `${appUrl}/billing`);
+
+  return sendEmail({
+    to,
+    subject: `Upcoming Renewal: ${planName || 'TouchQR'} renews in ${Math.max(1, Number(daysRemaining || 1))} day(s)`,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
+        <div style="background: #064E3B; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
+          <strong style="font-size: 20px;">Touch<span style="color: #FBBF24;">QR</span></strong>
+          <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Upcoming Subscription Renewal</div>
+        </div>
+        <div style="border: 1px solid #E2E8F0; border-top: none; padding: 22px; border-radius: 0 0 12px 12px;">
+          <p style="margin-top: 0;">Hi <strong>${safeBiz}</strong>,</p>
+          <p>Your <strong>${safePlan}</strong> subscription is scheduled to renew on <strong>${safeDate}</strong>${safeAmt ? ` for <strong>${safeAmt}</strong>` : ''}.</p>
+          <a href="${billingUrl}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 11px 20px; border-radius: 8px; margin-top: 8px;">Manage Billing &amp; Plan →</a>
+          <p style="font-size: 12px; color: #64748B; margin-top: 20px;">Need help? Contact support@touchqr.in</p>
+        </div>
+      </div>
+    `
+  });
+}
+
 export async function sendSubscriptionCancelledEmail({ to, businessName, planName, accessUntil }) {
   const safeBiz = escapeHtml(businessName || 'Partner');
   const safePlan = escapeHtml(planName || 'TouchQR');

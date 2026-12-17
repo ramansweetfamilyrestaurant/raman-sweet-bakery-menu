@@ -1,7 +1,7 @@
 import { query } from './db.js';
 import { clearSubStatusCache } from './middleware/auth.js';
 import { parseFlexibleDate } from './services/subscriptionState.js';
-import { sendTrialReminderEmail, isEmailConfigured } from './services/emailService.js';
+import { sendTrialReminderEmail, sendUpcomingRenewalReminderEmail, isEmailConfigured } from './services/emailService.js';
 
 let isSubscriptionCronRunning = false;
 
@@ -249,6 +249,49 @@ export async function checkExpiredSubscriptions() {
         }
       } catch (remErr) {
         console.warn('Cron trial reminder notice:', remErr.message);
+      }
+
+      // === 6. Upcoming Paid Subscription Renewal Reminders (1-3 days before expiry, duplicate-guarded via audit_logs) ===
+      try {
+        const paidRestos = await query(`
+          SELECT id, name, slug, owner_email, plan_tier, plan_price, plan_expires_at, subscription_type
+          FROM restaurants
+          WHERE active = true
+            AND owner_email IS NOT NULL AND TRIM(owner_email) != ''
+            AND plan_expires_at IS NOT NULL
+            AND UPPER(COALESCE(subscription_type, 'PAID')) != 'ADMIN_GRANTED'
+        `);
+        for (const r of (paidRestos || [])) {
+          const expDate = parseFlexibleDate(r.plan_expires_at);
+          if (!expDate) continue;
+          const hoursLeft = (expDate.getTime() - Date.now()) / 3600000;
+          if (hoursLeft <= 0 || hoursLeft > 72) continue;
+          const daysLeft = Math.max(1, Math.ceil(hoursLeft / 24));
+          const recentLogs = await query(
+            `SELECT created_at FROM audit_logs WHERE restaurant_id = $1 AND action = 'RENEWAL_REMINDER_3D' ORDER BY id DESC LIMIT 1`,
+            [r.id]
+          );
+          const lastSentAt = recentLogs?.[0]?.created_at ? parseFlexibleDate(recentLogs[0].created_at) : null;
+          if (lastSentAt && lastSentAt.getTime() >= Date.now() - 14 * 86400 * 1000) continue;
+
+          const sendRes = await sendUpcomingRenewalReminderEmail({
+            to: r.owner_email,
+            businessName: r.name,
+            slug: r.slug,
+            daysRemaining: daysLeft,
+            planName: String(r.plan_tier || 'TouchQR').toUpperCase(),
+            renewalAmount: Number(r.plan_price || 0),
+            renewalDate: r.plan_expires_at
+          });
+          if (sendRes?.sent) {
+            await query(
+              `INSERT INTO audit_logs (restaurant_id, actor_role, action, details) VALUES ($1, 'system_cron', 'RENEWAL_REMINDER_3D', $2)`,
+              [r.id, JSON.stringify({ to: r.owner_email, plan_expires_at: r.plan_expires_at })]
+            );
+          }
+        }
+      } catch (renErr) {
+        console.warn('Cron renewal reminder notice:', renErr.message);
       }
     }
   } catch (err) {

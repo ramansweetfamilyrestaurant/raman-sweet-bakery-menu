@@ -3851,6 +3851,118 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                       >
                         {keysSaving ? 'Saving Trial Terms...' : '💾 Save Free Trial Terms'}
                       </button>
+
+                      {/* Supplier GST & Invoice Configuration */}
+                      <div style={{ marginTop: '12px', paddingTop: '18px', borderTop: '1px solid var(--sa-border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        <div>
+                          <h4 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 900, color: 'var(--sa-text)' }}>🧾 Supplier GST &amp; Invoice Configuration</h4>
+                          <p style={{ margin: '2px 0 0 0', fontSize: '0.76rem', color: 'var(--sa-text-muted)' }}>
+                            Keep disabled before GST registration. Enabling GST applies only to new invoices on/after the effective date.
+                          </p>
+                        </div>
+
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', fontWeight: 800, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={String(paymentKeys.supplier_gst_registered || 'false').toLowerCase() === 'true'}
+                            onChange={(e) => setPaymentKeys({ ...paymentKeys, supplier_gst_registered: e.target.checked ? 'true' : 'false' })}
+                            style={{ width: '17px', height: '17px' }}
+                          />
+                          <span>Supplier Registered Under GST</span>
+                        </label>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px' }}>
+                          <input
+                            type="text"
+                            placeholder="Supplier Legal Name (e.g. TouchQR)"
+                            value={paymentKeys.supplier_legal_name || ''}
+                            onChange={(e) => setPaymentKeys({ ...paymentKeys, supplier_legal_name: e.target.value })}
+                            className="sa-settings-input"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Supplier State (e.g. Bihar)"
+                            value={paymentKeys.supplier_state || ''}
+                            onChange={(e) => setPaymentKeys({ ...paymentKeys, supplier_state: e.target.value })}
+                            className="sa-settings-input"
+                          />
+                          <input
+                            type="text"
+                            placeholder="SAC Code (e.g. 998314)"
+                            value={paymentKeys.supplier_sac_code || ''}
+                            onChange={(e) => setPaymentKeys({ ...paymentKeys, supplier_sac_code: e.target.value })}
+                            className="sa-settings-input"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            max="28"
+                            placeholder="GST Rate % (e.g. 18)"
+                            value={paymentKeys.supplier_gst_rate || ''}
+                            onChange={(e) => setPaymentKeys({ ...paymentKeys, supplier_gst_rate: e.target.value })}
+                            className="sa-settings-input"
+                          />
+                          <input
+                            type="text"
+                            maxLength={15}
+                            placeholder="Supplier GSTIN (when registered)"
+                            value={paymentKeys.supplier_gstin || ''}
+                            onChange={(e) => setPaymentKeys({ ...paymentKeys, supplier_gstin: e.target.value.toUpperCase() })}
+                            className="sa-settings-input"
+                          />
+                          <input
+                            type="date"
+                            title="GST Effective Date"
+                            value={paymentKeys.supplier_gst_effective_date || ''}
+                            onChange={(e) => setPaymentKeys({ ...paymentKeys, supplier_gst_effective_date: e.target.value })}
+                            className="sa-settings-input"
+                          />
+                        </div>
+
+                        <input
+                          type="text"
+                          placeholder="Supplier Registered Address"
+                          value={paymentKeys.supplier_address || ''}
+                          onChange={(e) => setPaymentKeys({ ...paymentKeys, supplier_address: e.target.value })}
+                          className="sa-settings-input"
+                        />
+
+                        <button
+                          type="button"
+                          disabled={keysSaving}
+                          onClick={async () => {
+                            setKeysSaving(true);
+                            setKeysMsg('');
+                            try {
+                              const res = await fetch('/api/superadmin/settings', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                body: JSON.stringify({
+                                  supplier_gst_registered: paymentKeys.supplier_gst_registered || 'false',
+                                  supplier_legal_name: paymentKeys.supplier_legal_name || 'TouchQR',
+                                  supplier_state: paymentKeys.supplier_state || '',
+                                  supplier_sac_code: paymentKeys.supplier_sac_code || '998314',
+                                  supplier_gst_rate: paymentKeys.supplier_gst_rate || '18',
+                                  supplier_gstin: paymentKeys.supplier_gstin || '',
+                                  supplier_gst_effective_date: paymentKeys.supplier_gst_effective_date || '',
+                                  supplier_address: paymentKeys.supplier_address || ''
+                                })
+                              });
+                              const data = await res.json().catch(() => ({}));
+                              if (res.ok) setKeysMsg(data.message || '✅ Supplier GST configuration saved!');
+                              else setKeysMsg(`⚠️ ${data.message || data.error || 'Failed to save GST configuration'}`);
+                            } catch {
+                              setKeysMsg('⚠️ Failed to save GST configuration');
+                            } finally {
+                              setKeysSaving(false);
+                            }
+                          }}
+                          className="sa-btn sa-btn-accent"
+                          style={{ padding: '12px', fontWeight: 900, alignSelf: 'flex-start', minWidth: '220px' }}
+                        >
+                          {keysSaving ? 'Saving GST Config...' : '💾 Save GST Configuration'}
+                        </button>
+                      </div>
                     </div>
                   )}
 
