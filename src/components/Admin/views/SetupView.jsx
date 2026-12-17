@@ -3324,7 +3324,7 @@ export default function SetupView({
                 <div style={{ fontSize: '0.8rem', fontWeight: 900, color: '#1E3A8A' }}>
                   📶 Hotel Wi-Fi &amp; Guest Stay Info (Shown on Room QR Menu)
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '10px' }}>
                   <div>
                     <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Wi-Fi Name</label>
                     <input
@@ -3386,7 +3386,7 @@ export default function SetupView({
                     />
                   </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: '10px' }}>
                   <div>
                     <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '3px' }}>Facilities Timings</label>
                     <input
@@ -4647,7 +4647,7 @@ export default function SetupView({
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
           }}>
             {/* 2 Visual Options Side by Side */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(135px, 100%), 1fr))', gap: '12px' }}>
               {/* Grid View Box */}
               <div
                 onClick={() => setPrefMenuLayout('grid')}
@@ -4731,7 +4731,7 @@ export default function SetupView({
               <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '6px' }}>
                 Dishes per Row
               </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px', background: '#F8FAFC', padding: '4px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '6px', background: '#F8FAFC', padding: '4px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
                 {['auto', 1, 2, 3, 4].map(val => {
                   const isSelected = String(prefDishesPerRow) === String(val);
                   return (
@@ -5046,7 +5046,7 @@ export default function SetupView({
             </div>
 
             {/* FULL / HALF Price Pills */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(130px, 100%), 1fr))', gap: '10px' }}>
               <div style={{
                 background: '#F8FAFC',
                 border: '1px solid #E2E8F0',
@@ -5870,7 +5870,7 @@ export default function SetupView({
                 <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '6px' }}>
                   PRINTER MODE
                 </label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', background: '#FAF8F5', padding: '4px', borderRadius: '12px', border: '1px solid #EAE5DF' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '8px', background: '#FAF8F5', padding: '4px', borderRadius: '12px', border: '1px solid #EAE5DF' }}>
                   <button
                     type="button"
                     onClick={() => setDevicePrinterMode('single')}
@@ -6992,7 +6992,7 @@ export default function SetupView({
               </span>
               <div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))',
                 gap: '10px'
               }}>
                 {[
@@ -7129,7 +7129,7 @@ export default function SetupView({
         {/* TAB 2: PLANS COMPARISON */}
         {subTab === 'plans' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: '14px' }}>
               {standardPlans.map(p => {
                 const isCurrent = p.key === 'enterprise' || p.key === activePlanKey;
 
@@ -8385,7 +8385,7 @@ export default function SetupView({
         {hasUnsavedLocation ? (
           <div style={{
             position: 'fixed',
-            bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))',
+            bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 1050,
@@ -10500,7 +10500,10 @@ export default function SetupView({
             gap: 12px !important;
           }
           .setup-sticky-bar {
-            padding: 10px 12px 18px 12px !important;
+            padding: 10px 12px calc(16px + env(safe-area-inset-bottom, 0px)) 12px !important;
+          }
+          .setup-sticky-bar button {
+            min-height: 40px;
           }
         }
         .setup-view-wrapper button:not(:disabled) {
@@ -11242,7 +11245,7 @@ export default function SetupView({
                   {searchableItems.length > 0 ? `Matching settings (${searchableItems.length})` : `No settings found for "${settingsSearch.trim()}"`}
                 </div>
                 {searchableItems.length > 0 && (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '10px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, 100%), 1fr))', gap: '10px' }}>
                     {searchableItems.map(item => (
                       <div
                         key={item.title}
