@@ -110,6 +110,8 @@ export default function PresenceVerificationModal({
   const [distanceVal, setDistanceVal] = useState(null);
   const [staffExpirySeconds, setStaffExpirySeconds] = useState(initialTimeoutSec);
   const [activeVerificationToken, setActiveVerificationToken] = useState('');
+  const [geofenceWarningState, setGeofenceWarningState] = useState(null);
+  const showPermissionExplanation = restaurantInfo?.show_permission_explanation !== false;
 
   const isMountedRef = useRef(true);
   const attemptSeqRef = useRef(0);
@@ -163,12 +165,16 @@ export default function PresenceVerificationModal({
 
     setErrorMessage('');
     setRejectionReason('');
+    setGeofenceWarningState(null);
     setStaffExpirySeconds(initialTimeoutSec);
 
     if (initialAction === 'staff' || mode === 'STAFF_ONLY') {
       handleRequestStaff();
     } else if (!hasConfiguredGps || mode === 'QR_ONLY') {
       // If restaurant has no GPS configured or is QR_ONLY, verify immediately via authoritative QR token
+      handleAcquireGps();
+    } else if (!showPermissionExplanation) {
+      // Skip explanation modal and request browser GPS directly when disabled by business
       handleAcquireGps();
     } else if (typeof navigator !== 'undefined' && navigator.permissions && navigator.permissions.query) {
       // If browser already granted permission, acquire smoothly without extra tap
@@ -309,7 +315,7 @@ export default function PresenceVerificationModal({
       }
     }, 15000);
 
-    const verifyPositionWithServer = async (pos) => {
+    const verifyPositionWithServer = async (pos, acknowledgeWarning = false) => {
       try {
         const custLat = pos.coords.latitude;
         const custLng = pos.coords.longitude;
@@ -326,12 +332,14 @@ export default function PresenceVerificationModal({
           table_token: cleanToken,
           latitude: custLat,
           longitude: custLng,
-          accuracy: custAcc
+          accuracy: custAcc,
+          acknowledge_geofence_warning: acknowledgeWarning
         });
 
         if (!isMountedRef.current || mySeq !== attemptSeqRef.current) return false;
 
         if (verifyRes && verifyRes.verified && verifyRes.presence_token) {
+          setGeofenceWarningState(null);
           setDistanceVal(verifyRes.distance_meters);
           setViewState('VERIFIED');
           isAcquiringGpsRef.current = false;
@@ -347,6 +355,16 @@ export default function PresenceVerificationModal({
         }
       } catch (err) {
         const errCode = String(err?.code || err?.error || '').toLowerCase();
+        if (errCode === 'outside_boundary_warning') {
+          if (isMountedRef.current && mySeq === attemptSeqRef.current) {
+            setGeofenceWarningState({ pos, message: err.message });
+          }
+          return {
+            outside: true,
+            warningOnly: true,
+            message: err.message
+          };
+        }
         const isRetryableBoundary = errCode === 'outside_boundary' || errCode === 'outside_geofence' || errCode === 'low_accuracy' || errCode === 'accuracy_too_low';
         return {
           outside: isRetryableBoundary,
@@ -727,13 +745,70 @@ export default function PresenceVerificationModal({
             <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-dark, #0F172A)', marginBottom: '8px' }}>
               {confirmSubtitle}
             </h3>
-            <p style={{ fontSize: '0.86rem', color: 'var(--text-muted, #64748B)', lineHeight: 1.5, marginBottom: '20px' }}>
-              {isHi
-                ? <>सही स्थान पर डिलीवरी सुनिश्चित करने के लिए, कृपया पुष्टि करें कि आप <strong>{currentLabel}</strong> पर मौजूद हैं।</>
-                : <>To ensure orders are delivered to the correct location, please confirm you are present at <strong>{currentLabel}</strong>.</>}
-            </p>
+            {showPermissionExplanation && (
+              <p style={{ fontSize: '0.86rem', color: 'var(--text-muted, #64748B)', lineHeight: 1.5, marginBottom: '20px' }}>
+                {isHi
+                  ? <>सही स्थान पर डिलीवरी सुनिश्चित करने के लिए, कृपया पुष्टि करें कि आप <strong>{currentLabel}</strong> पर मौजूद हैं।</>
+                  : <>To ensure orders are delivered to the correct location, please confirm you are present at <strong>{currentLabel}</strong>.</>}
+              </p>
+            )}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {geofenceWarningState?.pos && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const warnPos = geofenceWarningState.pos;
+                    setViewState('GPS_ACQUIRING');
+                    try {
+                      const verifyRes = await verifyCustomerLocationApi({
+                        slug: restaurantInfo?.slug || '',
+                        table_number: tableNumber || '1',
+                        space_type: spaceType || String(restaurantInfo?.table_prefix || 'table'),
+                        table_token: String(tableToken || '').trim(),
+                        latitude: warnPos.coords.latitude,
+                        longitude: warnPos.coords.longitude,
+                        accuracy: Math.round(warnPos.coords.accuracy || 999),
+                        acknowledge_geofence_warning: true
+                      });
+                      if (verifyRes && verifyRes.verified && verifyRes.presence_token) {
+                        setGeofenceWarningState(null);
+                        setDistanceVal(verifyRes.distance_meters);
+                        setViewState('VERIFIED');
+                        verifiedTimeoutRef.current = setTimeout(() => {
+                          if (isMountedRef.current && onVerified) {
+                            onVerified(verifyRes.presence_token, verifyRes.method || 'GPS');
+                          }
+                        }, 500);
+                        return;
+                      }
+                    } catch (e) {
+                      setErrorMessage(e?.message || 'Unable to proceed with order.');
+                    }
+                    setViewState('GPS_FAILED');
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '13px',
+                    background: 'linear-gradient(135deg, #D97706 0%, #B45309 100%)',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: '14px',
+                    fontWeight: 800,
+                    fontSize: '0.92rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    boxShadow: '0 6px 16px rgba(217, 119, 6, 0.30)'
+                  }}
+                >
+                  <CheckCircle2 size={17} />
+                  <span>{isHi ? 'चेतावनी के साथ आगे बढ़ें' : 'Continue Anyway'}</span>
+                </button>
+              )}
+
               {isGpsAllowed && (
                 <button
                   type="button"
@@ -895,6 +970,61 @@ export default function PresenceVerificationModal({
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {geofenceWarningState?.pos && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const warnPos = geofenceWarningState.pos;
+                    setViewState('GPS_ACQUIRING');
+                    try {
+                      const verifyRes = await verifyCustomerLocationApi({
+                        slug: restaurantInfo?.slug || '',
+                        table_number: tableNumber || '1',
+                        space_type: spaceType || String(restaurantInfo?.table_prefix || 'table'),
+                        table_token: String(tableToken || '').trim(),
+                        latitude: warnPos.coords.latitude,
+                        longitude: warnPos.coords.longitude,
+                        accuracy: Math.round(warnPos.coords.accuracy || 999),
+                        acknowledge_geofence_warning: true
+                      });
+                      if (verifyRes && verifyRes.verified && verifyRes.presence_token) {
+                        setGeofenceWarningState(null);
+                        setDistanceVal(verifyRes.distance_meters);
+                        setViewState('VERIFIED');
+                        verifiedTimeoutRef.current = setTimeout(() => {
+                          if (isMountedRef.current && onVerified) {
+                            onVerified(verifyRes.presence_token, verifyRes.method || 'GPS');
+                          }
+                        }, 500);
+                        return;
+                      }
+                    } catch (e) {
+                      setErrorMessage(e?.message || 'Unable to proceed with order.');
+                    }
+                    setViewState('GPS_FAILED');
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '13px',
+                    background: 'linear-gradient(135deg, #D97706 0%, #B45309 100%)',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: '14px',
+                    fontWeight: 800,
+                    fontSize: '0.92rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    boxShadow: '0 6px 16px rgba(217, 119, 6, 0.30)'
+                  }}
+                >
+                  <CheckCircle2 size={17} />
+                  <span>{isHi ? 'चेतावनी के साथ आगे बढ़ें' : 'Continue Anyway'}</span>
+                </button>
+              )}
+
               {isGpsAllowed && (
                 <button
                   type="button"

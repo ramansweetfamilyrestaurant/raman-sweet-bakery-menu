@@ -1348,6 +1348,11 @@ router.get('/menu-bundle', async (req, res) => {
       max_distance_meters: Number(resto.max_distance_meters) || 100,
       table_verification_mode: resto.table_verification_mode || 'GPS_WITH_STAFF_FALLBACK',
       staff_verification_timeout_seconds: Number(resto.staff_verification_timeout_seconds) || 120,
+      require_location_verification: menuPrefs?.require_location_verification !== false,
+      verify_before_table_ordering: menuPrefs?.verify_before_table_ordering !== false,
+      allow_outside_geofence: menuPrefs?.allow_outside_geofence === true,
+      show_permission_explanation: menuPrefs?.show_permission_explanation !== false,
+      outside_geofence_action: menuPrefs?.outside_geofence_action || (menuPrefs?.allow_outside_geofence === true ? 'allow' : 'block'),
       location_initialized: Boolean(resto.location_initialized === true || resto.location_initialized === 1 || resto.location_initialized === 'true'),
       gps_configured: hasRestaurantConfiguredGps(resto),
       inactive_spaces: resto.inactive_spaces || '',
@@ -1700,6 +1705,11 @@ router.get('/info', async (req, res) => {
       gps_configured: hasRestaurantConfiguredGps(resto),
       order_retention_days: resolvedOrderRetentionDays,
       max_distance_meters: Number(resto.max_distance_meters) || 100,
+      require_location_verification: menuPrefs?.require_location_verification !== false,
+      verify_before_table_ordering: menuPrefs?.verify_before_table_ordering !== false,
+      allow_outside_geofence: menuPrefs?.allow_outside_geofence === true,
+      show_permission_explanation: menuPrefs?.show_permission_explanation !== false,
+      outside_geofence_action: menuPrefs?.outside_geofence_action || (menuPrefs?.allow_outside_geofence === true ? 'allow' : 'block'),
       active: Boolean(isActive),
       suspended: Boolean(!isActive),
       permissions: {
@@ -2505,15 +2515,32 @@ router.post('/orders/verify-location', locationVerifyRateLimiter, async (req, re
     const allowedRadius = Number(resto.max_distance_meters) || 100;
 
     if (effectiveDist > allowedRadius) {
+      const outsideAction = effectivePolicy.outsideGeofenceAction || 'block';
+      const acknowledgeWarning = req.body?.acknowledge_geofence_warning === true || req.body?.acknowledge_geofence_warning === 'true';
       const displayDist = calculatedDistance > 1000 ? `${(calculatedDistance / 1000).toFixed(1)} km` : `${calculatedDistance} meters`;
-      return res.status(403).json({
-        success: false,
-        verified: false,
-        error: 'outside_boundary',
-        distance_meters: calculatedDistance,
-        allowed_radius: allowedRadius,
-        message: `You appear to be ${displayDist} away from ${resto.name || 'the restaurant'} (Allowed radius: ${allowedRadius}m). Table orders must be placed within the dining area.`
-      });
+
+      if (outsideAction === 'warn' && !acknowledgeWarning) {
+        return res.status(403).json({
+          success: false,
+          verified: false,
+          error: 'outside_boundary_warning',
+          warning_only: true,
+          distance_meters: calculatedDistance,
+          allowed_radius: allowedRadius,
+          message: `You appear to be ${displayDist} away from ${resto.name || 'the restaurant'} (Allowed radius: ${allowedRadius}m). You can still continue if you wish to place a remote/takeaway order.`
+        });
+      }
+
+      if (outsideAction === 'block') {
+        return res.status(403).json({
+          success: false,
+          verified: false,
+          error: 'outside_boundary',
+          distance_meters: calculatedDistance,
+          allowed_radius: allowedRadius,
+          message: `You appear to be ${displayDist} away from ${resto.name || 'the restaurant'} (Allowed radius: ${allowedRadius}m). Table orders must be placed within the dining area.`
+        });
+      }
     }
 
     // Step 9: BOTH QR AND GPS PASSED -> Generate Opaque Verification Token & JWT

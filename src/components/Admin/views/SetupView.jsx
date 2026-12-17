@@ -569,7 +569,7 @@ export default function SetupView({
     address: form?.address || '',
     latitude: form?.latitude || 26.6500,
     longitude: form?.longitude || 84.5800,
-    max_distance_meters: form?.max_distance_meters || 500,
+    max_distance_meters: form?.max_distance_meters || 100,
     require_location_verification: form?.require_location_verification !== false,
     verify_before_table_ordering: form?.verify_before_table_ordering !== false,
     allow_outside_geofence: form?.allow_outside_geofence === true,
@@ -603,8 +603,8 @@ export default function SetupView({
     testing: false,
     tested: false,
     permission: 'unknown',
-    distance: 42,
-    inside: true,
+    distance: null,
+    inside: null,
     error: null
   });
 
@@ -628,7 +628,7 @@ export default function SetupView({
         const dLng = pos.coords.longitude;
         const rLat = Number(settingsForm.latitude) || 26.6500;
         const rLng = Number(settingsForm.longitude) || 84.5800;
-        const rad = Number(settingsForm.max_distance_meters) || 500;
+        const rad = Number(settingsForm.max_distance_meters) || 100;
 
         // Haversine distance in meters
         const R = 6371e3;
@@ -681,7 +681,7 @@ export default function SetupView({
         address: settingsForm.address || '',
         latitude: Number.isFinite(Number(settingsForm.latitude)) ? Number(settingsForm.latitude) : 26.6500,
         longitude: Number.isFinite(Number(settingsForm.longitude)) ? Number(settingsForm.longitude) : 84.5800,
-        max_distance_meters: settingsForm.max_distance_meters || 500,
+        max_distance_meters: settingsForm.max_distance_meters || 100,
         require_location_verification: settingsForm.require_location_verification !== false,
         verify_before_table_ordering: settingsForm.verify_before_table_ordering !== false,
         allow_outside_geofence: settingsForm.allow_outside_geofence === true,
@@ -8035,7 +8035,11 @@ export default function SetupView({
                   <ToggleSwitch
                     checked={allowOutside}
                     onChange={(checked) => {
-                      setSettingsForm(prev => ({ ...prev, allow_outside_geofence: checked }));
+                      setSettingsForm(prev => ({
+                        ...prev,
+                        allow_outside_geofence: checked,
+                        outside_geofence_action: checked ? 'allow' : (prev.outside_geofence_action === 'allow' ? 'block' : (prev.outside_geofence_action || 'block'))
+                      }));
                       setHasUnsavedLocation(true);
                     }}
                   />
@@ -8210,7 +8214,11 @@ export default function SetupView({
                       <div
                         key={opt.key}
                         onClick={() => {
-                          setSettingsForm(prev => ({ ...prev, outside_geofence_action: opt.key }));
+                          setSettingsForm(prev => ({
+                            ...prev,
+                            outside_geofence_action: opt.key,
+                            allow_outside_geofence: opt.key === 'allow'
+                          }));
                           setHasUnsavedLocation(true);
                         }}
                         style={{
@@ -8230,7 +8238,11 @@ export default function SetupView({
                           name="outside_geofence_action"
                           checked={isSelected}
                           onChange={() => {
-                            setSettingsForm(prev => ({ ...prev, outside_geofence_action: opt.key }));
+                            setSettingsForm(prev => ({
+                              ...prev,
+                              outside_geofence_action: opt.key,
+                              allow_outside_geofence: opt.key === 'allow'
+                            }));
                             setHasUnsavedLocation(true);
                           }}
                           style={{ accentColor: '#064E3B', cursor: 'pointer' }}
@@ -8285,8 +8297,10 @@ export default function SetupView({
               {/* Status Row 2: Distance */}
               <div style={{ background: '#FAF8F5', padding: '10px 12px', borderRadius: '10px', border: '1px solid #EAE5DF' }}>
                 <span style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700, display: 'block' }}>Distance from Location</span>
-                <strong style={{ fontSize: '0.88rem', color: '#064E3B', fontWeight: 900 }}>
-                  {testLocationState.tested ? `${testLocationState.distance} m` : '42 m (Estimated on-premise)'}
+                <strong style={{ fontSize: '0.88rem', color: testLocationState.tested && !testLocationState.error ? '#064E3B' : '#475569', fontWeight: 900 }}>
+                  {testLocationState.tested
+                    ? (testLocationState.error ? 'Location unavailable' : `${testLocationState.distance} m`)
+                    : 'Not tested yet'}
                 </strong>
               </div>
 
@@ -8294,16 +8308,44 @@ export default function SetupView({
               <div style={{
                 padding: '10px 12px',
                 borderRadius: '10px',
-                background: (testLocationState.tested ? testLocationState.inside : true) ? '#ECFDF5' : '#FFFBEB',
-                border: (testLocationState.tested ? testLocationState.inside : true) ? '1px solid #A7F3D0' : '1px solid #FDE68A',
-                color: (testLocationState.tested ? testLocationState.inside : true) ? '#059669' : '#B45309',
+                background: !testLocationState.tested
+                  ? '#F8FAFC'
+                  : testLocationState.error
+                    ? '#FEF2F2'
+                    : testLocationState.inside
+                      ? '#ECFDF5'
+                      : '#FFFBEB',
+                border: !testLocationState.tested
+                  ? '1px solid #E2E8F0'
+                  : testLocationState.error
+                    ? '1px solid #FECACA'
+                    : testLocationState.inside
+                      ? '1px solid #A7F3D0'
+                      : '1px solid #FDE68A',
+                color: !testLocationState.tested
+                  ? '#475569'
+                  : testLocationState.error
+                    ? '#DC2626'
+                    : testLocationState.inside
+                      ? '#059669'
+                      : '#B45309',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
                 fontSize: '0.78rem',
                 fontWeight: 800
               }}>
-                {(testLocationState.tested ? testLocationState.inside : true) ? (
+                {!testLocationState.tested ? (
+                  <>
+                    <Navigation size={15} />
+                    <span>Tap below to test ({currentRadius}m boundary)</span>
+                  </>
+                ) : testLocationState.error ? (
+                  <>
+                    <AlertTriangle size={16} />
+                    <span>{testLocationState.error}</span>
+                  </>
+                ) : testLocationState.inside ? (
                   <>
                     <Check size={16} strokeWidth={3} />
                     <span>Inside Geofence ({currentRadius}m boundary)</span>

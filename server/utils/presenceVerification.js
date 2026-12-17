@@ -139,8 +139,53 @@ export function resolveEffectiveVerificationPolicy({
     };
   }
 
+  const parseMenuPreferences = (r) => {
+    if (!r) return {};
+    const raw = r.menu_preferences;
+    if (raw && typeof raw === 'object') return raw;
+    if (typeof raw === 'string' && raw.trim()) {
+      try { return JSON.parse(raw); } catch (_) { return {}; }
+    }
+    return {};
+  };
+  const prefs = parseMenuPreferences(resto);
+  const readFlag = (key, defaultVal) => {
+    const val = resto?.[key] !== undefined ? resto[key] : prefs?.[key];
+    if (val === undefined || val === null) return defaultVal;
+    return !(val === false || val === 'false' || val === 0 || val === '0');
+  };
+  const requireLocationVerification = readFlag('require_location_verification', true);
+  const verifyBeforeTableOrdering = readFlag('verify_before_table_ordering', true);
+  const showPermissionExplanation = readFlag('show_permission_explanation', true);
+  const rawAllowOutside = resto?.allow_outside_geofence !== undefined ? resto.allow_outside_geofence : prefs?.allow_outside_geofence;
+  const allowOutsideGeofence = rawAllowOutside === true || rawAllowOutside === 'true' || rawAllowOutside === 1 || rawAllowOutside === '1';
+  const rawOutsideAction = String(
+    (resto?.outside_geofence_action !== undefined ? resto.outside_geofence_action : prefs?.outside_geofence_action) || ''
+  ).trim().toLowerCase();
+  const outsideGeofenceAction = allowOutsideGeofence || rawOutsideAction === 'allow'
+    ? 'allow'
+    : (rawOutsideAction === 'warn' ? 'warn' : 'block');
+
   const configuredMode = normalizeVerificationMode(resto?.table_verification_mode);
   const hasGps = hasRestaurantConfiguredGps(resto);
+
+  if (!requireLocationVerification || !verifyBeforeTableOrdering) {
+    return {
+      enabled: true,
+      mode: VERIFICATION_MODES.QR_ONLY,
+      allowedModes: [VERIFICATION_MODES.QR_ONLY],
+      allowedMethods: ['QR'],
+      staffFallbackAllowed: false,
+      staffTimeoutSeconds: boundedTimeout,
+      outsideGeofenceAction,
+      showPermissionExplanation,
+      source: {
+        applied: 'location_verification_disabled',
+        directOrderingEnabled: true,
+        hasGps
+      }
+    };
+  }
 
   if (configuredMode === VERIFICATION_MODES.QR_ONLY) {
     return {
@@ -150,6 +195,8 @@ export function resolveEffectiveVerificationPolicy({
       allowedMethods: ['QR'],
       staffFallbackAllowed: false,
       staffTimeoutSeconds: boundedTimeout,
+      outsideGeofenceAction,
+      showPermissionExplanation,
       source: {
         applied: 'configured_qr_only',
         directOrderingEnabled: true,
@@ -166,6 +213,8 @@ export function resolveEffectiveVerificationPolicy({
       allowedMethods: ['STAFF'],
       staffFallbackAllowed: true,
       staffTimeoutSeconds: boundedTimeout,
+      outsideGeofenceAction,
+      showPermissionExplanation,
       source: {
         applied: 'configured_staff_only',
         directOrderingEnabled: true,
@@ -182,6 +231,8 @@ export function resolveEffectiveVerificationPolicy({
       allowedMethods: ['QR', 'STAFF', 'GPS'],
       staffFallbackAllowed: true,
       staffTimeoutSeconds: boundedTimeout,
+      outsideGeofenceAction,
+      showPermissionExplanation,
       source: {
         applied: 'restaurant_gps_unconfigured',
         directOrderingEnabled: true,
@@ -198,6 +249,8 @@ export function resolveEffectiveVerificationPolicy({
       allowedMethods: ['GPS'],
       staffFallbackAllowed: false,
       staffTimeoutSeconds: boundedTimeout,
+      outsideGeofenceAction,
+      showPermissionExplanation,
       source: {
         applied: 'configured_gps_only',
         directOrderingEnabled: true,
@@ -213,6 +266,8 @@ export function resolveEffectiveVerificationPolicy({
     allowedMethods: ['GPS', 'STAFF'],
     staffFallbackAllowed: true,
     staffTimeoutSeconds: boundedTimeout,
+    outsideGeofenceAction,
+    showPermissionExplanation,
     source: {
       applied: 'direct_ordering_active',
       directOrderingEnabled: true,
