@@ -10654,7 +10654,7 @@ export default function SetupView({
         }
         .settings-search-wrap {
           position: relative;
-          width: 240px;
+          width: 280px;
           flex-shrink: 0;
         }
         .settings-search-wrap input {
