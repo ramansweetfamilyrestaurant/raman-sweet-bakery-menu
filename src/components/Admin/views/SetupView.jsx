@@ -4706,8 +4706,16 @@ export default function SetupView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '10px', borderTop: '1px solid #F1F5F9' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                 <div>
-                  <strong style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Dine-In Service Charge</strong>
-                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Optional percentage charge applied on dine-in table orders</span>
+                  <strong style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>
+                    {isCinema ? 'Seat Service Charge' : isHotel ? 'Room Service Charge' : 'Dine-In Service Charge'}
+                  </strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
+                    {isCinema
+                      ? 'Optional percentage charge applied on in-seat cinema orders'
+                      : isHotel
+                        ? 'Optional percentage charge applied on in-room dining orders'
+                        : 'Optional percentage charge applied on dine-in table orders'}
+                  </span>
                 </div>
                 <ToggleSwitch checked={prefServiceChargeEnabled} onChange={setPrefServiceChargeEnabled} />
               </div>
