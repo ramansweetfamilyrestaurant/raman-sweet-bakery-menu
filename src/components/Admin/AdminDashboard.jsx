@@ -2521,7 +2521,7 @@ export default function AdminDashboard({
           resolveTenantCapabilities(restaurantInfo, settingsForm)?.dual_printer_enabled
         ));
         const printerRole = isDual ? 'billing' : 'single';
-        const paperWidth = settingsForm.printer_paper_width || '80mm';
+        const paperWidth = resolvePaperWidthForType('bill');
 
         // Log print attempt and sync cross-device reprint state
         try {
@@ -2787,7 +2787,7 @@ export default function AdminDashboard({
           } catch (_) { }
         }
       }
-      htmlContent = getBillHTML(order, paymentMode, isReprint, settingsForm.printer_paper_width || '80mm', upiQrDataUrl, { upiId, payeeName });
+      htmlContent = getBillHTML(order, paymentMode, isReprint, resolvePaperWidthForType('bill'), upiQrDataUrl, { upiId, payeeName });
     }
     printWindow.document.write(`
       ${htmlContent}
