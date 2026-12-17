@@ -560,9 +560,7 @@ export default function BillingView({
       }
     } catch (err) {
       console.warn('Plan change notice:', err);
-      if (!openCheckoutModal(targetPlan.key)) {
-        alert(err.message || 'Failed to initiate plan upgrade. Please contact support.');
-      }
+      setErrorMsg(err?.message || 'Failed to initiate plan change. Please check your subscription status.');
     } finally {
       setChangingPlanKey(null);
     }
@@ -1631,92 +1629,111 @@ export default function BillingView({
                   Recent Invoices & Receipts
                 </h3>
               </div>
-              {paymentsList.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('invoices')}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#064E3B',
-                    fontSize: '0.76rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px'
-                  }}
-                >
-                  <span>View all ({paymentsList.length})</span>
-                  <ArrowRight size={13} />
-                </button>
-              )}
+              {(() => {
+                const recentDocs = invoicesList.length > 0
+                  ? invoicesList
+                  : paymentsList.filter(p => String(p.status || '').toUpperCase() === 'SUCCESS' && Number(p.amount || 0) > 0 && p.payment_type !== 'authorization');
+                return recentDocs.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('invoices')}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#064E3B',
+                      fontSize: '0.76rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
+                  >
+                    <span>View all ({recentDocs.length})</span>
+                    <ArrowRight size={13} />
+                  </button>
+                ) : null;
+              })()}
             </div>
 
-            {paymentsList.length === 0 ? (
-              <div style={{ padding: '24px 16px', textAlign: 'center', background: '#FAF8F5', borderRadius: '12px', border: '1px solid #EAE5DF' }}>
-                <p style={{ fontSize: '0.78rem', color: '#64748B', margin: 0 }}>
-                  {isComplimentary
-                    ? '🛡️ This account currently has Complimentary VIP access granted by the platform. No invoices or charges are pending.'
-                    : 'No payment invoices generated yet. Your receipt will appear here upon completion of your billing cycle.'}
-                </p>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {paymentsList.slice(0, 3).map(pay => {
-                  const payDate = parseSafeDate(pay.paid_at || pay.created_at);
-                  return (
-                    <div
-                      key={pay.id}
-                      style={{
-                        background: '#FAF8F5',
-                        borderRadius: '12px',
-                        border: '1px solid #EAE5DF',
-                        padding: '12px 16px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: '10px'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <FileText size={16} />
-                        </div>
-                        <div>
-                          <strong style={{ fontSize: '0.82rem', color: '#0F172A' }}>Payment Receipt {formatReceiptCode(pay)}</strong>
-                          <div style={{ fontSize: '0.70rem', color: '#64748B' }}>
-                            {payDate ? payDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'} • {sym}{formatPriceNumber(pay.amount)}
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setSelectedInvoice(pay)}
+            {(() => {
+              const recentDocs = invoicesList.length > 0
+                ? invoicesList
+                : paymentsList.filter(p => String(p.status || '').toUpperCase() === 'SUCCESS' && Number(p.amount || 0) > 0 && p.payment_type !== 'authorization');
+              if (recentDocs.length === 0) {
+                return (
+                  <div style={{ padding: '24px 16px', textAlign: 'center', background: '#FAF8F5', borderRadius: '12px', border: '1px solid #EAE5DF' }}>
+                    <p style={{ fontSize: '0.78rem', color: '#64748B', margin: 0 }}>
+                      {isComplimentary
+                        ? '🛡️ This account currently has Complimentary VIP access granted by the platform. No invoices or charges are pending.'
+                        : 'No payment invoices generated yet. Your receipt will appear here upon completion of your billing cycle.'}
+                    </p>
+                  </div>
+                );
+              }
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {recentDocs.slice(0, 3).map(doc => {
+                    const payDate = parseSafeDate(doc.issued_at || doc.paid_at || doc.created_at);
+                    const isStructuredInv = Boolean(doc.invoice_number);
+                    const amtVal = doc.total_amount ?? doc.amount ?? 0;
+                    return (
+                      <div
+                        key={doc.id}
                         style={{
-                          padding: '6px 12px',
-                          borderRadius: '8px',
-                          border: '1px solid #E2E8F0',
-                          background: '#FFFFFF',
-                          color: '#064E3B',
-                          fontSize: '0.74rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
+                          background: '#FAF8F5',
+                          borderRadius: '12px',
+                          border: '1px solid #EAE5DF',
+                          padding: '12px 16px',
+                          display: 'flex',
                           alignItems: 'center',
-                          gap: '4px'
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: '10px'
                         }}
                       >
-                        <Printer size={13} />
-                        <span>Print / View</span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <FileText size={16} />
+                          </div>
+                          <div>
+                            <strong style={{ fontSize: '0.82rem', color: '#0F172A' }}>
+                              {isStructuredInv ? `Receipt ${doc.receipt_number || doc.invoice_number}` : `Payment Receipt ${formatReceiptCode(doc)}`}
+                            </strong>
+                            <div style={{ fontSize: '0.70rem', color: '#64748B' }}>
+                              {payDate ? payDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'} • {sym}{formatPriceNumber(amtVal)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => isStructuredInv
+                            ? printBillingDocument(doc, 'PAYMENT_RECEIPT', { sym, onPopupBlocked: () => setErrorMsg('Popup blocked by browser.') })
+                            : setSelectedInvoice(doc)}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: '8px',
+                            border: '1px solid #E2E8F0',
+                            background: '#FFFFFF',
+                            color: '#064E3B',
+                            fontSize: '0.74rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px'
+                          }}
+                      >
+                          <Printer size={13} />
+                          <span>Print / View</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -2140,32 +2157,11 @@ export default function BillingView({
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {paymentsList.length > 0 && (
+              {(invoicesList.length > 0 || paymentsList.length > 0) && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const headers = ['Receipt No', 'Date', 'Payment Type', 'Total Paid (INR)', 'Status', 'Gateway Ref'];
-                    const rows = paymentsList.map(pay => {
-                      const amt = Number(pay.amount || 0);
-                      const d = parseSafeDate(pay.paid_at || pay.created_at);
-                      return [
-                        formatReceiptCode(pay),
-                        d ? d.toISOString().slice(0, 10) : '',
-                        pay.payment_type || 'subscription',
-                        amt.toFixed(2),
-                        pay.status || '',
-                        pay.gateway_payment_id || ''
-                      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',');
-                    });
-                    const csv = [headers.join(','), ...rows].join('\n');
-                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `touchqr-payment-receipts-${new Date().toISOString().slice(0, 10)}.csv`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  }}
+                  disabled={exportingReport}
+                  onClick={() => handleExportCsvReport('invoices')}
                   style={{
                     background: '#ECFDF5',
                     border: '1px solid #10B981',
@@ -2174,10 +2170,10 @@ export default function BillingView({
                     padding: '6px 12px',
                     fontSize: '0.75rem',
                     fontWeight: 800,
-                    cursor: 'pointer'
+                    cursor: exportingReport ? 'not-allowed' : 'pointer'
                   }}
                 >
-                  📥 Export Receipts (CSV)
+                  {exportingReport ? 'Exporting...' : '📥 Export Invoices (CSV)'}
                 </button>
               )}
               <FileText size={20} color="#064E3B" />
