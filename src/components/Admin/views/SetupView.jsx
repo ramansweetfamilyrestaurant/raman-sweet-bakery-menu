@@ -2534,6 +2534,7 @@ export default function SetupView({
                 if (typeof handleSaveSettings === 'function') {
                   await handleSaveSettings(settingsForm);
                 }
+                setInitialProfileSnapshot(buildProfileSnapshot(settingsForm));
                 closeModal();
               } catch (err) {
                 console.error('Failed to save Google review link:', err);
@@ -2645,6 +2646,7 @@ export default function SetupView({
                 if (typeof handleSaveSettings === 'function') {
                   await handleSaveSettings(settingsForm);
                 }
+                setInitialProfileSnapshot(buildProfileSnapshot(settingsForm));
                 closeModal();
               } catch (err) {
                 console.error('Failed to save Google Maps location:', err);
