@@ -60,16 +60,23 @@ export function generateInvoicePdfBuffer(inv, kind = 'invoice') {
   };
 
   // Top Clean White Header (matches TouchQR A4 HTML template)
-  text(40, 792, 'Touch', 22, true, [0.039, 0.478, 0.133]); // #0A7A22
-  text(104, 792, 'QR', 22, true, [0.851, 0.467, 0.024]);   // #D97706
+  text(40, 795, 'Touch', 22, true, [0.039, 0.478, 0.133]); // #0A7A22
+  text(107, 795, 'QR', 22, true, [0.851, 0.467, 0.024]);   // #D97706
   const subBrand = inv.supplier_legal_name && inv.supplier_legal_name !== 'TouchQR'
     ? `${inv.supplier_legal_name} | Smart QR Ordering & Operations Platform`
     : 'Smart QR Ordering & Operations Platform';
-  text(40, 776, subBrand, 9, false, [0.39, 0.45, 0.55]);
-  text(40, 764, 'touchqr.in  |  support@touchqr.in', 8.5, false, [0.39, 0.45, 0.55]);
-  if (isGst && inv.supplier_gstin) {
-    text(40, 752, `GSTIN: ${inv.supplier_gstin}`, 8.5, true, [0.06, 0.09, 0.16]);
+  let hy = 780;
+  text(40, hy, subBrand, 9, false, [0.39, 0.45, 0.55]);
+  hy -= 12;
+  if (inv.supplier_address) {
+    text(40, hy, String(inv.supplier_address).slice(0, 62), 8.2, false, [0.39, 0.45, 0.55]);
+    hy -= 11;
   }
+  if (isGst && inv.supplier_gstin) {
+    text(40, hy, `Supplier GSTIN: ${inv.supplier_gstin}`, 8.5, true, [0.06, 0.09, 0.16]);
+    hy -= 11;
+  }
+  text(40, hy, 'touchqr.in  |  support@touchqr.in', 8.5, false, [0.39, 0.45, 0.55]);
 
   const statusStr = String(inv.refund_status || '').toUpperCase() === 'REFUNDED' ? 'REFUNDED' : 'PAID';
   const badgeW = statusStr === 'REFUNDED' ? 68 : 48;
@@ -81,27 +88,31 @@ export function generateInvoicePdfBuffer(inv, kind = 'invoice') {
   text(titleX, 783, title, 16, true, [0.059, 0.09, 0.165]); // #0F172A
   const codeX = Math.max(380, 555 - (String(code).length * 5.6));
   text(codeX, 768, code, 9.5, true, [0.28, 0.33, 0.41]);
-  line(40, 745, 555, 745, 2, [0.024, 0.306, 0.231]); // 2px #064E3B bottom border
+  line(40, 740, 555, 740, 2, [0.024, 0.306, 0.231]); // 2px #064E3B bottom border
 
   // Details Box
-  rect(40, 608, 515, 122, [0.973, 0.98, 0.988]);
-  line(40, 608, 555, 608, 0.8);
-  line(40, 730, 555, 730, 0.8);
+  rect(40, 598, 515, 130, [0.973, 0.98, 0.988]);
+  line(40, 598, 555, 598, 0.8);
+  line(40, 728, 555, 728, 0.8);
 
-  text(56, 712, 'BILLED TO', 8.5, true, [0.39, 0.45, 0.55]);
-  text(56, 696, inv.customer_legal_name || inv.customer_name || 'Business Partner', 11, true);
+  text(56, 711, 'BILLED TO', 8.5, true, [0.39, 0.45, 0.55]);
+  text(56, 695, inv.customer_legal_name || inv.customer_name || 'Business Partner', 11, true);
   let cy = 681;
+  if (inv.customer_name && inv.customer_legal_name && inv.customer_name !== inv.customer_legal_name) {
+    text(56, cy, `Restaurant: ${inv.customer_name}`, 8.8, false, [0.28, 0.33, 0.41]);
+    cy -= 12;
+  }
   if (inv.customer_phone) {
     text(56, cy, `Phone: ${inv.customer_phone}`, 9, false, [0.28, 0.33, 0.41]);
-    cy -= 13;
+    cy -= 12;
   }
   if (inv.customer_email) {
     text(56, cy, `Email: ${inv.customer_email}`, 9, false, [0.28, 0.33, 0.41]);
-    cy -= 13;
+    cy -= 12;
   }
   if (inv.customer_gstin) {
-    text(56, cy, `Customer GSTIN: ${inv.customer_gstin}`, 9, true, [0.06, 0.09, 0.16]);
-    cy -= 13;
+    text(56, cy, `GSTIN: ${inv.customer_gstin}`, 9, true, [0.06, 0.09, 0.16]);
+    cy -= 12;
   }
   const rawAddrParts = [inv.customer_address, inv.customer_state, inv.customer_pincode]
     .filter(Boolean)
@@ -123,8 +134,8 @@ export function generateInvoicePdfBuffer(inv, kind = 'invoice') {
     cy -= 11;
   }
 
-  text(340, 712, isReceipt ? 'RECEIPT DETAILS' : 'INVOICE DETAILS', 8.5, true, [0.39, 0.45, 0.55]);
-  text(340, 696, `Date: ${fmtDate(inv.issued_at || inv.created_at)}`, 9.5, false);
+  text(340, 711, isReceipt ? 'RECEIPT DETAILS' : 'INVOICE DETAILS', 8.5, true, [0.39, 0.45, 0.55]);
+  text(340, 695, `Date: ${fmtDate(inv.issued_at || inv.created_at)}`, 9.5, false);
   let ry = 681;
   if (isReceipt && inv.invoice_number) {
     text(340, ry, `Related Invoice: ${inv.invoice_number}`, 9, false, [0.28, 0.33, 0.41]);
@@ -135,17 +146,17 @@ export function generateInvoicePdfBuffer(inv, kind = 'invoice') {
   text(340, ry, `Method: ${inv.payment_method || 'Cashfree Online'}`, 9, false, [0.28, 0.33, 0.41]);
   ry -= 13;
   if (isGst) {
-    text(340, ry, `Supplier GSTIN: ${inv.supplier_gstin || ''}`, 9, true);
-    ry -= 13;
     text(340, ry, `Place of Supply: ${inv.place_of_supply || 'India'}`, 9, false, [0.28, 0.33, 0.41]);
+    ry -= 13;
   }
+  text(340, ry, `Status: ${statusStr}`, 9, true, statusStr === 'REFUNDED' ? [0.86, 0.15, 0.15] : [0.02, 0.588, 0.412]);
 
   // Table Header
-  rect(40, 575, 515, 24, [0.024, 0.306, 0.231]);
-  text(52, 583, 'DESCRIPTION', 9, true, [1, 1, 1]);
-  if (isGst) text(305, 583, 'SAC', 9, true, [1, 1, 1]);
-  text(355, 583, 'PERIOD', 9, true, [1, 1, 1]);
-  text(485, 583, 'AMOUNT', 9, true, [1, 1, 1]);
+  rect(40, 564, 515, 24, [0.024, 0.306, 0.231]);
+  text(52, 572, 'DESCRIPTION', 9, true, [1, 1, 1]);
+  if (isGst) text(305, 572, 'SAC', 9, true, [1, 1, 1]);
+  text(355, 572, 'PERIOD', 9, true, [1, 1, 1]);
+  text(485, 572, isGst ? 'TAXABLE' : 'AMOUNT', 9, true, [1, 1, 1]);
 
   // Table Row
   const planTitle = `TouchQR ${(inv.plan_name || inv.plan_key || 'PRO').toUpperCase()} Subscription`;
@@ -155,42 +166,52 @@ export function generateInvoicePdfBuffer(inv, kind = 'invoice') {
   const taxableVal = Number(inv.taxable_amount ?? inv.total_amount ?? 0);
   const totalVal = Number(inv.total_amount ?? 0);
 
-  text(52, 553, planTitle, 10, true);
-  text(52, 539, `Cloud SaaS platform (${inv.billing_cycle || 'monthly'})`, 8.5, false, [0.39, 0.45, 0.55]);
-  if (isGst) text(305, 553, inv.sac_code || '998314', 9.5, false);
-  text(355, 553, periodTxt.slice(0, 32), 8.5, false, [0.28, 0.33, 0.41]);
-  text(475, 553, fmtMoney(isGst ? taxableVal : totalVal), 10, true);
-  line(40, 526, 555, 526, 0.8);
+  text(52, 542, planTitle, 10, true);
+  text(52, 528, `Cloud SaaS access for QR menus, POS, KDS & reports (${inv.billing_cycle || 'monthly'})`, 8.2, false, [0.39, 0.45, 0.55]);
+  if (isGst) text(305, 542, inv.sac_code || '998314', 9.5, false);
+  text(355, 542, periodTxt.slice(0, 32), 8.5, false, [0.28, 0.33, 0.41]);
+  text(475, 542, fmtMoney(isGst ? taxableVal : totalVal), 10, true);
+  line(40, 516, 555, 516, 0.8);
 
   // Totals Box
-  let sy = 500;
-  rect(330, isGst ? 418 : 445, 225, isGst ? 95 : 68, [0.973, 0.98, 0.988]);
-  text(344, sy, isGst ? 'Taxable Value:' : 'Subtotal:', 9.5, false, [0.28, 0.33, 0.41]);
+  const hasCgstSgst = isGst && Number(inv.cgst_amount || 0) > 0;
+  const hasIgst = isGst && !hasCgstSgst && Number(inv.igst_amount || 0) > 0;
+  const extraTaxRows = isGst ? (hasCgstSgst ? 3 : (hasIgst ? 2 : 1)) : 0; // CGST+SGST+TotalGST or IGST+TotalGST
+  const boxRows = 2 + extraTaxRows + 1; // Subtotal/Taxable + taxes + Balance Due + Total
+  const boxH = 18 + (boxRows * 14) + 14;
+  const boxY = 502 - boxH;
+  rect(325, boxY, 230, boxH, [0.973, 0.98, 0.988]);
+
+  let sy = 486;
+  text(339, sy, isGst ? 'Taxable Value:' : 'Subtotal:', 9.5, false, [0.28, 0.33, 0.41]);
   text(468, sy, fmtMoney(isGst ? taxableVal : totalVal), 9.5, true);
   sy -= 15;
 
   if (isGst) {
-    if (Number(inv.cgst_amount || 0) > 0) {
-      text(344, sy, `CGST (${inv.cgst_rate}%):`, 9, false, [0.28, 0.33, 0.41]);
+    if (hasCgstSgst) {
+      text(339, sy, `CGST (${inv.cgst_rate}%):`, 9, false, [0.28, 0.33, 0.41]);
       text(468, sy, fmtMoney(inv.cgst_amount), 9, false);
       sy -= 14;
-      text(344, sy, `SGST (${inv.sgst_rate}%):`, 9, false, [0.28, 0.33, 0.41]);
+      text(339, sy, `SGST (${inv.sgst_rate}%):`, 9, false, [0.28, 0.33, 0.41]);
       text(468, sy, fmtMoney(inv.sgst_amount), 9, false);
       sy -= 14;
-    } else if (Number(inv.igst_amount || 0) > 0) {
-      text(344, sy, `IGST (${inv.igst_rate}%):`, 9, false, [0.28, 0.33, 0.41]);
+    } else if (hasIgst) {
+      text(339, sy, `IGST (${inv.igst_rate}%):`, 9, false, [0.28, 0.33, 0.41]);
       text(468, sy, fmtMoney(inv.igst_amount), 9, false);
       sy -= 14;
     }
-  } else {
-    text(344, sy, 'Balance Due:', 9, false, [0.28, 0.33, 0.41]);
-    text(468, sy, 'Rs. 0.00', 9, false);
+    text(339, sy, `Total GST (${inv.gst_rate ?? 0}%):`, 9, false, [0.28, 0.33, 0.41]);
+    text(468, sy, fmtMoney(inv.gst_amount || 0), 9, false);
     sy -= 14;
   }
 
-  line(342, sy + 6, 544, sy + 6, 1.2, [0.024, 0.306, 0.231]);
-  text(344, sy - 9, isReceipt ? 'Amount Paid:' : 'Total Amount:', 11, true, [0.024, 0.306, 0.231]);
-  text(462, sy - 9, fmtMoney(totalVal), 11, true, [0.024, 0.306, 0.231]);
+  text(339, sy, 'Balance Due:', 9, false, [0.28, 0.33, 0.41]);
+  text(468, sy, 'Rs. 0.00', 9, false);
+  sy -= 14;
+
+  line(337, sy + 6, 545, sy + 6, 1.2, [0.024, 0.306, 0.231]);
+  text(339, sy - 9, isReceipt ? 'Amount Paid:' : 'Total Invoice Amount:', 10.5, true, [0.024, 0.306, 0.231]);
+  text(468, sy - 9, fmtMoney(totalVal), 10.5, true, [0.024, 0.306, 0.231]);
 
   // Footer
   line(40, 100, 555, 100, 0.8);
