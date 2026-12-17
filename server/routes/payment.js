@@ -2638,6 +2638,39 @@ router.get('/reports/export-csv', authenticateToken, requireAdminRole, async (re
       return true;
     });
 
+    const supplierCfg = await getSupplierGstConfig();
+    const useGstCsvTemplate = Boolean(supplierCfg.gst_registered) || filtered.some((inv) => Boolean(inv.is_gst_applied));
+
+    if (!useGstCsvTemplate) {
+      const headers = [
+        'Invoice Number', 'Date', 'Business Name', 'Plan', 'Billing Period',
+        'Amount (INR)', 'Payment Status', 'Transaction ID', 'Tax Note'
+      ];
+      let sumTotal = 0;
+      const csvRows = filtered.map((inv) => {
+        const pStart = String(inv.billing_period_start || inv.issued_at || '').slice(0, 10);
+        const pEnd = String(inv.billing_period_end || '').slice(0, 10);
+        const periodLabel = pEnd ? `${pStart} to ${pEnd}` : (inv.billing_cycle || 'monthly');
+        const total = Number(inv.total_amount || 0);
+        sumTotal = round2(sumTotal + total);
+        return [
+          inv.invoice_number,
+          String(inv.issued_at || inv.created_at || '').slice(0, 10),
+          inv.customer_legal_name || inv.customer_name || '',
+          inv.plan_name || inv.plan_key || '',
+          periodLabel,
+          total.toFixed(2),
+          String(inv.refund_status || '').toUpperCase() === 'REFUNDED' ? 'REFUNDED' : (inv.payment_status || 'SUCCESS'),
+          inv.gateway_payment_id || '',
+          'GST not charged (Supplier not GST registered)'
+        ].map(sanitizeCsvCell).join(',');
+      });
+      const summaryRow = ['TOTAL', '', '', '', '', sumTotal.toFixed(2), '', '', ''].map(sanitizeCsvCell).join(',');
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="touchqr-invoices-${new Date().toISOString().slice(0, 10)}.csv"`);
+      return res.send(`\uFEFF${[headers.join(','), ...csvRows, summaryRow].join('\n')}`);
+    }
+
     const headers = [
       'Invoice Number', 'Date', 'Restaurant Name', 'Plan', 'Billing Period',
       'Taxable Amount (INR)', 'GST Amount (INR)', 'Total Amount (INR)', 'Payment Status', 'Transaction ID',

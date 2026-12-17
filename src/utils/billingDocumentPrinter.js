@@ -194,10 +194,29 @@ export function printMonthlyBillingReport({ reportData, billingDetails, fromDate
   const rangeLabel = fromDate || toDate ? `${fromDate || 'Start'} to ${toDate || 'Present'}` : 'All Recorded Periods';
   const statusLabel = statusFilter && statusFilter !== 'all' ? statusFilter.toUpperCase() : 'ALL';
   const generatedOn = new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const hasGst = Number(totals.gst_amount || 0) > 0 || invoices.some((inv) => Boolean(inv.is_gst_applied));
 
   const rowsHtml = invoices.map((inv) => {
     const isRef = String(inv.refund_status || '').toUpperCase() === 'REFUNDED';
     const stBadge = isRef ? 'REFUNDED' : (String(inv.payment_status || 'SUCCESS').toUpperCase() === 'SUCCESS' ? 'PAID' : String(inv.payment_status || '').toUpperCase());
+    if (!hasGst) {
+      return `
+        <tr>
+          <td>
+            <strong>${esc(inv.invoice_number)}</strong>
+            ${inv.gateway_payment_id ? `<div style="font-size:10px;color:#64748B;">${esc(inv.gateway_payment_id)}</div>` : ''}
+          </td>
+          <td>${esc(fmtDate(inv.issued_at || inv.created_at))}</td>
+          <td>
+            <div>${esc(inv.plan_name || inv.plan_key)}</div>
+            <div style="font-size:10px;color:#64748B;text-transform:capitalize;">${esc(inv.billing_cycle || 'monthly')}</div>
+          </td>
+          <td>Normal Invoice</td>
+          <td><span style="font-size:10px;font-weight:800;color:${isRef ? '#1D4ED8' : '#059669'};">${esc(stBadge)}</span></td>
+          <td style="text-align:right;"><strong>${esc(sym)}${esc(formatPriceNumber(inv.total_amount || 0))}</strong></td>
+        </tr>
+      `;
+    }
     return `
       <tr>
         <td>
@@ -225,7 +244,7 @@ export function printMonthlyBillingReport({ reportData, billingDetails, fromDate
   <title>Monthly Billing Report - TouchQR</title>
   <style>
     ${BASE_A4_STYLES}
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(${hasGst ? 4 : 3}, 1fr); gap: 10px; margin-bottom: 18px; }
     .kpi-card { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px 12px; }
     .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748B; font-weight: 800; }
     .kpi-val { font-size: 16px; font-weight: 900; color: #064E3B; margin-top: 3px; }
@@ -240,7 +259,7 @@ export function printMonthlyBillingReport({ reportData, billingDetails, fromDate
       <div class="brand-meta">touchqr.in &bull; support@touchqr.in</div>
     </div>
     <div class="invoice-title">
-      <span class="badge">Statement</span>
+      <span class="badge">${hasGst ? 'GST Statement' : 'Statement'}</span>
       <h2>MONTHLY BILLING REPORT</h2>
       <div class="inv-num">${esc(rangeLabel)} &bull; Status: ${esc(statusLabel)}</div>
     </div>
@@ -251,7 +270,7 @@ export function printMonthlyBillingReport({ reportData, billingDetails, fromDate
       <span class="detail-heading">Account / Business</span>
       <div style="font-weight:800;font-size:14px;color:#0F172A;">${esc(billingDetails?.business_legal_name || billingDetails?.restaurant_name || 'Partner Account')}</div>
       ${billingDetails?.billing_address ? `<div style="color:#475569;font-size:12px;">${esc(billingDetails.billing_address)}${billingDetails?.billing_state ? `, ${esc(billingDetails.billing_state)}` : ''}${billingDetails?.billing_pincode ? ` - ${esc(billingDetails.billing_pincode)}` : ''}</div>` : ''}
-      ${billingDetails?.gstin_number ? `<div><strong>Customer GSTIN:</strong> ${esc(billingDetails.gstin_number)}</div>` : ''}
+      ${hasGst && billingDetails?.gstin_number ? `<div><strong>Customer GSTIN:</strong> ${esc(billingDetails.gstin_number)}</div>` : ''}
     </div>
     <div style="text-align:right;">
       <span class="detail-heading">Report Metadata</span>
@@ -266,14 +285,21 @@ export function printMonthlyBillingReport({ reportData, billingDetails, fromDate
       <div class="kpi-label">Invoices</div>
       <div class="kpi-val">${esc(totals.count || 0)}</div>
     </div>
-    <div class="kpi-card">
-      <div class="kpi-label">Taxable Total</div>
-      <div class="kpi-val">${esc(sym)}${esc(formatPriceNumber(totals.taxable_amount || 0))}</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-label">Total GST</div>
-      <div class="kpi-val">${esc(sym)}${esc(formatPriceNumber(totals.gst_amount || 0))}</div>
-    </div>
+    ${hasGst ? `
+      <div class="kpi-card">
+        <div class="kpi-label">Taxable Total</div>
+        <div class="kpi-val">${esc(sym)}${esc(formatPriceNumber(totals.taxable_amount || 0))}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total GST</div>
+        <div class="kpi-val">${esc(sym)}${esc(formatPriceNumber(totals.gst_amount || 0))}</div>
+      </div>
+    ` : `
+      <div class="kpi-card">
+        <div class="kpi-label">Tax Status</div>
+        <div class="kpi-val" style="font-size:13px;">Non-GST</div>
+      </div>
+    `}
     <div class="kpi-card">
       <div class="kpi-label">Total Paid</div>
       <div class="kpi-val">${esc(sym)}${esc(formatPriceNumber(totals.total_amount || 0))}</div>
@@ -288,29 +314,33 @@ export function printMonthlyBillingReport({ reportData, billingDetails, fromDate
         <th>Plan</th>
         <th>Type</th>
         <th>Status</th>
-        <th style="text-align:right;">Taxable</th>
-        <th style="text-align:right;">GST</th>
-        <th style="text-align:right;">Total</th>
+        ${hasGst ? '<th style="text-align:right;">Taxable</th><th style="text-align:right;">GST</th>' : ''}
+        <th style="text-align:right;">${hasGst ? 'Total' : 'Amount'}</th>
       </tr>
     </thead>
     <tbody>
-      ${rowsHtml || '<tr><td colspan="8" style="text-align:center;color:#64748B;">No billing records in selected period.</td></tr>'}
+      ${rowsHtml || `<tr><td colspan="${hasGst ? 8 : 6}" style="text-align:center;color:#64748B;">No billing records in selected period.</td></tr>`}
     </tbody>
     ${invoices.length > 0 ? `
       <tfoot>
         <tr>
           <td colspan="5">TOTAL (${esc(totals.count || invoices.length)} Invoices)</td>
-          <td style="text-align:right;">${esc(sym)}${esc(formatPriceNumber(totals.taxable_amount || 0))}</td>
-          <td style="text-align:right;">${esc(sym)}${esc(formatPriceNumber(totals.gst_amount || 0))}</td>
+          ${hasGst ? `<td style="text-align:right;">${esc(sym)}${esc(formatPriceNumber(totals.taxable_amount || 0))}</td><td style="text-align:right;">${esc(sym)}${esc(formatPriceNumber(totals.gst_amount || 0))}</td>` : ''}
           <td style="text-align:right;">${esc(sym)}${esc(formatPriceNumber(totals.total_amount || 0))}</td>
         </tr>
       </tfoot>
     ` : ''}
   </table>
 
+  ${!hasGst ? `
+    <div class="note-box">
+      <strong>Tax Note:</strong> GST not charged because supplier is not registered under GST.
+    </div>
+  ` : ''}
+
   <div class="footer">
     <strong>TouchQR Billing &amp; Subscription Management</strong><br/>
-    CGST/SGST: ${esc(sym)}${esc(formatPriceNumber((totals.cgst_amount || 0) + (totals.sgst_amount || 0)))} &bull; IGST: ${esc(sym)}${esc(formatPriceNumber(totals.igst_amount || 0))} &bull; Queries: support@touchqr.in
+    ${hasGst ? `CGST/SGST: ${esc(sym)}${esc(formatPriceNumber((totals.cgst_amount || 0) + (totals.sgst_amount || 0)))} &bull; IGST: ${esc(sym)}${esc(formatPriceNumber(totals.igst_amount || 0))} &bull; ` : ''}Queries: support@touchqr.in
   </div>
   <script>window.focus(); setTimeout(function() { window.print(); }, 250);</script>
 </body>
