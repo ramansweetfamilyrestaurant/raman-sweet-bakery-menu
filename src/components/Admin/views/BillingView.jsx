@@ -210,6 +210,10 @@ export default function BillingView({
 
   const handleExportCsvReport = useCallback(async (mode = 'invoices') => {
     if (!token) return;
+    if (reportFilters.from && reportFilters.to && reportFilters.from > reportFilters.to) {
+      setErrorMsg('From Date cannot be after To Date.');
+      return;
+    }
     setExportingReport(true);
     setErrorMsg('');
     try {
@@ -235,12 +239,17 @@ export default function BillingView({
 
   const handleDownloadMonthlyPdfReport = useCallback(async () => {
     if (!token) return;
+    if (reportFilters.from && reportFilters.to && reportFilters.from > reportFilters.to) {
+      setErrorMsg('From Date cannot be after To Date.');
+      return;
+    }
     setExportingReport(true);
     setErrorMsg('');
     try {
       const rep = await fetchMonthlyBillingReport(token, {
         from: reportFilters.from,
-        to: reportFilters.to
+        to: reportFilters.to,
+        status: reportFilters.status
       });
       printMonthlyBillingReport({
         reportData: rep,

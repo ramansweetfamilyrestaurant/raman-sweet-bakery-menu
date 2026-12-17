@@ -1539,6 +1539,7 @@ export async function fetchMonthlyBillingReport(token, params = {}) {
   const qs = new URLSearchParams();
   if (params.from) qs.set('from', params.from);
   if (params.to) qs.set('to', params.to);
+  if (params.status && params.status !== 'all') qs.set('status', params.status);
   const queryStr = qs.toString() ? `?${qs.toString()}` : '';
   const res = await fetch(`${API_BASE}/payment/reports/monthly${queryStr}`, {
     headers: { Authorization: `Bearer ${token}` }

@@ -476,6 +476,8 @@ export function BillingReportsSection({
           <select value={reportFilters.status} onChange={(e) => onFilterChange({ ...reportFilters, status: e.target.value })} style={inputStyle}>
             <option value="all">All Statuses</option>
             <option value="paid">Paid</option>
+            <option value="pending">Pending</option>
+            <option value="failed">Failed</option>
             <option value="refunded">Refunded</option>
           </select>
         </div>

@@ -2655,6 +2655,7 @@ router.get('/reports/monthly', authenticateToken, requireAdminRole, async (req, 
 
     const fromDate = String(req.query?.from || '').trim();
     const toDate = String(req.query?.to || '').trim();
+    const statusFilter = String(req.query?.status || 'all').toLowerCase().trim();
     const invRows = await query(
       `SELECT * FROM billing_invoices WHERE restaurant_id = $1 ORDER BY id DESC`,
       [targetRestoId]
@@ -2663,6 +2664,11 @@ router.get('/reports/monthly', authenticateToken, requireAdminRole, async (req, 
       const dt = String(inv.issued_at || inv.created_at || '').slice(0, 10);
       if (fromDate && dt && dt < fromDate) return false;
       if (toDate && dt && dt > toDate) return false;
+      const st = String(inv.payment_status || '').toUpperCase();
+      const refSt = String(inv.refund_status || 'NONE').toUpperCase();
+      if (statusFilter === 'paid' && st !== 'SUCCESS') return false;
+      if (statusFilter === 'refunded' && refSt !== 'REFUNDED') return false;
+      if (['pending', 'failed'].includes(statusFilter)) return false;
       return true;
     });
 
