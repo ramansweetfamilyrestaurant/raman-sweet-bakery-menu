@@ -1113,7 +1113,8 @@ export default function SetupView({
         bill_printer_target: deviceBillTarget,
         print_upi_qr: devicePrintUpiQr ? 1 : 0,
         upi_id: deviceUpiId ? deviceUpiId.trim() : '',
-        upi_payee_name: deviceUpiPayeeName ? deviceUpiPayeeName.trim() : ''
+        upi_payee_name: deviceUpiPayeeName ? deviceUpiPayeeName.trim() : '',
+        customer_payment_mode: settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode || 'both'
       };
       if (handleSaveSettings) {
         await handleSaveSettings(deviceFields);
@@ -5394,7 +5395,8 @@ export default function SetupView({
       deviceBillTarget !== (settingsForm.bill_printer_target || '') ||
       devicePrintUpiQr !== isSetupFlagOn(settingsForm.print_upi_qr, true) ||
       deviceUpiId !== (settingsForm.upi_id || '') ||
-      deviceUpiPayeeName !== (settingsForm.upi_payee_name || '');
+      deviceUpiPayeeName !== (settingsForm.upi_payee_name || '') ||
+      (settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode || 'both') !== (restaurantInfo?.customer_payment_mode || restaurantInfo?.menu_preferences?.customer_payment_mode || 'both');
 
     const handleDiscardDeviceSettings = () => {
       setDeviceOrderAlarm(resolveOrderAlarmEnabled(settingsForm));
@@ -5729,7 +5731,7 @@ export default function SetupView({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setActiveSubPage('subscription')}
+                  onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}
                   style={{
                     padding: '6px 12px',
                     borderRadius: '8px',
@@ -5790,7 +5792,9 @@ export default function SetupView({
               {/* Order Card 1 */}
               <div style={{ background: '#1E293B', borderRadius: '8px', padding: '10px', borderLeft: '3px solid #F59E0B' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <span style={{ fontSize: '0.80rem', fontWeight: 800, color: '#FFFFFF' }}>Table 4 • #101</span>
+                  <span style={{ fontSize: '0.80rem', fontWeight: 800, color: '#FFFFFF' }}>
+                    {isCinema ? 'Screen 1 · C12' : (isHotel ? 'Room 204' : 'Table 4')} • #101 (Sample)
+                  </span>
                   <span style={{ fontSize: '0.66rem', color: '#FCD34D', background: '#78350F', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>Cooking • 4m</span>
                 </div>
                 <div style={{ fontSize: '0.72rem', color: '#CBD5E1', lineHeight: 1.4 }}>
@@ -5802,7 +5806,9 @@ export default function SetupView({
               {/* Order Card 2 */}
               <div style={{ background: '#1E293B', borderRadius: '8px', padding: '10px', borderLeft: '3px solid #10B981' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <span style={{ fontSize: '0.80rem', fontWeight: 800, color: '#FFFFFF' }}>Table 7 • #102</span>
+                  <span style={{ fontSize: '0.80rem', fontWeight: 800, color: '#FFFFFF' }}>
+                    {isCinema ? 'Screen 2 · F08' : (isHotel ? 'Room 108' : 'Table 7')} • #102 (Sample)
+                  </span>
                   <span style={{ fontSize: '0.66rem', color: '#6EE7B7', background: '#064E3B', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>Ready • 1m</span>
                 </div>
                 <div style={{ fontSize: '0.72rem', color: '#CBD5E1', lineHeight: 1.4 }}>
