@@ -1927,10 +1927,10 @@ export default function BillingView({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
             <div>
               <h2 style={{ fontSize: '1rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
-                Tax Invoices & GST Receipts
+                Payment Receipts &amp; Billing History
               </h2>
               <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
-                Official GST-compliant tax invoices for business accounting
+                Official subscription payment receipts for business accounting
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1938,19 +1938,14 @@ export default function BillingView({
                 <button
                   type="button"
                   onClick={() => {
-                    const headers = ['Invoice No', 'Date', 'Payment Type', 'Taxable Value (INR)', 'CGST 9% (INR)', 'SGST 9% (INR)', 'Total Paid (INR)', 'Status', 'Gateway Ref'];
+                    const headers = ['Receipt No', 'Date', 'Payment Type', 'Total Paid (INR)', 'Status', 'Gateway Ref'];
                     const rows = paymentsList.map(pay => {
                       const amt = Number(pay.amount || 0);
-                      const taxable = (amt / 1.18).toFixed(2);
-                      const halfGst = ((amt - Number(taxable)) / 2).toFixed(2);
                       const d = parseSafeDate(pay.paid_at || pay.created_at);
                       return [
-                        `INV-${pay.id}`,
+                        formatReceiptCode(pay),
                         d ? d.toISOString().slice(0, 10) : '',
                         pay.payment_type || 'subscription',
-                        taxable,
-                        halfGst,
-                        halfGst,
                         amt.toFixed(2),
                         pay.status || '',
                         pay.gateway_payment_id || ''
@@ -1961,7 +1956,7 @@ export default function BillingView({
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
-                    a.download = `touchqr-gst-invoices-${new Date().toISOString().slice(0, 10)}.csv`;
+                    a.download = `touchqr-payment-receipts-${new Date().toISOString().slice(0, 10)}.csv`;
                     a.click();
                     URL.revokeObjectURL(url);
                   }}
