@@ -5866,11 +5866,11 @@ export default function SetupView({
               fontWeight: 800,
               padding: '3px 9px',
               borderRadius: '8px',
-              background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? '#ECFDF5' : '#F1F5F9'),
-              color: ppConfigured ? '#15803D' : (devicePrintUpiQr ? '#064E3B' : '#475569'),
-              border: `1px solid ${ppConfigured || devicePrintUpiQr ? '#BBF7D0' : '#CBD5E1'}`
+              background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#ECFDF5' : '#FEF3C7') : '#F1F5F9'),
+              color: ppConfigured ? '#15803D' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#064E3B' : '#B45309') : '#475569'),
+              border: `1px solid ${ppConfigured ? '#BBF7D0' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#BBF7D0' : '#FDE68A') : '#CBD5E1')}`
             }}>
-              {ppConfigured ? 'PhonePe Connected' : (devicePrintUpiQr ? 'UPI QR Active' : 'Pay at Counter')}
+              {ppConfigured ? 'PhonePe Connected' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? 'UPI QR Active' : 'UPI ID Missing') : 'Pay at Counter')}
             </span>
           </div>
 
@@ -6169,7 +6169,7 @@ export default function SetupView({
             textAlign: 'center'
           }}>
             <ShieldCheck size={16} color="#059669" />
-            <span>All changes saved automatically. Your printer & device settings are up to date.</span>
+            <span>Your printer, device &amp; payment settings are synced with your store. Adjust any setting above and save changes.</span>
           </div>
         )}
 
@@ -11550,8 +11550,8 @@ export default function SetupView({
                           </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? '#ECFDF5' : '#F1F5F9'), color: ppConfigured ? '#16A34A' : (devicePrintUpiQr ? '#064E3B' : '#475569'), border: `1px solid ${ppConfigured || devicePrintUpiQr ? '#BBF7D0' : '#CBD5E1'}` }}>
-                            {ppConfigured ? 'PhonePe Connected' : (devicePrintUpiQr ? 'UPI QR Active' : 'Pay at Counter')}
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#ECFDF5' : '#FEF3C7') : '#F1F5F9'), color: ppConfigured ? '#16A34A' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#064E3B' : '#B45309') : '#475569'), border: `1px solid ${ppConfigured ? '#BBF7D0' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#BBF7D0' : '#FDE68A') : '#CBD5E1')}` }}>
+                            {ppConfigured ? 'PhonePe Connected' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? 'UPI QR Active' : 'UPI ID Missing') : 'Pay at Counter')}
                           </span>
                           <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Configure Payments →</span>
                         </div>
