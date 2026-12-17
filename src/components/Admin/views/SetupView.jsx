@@ -10756,7 +10756,7 @@ export default function SetupView({
         }
         .frequently-used-grid {
           display: grid;
-          grid-template-columns: repeat(4, 1fr);
+          grid-template-columns: repeat(3, 1fr);
           gap: 14px;
         }
         .frequently-used-list-mobile {
@@ -11463,6 +11463,42 @@ export default function SetupView({
                         </div>
                       </div>
 
+                      <div className="settings-card-primary" onClick={() => setActiveSubPage('location')}>
+                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <MapPin size={20} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Location & GPS</strong>
+                          <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
+                            GPS coordinates, geofence radius and presence verification
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                            {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
+                          </span>
+                          <ChevronRight size={16} color="#94A3B8" />
+                        </div>
+                      </div>
+
+                      <div className="settings-card-primary" onClick={() => setActiveSubPage('security')}>
+                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <ShieldCheck size={20} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Security & Credentials</strong>
+                          <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
+                            Owner password, staff PINs and access control
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #A7F3D0' }}>
+                            Protected
+                          </span>
+                          <ChevronRight size={16} color="#94A3B8" />
+                        </div>
+                      </div>
+
                       <div className="settings-card-primary" onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}>
                         <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <CreditCard size={20} />
@@ -11524,6 +11560,36 @@ export default function SetupView({
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isAlertsConfigured ? '#E0F2FE' : '#FEF3C7', color: isAlertsConfigured ? '#0284C7' : '#D97706', border: isAlertsConfigured ? '1px solid #BAE6FD' : '1px solid #FDE68A' }}>
                             {isAlertsConfigured ? 'Alerts On' : 'Muted'}
+                          </span>
+                          <ChevronRight size={16} color="#94A3B8" />
+                        </div>
+                      </div>
+
+                      <div className="mobile-list-item-row" onClick={() => setActiveSubPage('location')}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <MapPin size={18} />
+                          </div>
+                          <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Location & GPS</strong>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                            {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
+                          </span>
+                          <ChevronRight size={16} color="#94A3B8" />
+                        </div>
+                      </div>
+
+                      <div className="mobile-list-item-row" onClick={() => setActiveSubPage('security')}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <ShieldCheck size={18} />
+                          </div>
+                          <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Security & Credentials</strong>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #A7F3D0' }}>
+                            Protected
                           </span>
                           <ChevronRight size={16} color="#94A3B8" />
                         </div>
