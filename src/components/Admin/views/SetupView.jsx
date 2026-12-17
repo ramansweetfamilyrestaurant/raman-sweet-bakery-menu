@@ -10664,7 +10664,7 @@ export default function SetupView({
           border-color: #064E3B !important;
           box-shadow: 0 0 0 3px rgba(6, 78, 59, 0.10);
         }
-        @media (max-width: 768px) {
+        @media (max-width: 960px) {
           .settings-search-wrap {
             width: 100%;
           }
