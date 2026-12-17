@@ -361,15 +361,21 @@ export function BillingDetailsSection({ initialDetails, onSave }) {
       )}
 
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
-          <div>
-            <label style={labelStyle}>Business / Legal Name *</label>
-            <input type="text" required value={form.business_legal_name} onChange={(e) => setForm({ ...form, business_legal_name: e.target.value })} style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Restaurant / Outlet Name *</label>
-            <input type="text" required value={form.restaurant_name} onChange={(e) => setForm({ ...form, restaurant_name: e.target.value })} style={inputStyle} />
-          </div>
+        <div>
+          <label style={labelStyle}>Business / Legal Name *</label>
+          <input
+            type="text"
+            required
+            placeholder="e.g. Royal Sweets & Bakery or Pvt Ltd / Firm Name"
+            value={form.business_legal_name}
+            onChange={(e) => setForm({ ...form, business_legal_name: e.target.value })}
+            style={inputStyle}
+          />
+          {form.restaurant_name && (
+            <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: '4px' }}>
+              Outlet Name: <strong>{form.restaurant_name}</strong> (used on QR menu; enter your firm/company name above if different)
+            </div>
+          )}
         </div>
 
         <div>

@@ -2445,7 +2445,7 @@ router.put('/billing-details', authenticateToken, requireAdminRole, async (req, 
 
     const body = req.body || {};
     const legalName = String(body.business_legal_name || '').trim();
-    const restaurantName = String(body.restaurant_name || '').trim();
+    const restaurantName = String(body.restaurant_name || legalName).trim();
     const address = String(body.billing_address || '').trim();
     const state = String(body.billing_state || '').trim();
     const pincode = String(body.billing_pincode || '').trim();
@@ -2456,9 +2456,6 @@ router.put('/billing-details', authenticateToken, requireAdminRole, async (req, 
 
     if (!legalName || legalName.length < 2 || legalName.length > 120) {
       return res.status(400).json({ error: 'Business / legal name must be 2–120 characters.' });
-    }
-    if (!restaurantName || restaurantName.length < 2 || restaurantName.length > 120) {
-      return res.status(400).json({ error: 'Restaurant name must be 2–120 characters.' });
     }
     if (!address || address.length < 5 || address.length > 350) {
       return res.status(400).json({ error: 'Billing address must be 5–350 characters.' });
