@@ -302,6 +302,7 @@ export default function SetupView({
     }
   }, [restaurantInfo?.theme_color]);
   const [settingsTab, setSettingsTab] = useState('general'); // 'general' | 'restaurant' | 'operations' | 'menu-billing' | 'security' | 'advanced'
+  const [settingsSearch, setSettingsSearch] = useState('');
 
   const renderThemeBrandingContent = ({ compact = false, showChangeButton = false } = {}) => {
     const activeThemeObj = resolveTheme(settingsForm.theme_color || settingsForm.theme);
@@ -10845,96 +10846,79 @@ export default function SetupView({
         }
         .settings-body-layout {
           display: flex;
-          gap: 20px;
-          align-items: flex-start;
+          flex-direction: column;
+          gap: 16px;
           width: 100%;
         }
-        .settings-left-sidebar {
-          width: 200px;
-          flex-shrink: 0;
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-          background: #FFFFFF;
-          border-radius: 16px;
-          border: 1px solid #EAE5DF;
-          padding: 8px;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.02);
-        }
-        .settings-sidebar-link {
-          cursor: pointer;
+        .settings-nav-bar {
           display: flex;
           align-items: center;
-          gap: 10px;
-          padding: 10px 14px;
-          border-radius: 10px;
-          font-size: 0.82rem;
-          font-weight: 600;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+          width: 100%;
+        }
+        .settings-pill-tabs {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          overflow-x: auto;
+          padding: 2px 0;
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+        .settings-pill-tabs::-webkit-scrollbar {
+          display: none;
+        }
+        .settings-pill-tab-btn {
+          flex-shrink: 0;
+          padding: 8px 14px;
+          border-radius: 12px;
+          border: 1px solid #EAE5DF;
+          background: #FFFFFF;
           color: #475569;
-          transition: all 0.15s ease;
-          border: 1px solid transparent;
-          user-select: none;
+          font-size: 0.78rem;
+          font-weight: 700;
+          cursor: pointer;
+          white-space: nowrap;
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
         }
-        @keyframes settingsTabEnter {
-          from { opacity: 0; transform: translateY(8px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .settings-tab-panel {
-          animation: settingsTabEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-        .settings-sidebar-link:hover:not(.active) {
-          background: #F8FAFC;
-          color: #0F172A;
-        }
-        .settings-sidebar-link.active {
-          background: #ECFDF5;
+        .settings-pill-tab-btn:not(.active):hover {
+          border-color: #064E3B;
           color: #064E3B;
+          transform: translateY(-1px);
+        }
+        .settings-pill-tab-btn:active {
+          transform: scale(0.97);
+        }
+        .settings-pill-tab-btn.active {
+          border-color: #064E3B;
+          background: #064E3B;
+          color: #FFFFFF;
           font-weight: 800;
-          border-left: 3px solid #064E3B;
-          border-radius: 4px 10px 10px 4px;
+          box-shadow: 0 4px 12px rgba(6, 78, 59, 0.2);
+        }
+        .settings-search-wrap {
+          position: relative;
+          width: 240px;
+          flex-shrink: 0;
+        }
+        @media (max-width: 640px) {
+          .settings-search-wrap {
+            width: 100%;
+          }
         }
         .settings-main-content {
-          flex: 1;
+          width: 100%;
           min-width: 0;
           display: flex;
           flex-direction: column;
           gap: 20px;
-        }
-        .settings-mobile-tabs {
-          display: none;
-          align-items: center;
-          gap: 8px;
-          overflow-x: auto;
-          padding: 4px 0 6px 0;
-          scrollbar-width: none;
-          -webkit-overflow-scrolling: touch;
-          width: 100%;
-          box-sizing: border-box;
-        }
-        .settings-mobile-tabs::-webkit-scrollbar {
-          display: none;
-        }
-        .settings-mobile-tab-btn {
-          flex-shrink: 0;
-          padding: 7px 14px;
-          border-radius: 20px;
-          border: 1px solid #EAE5DF;
-          background: #FFFFFF;
-          color: #475569;
-          font-size: 0.76rem;
-          font-weight: 700;
-          cursor: pointer;
-          white-space: nowrap;
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          transition: all 0.15s ease;
-        }
-        .settings-mobile-tab-btn.active {
-          border-color: #064E3B;
-          background: #064E3B;
-          color: #FFFFFF;
-          box-shadow: 0 2px 8px rgba(6, 78, 59, 0.2);
         }
         .quick-actions-desktop {
           display: grid;
@@ -11197,16 +11181,16 @@ export default function SetupView({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '5px',
-                  background: '#DCFCE7',
-                  color: '#16A34A',
+                  background: isFullySetup ? '#DCFCE7' : '#FEF3C7',
+                  color: isFullySetup ? '#16A34A' : '#B45309',
                   fontSize: '0.68rem',
                   fontWeight: 800,
-                  padding: '3px 8px',
+                  padding: '3px 9px',
                   borderRadius: '12px',
-                  border: '1px solid #BBF7D0'
+                  border: `1px solid ${isFullySetup ? '#BBF7D0' : '#FDE68A'}`
                 }}>
-                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#16A34A' }} />
-                  All systems ready
+                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: isFullySetup ? '#16A34A' : '#D97706' }} />
+                  {isFullySetup ? 'All systems ready' : `${passedChecks}/${totalChecks} Setup Done`}
                 </span>
               </div>
               <p style={{ fontSize: '0.74rem', color: '#64748B', margin: '3px 0 0 0', fontWeight: 500 }}>
@@ -11416,47 +11400,124 @@ export default function SetupView({
             </div>
           )}
 
-          {/* MOBILE HORIZONTAL TABS STRIP (Visible on mobile/tablets) */}
-          <div className="settings-mobile-tabs">
-            {navTabs.map(tab => {
-              const isActive = settingsTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setSettingsTab(tab.id)}
-                  className={`settings-mobile-tab-btn ${isActive ? 'active' : ''}`}
-                >
-                  {isActive && (
-                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#10B981' }} />
-                  )}
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* ========================================================
-          2. MAIN BODY: LEFT SUBMENU SIDEBAR + RIGHT CONTENT
-         ======================================================== */}
-          <div className="settings-body-layout">
-            {/* DESKTOP VERTICAL SUBMENU SIDEBAR */}
-            <div className="settings-left-sidebar">
+          {/* UNIFIED HORIZONTAL PILL TABS + QUICK SEARCH BAR */}
+          <div className="settings-nav-bar">
+            <div className="settings-pill-tabs">
               {navTabs.map(tab => {
-                const isActive = settingsTab === tab.id;
+                const isActive = settingsTab === tab.id && !settingsSearch.trim();
                 const IconComponent = tab.icon;
                 return (
-                  <div
+                  <button
                     key={tab.id}
-                    onClick={() => setSettingsTab(tab.id)}
-                    className={`settings-sidebar-link ${isActive ? 'active' : ''}`}
+                    type="button"
+                    onClick={() => { setSettingsSearch(''); setSettingsTab(tab.id); }}
+                    className={`settings-pill-tab-btn ${isActive ? 'active' : ''}`}
                   >
-                    <IconComponent size={17} color={isActive ? '#064E3B' : '#64748B'} />
+                    <IconComponent size={15} color={isActive ? '#FFFFFF' : '#64748B'} />
                     <span>{tab.label}</span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
 
+            <div className="settings-search-wrap">
+              <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+              <input
+                type="text"
+                value={settingsSearch}
+                onChange={(e) => setSettingsSearch(e.target.value)}
+                placeholder="Search settings (GST, PIN, GPS...)"
+                aria-label="Search settings"
+                style={{
+                  width: '100%',
+                  height: '36px',
+                  padding: settingsSearch ? '0 30px 0 34px' : '0 12px 0 34px',
+                  borderRadius: '12px',
+                  border: '1px solid #E2E8F0',
+                  background: '#FFFFFF',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  color: '#0F172A',
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+              />
+              {settingsSearch && (
+                <button
+                  type="button"
+                  onClick={() => setSettingsSearch('')}
+                  aria-label="Clear settings search"
+                  style={{
+                    position: 'absolute',
+                    right: '8px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    color: '#94A3B8',
+                    cursor: 'pointer',
+                    padding: '2px',
+                    display: 'flex',
+                    alignItems: 'center'
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {settingsSearch.trim() && (() => {
+            const q = settingsSearch.trim().toLowerCase();
+            const searchableItems = [
+              { title: 'Business Profile & Branding', desc: 'Name, phone, address, logo & banner', badge: isProfileConfigured ? 'Configured' : 'Needs Attention', action: () => setActiveSubPage('profile'), keys: 'business profile name logo phone address hours timing' },
+              { title: 'Location & GPS Geofence', desc: 'Coordinates & customer presence radius', badge: isGpsConfigured ? 'GPS Active' : 'Setup Required', action: () => setActiveSubPage('location'), keys: 'location gps map coordinates radius geofence' },
+              { title: 'Google Reviews Link', desc: 'Route diners to Google Business reviews', badge: settingsForm.google_review_url ? 'Connected' : 'Not Set', action: () => setActiveBpModal('google_review'), keys: 'google review link rating maps' },
+              { title: 'Dietary & Menu Preferences', desc: 'Veg/Non-veg markers, currency & badges', badge: 'Active', action: () => setActiveSubPage('menu-preferences'), keys: 'menu dietary veg nonveg currency badges categories' },
+              { title: 'Customer Bill GST & Tax', desc: 'POS GST rate, CGST/SGST & GSTIN', badge: isMenuTaxGstOn ? `${activeGstRateLabel}% GST Active` : 'GST Off', action: () => setActiveSubPage('menu-preferences'), keys: 'gst tax cgst sgst gstin bill invoice rate' },
+              { title: 'Order Siren & Notifications', desc: 'Incoming order alarm, volume & push alerts', badge: isAlertsConfigured ? 'Alerts On' : 'Muted', action: () => setActiveSubPage('orders-devices'), keys: 'order alert siren sound alarm notification push' },
+              { title: 'Thermal POS Printer', desc: '58mm/80mm thermal receipt & KOT printer', badge: isPrinterConfigured ? 'Configured' : 'Default / Setup', action: () => (setShowPrinterModal ? setShowPrinterModal(true) : setActiveSubPage('orders-devices')), keys: 'printer thermal pos kot receipt bluetooth usb' },
+              { title: 'Admin Password & Username', desc: 'Update login credentials & security', badge: 'Secure', action: () => { setActiveSubPage('security'); setSecurityModal('password'); }, keys: 'password username login admin credentials security' },
+              { title: 'KDS 4-Digit Kitchen PIN', desc: 'Lock kitchen display console with PIN', badge: isKdsPinConfigured ? 'PIN Protected' : 'Not Set', action: () => { setActiveSubPage('security'); setSecurityModal('kds_pin'); }, keys: 'kds kitchen pin 4 digit lock' },
+              { title: 'Billing & Subscription', desc: 'TouchQR plan, invoices & payment history', badge: formattedPlanBadge, action: () => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription')), keys: 'billing subscription plan upgrade invoice receipt' },
+              { title: 'Live Workspace Sync', desc: 'Reload latest settings, menu & order streams', badge: 'Realtime', action: () => { setSettingsSearch(''); setSettingsTab('advanced'); }, keys: 'sync cache refresh reload tools' }
+            ].filter(item => item.title.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q) || item.keys.includes(q));
+
+            return (
+              <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #EAE5DF', padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569' }}>
+                  {searchableItems.length > 0 ? `Matching settings (${searchableItems.length})` : `No settings found for "${settingsSearch.trim()}"`}
+                </div>
+                {searchableItems.length > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '10px' }}>
+                    {searchableItems.map(item => (
+                      <div
+                        key={item.title}
+                        className="settings-card-secondary"
+                        onClick={() => { setSettingsSearch(''); item.action(); }}
+                      >
+                        <div>
+                          <strong style={{ fontSize: '0.86rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '2px' }}>{item.title}</strong>
+                          <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block' }}>{item.desc}</span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
+                          <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #BBF7D0' }}>
+                            {item.badge}
+                          </span>
+                          <ChevronRight size={15} color="#94A3B8" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* ========================================================
+          2. MAIN BODY: FULL-WIDTH CONTENT
+         ======================================================== */}
+          <div className="settings-body-layout">
             {/* RIGHT MAIN CONTENT CONTAINER */}
             <div key={settingsTab} className="settings-main-content settings-tab-panel">
               {/* ========================================================
@@ -11514,7 +11575,8 @@ export default function SetupView({
                     </div>
                   </div>
 
-                  {/* SECTION 2: BUSINESS HEALTH BANNER */}
+                  {/* SECTION 2: BUSINESS HEALTH BANNER (Shown only when setup is incomplete to reduce clutter) */}
+                  {!isFullySetup && (
                   <div className="restaurant-health-banner">
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       <div>
@@ -11580,6 +11642,7 @@ export default function SetupView({
                       </div>
                     </div>
                   </div>
+                  )}
 
                   {/* SECTION 3: FREQUENTLY USED */}
                   <div>
