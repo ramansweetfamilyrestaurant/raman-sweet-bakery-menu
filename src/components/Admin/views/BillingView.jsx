@@ -816,7 +816,7 @@ export default function BillingView({
   }, [plansCatalog, targetIndustry]);
 
   return (
-    <div style={{
+    <div className="billing-view-root" style={{
       display: 'flex',
       flexDirection: 'column',
       gap: '16px',
@@ -856,8 +856,35 @@ export default function BillingView({
           0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.35); }
           50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
         }
+        @keyframes billingHeroShimmer {
+          0%, 100% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+        }
         .billing-tab-panel {
           animation: billingTabEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .billing-tab-panel > div > * {
+          animation: billingTabEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .billing-tab-panel > div > *:nth-child(1) { animation-delay: 0ms; }
+        .billing-tab-panel > div > *:nth-child(2) { animation-delay: 45ms; }
+        .billing-tab-panel > div > *:nth-child(3) { animation-delay: 90ms; }
+        .billing-tab-panel > div > *:nth-child(4) { animation-delay: 135ms; }
+        .billing-hero-accent {
+          background-size: 200% 200%;
+          animation: billingHeroShimmer 6s ease-in-out infinite;
+        }
+        .billing-view-root button:not(:disabled) {
+          transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+        }
+        .billing-view-root button:not(:disabled):active {
+          transform: scale(0.97);
+        }
+        .billing-view-root tbody tr {
+          transition: background-color 0.15s ease;
+        }
+        .billing-view-root tbody tr:hover {
+          background-color: #F8FAFC;
         }
         .billing-modal-backdrop {
           animation: billingModalBackdrop 0.18s ease-out both;
@@ -897,11 +924,14 @@ export default function BillingView({
         }
         @media (prefers-reduced-motion: reduce) {
           .billing-tab-panel,
+          .billing-tab-panel > div > *,
+          .billing-hero-accent,
           .billing-modal-backdrop,
           .billing-modal-card,
           .billing-status-dot-pulse {
             animation: none !important;
           }
+          .billing-view-root button,
           .billing-nav-tab-btn,
           .plan-card-item {
             transition: none !important;
@@ -1187,7 +1217,7 @@ export default function BillingView({
             overflow: 'hidden'
           }}>
             {/* Top Accent Gradient Bar */}
-            <div style={{
+            <div className="billing-hero-accent" style={{
               position: 'absolute',
               top: 0,
               left: 0,
