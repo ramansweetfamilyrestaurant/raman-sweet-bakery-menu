@@ -61,12 +61,25 @@ export async function sendEmail({ to, subject, html, fromOverride, replyTo }) {
   }
 }
 
-export async function sendPaymentSuccessEmail({ to, businessName, planName, amount, paymentId, nextBillingDate }) {
+export async function sendPaymentSuccessEmail({
+  to,
+  businessName,
+  planName,
+  amount,
+  paymentId,
+  nextBillingDate,
+  invoiceNumber = '',
+  receiptNumber = '',
+  gstAmount = 0
+}) {
   const safeBiz = escapeHtml(businessName || 'Partner');
   const safePlan = escapeHtml(planName || 'TouchQR');
   const numAmount = Number(amount || 0);
   const safeAmount = escapeHtml(numAmount.toFixed(2));
   const safePayId = escapeHtml(paymentId || '-');
+  const safeInv = invoiceNumber ? escapeHtml(invoiceNumber) : '';
+  const safeRcp = receiptNumber ? escapeHtml(receiptNumber) : '';
+  const gstNum = Number(gstAmount || 0);
   const safeNextDate = nextBillingDate
     ? escapeHtml(new Date(nextBillingDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))
     : '';
@@ -80,20 +93,23 @@ export async function sendPaymentSuccessEmail({ to, businessName, planName, amou
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
         <div style="background: #064E3B; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
           <strong style="font-size: 20px;">Touch<span style="color: #FBBF24;">QR</span></strong>
-          <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Subscription Payment Receipt</div>
+          <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Subscription Payment Receipt &amp; Invoice</div>
         </div>
         <div style="border: 1px solid #E2E8F0; border-top: none; padding: 22px; border-radius: 0 0 12px 12px;">
           <p style="margin-top: 0;">Hi <strong>${safeBiz}</strong>,</p>
-          <p>We received your subscription payment of <strong>₹${safeAmount}</strong> for <strong>${safePlan}</strong>.</p>
+          <p>We received your subscription payment of <strong>₹${safeAmount}</strong> for <strong>${safePlan}</strong>. Your invoice and payment receipt have been generated.</p>
           <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 14px; font-size: 13px; margin: 16px 0;">
             <div><strong>Plan:</strong> ${safePlan}</div>
+            ${safeInv ? `<div><strong>Invoice No:</strong> ${safeInv}</div>` : ''}
+            ${safeRcp ? `<div><strong>Receipt No:</strong> ${safeRcp}</div>` : ''}
+            ${gstNum > 0 ? `<div><strong>GST Included:</strong> ₹${escapeHtml(gstNum.toFixed(2))}</div>` : ''}
             <div><strong>Total Amount Paid:</strong> ₹${safeAmount}</div>
             <div><strong>Payment Ref:</strong> ${safePayId}</div>
             ${safeNextDate ? `<div><strong>Valid Until / Next Renewal:</strong> ${safeNextDate}</div>` : ''}
           </div>
-          <p>You can view and print your payment receipt anytime from your Admin Dashboard:</p>
-          <a href="${billingUrl}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 10px 18px; border-radius: 8px;">View Receipt →</a>
-          <p style="font-size: 12px; color: #64748B; margin-top: 20px;">TouchQR (Owned &amp; Operated by Raman Kumar) • Need help? Reply to this email or contact support@touchqr.in</p>
+          <p>You can view and print your invoice &amp; payment receipt anytime from your Admin Dashboard:</p>
+          <a href="${billingUrl}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 10px 18px; border-radius: 8px;">View Invoice &amp; Receipt →</a>
+          <p style="font-size: 12px; color: #64748B; margin-top: 20px;">TouchQR • Need help? Reply to this email or contact support@touchqr.in</p>
         </div>
       </div>
     `

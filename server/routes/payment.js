@@ -17,6 +17,14 @@ import { sendPaymentSuccessEmail, sendPaymentFailedEmail, sendWelcomeEmail, send
 import { publishOrderLiveEvent } from '../utils/orderLiveBus.js';
 import { dispatchRestaurantPushSafe } from '../services/pushService.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
+import {
+  ensureInvoiceForPayment,
+  backfillMissingInvoicesForRestaurant,
+  getSupplierGstConfig,
+  recordPlanHistory,
+  resolveStateCode,
+  round2
+} from '../services/billingService.js';
 
 async function ensureSettledCounterToken(orderId, restaurantId) {
   try {
@@ -1387,6 +1395,9 @@ const handleVerifyRenewalOrder = async (req, res) => {
         next_expires_at: nextExpiresIso
       });
 
+      const refreshedPayRows = await query('SELECT * FROM payments WHERE id = $1 LIMIT 1', [payRow.id]);
+      const createdInv = refreshedPayRows[0] ? await ensureInvoiceForPayment(refreshedPayRows[0]) : null;
+
       clearSubStatusCache(restoId);
 
       if (resto?.owner_email) {
@@ -1396,7 +1407,10 @@ const handleVerifyRenewalOrder = async (req, res) => {
           planName: dbPlan?.name || planKey.toUpperCase(),
           amount: Number(payRow.amount || 0),
           paymentId: cfOrder.cf_order_id || orderId,
-          nextBillingDate: nextExpiresIso
+          nextBillingDate: nextExpiresIso,
+          invoiceNumber: createdInv?.invoice_number || '',
+          receiptNumber: createdInv?.receipt_number || '',
+          gstAmount: Number(createdInv?.gst_amount || 0)
         }).catch(() => {});
       }
     }
@@ -1929,10 +1943,13 @@ export const handleCashfreeWebhook = async (req, res) => {
             }
 
             const paidAtISO = new Date().toISOString();
+            const payMethodName = String(data.payment_details?.payment_group || data.payment_details?.payment_mode || 'AutoPay Mandate / Online UPI');
             await txQuery(`
-              INSERT INTO payments (restaurant_id, subscription_id, gateway, gateway_payment_id, amount, currency, status, payment_type, paid_at)
-              VALUES ($1, $2, 'cashfree', $3, $4, 'INR', 'SUCCESS', 'recurring_mismatch', $5)
-            `, [restoId, subDbRecord.id, paymentId, payAmount, paidAtISO]);
+              INSERT INTO payments (restaurant_id, subscription_id, gateway, gateway_payment_id, amount, currency, status, payment_type, payment_method, description, paid_at)
+              VALUES ($1, $2, 'cashfree', $3, $4, 'INR', 'SUCCESS', 'recurring_mismatch', $5, $6, $7)
+            `, [restoId, subDbRecord.id, paymentId, payAmount, payMethodName, `${currentPlan?.name || 'Subscription'} recurring payment`, paidAtISO]);
+            const insertedMismatchRows = await txQuery('SELECT * FROM payments WHERE gateway = $1 AND gateway_payment_id = $2 LIMIT 1', ['cashfree', paymentId]);
+            if (insertedMismatchRows[0]) await ensureInvoiceForPayment(insertedMismatchRows[0], txQuery);
 
             const now = new Date();
             const isYearlySub = String(subDbRecord?.billing_cycle || '').toLowerCase() === 'yearly'
@@ -1988,10 +2005,13 @@ export const handleCashfreeWebhook = async (req, res) => {
             }
 
             const paidAtISO = new Date().toISOString();
+            const payMethodName = String(data.payment_details?.payment_group || data.payment_details?.payment_mode || 'AutoPay Mandate / Online UPI');
             await txQuery(`
-              INSERT INTO payments (restaurant_id, subscription_id, gateway, gateway_payment_id, amount, currency, status, payment_type, paid_at)
-              VALUES ($1, $2, 'cashfree', $3, $4, 'INR', 'SUCCESS', 'recurring', $5)
-            `, [restoId, subDbRecord.id, paymentId, payAmount || expectedPrice, paidAtISO]);
+              INSERT INTO payments (restaurant_id, subscription_id, gateway, gateway_payment_id, amount, currency, status, payment_type, payment_method, description, paid_at)
+              VALUES ($1, $2, 'cashfree', $3, $4, 'INR', 'SUCCESS', 'recurring', $5, $6, $7)
+            `, [restoId, subDbRecord.id, paymentId, payAmount || expectedPrice, payMethodName, `${currentPlan?.name || 'Subscription'} recurring renewal`, paidAtISO]);
+            const insertedPayRows = await txQuery('SELECT * FROM payments WHERE gateway = $1 AND gateway_payment_id = $2 LIMIT 1', ['cashfree', paymentId]);
+            const webhookInv = insertedPayRows[0] ? await ensureInvoiceForPayment(insertedPayRows[0], txQuery) : null;
 
             const now = new Date();
             const isYearlySub = String(subDbRecord?.billing_cycle || '').toLowerCase() === 'yearly'
@@ -2022,7 +2042,10 @@ export const handleCashfreeWebhook = async (req, res) => {
               restaurantId: restoId,
               amount: payAmount || expectedPrice,
               paymentId,
-              nextBillingDate: periodEnd
+              nextBillingDate: periodEnd,
+              invoiceNumber: webhookInv?.invoice_number || '',
+              receiptNumber: webhookInv?.receipt_number || '',
+              gstAmount: Number(webhookInv?.gst_amount || 0)
             };
           }
         }
@@ -2042,6 +2065,17 @@ export const handleCashfreeWebhook = async (req, res) => {
             [graceEndISO, restoId]
           );
           const failedAmt = Number(data.payment_details?.payment_amount || data.payment_amount || data.plan_details?.plan_amount || subDbRecord?.amount || 0);
+          const failureReason = String(data.payment_details?.failure_reason || data.error_details?.error_description || 'Payment declined or failed');
+          if (paymentId) {
+            const dupFail = await txQuery('SELECT id FROM payments WHERE gateway = $1 AND gateway_payment_id = $2 LIMIT 1', ['cashfree', paymentId]);
+            if (!dupFail || dupFail.length === 0) {
+              await txQuery(
+                `INSERT INTO payments (restaurant_id, subscription_id, gateway, gateway_payment_id, amount, currency, status, payment_type, failure_reason, description)
+                 VALUES ($1, $2, 'cashfree', $3, $4, 'INR', 'FAILED', 'recurring', $5, $6)`,
+                [restoId, subDbRecord?.id || null, paymentId, Number.isFinite(failedAmt) ? failedAmt : 0, failureReason, 'Subscription charge failed']
+              );
+            }
+          }
           postCommitBillingEmail = {
             type: 'failed',
             restaurantId: restoId,
@@ -2086,7 +2120,20 @@ export const handleCashfreeWebhook = async (req, res) => {
 
       else if (eventType === 'REFUND' || eventType === 'SUBSCRIPTION_REFUND') {
         if (restoId) {
-          await logPaymentAudit(restoId, 'REFUND_AUDIT_LOGGED', { subscription_id: subscriptionId, payload }, txQuery);
+          const refundAmt = Number(data.refund_details?.refund_amount || data.refund_amount || 0);
+          if (paymentId) {
+            await txQuery(
+              `UPDATE payments SET refund_status = 'REFUNDED', refund_amount = $1, refunded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+               WHERE restaurant_id = $2 AND gateway_payment_id = $3`,
+              [refundAmt, restoId, paymentId]
+            );
+            await txQuery(
+              `UPDATE billing_invoices SET refund_status = 'REFUNDED'
+               WHERE restaurant_id = $1 AND gateway_payment_id = $2`,
+              [restoId, paymentId]
+            );
+          }
+          await logPaymentAudit(restoId, 'REFUND_AUDIT_LOGGED', { subscription_id: subscriptionId, payment_id: paymentId, refund_amount: refundAmt, payload }, txQuery);
         }
       }
 
@@ -2116,7 +2163,10 @@ export const handleCashfreeWebhook = async (req, res) => {
               planName: String(rInfo?.plan_tier || 'TouchQR').toUpperCase(),
               amount: em.amount,
               paymentId: em.paymentId,
-              nextBillingDate: em.nextBillingDate
+              nextBillingDate: em.nextBillingDate,
+              invoiceNumber: em.invoiceNumber || '',
+              receiptNumber: em.receiptNumber || '',
+              gstAmount: Number(em.gstAmount || 0)
             });
           } else if (em.type === 'failed') {
             await sendPaymentFailedEmail({
@@ -2173,14 +2223,60 @@ router.get('/history', authenticateToken, requireAdminRole, async (req, res) => 
       return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
     }
 
-    const payments = await query(`
-      SELECT p.*, s.gateway_subscription_id, sp.key AS plan_key, sp.name AS plan_name
+    await backfillMissingInvoicesForRestaurant(targetRestoId);
+
+    const statusFilter = String(req.query?.status || 'all').toLowerCase().trim();
+    const searchQ = String(req.query?.search || '').trim().toLowerCase();
+    const fromDate = String(req.query?.from || '').trim();
+    const toDate = String(req.query?.to || '').trim();
+    const page = Math.max(1, parseInt(req.query?.page || '1', 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query?.limit || '50', 10) || 50));
+
+    const allPayments = await query(`
+      SELECT p.*, s.gateway_subscription_id, s.billing_cycle, sp.key AS plan_key, sp.name AS plan_name,
+             bi.id AS invoice_id, bi.invoice_number, bi.receipt_number, bi.document_type, bi.is_gst_applied, bi.gst_amount, bi.taxable_amount
       FROM payments p
       LEFT JOIN subscriptions s ON p.subscription_id = s.id
       LEFT JOIN saas_plans sp ON s.plan_id = sp.id
+      LEFT JOIN billing_invoices bi ON bi.payment_id = p.id
       WHERE p.restaurant_id = $1
-      ORDER BY p.id DESC LIMIT 50
+      ORDER BY p.id DESC
     `, [targetRestoId]);
+
+    const filteredPayments = (allPayments || []).filter((p) => {
+      const st = String(p.status || '').toUpperCase();
+      const refSt = String(p.refund_status || 'NONE').toUpperCase();
+      if (statusFilter === 'paid' && st !== 'SUCCESS') return false;
+      if (statusFilter === 'pending' && !['PENDING', 'CREATED', 'INITIALIZED'].includes(st)) return false;
+      if (statusFilter === 'failed' && !['FAILED', 'DECLINED', 'CANCELLED'].includes(st)) return false;
+      if (statusFilter === 'refunded' && refSt !== 'REFUNDED' && st !== 'REFUNDED') return false;
+
+      if (fromDate || toDate) {
+        const dtStr = String(p.paid_at || p.created_at || '').slice(0, 10);
+        if (fromDate && dtStr && dtStr < fromDate) return false;
+        if (toDate && dtStr && dtStr > toDate) return false;
+      }
+
+      if (searchQ) {
+        const hay = [
+          p.gateway_payment_id,
+          p.invoice_number,
+          p.receipt_number,
+          p.plan_name,
+          p.plan_key,
+          p.description,
+          p.payment_type,
+          p.payment_method
+        ].filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(searchQ)) return false;
+      }
+      return true;
+    });
+
+    const total = filteredPayments.length;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const offset = (page - 1) * limit;
+    const paginatedPayments = filteredPayments.slice(offset, offset + limit);
 
     const activeSubRows = await query(`
       SELECT * FROM subscriptions 
@@ -2189,14 +2285,391 @@ router.get('/history', authenticateToken, requireAdminRole, async (req, res) => 
       LIMIT 1
     `, [targetRestoId]);
 
+    const invoices = await query(
+      `SELECT * FROM billing_invoices WHERE restaurant_id = $1 ORDER BY id DESC LIMIT 100`,
+      [targetRestoId]
+    );
+    const planHistory = await query(
+      `SELECT * FROM subscription_plan_history WHERE restaurant_id = $1 ORDER BY id DESC LIMIT 30`,
+      [targetRestoId]
+    );
+    const restoRows = await query(
+      `SELECT id, name, phone, address, state, pincode, owner_email, gstin_number,
+              billing_legal_name, billing_address, billing_state, billing_state_code,
+              billing_pincode, billing_email, billing_phone, gst_registered
+       FROM restaurants WHERE id = $1 LIMIT 1`,
+      [targetRestoId]
+    );
+    const r = restoRows[0] || {};
+    const supplierGstConfig = await getSupplierGstConfig();
+
+    const paidList = (allPayments || []).filter(p => String(p.status || '').toUpperCase() === 'SUCCESS' && Number(p.amount || 0) > 0);
+    const lastPaid = paidList[0] || null;
+
     res.json({
       success: true,
       subscription: activeSubRows[0] || null,
-      payments: payments || []
+      payments: paginatedPayments,
+      pagination: { page, limit, total, total_pages: totalPages },
+      summary: {
+        last_payment_date: lastPaid ? (lastPaid.paid_at || lastPaid.created_at) : null,
+        last_payment_amount: lastPaid ? Number(lastPaid.amount || 0) : null,
+        total_paid_count: paidList.length,
+        total_paid_amount: round2(paidList.reduce((acc, p) => acc + Number(p.amount || 0), 0))
+      },
+      invoices: invoices || [],
+      plan_history: planHistory || [],
+      billing_details: {
+        business_legal_name: r.billing_legal_name || r.name || '',
+        restaurant_name: r.name || '',
+        billing_address: r.billing_address || r.address || '',
+        billing_state: r.billing_state || r.state || '',
+        billing_state_code: resolveStateCode(r.billing_state || r.state || '', r.billing_state_code || ''),
+        billing_pincode: r.billing_pincode || r.pincode || '',
+        billing_email: r.billing_email || r.owner_email || '',
+        billing_phone: r.billing_phone || r.phone || '',
+        gst_registered: Boolean(r.gst_registered === true || r.gst_registered === 1 || String(r.gst_registered) === '1' || r.gstin_number),
+        gstin_number: r.gstin_number || ''
+      },
+      supplier_gst_config: supplierGstConfig
     });
   } catch (err) {
     console.error('Fetch payment history error:', err);
     res.status(500).json({ error: 'Failed to fetch payment history' });
+  }
+});
+
+// ==========================================
+// 4B. INVOICES, RECEIPTS, BILLING DETAILS & REPORTS
+// ==========================================
+router.get('/invoices', authenticateToken, requireAdminRole, async (req, res) => {
+  try {
+    const targetRestoId = req.user?.restaurant_id;
+    if (!targetRestoId) return res.status(401).json({ error: 'Restaurant identity is missing' });
+    await backfillMissingInvoicesForRestaurant(targetRestoId);
+
+    const rows = await query(
+      `SELECT * FROM billing_invoices WHERE restaurant_id = $1 ORDER BY id DESC`,
+      [targetRestoId]
+    );
+    const fromDate = String(req.query?.from || '').trim();
+    const toDate = String(req.query?.to || '').trim();
+    const docType = String(req.query?.type || 'all').toUpperCase().trim();
+    const filtered = (rows || []).filter((inv) => {
+      if (docType !== 'ALL' && String(inv.document_type || '').toUpperCase() !== docType) return false;
+      const dt = String(inv.issued_at || inv.created_at || '').slice(0, 10);
+      if (fromDate && dt && dt < fromDate) return false;
+      if (toDate && dt && dt > toDate) return false;
+      return true;
+    });
+    return res.json({ success: true, invoices: filtered });
+  } catch (err) {
+    console.error('Fetch invoices error:', err);
+    return res.status(500).json({ error: 'Failed to fetch invoices' });
+  }
+});
+
+router.get('/invoices/:id', authenticateToken, requireAdminRole, async (req, res) => {
+  try {
+    const targetRestoId = req.user?.restaurant_id;
+    const invId = parseInt(req.params.id, 10);
+    if (!targetRestoId || !invId || invId <= 0) {
+      return res.status(400).json({ error: 'Invalid invoice request' });
+    }
+    const rows = await query(
+      `SELECT * FROM billing_invoices WHERE id = $1 AND restaurant_id = $2 LIMIT 1`,
+      [invId, targetRestoId]
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ error: 'Invoice not found' });
+    }
+    return res.json({ success: true, invoice: rows[0] });
+  } catch (err) {
+    console.error('Fetch single invoice error:', err);
+    return res.status(500).json({ error: 'Failed to fetch invoice' });
+  }
+});
+
+router.get('/billing-details', authenticateToken, requireAdminRole, async (req, res) => {
+  try {
+    const targetRestoId = req.user?.restaurant_id;
+    if (!targetRestoId) return res.status(401).json({ error: 'Restaurant identity is missing' });
+    const rows = await query(
+      `SELECT id, name, phone, address, state, pincode, owner_email, gstin_number,
+              billing_legal_name, billing_address, billing_state, billing_state_code,
+              billing_pincode, billing_email, billing_phone, gst_registered
+       FROM restaurants WHERE id = $1 LIMIT 1`,
+      [targetRestoId]
+    );
+    if (!rows || rows.length === 0) return res.status(404).json({ error: 'Restaurant not found' });
+    const r = rows[0];
+    return res.json({
+      success: true,
+      billing_details: {
+        business_legal_name: r.billing_legal_name || r.name || '',
+        restaurant_name: r.name || '',
+        billing_address: r.billing_address || r.address || '',
+        billing_state: r.billing_state || r.state || '',
+        billing_state_code: resolveStateCode(r.billing_state || r.state || '', r.billing_state_code || ''),
+        billing_pincode: r.billing_pincode || r.pincode || '',
+        billing_email: r.billing_email || r.owner_email || '',
+        billing_phone: r.billing_phone || r.phone || '',
+        gst_registered: Boolean(r.gst_registered === true || r.gst_registered === 1 || String(r.gst_registered) === '1' || r.gstin_number),
+        gstin_number: r.gstin_number || ''
+      }
+    });
+  } catch (err) {
+    console.error('Fetch billing details error:', err);
+    return res.status(500).json({ error: 'Failed to fetch billing details' });
+  }
+});
+
+router.put('/billing-details', authenticateToken, requireAdminRole, async (req, res) => {
+  try {
+    const targetRestoId = req.user?.restaurant_id;
+    if (!targetRestoId) return res.status(401).json({ error: 'Restaurant identity is missing' });
+
+    const body = req.body || {};
+    const legalName = String(body.business_legal_name || '').trim();
+    const restaurantName = String(body.restaurant_name || '').trim();
+    const address = String(body.billing_address || '').trim();
+    const state = String(body.billing_state || '').trim();
+    const pincode = String(body.billing_pincode || '').trim();
+    const email = String(body.billing_email || '').trim().toLowerCase();
+    const phone = String(body.billing_phone || '').replace(/[^0-9+]/g, '').trim();
+    const gstRegistered = Boolean(body.gst_registered === true || body.gst_registered === 'true' || body.gst_registered === 1);
+    const gstin = String(body.gstin_number || '').trim().toUpperCase();
+
+    if (!legalName || legalName.length < 2 || legalName.length > 120) {
+      return res.status(400).json({ error: 'Business / legal name must be 2–120 characters.' });
+    }
+    if (!restaurantName || restaurantName.length < 2 || restaurantName.length > 120) {
+      return res.status(400).json({ error: 'Restaurant name must be 2–120 characters.' });
+    }
+    if (!address || address.length < 5 || address.length > 350) {
+      return res.status(400).json({ error: 'Billing address must be 5–350 characters.' });
+    }
+    if (!state || state.length < 2) {
+      return res.status(400).json({ error: 'Please select a valid state.' });
+    }
+    if (!/^\d{6}$/.test(pincode)) {
+      return res.status(400).json({ error: 'PIN code must be a valid 6-digit Indian PIN.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      return res.status(400).json({ error: 'Please enter a valid contact email.' });
+    }
+    const phoneDigits = phone.replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(phoneDigits)) {
+      return res.status(400).json({ error: 'Please enter a valid 10-digit Indian mobile number.' });
+    }
+    if (gstRegistered && !/^\d{2}[A-Z]{5}\d{4}[A-Z]{1}[A-Z\d]{1}Z[A-Z\d]{1}$/.test(gstin)) {
+      return res.status(400).json({ error: 'Please enter a valid 15-character GSTIN (e.g. 10ABCDE1234F1Z5).' });
+    }
+
+    const stateCode = resolveStateCode(state, body.billing_state_code || '');
+    await query(
+      `UPDATE restaurants
+       SET name = $1,
+           billing_legal_name = $2,
+           billing_address = $3,
+           billing_state = $4,
+           billing_state_code = $5,
+           billing_pincode = $6,
+           billing_email = $7,
+           billing_phone = $8,
+           gst_registered = $9,
+           gstin_number = $10
+       WHERE id = $11`,
+      [
+        restaurantName,
+        legalName,
+        address,
+        state,
+        stateCode,
+        pincode,
+        email,
+        phoneDigits,
+        gstRegistered,
+        gstRegistered ? gstin : '',
+        targetRestoId
+      ]
+    );
+
+    await logPaymentAudit(targetRestoId, 'BILLING_DETAILS_UPDATED', {
+      gst_registered: gstRegistered,
+      state,
+      pincode
+    });
+    clearSubStatusCache(targetRestoId);
+
+    return res.json({
+      success: true,
+      message: 'Billing details saved successfully.',
+      billing_details: {
+        business_legal_name: legalName,
+        restaurant_name: restaurantName,
+        billing_address: address,
+        billing_state: state,
+        billing_state_code: stateCode,
+        billing_pincode: pincode,
+        billing_email: email,
+        billing_phone: phoneDigits,
+        gst_registered: gstRegistered,
+        gstin_number: gstRegistered ? gstin : ''
+      }
+    });
+  } catch (err) {
+    console.error('Update billing details error:', err);
+    return res.status(500).json({ error: 'Failed to update billing details' });
+  }
+});
+
+function sanitizeCsvCell(val) {
+  let str = String(val ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+router.get('/reports/export-csv', authenticateToken, requireAdminRole, async (req, res) => {
+  try {
+    const targetRestoId = req.user?.restaurant_id;
+    if (!targetRestoId) return res.status(401).json({ error: 'Restaurant identity is missing' });
+    await backfillMissingInvoicesForRestaurant(targetRestoId);
+
+    const mode = String(req.query?.mode || 'invoices').toLowerCase();
+    const fromDate = String(req.query?.from || '').trim();
+    const toDate = String(req.query?.to || '').trim();
+    const statusFilter = String(req.query?.status || 'all').toLowerCase().trim();
+
+    if (mode === 'payments') {
+      const payRows = await query(
+        `SELECT p.*, s.billing_cycle, sp.name AS plan_name, sp.key AS plan_key, r.name AS restaurant_name,
+                bi.invoice_number, bi.taxable_amount, bi.gst_amount
+         FROM payments p
+         JOIN restaurants r ON r.id = p.restaurant_id
+         LEFT JOIN subscriptions s ON p.subscription_id = s.id
+         LEFT JOIN saas_plans sp ON s.plan_id = sp.id
+         LEFT JOIN billing_invoices bi ON bi.payment_id = p.id
+         WHERE p.restaurant_id = $1
+         ORDER BY p.id DESC`,
+        [targetRestoId]
+      );
+      const filtered = (payRows || []).filter((p) => {
+        const dt = String(p.paid_at || p.created_at || '').slice(0, 10);
+        if (fromDate && dt && dt < fromDate) return false;
+        if (toDate && dt && dt > toDate) return false;
+        const st = String(p.status || '').toUpperCase();
+        const refSt = String(p.refund_status || 'NONE').toUpperCase();
+        if (statusFilter === 'paid' && st !== 'SUCCESS') return false;
+        if (statusFilter === 'pending' && !['PENDING', 'CREATED', 'INITIALIZED'].includes(st)) return false;
+        if (statusFilter === 'failed' && !['FAILED', 'DECLINED', 'CANCELLED'].includes(st)) return false;
+        if (statusFilter === 'refunded' && refSt !== 'REFUNDED' && st !== 'REFUNDED') return false;
+        return true;
+      });
+      const headers = [
+        'Invoice Number', 'Date', 'Restaurant Name', 'Plan', 'Billing Period',
+        'Taxable Amount (INR)', 'GST Amount (INR)', 'Total Amount (INR)', 'Payment Status', 'Transaction ID'
+      ];
+      const csvRows = filtered.map((p) => [
+        p.invoice_number || `PAY-${p.id}`,
+        String(p.paid_at || p.created_at || '').slice(0, 10),
+        p.restaurant_name || '',
+        p.plan_name || p.plan_key || 'Subscription',
+        p.billing_cycle || (String(p.payment_type || '').includes('yearly') ? 'yearly' : 'monthly'),
+        Number(p.taxable_amount ?? p.amount ?? 0).toFixed(2),
+        Number(p.gst_amount ?? 0).toFixed(2),
+        Number(p.amount ?? 0).toFixed(2),
+        String(p.refund_status || '').toUpperCase() === 'REFUNDED' ? 'REFUNDED' : (p.status || ''),
+        p.gateway_payment_id || ''
+      ].map(sanitizeCsvCell).join(','));
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="touchqr-payment-history-${new Date().toISOString().slice(0, 10)}.csv"`);
+      return res.send([headers.join(','), ...csvRows].join('\n'));
+    }
+
+    const invRows = await query(
+      `SELECT * FROM billing_invoices WHERE restaurant_id = $1 ORDER BY id DESC`,
+      [targetRestoId]
+    );
+    const filtered = (invRows || []).filter((inv) => {
+      const dt = String(inv.issued_at || inv.created_at || '').slice(0, 10);
+      if (fromDate && dt && dt < fromDate) return false;
+      if (toDate && dt && dt > toDate) return false;
+      const st = String(inv.payment_status || '').toUpperCase();
+      const refSt = String(inv.refund_status || 'NONE').toUpperCase();
+      if (statusFilter === 'paid' && st !== 'SUCCESS') return false;
+      if (statusFilter === 'refunded' && refSt !== 'REFUNDED') return false;
+      return true;
+    });
+
+    const headers = [
+      'Invoice Number', 'Date', 'Restaurant Name', 'Plan', 'Billing Period',
+      'Taxable Amount (INR)', 'GST Amount (INR)', 'Total Amount (INR)', 'Payment Status', 'Transaction ID'
+    ];
+    const csvRows = filtered.map((inv) => {
+      const pStart = String(inv.billing_period_start || inv.issued_at || '').slice(0, 10);
+      const pEnd = String(inv.billing_period_end || '').slice(0, 10);
+      const periodLabel = pEnd ? `${pStart} to ${pEnd}` : (inv.billing_cycle || 'monthly');
+      return [
+        inv.invoice_number,
+        String(inv.issued_at || inv.created_at || '').slice(0, 10),
+        inv.customer_name || '',
+        inv.plan_name || inv.plan_key || '',
+        periodLabel,
+        Number(inv.taxable_amount || 0).toFixed(2),
+        Number(inv.gst_amount || 0).toFixed(2),
+        Number(inv.total_amount || 0).toFixed(2),
+        String(inv.refund_status || '').toUpperCase() === 'REFUNDED' ? 'REFUNDED' : (inv.payment_status || 'SUCCESS'),
+        inv.gateway_payment_id || ''
+      ].map(sanitizeCsvCell).join(',');
+    });
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="touchqr-invoices-${new Date().toISOString().slice(0, 10)}.csv"`);
+    return res.send([headers.join(','), ...csvRows].join('\n'));
+  } catch (err) {
+    console.error('Export CSV error:', err);
+    return res.status(500).json({ error: 'Failed to export CSV' });
+  }
+});
+
+router.get('/reports/monthly', authenticateToken, requireAdminRole, async (req, res) => {
+  try {
+    const targetRestoId = req.user?.restaurant_id;
+    if (!targetRestoId) return res.status(401).json({ error: 'Restaurant identity is missing' });
+    await backfillMissingInvoicesForRestaurant(targetRestoId);
+
+    const fromDate = String(req.query?.from || '').trim();
+    const toDate = String(req.query?.to || '').trim();
+    const invRows = await query(
+      `SELECT * FROM billing_invoices WHERE restaurant_id = $1 ORDER BY id DESC`,
+      [targetRestoId]
+    );
+    const filtered = (invRows || []).filter((inv) => {
+      const dt = String(inv.issued_at || inv.created_at || '').slice(0, 10);
+      if (fromDate && dt && dt < fromDate) return false;
+      if (toDate && dt && dt > toDate) return false;
+      return true;
+    });
+
+    const totals = filtered.reduce((acc, inv) => {
+      acc.count += 1;
+      acc.taxable_amount = round2(acc.taxable_amount + Number(inv.taxable_amount || 0));
+      acc.cgst_amount = round2(acc.cgst_amount + Number(inv.cgst_amount || 0));
+      acc.sgst_amount = round2(acc.sgst_amount + Number(inv.sgst_amount || 0));
+      acc.igst_amount = round2(acc.igst_amount + Number(inv.igst_amount || 0));
+      acc.gst_amount = round2(acc.gst_amount + Number(inv.gst_amount || 0));
+      acc.total_amount = round2(acc.total_amount + Number(inv.total_amount || 0));
+      return acc;
+    }, { count: 0, taxable_amount: 0, cgst_amount: 0, sgst_amount: 0, igst_amount: 0, gst_amount: 0, total_amount: 0 });
+
+    return res.json({ success: true, totals, invoices: filtered });
+  } catch (err) {
+    console.error('Monthly billing report error:', err);
+    return res.status(500).json({ error: 'Failed to generate monthly report' });
   }
 });
 
@@ -2568,6 +3041,16 @@ router.post('/change-plan', authenticateToken, requireAdminRole, async (req, res
           reauthorization_required: true,
           trial_end: sub.trial_ends_at || sub.plan_expires_at
         });
+        await recordPlanHistory({
+          restaurantId: targetRestoId,
+          subscriptionId: sub.id,
+          fromPlanKey: currentPlanKey,
+          toPlanKey: targetPlanKey,
+          changeType: 'upgrade',
+          effectiveMode: 'next_charge',
+          amount: targetPrice,
+          notes: 'Upgrade scheduled during free trial'
+        });
         clearSubStatusCache(targetRestoId);
 
         return res.json({
@@ -2600,6 +3083,16 @@ router.post('/change-plan', authenticateToken, requireAdminRole, async (req, res
         effective: 'immediate',
         reauthorization_required: isHigherPrice,
         trial_end: sub.trial_ends_at || sub.plan_expires_at
+      });
+      await recordPlanHistory({
+        restaurantId: targetRestoId,
+        subscriptionId: sub.id,
+        fromPlanKey: currentPlanKey,
+        toPlanKey: targetPlanKey,
+        changeType: isHigherPrice ? 'upgrade' : 'downgrade',
+        effectiveMode: 'immediate',
+        amount: targetPrice,
+        notes: 'Plan changed during free trial'
       });
       clearSubStatusCache(targetRestoId);
 

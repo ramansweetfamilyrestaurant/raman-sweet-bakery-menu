@@ -32,6 +32,10 @@ import {
 import {
   fetchSubscriptionStatus,
   fetchPaymentHistory,
+  fetchBillingInvoices,
+  updateBillingDetails,
+  fetchMonthlyBillingReport,
+  downloadBillingCsv,
   fetchPublicPlans,
   cancelSubscription,
   reactivateSubscription,
@@ -41,6 +45,13 @@ import {
   fetchDishes,
   fetchCategories
 } from '../../../api/client';
+import { printBillingDocument, printMonthlyBillingReport } from '../../../utils/billingDocumentPrinter';
+import {
+  PaymentHistorySection,
+  PaymentMethodsSection,
+  BillingDetailsSection,
+  BillingReportsSection
+} from './BillingSubSections';
 import { resolveTenantCapabilities } from '../../../utils/planCapabilities';
 import { getCurrencySymbol, formatPriceNumber } from '../../../utils/currencyHelper';
 import { getBusinessTerminology } from '../../../utils/businessTaxonomy';
@@ -81,6 +92,15 @@ export default function BillingView({
   // Subscription & Billing Data State
   const [subData, setSubData] = useState(null);
   const [paymentsList, setPaymentsList] = useState([]);
+  const [invoicesList, setInvoicesList] = useState([]);
+  const [planHistoryList, setPlanHistoryList] = useState([]);
+  const [billingDetails, setBillingDetails] = useState(null);
+  const [billingSummary, setBillingSummary] = useState(null);
+  const [supplierGstConfig, setSupplierGstConfig] = useState(null);
+  const [paymentPagination, setPaymentPagination] = useState({ page: 1, limit: 10, total: 0, total_pages: 1 });
+  const [historyFilters, setHistoryFilters] = useState({ search: '', status: 'all', from: '', to: '', page: 1 });
+  const [reportFilters, setReportFilters] = useState({ from: '', to: '', status: 'all' });
+  const [exportingReport, setExportingReport] = useState(false);
   const [plansCatalog, setPlansCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -122,7 +142,7 @@ export default function BillingView({
     try {
       const [subRes, payRes, plansRes] = await Promise.allSettled([
         fetchSubscriptionStatus(token),
-        fetchPaymentHistory(token),
+        fetchPaymentHistory(token, { ...historyFilters, limit: 10 }),
         fetchPublicPlans()
       ]);
 
@@ -132,6 +152,12 @@ export default function BillingView({
       if (payRes.status === 'fulfilled' && payRes.value) {
         const payData = payRes.value;
         setPaymentsList(Array.isArray(payData?.payments) ? payData.payments : []);
+        if (Array.isArray(payData?.invoices)) setInvoicesList(payData.invoices);
+        if (Array.isArray(payData?.plan_history)) setPlanHistoryList(payData.plan_history);
+        if (payData?.billing_details) setBillingDetails(payData.billing_details);
+        if (payData?.summary) setBillingSummary(payData.summary);
+        if (payData?.supplier_gst_config) setSupplierGstConfig(payData.supplier_gst_config);
+        if (payData?.pagination) setPaymentPagination(payData.pagination);
       }
       if (plansRes.status === 'fulfilled' && plansRes.value) {
         const plans = Array.isArray(plansRes.value) ? plansRes.value : [];
@@ -155,6 +181,75 @@ export default function BillingView({
       loadBillingData(true);
     }
   }, [refreshKey, loadBillingData]);
+
+  const handleHistoryFilterChange = useCallback(async (nextFilters, nextPage = 1) => {
+    const merged = { ...nextFilters, page: nextPage };
+    setHistoryFilters(merged);
+    if (!token) return;
+    try {
+      const payData = await fetchPaymentHistory(token, { ...merged, limit: 10 });
+      setPaymentsList(Array.isArray(payData?.payments) ? payData.payments : []);
+      if (payData?.pagination) setPaymentPagination(payData.pagination);
+    } catch (err) {
+      console.warn('Filter payments error:', err);
+    }
+  }, [token]);
+
+  const handleSaveBillingDetails = useCallback(async (payload) => {
+    const res = await updateBillingDetails(token, payload);
+    if (res?.billing_details) setBillingDetails(res.billing_details);
+    if (typeof onRefreshInfo === 'function') onRefreshInfo();
+    return res;
+  }, [token, onRefreshInfo]);
+
+  const handleExportCsvReport = useCallback(async (mode = 'invoices') => {
+    if (!token) return;
+    setExportingReport(true);
+    setErrorMsg('');
+    try {
+      const csvText = await downloadBillingCsv(token, {
+        mode,
+        from: reportFilters.from,
+        to: reportFilters.to,
+        status: reportFilters.status
+      });
+      const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `touchqr-${mode}-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to export CSV report.');
+    } finally {
+      setExportingReport(false);
+    }
+  }, [token, reportFilters]);
+
+  const handleDownloadMonthlyPdfReport = useCallback(async () => {
+    if (!token) return;
+    setExportingReport(true);
+    setErrorMsg('');
+    try {
+      const rep = await fetchMonthlyBillingReport(token, {
+        from: reportFilters.from,
+        to: reportFilters.to
+      });
+      printMonthlyBillingReport({
+        reportData: rep,
+        billingDetails,
+        fromDate: reportFilters.from,
+        toDate: reportFilters.to,
+        sym: getCurrencySymbol(settingsForm?.currency_symbol !== undefined ? settingsForm.currency_symbol : (restaurantInfo?.currency_symbol || currencySymbol)),
+        onPopupBlocked: () => setErrorMsg('Popup blocked by browser. Please allow popups for this site to print the report.')
+      });
+    } catch (err) {
+      setErrorMsg(err?.message || 'Failed to generate monthly report.');
+    } finally {
+      setExportingReport(false);
+    }
+  }, [token, reportFilters, billingDetails, settingsForm, restaurantInfo, currencySymbol]);
 
   // Current Active Plan Details from Server
   const currentPlanTier = (
@@ -962,9 +1057,13 @@ export default function BillingView({
         scrollbarWidth: 'none'
       }}>
         {[
-          { id: 'overview', label: 'Subscription Overview' },
-          { id: 'plans', label: 'All Plans & Upgrade' },
-          { id: 'invoices', label: paymentsList.length > 0 ? `Invoices & Receipts (${paymentsList.length})` : 'Invoices & Receipts' }
+          { id: 'overview', label: 'Overview' },
+          { id: 'plans', label: 'My Plan' },
+          { id: 'history', label: 'Payment History' },
+          { id: 'invoices', label: invoicesList.length > 0 ? `Invoices & Receipts (${invoicesList.length})` : 'Invoices & Receipts' },
+          { id: 'methods', label: 'Payment Methods' },
+          { id: 'details', label: 'Billing Details' },
+          { id: 'reports', label: 'Billing Reports' }
         ].map(tab => {
           const active = activeTab === tab.id;
           return (
@@ -1135,6 +1234,17 @@ export default function BillingView({
                             ? 'Active (AutoPay)'
                             : 'Paused (Manual)'}
                   </span>
+                </div>
+              </div>
+
+              <div>
+                <span style={{ fontSize: '0.66rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  Last Payment
+                </span>
+                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A', marginTop: '3px' }}>
+                  {billingSummary?.last_payment_amount != null
+                    ? `${sym}${formatPriceNumber(billingSummary.last_payment_amount)} • ${parseSafeDate(billingSummary.last_payment_date)?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) || 'Recent'}`
+                    : 'No paid invoice yet'}
                 </div>
               </div>
             </div>
@@ -1923,7 +2033,90 @@ export default function BillingView({
               );
             })}
           </div>
+
+          {/* Plan Change History */}
+          {planHistoryList.length > 0 && (
+            <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #EAE5DF', padding: '18px 20px', marginTop: '6px' }}>
+              <h3 style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0F172A', margin: '0 0 10px 0' }}>Plan Change History</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {planHistoryList.map((ph) => (
+                  <div key={ph.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', padding: '10px 12px', background: '#FAF8F5', borderRadius: '10px', border: '1px solid #EAE5DF', fontSize: '0.78rem' }}>
+                    <div>
+                      <strong style={{ color: '#064E3B', textTransform: 'uppercase' }}>{ph.from_plan_key || 'NEW'} → {ph.to_plan_key}</strong>
+                      <span style={{ color: '#64748B', marginLeft: '8px' }}>({ph.change_type} • {ph.effective_mode})</span>
+                    </div>
+                    <div style={{ color: '#475569', fontWeight: 700 }}>
+                      {sym}{formatPriceNumber(ph.amount || 0)} • {parseSafeDate(ph.created_at)?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) || '-'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
+      )}
+
+      {/* =========================================================================
+          4B. TAB CONTENT: PAYMENT HISTORY
+         ========================================================================= */}
+      {activeTab === 'history' && (
+        <PaymentHistorySection
+          payments={paymentsList}
+          pagination={paymentPagination}
+          filters={historyFilters}
+          onFilterChange={(f) => handleHistoryFilterChange(f, 1)}
+          onPageChange={(p) => handleHistoryFilterChange(historyFilters, p)}
+          onDownloadReceipt={(pay) => {
+            const linkedInv = invoicesList.find((inv) => Number(inv.payment_id) === Number(pay.id));
+            if (linkedInv) {
+              printBillingDocument(linkedInv, 'PAYMENT_RECEIPT', { sym, onPopupBlocked: () => setErrorMsg('Popup blocked by browser.') });
+            } else {
+              handlePrintInvoice(pay);
+            }
+          }}
+          sym={sym}
+          parseSafeDate={parseSafeDate}
+        />
+      )}
+
+      {/* =========================================================================
+          4C. TAB CONTENT: PAYMENT METHODS
+         ========================================================================= */}
+      {activeTab === 'methods' && (
+        <PaymentMethodsSection
+          isComplimentary={isComplimentary}
+          isMandateActive={isMandateActive}
+          autoRenewEnabled={autoRenewEnabled}
+          subData={subData}
+          onAuthorizeAutoPay={onOpenBillingModal}
+          onOpenCancelModal={() => { setAutoRenewError(''); setShowAutoRenewModal(true); }}
+          onReactivateAutoRenew={handleReactivateAutoRenew}
+          reactivatingAutoRenew={reactivatingAutoRenew}
+          currentPlanTier={currentPlanTier}
+        />
+      )}
+
+      {/* =========================================================================
+          4D. TAB CONTENT: BILLING DETAILS
+         ========================================================================= */}
+      {activeTab === 'details' && (
+        <BillingDetailsSection
+          initialDetails={billingDetails}
+          onSave={handleSaveBillingDetails}
+        />
+      )}
+
+      {/* =========================================================================
+          4E. TAB CONTENT: BILLING REPORTS
+         ========================================================================= */}
+      {activeTab === 'reports' && (
+        <BillingReportsSection
+          reportFilters={reportFilters}
+          onFilterChange={setReportFilters}
+          onExportCsv={handleExportCsvReport}
+          onDownloadMonthlyPdf={handleDownloadMonthlyPdfReport}
+          exporting={exportingReport}
+        />
       )}
 
       {/* =========================================================================
@@ -1984,30 +2177,45 @@ export default function BillingView({
                     cursor: 'pointer'
                   }}
                 >
-                  📥 Export GST Statement (CSV)
+                  📥 Export Receipts (CSV)
                 </button>
               )}
               <FileText size={20} color="#064E3B" />
             </div>
           </div>
 
-          {paymentsList.length === 0 ? (
+          {supplierGstConfig && (
+            <div style={{ marginBottom: '14px', padding: '10px 14px', borderRadius: '10px', background: supplierGstConfig.gst_registered ? '#ECFDF5' : '#F8FAFC', border: '1px solid #E2E8F0', fontSize: '0.76rem', color: '#334155', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+              <span>
+                <strong>Supplier Tax Mode:</strong>{' '}
+                {supplierGstConfig.gst_registered
+                  ? `GST Registered (${supplierGstConfig.gstin || 'Configured'}) • SAC ${supplierGstConfig.sac_code || '998314'} @ ${supplierGstConfig.gst_rate}%`
+                  : 'Not Registered under GST (Normal Invoices issued with ₹0 GST)'}
+              </span>
+              <span style={{ color: '#64748B' }}>Historical invoices preserve their original tax status</span>
+            </div>
+          )}
+
+          {(invoicesList.length === 0 && paymentsList.length === 0) ? (
             <div style={{ padding: '48px 20px', textAlign: 'center', background: '#FAF8F5', borderRadius: '12px', border: '1px solid #EAE5DF' }}>
               <FileText size={28} color="#94A3B8" style={{ margin: '0 auto 8px auto' }} />
               <h3 style={{ fontSize: '0.92rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
                 No invoices yet
               </h3>
               <p style={{ fontSize: '0.74rem', color: '#64748B', margin: 0 }}>
-                Your invoices will appear here after your first successful payment.
+                Your invoices and payment receipts will appear here after your first successful payment.
               </p>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {paymentsList.map(pay => {
-                const payDate = parseSafeDate(pay.paid_at || pay.created_at);
+              {(invoicesList.length > 0 ? invoicesList : paymentsList.filter(p => String(p.status || '').toUpperCase() === 'SUCCESS')).map(item => {
+                const isStructuredInv = Boolean(item.invoice_number);
+                const payDate = parseSafeDate(item.issued_at || item.paid_at || item.created_at);
+                const isGstInv = Boolean(item.is_gst_applied);
+                const amtDisplay = formatPriceNumber(item.total_amount ?? item.amount ?? 0);
                 return (
                   <div
-                    key={pay.id}
+                    key={item.id}
                     style={{
                       background: '#FAF8F5',
                       borderRadius: '12px',
@@ -2025,37 +2233,53 @@ export default function BillingView({
                         <FileText size={18} />
                       </div>
                       <div>
-                        <strong style={{ fontSize: '0.84rem', color: '#0F172A' }}>Payment Receipt {formatReceiptCode(pay)}</strong>
+                        <strong style={{ fontSize: '0.84rem', color: '#0F172A' }}>
+                          {isStructuredInv
+                            ? `${isGstInv ? 'GST Tax Invoice' : 'Normal Invoice'} ${item.invoice_number}`
+                            : `Payment Receipt ${formatReceiptCode(item)}`}
+                        </strong>
                         <div style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '1px' }}>
-                          Issued on {payDate ? payDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'} • {(pay.plan_name || pay.plan_key || currentPlanTier).toUpperCase()}
+                          {payDate ? payDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'}
+                          {' • '}{(item.plan_name || item.plan_key || currentPlanTier).toUpperCase()}
+                          {isStructuredInv && item.receipt_number ? ` • Receipt: ${item.receipt_number}` : ''}
+                          {isStructuredInv && isGstInv ? ` • GST: ${sym}${formatPriceNumber(item.gst_amount || 0)}` : ' • Non-GST'}
                         </div>
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <span style={{ fontSize: '0.90rem', fontWeight: 900, color: '#064E3B' }}>
-                        {sym}{formatPriceNumber(pay.amount)}
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                      <span style={{ fontSize: '0.90rem', fontWeight: 900, color: '#064E3B', marginRight: '4px' }}>
+                        {sym}{amtDisplay}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedInvoice(pay)}
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: '8px',
-                          border: '1px solid #064E3B',
-                          background: '#FFFFFF',
-                          color: '#064E3B',
-                          fontSize: '0.72rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px'
-                        }}
-                      >
-                        <Printer size={13} />
-                        <span>Print / View</span>
-                      </button>
+                      {isStructuredInv ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => printBillingDocument(item, isGstInv ? 'GST_TAX_INVOICE' : 'NORMAL_INVOICE', { sym, onPopupBlocked: () => setErrorMsg('Popup blocked by browser.') })}
+                            style={{ padding: '6px 11px', borderRadius: '8px', border: '1px solid #064E3B', background: '#ECFDF5', color: '#064E3B', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          >
+                            <Download size={13} />
+                            <span>{isGstInv ? 'Tax Invoice' : 'Invoice'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => printBillingDocument(item, 'PAYMENT_RECEIPT', { sym, onPopupBlocked: () => setErrorMsg('Popup blocked by browser.') })}
+                            style={{ padding: '6px 11px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          >
+                            <Printer size={13} />
+                            <span>Receipt</span>
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInvoice(item)}
+                          style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #064E3B', background: '#FFFFFF', color: '#064E3B', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        >
+                          <Printer size={13} />
+                          <span>Print / View</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

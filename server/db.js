@@ -632,6 +632,65 @@ async function createTables(options = {}) {
         restaurant_id INT DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );`,
+      `CREATE TABLE IF NOT EXISTS billing_invoices (
+        id SERIAL PRIMARY KEY,
+        restaurant_id INT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+        payment_id INT UNIQUE REFERENCES payments(id) ON DELETE CASCADE,
+        invoice_number VARCHAR(80) UNIQUE NOT NULL,
+        receipt_number VARCHAR(80) UNIQUE NOT NULL,
+        document_type VARCHAR(30) NOT NULL DEFAULT 'NORMAL_INVOICE',
+        supplier_legal_name VARCHAR(255) DEFAULT 'TouchQR',
+        supplier_gstin VARCHAR(50) DEFAULT '',
+        supplier_address TEXT DEFAULT '',
+        supplier_state VARCHAR(100) DEFAULT '',
+        supplier_state_code VARCHAR(10) DEFAULT '',
+        customer_name VARCHAR(255) DEFAULT '',
+        customer_legal_name VARCHAR(255) DEFAULT '',
+        customer_address TEXT DEFAULT '',
+        customer_state VARCHAR(100) DEFAULT '',
+        customer_state_code VARCHAR(10) DEFAULT '',
+        customer_pincode VARCHAR(20) DEFAULT '',
+        customer_gstin VARCHAR(50) DEFAULT '',
+        customer_email VARCHAR(255) DEFAULT '',
+        customer_phone VARCHAR(50) DEFAULT '',
+        plan_key VARCHAR(80) DEFAULT '',
+        plan_name VARCHAR(255) DEFAULT '',
+        billing_cycle VARCHAR(30) DEFAULT 'monthly',
+        billing_period_start TIMESTAMP,
+        billing_period_end TIMESTAMP,
+        sac_code VARCHAR(20) DEFAULT '998314',
+        place_of_supply VARCHAR(120) DEFAULT '',
+        is_gst_applied BOOLEAN DEFAULT FALSE,
+        gst_rate NUMERIC(5,2) DEFAULT 0,
+        taxable_amount NUMERIC(10,2) DEFAULT 0,
+        cgst_rate NUMERIC(5,2) DEFAULT 0,
+        cgst_amount NUMERIC(10,2) DEFAULT 0,
+        sgst_rate NUMERIC(5,2) DEFAULT 0,
+        sgst_amount NUMERIC(10,2) DEFAULT 0,
+        igst_rate NUMERIC(5,2) DEFAULT 0,
+        igst_amount NUMERIC(10,2) DEFAULT 0,
+        gst_amount NUMERIC(10,2) DEFAULT 0,
+        total_amount NUMERIC(10,2) DEFAULT 0,
+        currency VARCHAR(10) DEFAULT 'INR',
+        payment_status VARCHAR(40) DEFAULT 'SUCCESS',
+        refund_status VARCHAR(40) DEFAULT 'NONE',
+        payment_method VARCHAR(80) DEFAULT '',
+        gateway_payment_id VARCHAR(255) DEFAULT '',
+        issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );`,
+      `CREATE TABLE IF NOT EXISTS subscription_plan_history (
+        id SERIAL PRIMARY KEY,
+        restaurant_id INT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+        subscription_id INT REFERENCES subscriptions(id) ON DELETE SET NULL,
+        from_plan_key VARCHAR(80),
+        to_plan_key VARCHAR(80) NOT NULL,
+        change_type VARCHAR(40) DEFAULT 'change',
+        effective_mode VARCHAR(40) DEFAULT 'immediate',
+        amount NUMERIC(10,2) DEFAULT 0,
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );`,
       `CREATE TABLE IF NOT EXISTS pending_registrations (
         id VARCHAR(100) PRIMARY KEY,
         payload TEXT NOT NULL,
@@ -1053,6 +1112,21 @@ async function createTables(options = {}) {
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_slot VARCHAR(20) DEFAULT 'now';`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS interval_batch_fired INT DEFAULT 0;`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS runner_name VARCHAR(80) DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS billing_legal_name VARCHAR(255) DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS billing_address TEXT DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS billing_state VARCHAR(100) DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS billing_state_code VARCHAR(10) DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS billing_pincode VARCHAR(20) DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS billing_email VARCHAR(255) DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS billing_phone VARCHAR(50) DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS gst_registered BOOLEAN DEFAULT FALSE;`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS description TEXT DEFAULT NULL;`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_method VARCHAR(80) DEFAULT NULL;`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS refund_status VARCHAR(40) DEFAULT 'NONE';`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS refund_amount NUMERIC(10,2) DEFAULT 0;`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMP DEFAULT NULL;`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS failure_reason TEXT DEFAULT NULL;`,
+      `ALTER TABLE payments ADD COLUMN IF NOT EXISTS email_notified_at TIMESTAMP DEFAULT NULL;`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_code VARCHAR(8) DEFAULT NULL;`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status VARCHAR(30) DEFAULT 'unpaid';`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(120) DEFAULT NULL;`,
@@ -1810,6 +1884,71 @@ async function createTables(options = {}) {
         FOREIGN KEY (subscription_id) REFERENCES subscriptions (id) ON DELETE SET NULL
       );
 
+      CREATE TABLE IF NOT EXISTS billing_invoices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        restaurant_id INTEGER NOT NULL,
+        payment_id INTEGER UNIQUE,
+        invoice_number TEXT UNIQUE NOT NULL,
+        receipt_number TEXT UNIQUE NOT NULL,
+        document_type TEXT NOT NULL DEFAULT 'NORMAL_INVOICE',
+        supplier_legal_name TEXT DEFAULT 'TouchQR',
+        supplier_gstin TEXT DEFAULT '',
+        supplier_address TEXT DEFAULT '',
+        supplier_state TEXT DEFAULT '',
+        supplier_state_code TEXT DEFAULT '',
+        customer_name TEXT DEFAULT '',
+        customer_legal_name TEXT DEFAULT '',
+        customer_address TEXT DEFAULT '',
+        customer_state TEXT DEFAULT '',
+        customer_state_code TEXT DEFAULT '',
+        customer_pincode TEXT DEFAULT '',
+        customer_gstin TEXT DEFAULT '',
+        customer_email TEXT DEFAULT '',
+        customer_phone TEXT DEFAULT '',
+        plan_key TEXT DEFAULT '',
+        plan_name TEXT DEFAULT '',
+        billing_cycle TEXT DEFAULT 'monthly',
+        billing_period_start TEXT,
+        billing_period_end TEXT,
+        sac_code TEXT DEFAULT '998314',
+        place_of_supply TEXT DEFAULT '',
+        is_gst_applied INTEGER DEFAULT 0,
+        gst_rate REAL DEFAULT 0,
+        taxable_amount REAL DEFAULT 0,
+        cgst_rate REAL DEFAULT 0,
+        cgst_amount REAL DEFAULT 0,
+        sgst_rate REAL DEFAULT 0,
+        sgst_amount REAL DEFAULT 0,
+        igst_rate REAL DEFAULT 0,
+        igst_amount REAL DEFAULT 0,
+        gst_amount REAL DEFAULT 0,
+        total_amount REAL DEFAULT 0,
+        currency TEXT DEFAULT 'INR',
+        payment_status TEXT DEFAULT 'SUCCESS',
+        refund_status TEXT DEFAULT 'NONE',
+        payment_method TEXT DEFAULT '',
+        gateway_payment_id TEXT DEFAULT '',
+        issued_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (restaurant_id) REFERENCES restaurants (id) ON DELETE CASCADE,
+        FOREIGN KEY (payment_id) REFERENCES payments (id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS subscription_plan_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        restaurant_id INTEGER NOT NULL,
+        subscription_id INTEGER,
+        from_plan_key TEXT,
+        to_plan_key TEXT NOT NULL,
+        change_type TEXT DEFAULT 'change',
+        effective_mode TEXT DEFAULT 'immediate',
+        amount REAL DEFAULT 0,
+        notes TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (restaurant_id) REFERENCES restaurants (id) ON DELETE CASCADE,
+        FOREIGN KEY (subscription_id) REFERENCES subscriptions (id) ON DELETE SET NULL
+      );
+
       CREATE TABLE IF NOT EXISTS pending_registrations (
         id TEXT PRIMARY KEY,
         payload TEXT NOT NULL,
@@ -2223,6 +2362,23 @@ async function createTables(options = {}) {
       if (!restoCols.some(c => c.name === 'order_alarm_enabled')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN order_alarm_enabled INTEGER DEFAULT 1");
       if (!restoCols.some(c => c.name === 'accepting_orders')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN accepting_orders INTEGER DEFAULT 1");
       if (!restoCols.some(c => c.name === 'menu_preferences')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN menu_preferences TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'billing_legal_name')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN billing_legal_name TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'billing_address')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN billing_address TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'billing_state')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN billing_state TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'billing_state_code')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN billing_state_code TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'billing_pincode')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN billing_pincode TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'billing_email')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN billing_email TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'billing_phone')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN billing_phone TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'gst_registered')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN gst_registered INTEGER DEFAULT 0");
+
+      const payCols = sqliteDb.prepare('PRAGMA table_info(payments)').all();
+      if (!payCols.some(c => c.name === 'description')) sqliteDb.exec("ALTER TABLE payments ADD COLUMN description TEXT DEFAULT NULL");
+      if (!payCols.some(c => c.name === 'payment_method')) sqliteDb.exec("ALTER TABLE payments ADD COLUMN payment_method TEXT DEFAULT NULL");
+      if (!payCols.some(c => c.name === 'refund_status')) sqliteDb.exec("ALTER TABLE payments ADD COLUMN refund_status TEXT DEFAULT 'NONE'");
+      if (!payCols.some(c => c.name === 'refund_amount')) sqliteDb.exec("ALTER TABLE payments ADD COLUMN refund_amount REAL DEFAULT 0");
+      if (!payCols.some(c => c.name === 'refunded_at')) sqliteDb.exec("ALTER TABLE payments ADD COLUMN refunded_at TEXT DEFAULT NULL");
+      if (!payCols.some(c => c.name === 'failure_reason')) sqliteDb.exec("ALTER TABLE payments ADD COLUMN failure_reason TEXT DEFAULT NULL");
+      if (!payCols.some(c => c.name === 'email_notified_at')) sqliteDb.exec("ALTER TABLE payments ADD COLUMN email_notified_at TEXT DEFAULT NULL");
 
       sqliteDb.exec(`
         CREATE TABLE IF NOT EXISTS restaurant_printers (

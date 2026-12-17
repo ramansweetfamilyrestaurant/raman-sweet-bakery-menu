@@ -3070,7 +3070,16 @@ router.post('/settings', authenticateToken, requireSuperAdmin, async (req, res) 
       'support_email',
       'default_trial_days',
       'global_order_retention_days',
-      'platform_logo_url'
+      'platform_logo_url',
+      'supplier_gst_registered',
+      'supplier_gstin',
+      'supplier_legal_name',
+      'supplier_address',
+      'supplier_state',
+      'supplier_state_code',
+      'supplier_sac_code',
+      'supplier_gst_rate',
+      'supplier_gst_effective_date'
     ]);
 
     let updatedPaymentKeys = false;
@@ -3125,6 +3134,31 @@ router.post('/settings', authenticateToken, requireSuperAdmin, async (req, res) 
             error: 'INVALID_PHONE',
             message: 'Enter a valid 10-digit Indian mobile number.'
           });
+        }
+      }
+
+      if (k === 'supplier_gst_registered') {
+        strVal = (strVal.toLowerCase() === 'true' || strVal === '1') ? 'true' : 'false';
+      }
+
+      if (k === 'supplier_gstin') {
+        strVal = strVal.toUpperCase();
+        if (strVal && !/^\d{2}[A-Z]{5}\d{4}[A-Z]{1}[A-Z\d]{1}Z[A-Z\d]{1}$/.test(strVal)) {
+          return res.status(400).json({ error: 'INVALID_GSTIN', message: 'Supplier GSTIN must be a valid 15-character GSTIN.' });
+        }
+      }
+
+      if (k === 'supplier_gst_rate') {
+        const r = Number(strVal);
+        if (!Number.isFinite(r) || r < 0 || r > 28) {
+          return res.status(400).json({ error: 'INVALID_GST_RATE', message: 'GST rate must be between 0 and 28%.' });
+        }
+        strVal = String(r);
+      }
+
+      if (k === 'supplier_gst_effective_date' && strVal) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(strVal)) {
+          return res.status(400).json({ error: 'INVALID_EFFECTIVE_DATE', message: 'GST effective date must be YYYY-MM-DD.' });
         }
       }
 

@@ -1489,11 +1489,75 @@ export async function changePlan(planKey, token) {
   return handleResponse(res, 'Failed to change plan');
 }
 
-export async function fetchPaymentHistory(token) {
-  const res = await fetch(`${API_BASE}/payment/history`, {
+export async function fetchPaymentHistory(token, params = {}) {
+  const qs = new URLSearchParams();
+  if (params.status && params.status !== 'all') qs.set('status', params.status);
+  if (params.search) qs.set('search', params.search);
+  if (params.from) qs.set('from', params.from);
+  if (params.to) qs.set('to', params.to);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await fetch(`${API_BASE}/payment/history${queryStr}`, {
     headers: { Authorization: `Bearer ${token}` }
   });
   return handleResponse(res, 'Failed to fetch payment history');
+}
+
+export async function fetchBillingInvoices(token, params = {}) {
+  const qs = new URLSearchParams();
+  if (params.from) qs.set('from', params.from);
+  if (params.to) qs.set('to', params.to);
+  if (params.type && params.type !== 'all') qs.set('type', params.type);
+  const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await fetch(`${API_BASE}/payment/invoices${queryStr}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to fetch invoices');
+}
+
+export async function fetchBillingDetails(token) {
+  const res = await fetch(`${API_BASE}/payment/billing-details`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to fetch billing details');
+}
+
+export async function updateBillingDetails(token, payload) {
+  const res = await fetch(`${API_BASE}/payment/billing-details`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify(payload)
+  });
+  return handleResponse(res, 'Failed to update billing details');
+}
+
+export async function fetchMonthlyBillingReport(token, params = {}) {
+  const qs = new URLSearchParams();
+  if (params.from) qs.set('from', params.from);
+  if (params.to) qs.set('to', params.to);
+  const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await fetch(`${API_BASE}/payment/reports/monthly${queryStr}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  return handleResponse(res, 'Failed to fetch billing report');
+}
+
+export async function downloadBillingCsv(token, params = {}) {
+  const qs = new URLSearchParams();
+  if (params.mode) qs.set('mode', params.mode);
+  if (params.from) qs.set('from', params.from);
+  if (params.to) qs.set('to', params.to);
+  if (params.status && params.status !== 'all') qs.set('status', params.status);
+  const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+  const res = await fetch(`${API_BASE}/payment/reports/export-csv${queryStr}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) throw new Error('Failed to export CSV');
+  return res.text();
 }
 
 export async function fetchSubscriptionStatus(token) {
