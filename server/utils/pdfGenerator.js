@@ -65,8 +65,8 @@ export function generateInvoicePdfBuffer(inv, kind = 'invoice') {
   text(390, 752, `Status: ${statusStr}`, 8.5, true, [0.82, 0.98, 0.9]);
 
   // Details Box
-  rect(40, 620, 515, 110, [0.973, 0.98, 0.988]);
-  line(40, 620, 555, 620, 0.8);
+  rect(40, 608, 515, 122, [0.973, 0.98, 0.988]);
+  line(40, 608, 555, 608, 0.8);
   line(40, 730, 555, 730, 0.8);
 
   text(56, 712, 'BILLED TO', 8.5, true, [0.39, 0.45, 0.55]);
@@ -84,8 +84,22 @@ export function generateInvoicePdfBuffer(inv, kind = 'invoice') {
     text(56, cy, `Customer GSTIN: ${inv.customer_gstin}`, 9, true, [0.06, 0.09, 0.16]);
     cy -= 13;
   }
-  const addrFull = [inv.customer_address, inv.customer_state, inv.customer_pincode].filter(Boolean).join(', ');
-  for (const al of wrapText(addrFull, 44).slice(0, 2)) {
+  const rawAddrParts = [inv.customer_address, inv.customer_state, inv.customer_pincode]
+    .filter(Boolean)
+    .join(',')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  const seenAddr = new Set();
+  const dedupedAddr = [];
+  for (const part of rawAddrParts) {
+    const low = part.toLowerCase();
+    if (!seenAddr.has(low)) {
+      seenAddr.add(low);
+      dedupedAddr.push(part);
+    }
+  }
+  for (const al of wrapText(dedupedAddr.join(', '), 44).slice(0, 2)) {
     text(56, cy, al, 8.5, false, [0.39, 0.45, 0.55]);
     cy -= 11;
   }
