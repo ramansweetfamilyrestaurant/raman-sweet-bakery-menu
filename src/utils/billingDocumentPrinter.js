@@ -170,12 +170,6 @@ export function printBillingDocument(doc, docKind = 'PAYMENT_RECEIPT', { sym = '
     </div>
   </div>
 
-  ${effectiveKind === 'NORMAL_INVOICE' ? `
-    <div class="note-box">
-      <strong>Tax Note:</strong> GST not charged because supplier is not registered under GST.
-    </div>
-  ` : ''}
-
   <div class="footer">
     <strong>Thank you for partnering with TouchQR.</strong><br/>
     This is a computer-generated ${isReceipt ? 'payment receipt' : 'invoice'} (no signature required). For queries, contact support@touchqr.in
@@ -211,7 +205,7 @@ export function printMonthlyBillingReport({ reportData, billingDetails, fromDate
             <div>${esc(inv.plan_name || inv.plan_key)}</div>
             <div style="font-size:10px;color:#64748B;text-transform:capitalize;">${esc(inv.billing_cycle || 'monthly')}</div>
           </td>
-          <td>Normal Invoice</td>
+          <td>Invoice</td>
           <td><span style="font-size:10px;font-weight:800;color:${isRef ? '#1D4ED8' : '#059669'};">${esc(stBadge)}</span></td>
           <td style="text-align:right;"><strong>${esc(sym)}${esc(formatPriceNumber(inv.total_amount || 0))}</strong></td>
         </tr>
@@ -244,7 +238,7 @@ export function printMonthlyBillingReport({ reportData, billingDetails, fromDate
   <title>Monthly Billing Report - TouchQR</title>
   <style>
     ${BASE_A4_STYLES}
-    .kpi-grid { display: grid; grid-template-columns: repeat(${hasGst ? 4 : 3}, 1fr); gap: 10px; margin-bottom: 18px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(${hasGst ? 4 : 2}, 1fr); gap: 10px; margin-bottom: 18px; }
     .kpi-card { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px 12px; }
     .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748B; font-weight: 800; }
     .kpi-val { font-size: 16px; font-weight: 900; color: #064E3B; margin-top: 3px; }
@@ -294,12 +288,7 @@ export function printMonthlyBillingReport({ reportData, billingDetails, fromDate
         <div class="kpi-label">Total GST</div>
         <div class="kpi-val">${esc(sym)}${esc(formatPriceNumber(totals.gst_amount || 0))}</div>
       </div>
-    ` : `
-      <div class="kpi-card">
-        <div class="kpi-label">Tax Status</div>
-        <div class="kpi-val" style="font-size:13px;">Non-GST</div>
-      </div>
-    `}
+    ` : ''}
     <div class="kpi-card">
       <div class="kpi-label">Total Paid</div>
       <div class="kpi-val">${esc(sym)}${esc(formatPriceNumber(totals.total_amount || 0))}</div>
@@ -331,12 +320,6 @@ export function printMonthlyBillingReport({ reportData, billingDetails, fromDate
       </tfoot>
     ` : ''}
   </table>
-
-  ${!hasGst ? `
-    <div class="note-box">
-      <strong>Tax Note:</strong> GST not charged because supplier is not registered under GST.
-    </div>
-  ` : ''}
 
   <div class="footer">
     <strong>TouchQR Billing &amp; Subscription Management</strong><br/>

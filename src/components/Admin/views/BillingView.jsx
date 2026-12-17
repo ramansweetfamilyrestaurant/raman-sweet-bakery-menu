@@ -2244,15 +2244,13 @@ export default function BillingView({
             </div>
           </div>
 
-          {supplierGstConfig && (
-            <div style={{ marginBottom: '14px', padding: '10px 14px', borderRadius: '10px', background: supplierGstConfig.gst_registered ? '#ECFDF5' : '#F8FAFC', border: '1px solid #E2E8F0', fontSize: '0.76rem', color: '#334155', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+          {supplierGstConfig?.gst_registered && (
+            <div style={{ marginBottom: '14px', padding: '10px 14px', borderRadius: '10px', background: '#ECFDF5', border: '1px solid #A7F3D0', fontSize: '0.76rem', color: '#065F46', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
               <span>
-                <strong>Supplier Tax Mode:</strong>{' '}
-                {supplierGstConfig.gst_registered
-                  ? `GST Registered (${supplierGstConfig.gstin || 'Configured'}) • SAC ${supplierGstConfig.sac_code || '998314'} @ ${supplierGstConfig.gst_rate}%`
-                  : 'Not Registered under GST (Normal Invoices issued with ₹0 GST)'}
+                <strong>GST Billing Active:</strong>{' '}
+                {`GSTIN ${supplierGstConfig.gstin || 'Configured'} • SAC ${supplierGstConfig.sac_code || '998314'} @ ${supplierGstConfig.gst_rate}%`}
               </span>
-              <span style={{ color: '#64748B' }}>Historical invoices preserve their original tax status</span>
+              <span style={{ color: '#047857' }}>Applies to invoices on/after effective date</span>
             </div>
           )}
 
@@ -2295,14 +2293,14 @@ export default function BillingView({
                       <div>
                         <strong style={{ fontSize: '0.84rem', color: '#0F172A' }}>
                           {isStructuredInv
-                            ? `${isGstInv ? 'GST Tax Invoice' : 'Normal Invoice'} ${item.invoice_number}`
+                            ? `${isGstInv ? 'GST Tax Invoice' : 'Invoice'} ${item.invoice_number}`
                             : `Payment Receipt ${formatReceiptCode(item)}`}
                         </strong>
                         <div style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '1px' }}>
                           {payDate ? payDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent'}
                           {' • '}{(item.plan_name || item.plan_key || currentPlanTier).toUpperCase()}
                           {isStructuredInv && item.receipt_number ? ` • Receipt: ${item.receipt_number}` : ''}
-                          {isStructuredInv && isGstInv ? ` • GST: ${sym}${formatPriceNumber(item.gst_amount || 0)}` : ' • Non-GST'}
+                          {isStructuredInv && isGstInv ? ` • GST: ${sym}${formatPriceNumber(item.gst_amount || 0)}` : ''}
                         </div>
                       </div>
                     </div>
@@ -2584,12 +2582,6 @@ export default function BillingView({
                       <span>{sym}{formatPriceNumber(totalVal)}</span>
                     </div>
                   </div>
-
-                  {!isReceipt && !isGstDoc && (
-                    <div style={{ fontSize: '0.72rem', color: '#475569', background: '#F8FAFC', border: '1px dashed #CBD5E1', borderRadius: '8px', padding: '8px 10px' }}>
-                      GST not charged because supplier is not registered under GST.
-                    </div>
-                  )}
 
                   {errorMsg && (
                     <div role="alert" style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '10px 12px', borderRadius: '10px', fontSize: '0.74rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>

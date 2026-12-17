@@ -2644,7 +2644,7 @@ router.get('/reports/export-csv', authenticateToken, requireAdminRole, async (re
     if (!useGstCsvTemplate) {
       const headers = [
         'Invoice Number', 'Date', 'Business Name', 'Plan', 'Billing Period',
-        'Amount (INR)', 'Payment Status', 'Transaction ID', 'Tax Note'
+        'Amount (INR)', 'Payment Status', 'Transaction ID'
       ];
       let sumTotal = 0;
       const csvRows = filtered.map((inv) => {
@@ -2661,11 +2661,10 @@ router.get('/reports/export-csv', authenticateToken, requireAdminRole, async (re
           periodLabel,
           total.toFixed(2),
           String(inv.refund_status || '').toUpperCase() === 'REFUNDED' ? 'REFUNDED' : (inv.payment_status || 'SUCCESS'),
-          inv.gateway_payment_id || '',
-          'GST not charged (Supplier not GST registered)'
+          inv.gateway_payment_id || ''
         ].map(sanitizeCsvCell).join(',');
       });
-      const summaryRow = ['TOTAL', '', '', '', '', sumTotal.toFixed(2), '', '', ''].map(sanitizeCsvCell).join(',');
+      const summaryRow = ['TOTAL', '', '', '', '', sumTotal.toFixed(2), '', ''].map(sanitizeCsvCell).join(',');
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="touchqr-invoices-${new Date().toISOString().slice(0, 10)}.csv"`);
       return res.send(`\uFEFF${[headers.join(','), ...csvRows, summaryRow].join('\n')}`);
