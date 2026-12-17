@@ -4596,82 +4596,82 @@ export default function SetupView({
 
             {isGstActive && (
               <>
-              <div style={{
-                background: '#F8FAFC',
-                borderRadius: '12px',
-                border: '1px solid #E2E8F0',
-                padding: '12px 14px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155' }}>
-                    Outlet GST Number (GSTIN)
-                  </label>
-                  {isGstValid ? (
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '2px 8px', borderRadius: '6px' }}>
-                      🛡️ GSTIN Verified
-                    </span>
-                  ) : (
-                    <span style={{ fontSize: '0.68rem', color: '#94A3B8' }}>
-                      15 characters required
-                    </span>
-                  )}
-                </div>
-                <input
-                  type="text"
-                  maxLength={15}
-                  placeholder="10AAAAA0000A1Z5"
-                  value={settingsForm.gstin_number || settingsForm.gst_number || settingsForm.gstin || ''}
-                  onChange={(e) => {
-                    const val = e.target.value.toUpperCase();
-                    setSettingsForm({
-                      ...settingsForm,
-                      gst_number: val,
-                      gstin_number: val
-                    });
-                  }}
-                  style={{
-                    width: '100%',
-                    height: '44px',
-                    padding: '0 12px',
-                    borderRadius: '10px',
-                    border: isGstValid ? '1px solid #10B981' : '1px solid #CBD5E1',
-                    background: '#FFFFFF',
-                    fontSize: '0.86rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.04em',
-                    color: '#0F172A',
-                    boxSizing: 'border-box',
-                    textTransform: 'uppercase'
-                  }}
-                />
-              </div>
-
-              {/* Default GST Rate Row inside Customer Bill GST & Tax (only when GST Active) */}
-              <div
-                onClick={() => setActivePrefModal('tax')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 12px',
+                <div style={{
+                  background: '#F8FAFC',
                   borderRadius: '12px',
                   border: '1px solid #E2E8F0',
-                  background: '#F8FAFC',
-                  cursor: 'pointer'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <FileText size={17} color="#064E3B" />
-                  <div>
-                    <strong style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Default GST Rate</strong>
-                    <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Applied on customer checkout & POS bills</span>
+                  padding: '12px 14px'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                    <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155' }}>
+                      Outlet GST Number (GSTIN)
+                    </label>
+                    {isGstValid ? (
+                      <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '2px 8px', borderRadius: '6px' }}>
+                        🛡️ GSTIN Verified
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: '0.68rem', color: '#94A3B8' }}>
+                        15 characters required
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={15}
+                    placeholder="10AAAAA0000A1Z5"
+                    value={settingsForm.gstin_number || settingsForm.gst_number || settingsForm.gstin || ''}
+                    onChange={(e) => {
+                      const val = e.target.value.toUpperCase();
+                      setSettingsForm({
+                        ...settingsForm,
+                        gst_number: val,
+                        gstin_number: val
+                      });
+                    }}
+                    style={{
+                      width: '100%',
+                      height: '44px',
+                      padding: '0 12px',
+                      borderRadius: '10px',
+                      border: isGstValid ? '1px solid #10B981' : '1px solid #CBD5E1',
+                      background: '#FFFFFF',
+                      fontSize: '0.86rem',
+                      fontWeight: 700,
+                      letterSpacing: '0.04em',
+                      color: '#0F172A',
+                      boxSizing: 'border-box',
+                      textTransform: 'uppercase'
+                    }}
+                  />
+                </div>
+
+                {/* Default GST Rate Row inside Customer Bill GST & Tax (only when GST Active) */}
+                <div
+                  onClick={() => setActivePrefModal('tax')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 12px',
+                    borderRadius: '12px',
+                    border: '1px solid #E2E8F0',
+                    background: '#F8FAFC',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <FileText size={17} color="#064E3B" />
+                    <div>
+                      <strong style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Default GST Rate</strong>
+                      <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Applied on customer checkout & POS bills</span>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#064E3B' }}>{prefGst}</span>
+                    <ChevronRight size={15} color="#94A3B8" />
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#064E3B' }}>{prefGst}</span>
-                  <ChevronRight size={15} color="#94A3B8" />
-                </div>
-              </div>
               </>
             )}
 
@@ -4687,7 +4687,7 @@ export default function SetupView({
               {prefPackagingChargeEnabled && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 14px', borderRadius: '12px', border: '1px solid #E2E8F0', background: '#F8FAFC', flexWrap: 'wrap' }}>
                   <label htmlFor="pref-packaging-amount" style={{ fontSize: '0.80rem', fontWeight: 700, color: '#334155' }}>
-                    Packaging Fee per Order (₹):
+                    Packaging Fee per Order ({PREF_CURRENCY_TO_SYMBOL[prefCurrency] || settingsForm.currency_symbol || '₹'}):
                   </label>
                   <input
                     id="pref-packaging-amount"
@@ -5868,283 +5868,283 @@ export default function SetupView({
 
           <div style={{ border: '1px solid #E2E8F0', borderRadius: '12px', overflow: 'hidden' }}>
 
-                <div style={{ padding: '13px 16px', background: '#F8FAFC' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: devicePrintUpiQr ? '10px' : '0' }}>
-                    <div>
-                      <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>
-                        📱 Print Dynamic UPI QR on Customer Bills
-                      </strong>
-                      <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
-                        Prints QR code with auto-filled bill amount for GPay, PhonePe & Paytm (0% fee to your bank)
-                      </span>
-                    </div>
-                    <ToggleSwitch checked={devicePrintUpiQr} onChange={setDevicePrintUpiQr} />
-                  </div>
+            <div style={{ padding: '13px 16px', background: '#F8FAFC' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: devicePrintUpiQr ? '10px' : '0' }}>
+                <div>
+                  <strong style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>
+                    📱 Print Dynamic UPI QR on Customer Bills
+                  </strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
+                    Prints QR code with auto-filled bill amount for GPay, PhonePe & Paytm (0% fee to your bank)
+                  </span>
+                </div>
+                <ToggleSwitch checked={devicePrintUpiQr} onChange={setDevicePrintUpiQr} />
+              </div>
 
-                  {devicePrintUpiQr && (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #E2E8F0' }}>
-                      <div>
-                        <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                          Merchant UPI ID / VPA *
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. 9876543210@paytm or store@upi"
-                          value={deviceUpiId}
-                          onChange={(e) => setDeviceUpiId(e.target.value.trim())}
-                          style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
-                        />
-                      </div>
-                      <div>
-                        <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                          Payee / Business Name
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Raman Sweets & Restro"
-                          value={deviceUpiPayeeName}
-                          onChange={(e) => setDeviceUpiPayeeName(e.target.value)}
-                          style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
-                        />
-                      </div>
-                    </div>
+              {devicePrintUpiQr && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #E2E8F0' }}>
+                  <div>
+                    <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Merchant UPI ID / VPA *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 9876543210@paytm or store@upi"
+                      value={deviceUpiId}
+                      onChange={(e) => setDeviceUpiId(e.target.value.trim())}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      Payee / Business Name
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Raman Sweets & Restro"
+                      value={deviceUpiPayeeName}
+                      onChange={(e) => setDeviceUpiPayeeName(e.target.value)}
+                      style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Per-Business PhonePe Payment Gateway (Standard Checkout v2) */}
+            <div style={{ padding: '14px 16px', background: '#FAF5FF', borderTop: '1px solid #E9D5FF', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                <div>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A' }}>
+                    💳 PhonePe Payment Gateway (Your Own Merchant Keys)
+                  </div>
+                  <div style={{ fontSize: '0.70rem', color: '#64748B' }}>
+                    Connect your own PhonePe Business Standard Checkout v2 credentials so customer online payments settle directly to your account.
+                  </div>
+                </div>
+                <span style={{
+                  fontSize: '0.70rem',
+                  fontWeight: 800,
+                  padding: '3px 9px',
+                  borderRadius: '999px',
+                  background: ppConfigured ? '#DCFCE7' : '#F1F5F9',
+                  color: ppConfigured ? '#166534' : '#64748B',
+                  border: `1px solid ${ppConfigured ? '#86EFAC' : '#CBD5E1'}`
+                }}>
+                  {ppConfigured ? `✓ Connected (${ppEnv === 'production' ? 'Live' : 'Sandbox'})` : 'Not Connected'}
+                </span>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
+                <div>
+                  <label htmlFor="pp-client-id" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
+                    CLIENT ID
+                  </label>
+                  <input
+                    id="pp-client-id"
+                    type="text"
+                    value={ppClientId}
+                    onChange={(e) => setPpClientId(e.target.value)}
+                    placeholder="PhonePe Client ID"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pp-client-secret" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
+                    CLIENT SECRET {ppSecretConfigured ? '✓' : ''}
+                  </label>
+                  <input
+                    id="pp-client-secret"
+                    type="password"
+                    value={ppClientSecret}
+                    onChange={(e) => setPpClientSecret(e.target.value)}
+                    placeholder={ppSecretConfigured ? 'Saved ✓ (leave blank to keep)' : 'PhonePe Client Secret'}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pp-client-version" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
+                    CLIENT VERSION
+                  </label>
+                  <input
+                    id="pp-client-version"
+                    type="text"
+                    value={ppClientVersion}
+                    onChange={(e) => setPpClientVersion(e.target.value)}
+                    placeholder="1"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pp-wh-user" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
+                    WEBHOOK USERNAME (OPTIONAL)
+                  </label>
+                  <input
+                    id="pp-wh-user"
+                    type="text"
+                    value={ppWebhookUser}
+                    onChange={(e) => setPpWebhookUser(e.target.value)}
+                    placeholder="PhonePe Webhook Username"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pp-wh-pass" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
+                    WEBHOOK PASSWORD {ppWhPassConfigured ? '✓' : '(OPTIONAL)'}
+                  </label>
+                  <input
+                    id="pp-wh-pass"
+                    type="password"
+                    value={ppWebhookPass}
+                    onChange={(e) => setPpWebhookPass(e.target.value)}
+                    placeholder={ppWhPassConfigured ? 'Saved ✓ (leave blank to keep)' : 'PhonePe Webhook Password'}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pp-env" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
+                    ENVIRONMENT
+                  </label>
+                  <select
+                    id="pp-env"
+                    value={ppEnv}
+                    onChange={(e) => setPpEnv(e.target.value)}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  >
+                    <option value="sandbox">Sandbox / UAT (Testing)</option>
+                    <option value="production">Production (Live Payments)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ fontSize: '0.70rem', color: '#475569', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '6px 10px', wordBreak: 'break-all' }}>
+                <strong>Webhook / Callback URL:</strong> {typeof window !== 'undefined' && window.location?.origin ? `${window.location.origin}/api/payment/phonepe-webhook` : '/api/payment/phonepe-webhook'}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  disabled={ppSaving || !ppClientId.trim() || (!ppClientSecret.trim() && !ppSecretConfigured)}
+                  onClick={async () => {
+                    setPpSaving(true);
+                    setPpStatusMsg('');
+                    try {
+                      const res = await updateAdminPhonePeSettings(token, {
+                        phonepe_client_id: ppClientId.trim(),
+                        ...(ppClientSecret.trim() ? { phonepe_client_secret: ppClientSecret.trim() } : {}),
+                        phonepe_client_version: ppClientVersion.trim() || '1',
+                        phonepe_env: ppEnv,
+                        phonepe_webhook_username: ppWebhookUser.trim(),
+                        ...(ppWebhookPass.trim() ? { phonepe_webhook_password: ppWebhookPass.trim() } : {})
+                      });
+                      setPpClientSecret('');
+                      setPpWebhookPass('');
+                      setPpSecretConfigured(Boolean(res?.phonepe_secret_configured));
+                      setPpWhPassConfigured(Boolean(res?.phonepe_webhook_password_configured));
+                      setPpConfigured(Boolean(res?.phonepe_configured));
+                      setPpStatusMsg('✅ PhonePe credentials saved successfully!');
+                    } catch (err) {
+                      setPpStatusMsg(`❌ ${err?.message || 'Failed to save PhonePe credentials'}`);
+                    } finally {
+                      setPpSaving(false);
+                    }
+                  }}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: '#5F259F',
+                    color: '#FFFFFF',
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
+                    cursor: ppSaving ? 'wait' : 'pointer',
+                    opacity: (ppSaving || !ppClientId.trim() || (!ppClientSecret.trim() && !ppSecretConfigured)) ? 0.6 : 1
+                  }}
+                >
+                  {ppSaving ? 'Saving...' : 'Save PhonePe Keys'}
+                </button>
+                {ppConfigured && (
+                  <button
+                    type="button"
+                    disabled={ppSaving}
+                    onClick={async () => {
+                      setPpSaving(true);
+                      setPpStatusMsg('');
+                      try {
+                        await updateAdminPhonePeSettings(token, { clear: true });
+                        setPpClientId('');
+                        setPpClientSecret('');
+                        setPpClientVersion('1');
+                        setPpEnv('sandbox');
+                        setPpWebhookUser('');
+                        setPpWebhookPass('');
+                        setPpSecretConfigured(false);
+                        setPpWhPassConfigured(false);
+                        setPpConfigured(false);
+                        setPpStatusMsg('PhonePe credentials cleared.');
+                      } catch (err) {
+                        setPpStatusMsg(`❌ ${err?.message || 'Failed to clear PhonePe credentials'}`);
+                      } finally {
+                        setPpSaving(false);
+                      }
+                    }}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid #FECACA',
+                      background: '#FEF2F2',
+                      color: '#DC2626',
+                      fontSize: '0.76rem',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Disconnect
+                  </button>
+                )}
+                {ppStatusMsg && (
+                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: ppStatusMsg.startsWith('❌') ? '#DC2626' : '#166534' }}>
+                    {ppStatusMsg}
+                  </span>
+                )}
+              </div>
+
+              {/* Customer Checkout Payment Mode Control (Both / Pay After Only / Gateway Only) */}
+              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed #DDD6FE' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#3B0764' }}>
+                    🎛️ Customer Cart Payment Mode ({isCinema ? 'Cinema Seat' : isHotel ? 'Hotel Room' : 'Dine-In'})
+                  </label>
+                  {isCinema ? (
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#5F259F', background: '#F3E8FF', padding: '4px 10px', borderRadius: '8px' }}>
+                      🔒 Payment Gateway Only
+                    </span>
+                  ) : (
+                    <select
+                      value={settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode || 'both'}
+                      onChange={(e) => {
+                        const mode = e.target.value;
+                        setSettingsForm(prev => ({
+                          ...prev,
+                          customer_payment_mode: mode,
+                          menu_preferences: { ...(prev?.menu_preferences || {}), customer_payment_mode: mode }
+                        }));
+                      }}
+                      style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #C4B5FD', fontSize: '0.78rem', fontWeight: 800, background: '#FFFFFF', color: '#0F172A' }}
+                    >
+                      <option value="both">Both (Payment Gateway + Pay After)</option>
+                      <option value="pay_after_only">Pay After Only (Cash / Room Bill)</option>
+                      <option value="gateway_only">Payment Gateway Only (Prepaid)</option>
+                    </select>
                   )}
                 </div>
-
-                {/* Per-Business PhonePe Payment Gateway (Standard Checkout v2) */}
-                <div style={{ padding: '14px 16px', background: '#FAF5FF', borderTop: '1px solid #E9D5FF', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                    <div>
-                      <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A' }}>
-                        💳 PhonePe Payment Gateway (Your Own Merchant Keys)
-                      </div>
-                      <div style={{ fontSize: '0.70rem', color: '#64748B' }}>
-                        Connect your own PhonePe Business Standard Checkout v2 credentials so customer online payments settle directly to your account.
-                      </div>
-                    </div>
-                    <span style={{
-                      fontSize: '0.70rem',
-                      fontWeight: 800,
-                      padding: '3px 9px',
-                      borderRadius: '999px',
-                      background: ppConfigured ? '#DCFCE7' : '#F1F5F9',
-                      color: ppConfigured ? '#166534' : '#64748B',
-                      border: `1px solid ${ppConfigured ? '#86EFAC' : '#CBD5E1'}`
-                    }}>
-                      {ppConfigured ? `✓ Connected (${ppEnv === 'production' ? 'Live' : 'Sandbox'})` : 'Not Connected'}
-                    </span>
+                {!isCinema && (settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode) === 'gateway_only' && !ppConfigured && (
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#B45309', background: '#FEF3C7', border: '1px solid #FDE68A', padding: '6px 10px', borderRadius: '8px' }}>
+                    ⚠️ Please save PhonePe keys above to enforce Payment Gateway Only (until then Pay After remains available as fallback).
                   </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
-                    <div>
-                      <label htmlFor="pp-client-id" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                        CLIENT ID
-                      </label>
-                      <input
-                        id="pp-client-id"
-                        type="text"
-                        value={ppClientId}
-                        onChange={(e) => setPpClientId(e.target.value)}
-                        placeholder="PhonePe Client ID"
-                        style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pp-client-secret" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                        CLIENT SECRET {ppSecretConfigured ? '✓' : ''}
-                      </label>
-                      <input
-                        id="pp-client-secret"
-                        type="password"
-                        value={ppClientSecret}
-                        onChange={(e) => setPpClientSecret(e.target.value)}
-                        placeholder={ppSecretConfigured ? 'Saved ✓ (leave blank to keep)' : 'PhonePe Client Secret'}
-                        style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pp-client-version" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                        CLIENT VERSION
-                      </label>
-                      <input
-                        id="pp-client-version"
-                        type="text"
-                        value={ppClientVersion}
-                        onChange={(e) => setPpClientVersion(e.target.value)}
-                        placeholder="1"
-                        style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pp-wh-user" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                        WEBHOOK USERNAME (OPTIONAL)
-                      </label>
-                      <input
-                        id="pp-wh-user"
-                        type="text"
-                        value={ppWebhookUser}
-                        onChange={(e) => setPpWebhookUser(e.target.value)}
-                        placeholder="PhonePe Webhook Username"
-                        style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pp-wh-pass" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                        WEBHOOK PASSWORD {ppWhPassConfigured ? '✓' : '(OPTIONAL)'}
-                      </label>
-                      <input
-                        id="pp-wh-pass"
-                        type="password"
-                        value={ppWebhookPass}
-                        onChange={(e) => setPpWebhookPass(e.target.value)}
-                        placeholder={ppWhPassConfigured ? 'Saved ✓ (leave blank to keep)' : 'PhonePe Webhook Password'}
-                        style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pp-env" style={{ fontSize: '0.70rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '4px' }}>
-                        ENVIRONMENT
-                      </label>
-                      <select
-                        id="pp-env"
-                        value={ppEnv}
-                        onChange={(e) => setPpEnv(e.target.value)}
-                        style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-                      >
-                        <option value="sandbox">Sandbox / UAT (Testing)</option>
-                        <option value="production">Production (Live Payments)</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div style={{ fontSize: '0.70rem', color: '#475569', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '6px 10px', wordBreak: 'break-all' }}>
-                    <strong>Webhook / Callback URL:</strong> {typeof window !== 'undefined' && window.location?.origin ? `${window.location.origin}/api/payment/phonepe-webhook` : '/api/payment/phonepe-webhook'}
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      disabled={ppSaving || !ppClientId.trim() || (!ppClientSecret.trim() && !ppSecretConfigured)}
-                      onClick={async () => {
-                        setPpSaving(true);
-                        setPpStatusMsg('');
-                        try {
-                          const res = await updateAdminPhonePeSettings(token, {
-                            phonepe_client_id: ppClientId.trim(),
-                            ...(ppClientSecret.trim() ? { phonepe_client_secret: ppClientSecret.trim() } : {}),
-                            phonepe_client_version: ppClientVersion.trim() || '1',
-                            phonepe_env: ppEnv,
-                            phonepe_webhook_username: ppWebhookUser.trim(),
-                            ...(ppWebhookPass.trim() ? { phonepe_webhook_password: ppWebhookPass.trim() } : {})
-                          });
-                          setPpClientSecret('');
-                          setPpWebhookPass('');
-                          setPpSecretConfigured(Boolean(res?.phonepe_secret_configured));
-                          setPpWhPassConfigured(Boolean(res?.phonepe_webhook_password_configured));
-                          setPpConfigured(Boolean(res?.phonepe_configured));
-                          setPpStatusMsg('✅ PhonePe credentials saved successfully!');
-                        } catch (err) {
-                          setPpStatusMsg(`❌ ${err?.message || 'Failed to save PhonePe credentials'}`);
-                        } finally {
-                          setPpSaving(false);
-                        }
-                      }}
-                      style={{
-                        padding: '8px 14px',
-                        borderRadius: '10px',
-                        border: 'none',
-                        background: '#5F259F',
-                        color: '#FFFFFF',
-                        fontSize: '0.78rem',
-                        fontWeight: 800,
-                        cursor: ppSaving ? 'wait' : 'pointer',
-                        opacity: (ppSaving || !ppClientId.trim() || (!ppClientSecret.trim() && !ppSecretConfigured)) ? 0.6 : 1
-                      }}
-                    >
-                      {ppSaving ? 'Saving...' : 'Save PhonePe Keys'}
-                    </button>
-                    {ppConfigured && (
-                      <button
-                        type="button"
-                        disabled={ppSaving}
-                        onClick={async () => {
-                          setPpSaving(true);
-                          setPpStatusMsg('');
-                          try {
-                            await updateAdminPhonePeSettings(token, { clear: true });
-                            setPpClientId('');
-                            setPpClientSecret('');
-                            setPpClientVersion('1');
-                            setPpEnv('sandbox');
-                            setPpWebhookUser('');
-                            setPpWebhookPass('');
-                            setPpSecretConfigured(false);
-                            setPpWhPassConfigured(false);
-                            setPpConfigured(false);
-                            setPpStatusMsg('PhonePe credentials cleared.');
-                          } catch (err) {
-                            setPpStatusMsg(`❌ ${err?.message || 'Failed to clear PhonePe credentials'}`);
-                          } finally {
-                            setPpSaving(false);
-                          }
-                        }}
-                        style={{
-                          padding: '8px 12px',
-                          borderRadius: '10px',
-                          border: '1px solid #FECACA',
-                          background: '#FEF2F2',
-                          color: '#DC2626',
-                          fontSize: '0.76rem',
-                          fontWeight: 800,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        Disconnect
-                      </button>
-                    )}
-                    {ppStatusMsg && (
-                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: ppStatusMsg.startsWith('❌') ? '#DC2626' : '#166534' }}>
-                        {ppStatusMsg}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Customer Checkout Payment Mode Control (Both / Pay After Only / Gateway Only) */}
-                  <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed #DDD6FE' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
-                      <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#3B0764' }}>
-                        🎛️ Customer Cart Payment Mode ({isCinema ? 'Cinema Seat' : isHotel ? 'Hotel Room' : 'Dine-In'})
-                      </label>
-                      {isCinema ? (
-                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#5F259F', background: '#F3E8FF', padding: '4px 10px', borderRadius: '8px' }}>
-                          🔒 Payment Gateway Only
-                        </span>
-                      ) : (
-                        <select
-                          value={settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode || 'both'}
-                          onChange={(e) => {
-                            const mode = e.target.value;
-                            setSettingsForm(prev => ({
-                              ...prev,
-                              customer_payment_mode: mode,
-                              menu_preferences: { ...(prev?.menu_preferences || {}), customer_payment_mode: mode }
-                            }));
-                          }}
-                          style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #C4B5FD', fontSize: '0.78rem', fontWeight: 800, background: '#FFFFFF', color: '#0F172A' }}
-                        >
-                          <option value="both">Both (Payment Gateway + Pay After)</option>
-                          <option value="pay_after_only">Pay After Only (Cash / Room Bill)</option>
-                          <option value="gateway_only">Payment Gateway Only (Prepaid)</option>
-                        </select>
-                      )}
-                    </div>
-                    {!isCinema && (settingsForm.customer_payment_mode || settingsForm.menu_preferences?.customer_payment_mode) === 'gateway_only' && !ppConfigured && (
-                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#B45309', background: '#FEF3C7', border: '1px solid #FDE68A', padding: '6px 10px', borderRadius: '8px' }}>
-                        ⚠️ Please save PhonePe keys above to enforce Payment Gateway Only (until then Pay After remains available as fallback).
-                      </div>
-                    )}
-                  </div>
-                </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -10678,3734 +10678,3734 @@ export default function SetupView({
       `}</style>
 
       <div key={activeSubPage || 'main'} className="settings-subpage-fade" style={{ width: '100%' }}>
-      {activeSubPage === 'profile' ? (
-        renderBusinessProfileFullPage()
-      ) : activeSubPage === 'menu-preferences' ? (
-        renderMenuPreferencesFullPage()
-      ) : activeSubPage === 'orders-devices' ? (
-        renderOrdersDevicesFullPage()
-      ) : activeSubPage === 'subscription' || activeSubPage === 'billing' ? (
-        renderSubscriptionBillingFullPage()
-      ) : activeSubPage === 'location' || activeSubPage === 'gps' ? (
-        renderLocationGpsFullPage()
-      ) : activeSubPage === 'security' || activeSubPage === 'credentials' ? (
-        renderSecurityCredentialsFullPage()
-      ) : activeSubPage === 'database' || activeSubPage === 'database-tools' ? (
-        renderDatabaseToolsFullPage()
-      ) : (
-        <>
-          {/* ========================================================
+        {activeSubPage === 'profile' ? (
+          renderBusinessProfileFullPage()
+        ) : activeSubPage === 'menu-preferences' ? (
+          renderMenuPreferencesFullPage()
+        ) : activeSubPage === 'orders-devices' ? (
+          renderOrdersDevicesFullPage()
+        ) : activeSubPage === 'subscription' || activeSubPage === 'billing' ? (
+          renderSubscriptionBillingFullPage()
+        ) : activeSubPage === 'location' || activeSubPage === 'gps' ? (
+          renderLocationGpsFullPage()
+        ) : activeSubPage === 'security' || activeSubPage === 'credentials' ? (
+          renderSecurityCredentialsFullPage()
+        ) : activeSubPage === 'database' || activeSubPage === 'database-tools' ? (
+          renderDatabaseToolsFullPage()
+        ) : (
+          <>
+            {/* ========================================================
               1. MASTER PAGE HEADER WITH PROGRESS INDICATOR
              ======================================================== */}
-          <div className="settings-header-card">
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <h2 style={{ fontSize: '1.18rem', fontWeight: 900, color: '#0F172A', margin: 0, letterSpacing: '-0.02em' }}>
-                  Settings & Setup
-                </h2>
-                <span style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  background: isFullySetup ? '#DCFCE7' : '#FEF3C7',
-                  color: isFullySetup ? '#16A34A' : '#B45309',
-                  fontSize: '0.68rem',
-                  fontWeight: 800,
-                  padding: '3px 9px',
-                  borderRadius: '12px',
-                  border: `1px solid ${isFullySetup ? '#BBF7D0' : '#FDE68A'}`
-                }}>
-                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: isFullySetup ? '#16A34A' : '#D97706' }} />
-                  {isFullySetup ? 'All systems ready' : `${passedChecks}/${totalChecks} Setup Done`}
-                </span>
-              </div>
-              <p style={{ fontSize: '0.74rem', color: '#64748B', margin: '3px 0 0 0', fontWeight: 500 }}>
-                Manage your business settings, catalog preferences, operations, security and account.
-              </p>
-            </div>
-
-            {/* Right Side: Interactive Setup Progress Indicator */}
-            <div ref={progressMenuRef} style={{ position: 'relative' }}>
-              <div
-                onClick={() => setShowProgressMenu(prev => !prev)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  background: '#FAF8F5',
-                  padding: '8px 14px',
-                  borderRadius: '12px',
-                  border: '1px solid #EAE5DF',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                  transition: 'all 0.2s ease',
-                  boxShadow: showProgressMenu ? '0 2px 8px rgba(0,0,0,0.06)' : 'none'
-                }}
-              >
-                <div style={{ position: 'relative', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <svg width="32" height="32" viewBox="0 0 36 36">
-                    <path
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                      fill="none"
-                      stroke="#E2E8F0"
-                      strokeWidth="3.5"
-                    />
-                    <path
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                      fill="none"
-                      stroke="#16A34A"
-                      strokeWidth="3.5"
-                      strokeDasharray={`${(passedChecks / totalChecks) * 100}, 100`}
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                  <Check size={14} color="#16A34A" style={{ position: 'absolute' }} />
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 600 }}>Setup Progress</div>
-                  <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <span>{passedChecks} / {totalChecks} Complete</span>
-                    <ChevronDown size={14} color="#64748B" style={{ transform: showProgressMenu ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
-                  </div>
-                </div>
-              </div>
-
-              {/* Floating Interactive Checklist Menu */}
-              {showProgressMenu && (
-                <div
-                  className="setup-progress-popover"
-                  style={{
-                    position: 'absolute',
-                    top: 'calc(100% + 8px)',
-                    right: 0,
-                    width: '290px',
-                    maxWidth: 'calc(100vw - 32px)',
-                    boxSizing: 'border-box',
-                    background: '#FFFFFF',
-                    borderRadius: '16px',
-                    border: '1px solid #EAE5DF',
-                    boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)',
-                    padding: '16px',
-                    zIndex: 100
+            <div className="settings-header-card">
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <h2 style={{ fontSize: '1.18rem', fontWeight: 900, color: '#0F172A', margin: 0, letterSpacing: '-0.02em' }}>
+                    Settings & Setup
+                  </h2>
+                  <span style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    background: isFullySetup ? '#DCFCE7' : '#FEF3C7',
+                    color: isFullySetup ? '#16A34A' : '#B45309',
+                    fontSize: '0.68rem',
+                    fontWeight: 800,
+                    padding: '3px 9px',
+                    borderRadius: '12px',
+                    border: `1px solid ${isFullySetup ? '#BBF7D0' : '#FDE68A'}`
                   }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                    <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>Setup Checklist</span>
-                    <span style={{
-                      fontSize: '0.68rem',
-                      fontWeight: 800,
-                      color: isFullySetup ? '#15803D' : '#D97706',
-                      background: isFullySetup ? '#DCFCE7' : '#FEF3C7',
-                      padding: '2px 8px',
-                      borderRadius: '10px'
-                    }}>
-                      {isFullySetup ? 'All Ready 🎉' : `${passedChecks}/${totalChecks} Done`}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {/* 1. Business Profile */}
-                    <div
-                      onClick={() => { setShowProgressMenu(false); setActiveSubPage('profile'); }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '8px 10px',
-                        borderRadius: '10px',
-                        background: '#F8FAFC',
-                        cursor: 'pointer',
-                        border: '1px solid #F1F5F9'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isProfileConfigured ? '#DCFCE7' : '#FEE2E2', color: isProfileConfigured ? '#16A34A' : '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 900 }}>
-                          {isProfileConfigured ? '✓' : '!'}
-                        </span>
-                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A' }}>Business Profile</span>
-                      </div>
-                      <span style={{ fontSize: '0.70rem', color: isProfileConfigured ? '#16A34A' : '#DC2626', fontWeight: 700 }}>
-                        {isProfileConfigured ? 'Done' : 'Setup'}
-                      </span>
-                    </div>
-
-                    {/* 2. Brand Logo */}
-                    <div
-                      onClick={() => { setShowProgressMenu(false); setActiveSubPage('profile'); }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '8px 10px',
-                        borderRadius: '10px',
-                        background: '#F8FAFC',
-                        cursor: 'pointer',
-                        border: '1px solid #F1F5F9'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isLogoConfigured ? '#DCFCE7' : '#FEE2E2', color: isLogoConfigured ? '#16A34A' : '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 900 }}>
-                          {isLogoConfigured ? '✓' : '!'}
-                        </span>
-                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A' }}>Brand Logo</span>
-                      </div>
-                      <span style={{ fontSize: '0.70rem', color: isLogoConfigured ? '#16A34A' : '#DC2626', fontWeight: 700 }}>
-                        {isLogoConfigured ? 'Done' : 'Upload'}
-                      </span>
-                    </div>
-
-                    {/* 3. Location & GPS */}
-                    <div
-                      onClick={() => { setShowProgressMenu(false); setActiveSubPage('location'); }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '8px 10px',
-                        borderRadius: '10px',
-                        background: '#F8FAFC',
-                        cursor: 'pointer',
-                        border: '1px solid #F1F5F9'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isGpsConfigured ? '#DCFCE7' : '#FEE2E2', color: isGpsConfigured ? '#16A34A' : '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 900 }}>
-                          {isGpsConfigured ? '✓' : '!'}
-                        </span>
-                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A' }}>Location & GPS</span>
-                      </div>
-                      <span style={{ fontSize: '0.70rem', color: isGpsConfigured ? '#16A34A' : '#DC2626', fontWeight: 700 }}>
-                        {isGpsConfigured ? 'Done' : 'Set GPS'}
-                      </span>
-                    </div>
-
-                    {/* 4. Order Alerts */}
-                    <div
-                      onClick={() => { setShowProgressMenu(false); testAlarmSound(); }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '8px 10px',
-                        borderRadius: '10px',
-                        background: '#F8FAFC',
-                        cursor: 'pointer',
-                        border: '1px solid #F1F5F9'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isAlertsConfigured ? '#DCFCE7' : '#FEE2E2', color: isAlertsConfigured ? '#16A34A' : '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 900 }}>
-                          {isAlertsConfigured ? '✓' : '!'}
-                        </span>
-                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A' }}>Order Alert Sound</span>
-                      </div>
-                      <span style={{ fontSize: '0.70rem', color: '#0284C7', fontWeight: 700 }}>
-                        Test 🔔
-                      </span>
-                    </div>
-                  </div>
+                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: isFullySetup ? '#16A34A' : '#D97706' }} />
+                    {isFullySetup ? 'All systems ready' : `${passedChecks}/${totalChecks} Setup Done`}
+                  </span>
                 </div>
-              )}
-            </div>
-          </div>
+                <p style={{ fontSize: '0.74rem', color: '#64748B', margin: '3px 0 0 0', fontWeight: 500 }}>
+                  Manage your business settings, catalog preferences, operations, security and account.
+                </p>
+              </div>
 
-          {saveSuccessMsg && (
-            <div style={{
-              background: '#DCFCE7',
-              color: '#15803D',
-              border: '1px solid #86EFAC',
-              padding: '10px 16px',
-              borderRadius: '12px',
-              fontSize: '0.82rem',
-              fontWeight: 800,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}>
-              <CheckCircle2 size={16} />
-              <span>{saveSuccessMsg}</span>
-            </div>
-          )}
-
-          {/* UNIFIED HORIZONTAL PILL TABS + QUICK SEARCH BAR */}
-          <div className="settings-nav-bar">
-            <div className="settings-pill-tabs">
-              {navTabs.map(tab => {
-                const isActive = settingsTab === tab.id && !settingsSearch.trim();
-                const IconComponent = tab.icon;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => { setSettingsSearch(''); setSettingsTab(tab.id); }}
-                    className={`settings-pill-tab-btn ${isActive ? 'active' : ''}`}
-                  >
-                    <IconComponent size={15} color={isActive ? '#FFFFFF' : '#64748B'} />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="settings-search-wrap">
-              <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-              <input
-                type="text"
-                value={settingsSearch}
-                onChange={(e) => setSettingsSearch(e.target.value)}
-                placeholder="Search settings (GST, PIN, GPS...)"
-                aria-label="Search settings"
-                style={{
-                  width: '100%',
-                  height: '36px',
-                  padding: settingsSearch ? '0 30px 0 34px' : '0 12px 0 34px',
-                  borderRadius: '12px',
-                  border: '1px solid #E2E8F0',
-                  background: '#FFFFFF',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  color: '#0F172A',
-                  outline: 'none',
-                  boxSizing: 'border-box'
-                }}
-              />
-              {settingsSearch && (
-                <button
-                  type="button"
-                  onClick={() => setSettingsSearch('')}
-                  aria-label="Clear settings search"
+              {/* Right Side: Interactive Setup Progress Indicator */}
+              <div ref={progressMenuRef} style={{ position: 'relative' }}>
+                <div
+                  onClick={() => setShowProgressMenu(prev => !prev)}
                   style={{
-                    position: 'absolute',
-                    right: '8px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    color: '#94A3B8',
-                    cursor: 'pointer',
-                    padding: '2px',
                     display: 'flex',
-                    alignItems: 'center'
+                    alignItems: 'center',
+                    gap: '12px',
+                    background: '#FAF8F5',
+                    padding: '8px 14px',
+                    borderRadius: '12px',
+                    border: '1px solid #EAE5DF',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    transition: 'all 0.2s ease',
+                    boxShadow: showProgressMenu ? '0 2px 8px rgba(0,0,0,0.06)' : 'none'
                   }}
                 >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {settingsSearch.trim() && (() => {
-            const q = settingsSearch.trim().toLowerCase();
-            const searchableItems = [
-              { title: 'Business Profile & Branding', desc: 'Name, phone, address, logo & banner', badge: isProfileConfigured ? 'Configured' : 'Needs Attention', action: () => setActiveSubPage('profile'), keys: 'business profile name logo phone address hours timing' },
-              { title: 'Location & GPS Geofence', desc: 'Coordinates & customer presence radius', badge: isGpsConfigured ? 'GPS Active' : 'Setup Required', action: () => setActiveSubPage('location'), keys: 'location gps map coordinates radius geofence' },
-              { title: 'Google Reviews Link', desc: 'Route diners to Google Business reviews', badge: settingsForm.google_review_url ? 'Connected' : 'Not Set', action: () => setActiveBpModal('google_review'), keys: 'google review link rating maps' },
-              { title: 'Dietary & Menu Preferences', desc: 'Veg/Non-veg markers, currency & badges', badge: 'Active', action: () => setActiveSubPage('menu-preferences'), keys: 'menu dietary veg nonveg currency badges categories' },
-              { title: 'Customer Bill GST & Tax', desc: 'POS GST rate, CGST/SGST & GSTIN', badge: isMenuTaxGstOn ? `${activeGstRateLabel}% GST Active` : 'GST Off', action: () => setActiveSubPage('menu-preferences'), keys: 'gst tax cgst sgst gstin bill invoice rate' },
-              { title: 'Order Siren & Notifications', desc: 'Incoming order alarm, volume & push alerts', badge: isAlertsConfigured ? 'Alerts On' : 'Muted', action: () => setActiveSubPage('orders-devices'), keys: 'order alert siren sound alarm notification push' },
-              { title: 'Thermal POS Printer', desc: '58mm/80mm thermal receipt & KOT printer', badge: isPrinterConfigured ? 'Configured' : 'Default / Setup', action: () => (setShowPrinterModal ? setShowPrinterModal(true) : setActiveSubPage('orders-devices')), keys: 'printer thermal pos kot receipt bluetooth usb' },
-              { title: 'Admin Password & Username', desc: 'Update login credentials & security', badge: 'Secure', action: () => { setActiveSubPage('security'); setSecurityModal('password'); }, keys: 'password username login admin credentials security' },
-              { title: 'KDS 4-Digit Kitchen PIN', desc: 'Lock kitchen display console with PIN', badge: isKdsPinConfigured ? 'PIN Protected' : 'Not Set', action: () => { setActiveSubPage('security'); setSecurityModal('kds_pin'); }, keys: 'kds kitchen pin 4 digit lock' },
-              { title: 'Billing & Subscription', desc: 'TouchQR plan, invoices & payment history', badge: formattedPlanBadge, action: () => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription')), keys: 'billing subscription plan upgrade invoice receipt' }
-            ].filter(item => item.title.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q) || item.keys.includes(q));
-
-            return (
-              <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #EAE5DF', padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569' }}>
-                  {searchableItems.length > 0 ? `Matching settings (${searchableItems.length})` : `No settings found for "${settingsSearch.trim()}"`}
+                  <div style={{ position: 'relative', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <svg width="32" height="32" viewBox="0 0 36 36">
+                      <path
+                        d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                        fill="none"
+                        stroke="#E2E8F0"
+                        strokeWidth="3.5"
+                      />
+                      <path
+                        d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                        fill="none"
+                        stroke="#16A34A"
+                        strokeWidth="3.5"
+                        strokeDasharray={`${(passedChecks / totalChecks) * 100}, 100`}
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <Check size={14} color="#16A34A" style={{ position: 'absolute' }} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 600 }}>Setup Progress</div>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <span>{passedChecks} / {totalChecks} Complete</span>
+                      <ChevronDown size={14} color="#64748B" style={{ transform: showProgressMenu ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
+                    </div>
+                  </div>
                 </div>
-                {searchableItems.length > 0 && (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, 100%), 1fr))', gap: '10px' }}>
-                    {searchableItems.map(item => (
+
+                {/* Floating Interactive Checklist Menu */}
+                {showProgressMenu && (
+                  <div
+                    className="setup-progress-popover"
+                    style={{
+                      position: 'absolute',
+                      top: 'calc(100% + 8px)',
+                      right: 0,
+                      width: '290px',
+                      maxWidth: 'calc(100vw - 32px)',
+                      boxSizing: 'border-box',
+                      background: '#FFFFFF',
+                      borderRadius: '16px',
+                      border: '1px solid #EAE5DF',
+                      boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)',
+                      padding: '16px',
+                      zIndex: 100
+                    }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                      <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A' }}>Setup Checklist</span>
+                      <span style={{
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        color: isFullySetup ? '#15803D' : '#D97706',
+                        background: isFullySetup ? '#DCFCE7' : '#FEF3C7',
+                        padding: '2px 8px',
+                        borderRadius: '10px'
+                      }}>
+                        {isFullySetup ? 'All Ready 🎉' : `${passedChecks}/${totalChecks} Done`}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {/* 1. Business Profile */}
                       <div
-                        key={item.title}
-                        className="settings-card-secondary"
-                        onClick={() => { setSettingsSearch(''); item.action(); }}
+                        onClick={() => { setShowProgressMenu(false); setActiveSubPage('profile'); }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '8px 10px',
+                          borderRadius: '10px',
+                          background: '#F8FAFC',
+                          cursor: 'pointer',
+                          border: '1px solid #F1F5F9'
+                        }}
                       >
-                        <div>
-                          <strong style={{ fontSize: '0.86rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '2px' }}>{item.title}</strong>
-                          <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block' }}>{item.desc}</span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
-                          <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #BBF7D0' }}>
-                            {item.badge}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isProfileConfigured ? '#DCFCE7' : '#FEE2E2', color: isProfileConfigured ? '#16A34A' : '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 900 }}>
+                            {isProfileConfigured ? '✓' : '!'}
                           </span>
-                          <ChevronRight size={15} color="#94A3B8" />
+                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A' }}>Business Profile</span>
                         </div>
+                        <span style={{ fontSize: '0.70rem', color: isProfileConfigured ? '#16A34A' : '#DC2626', fontWeight: 700 }}>
+                          {isProfileConfigured ? 'Done' : 'Setup'}
+                        </span>
                       </div>
-                    ))}
+
+                      {/* 2. Brand Logo */}
+                      <div
+                        onClick={() => { setShowProgressMenu(false); setActiveSubPage('profile'); }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '8px 10px',
+                          borderRadius: '10px',
+                          background: '#F8FAFC',
+                          cursor: 'pointer',
+                          border: '1px solid #F1F5F9'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isLogoConfigured ? '#DCFCE7' : '#FEE2E2', color: isLogoConfigured ? '#16A34A' : '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 900 }}>
+                            {isLogoConfigured ? '✓' : '!'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A' }}>Brand Logo</span>
+                        </div>
+                        <span style={{ fontSize: '0.70rem', color: isLogoConfigured ? '#16A34A' : '#DC2626', fontWeight: 700 }}>
+                          {isLogoConfigured ? 'Done' : 'Upload'}
+                        </span>
+                      </div>
+
+                      {/* 3. Location & GPS */}
+                      <div
+                        onClick={() => { setShowProgressMenu(false); setActiveSubPage('location'); }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '8px 10px',
+                          borderRadius: '10px',
+                          background: '#F8FAFC',
+                          cursor: 'pointer',
+                          border: '1px solid #F1F5F9'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isGpsConfigured ? '#DCFCE7' : '#FEE2E2', color: isGpsConfigured ? '#16A34A' : '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 900 }}>
+                            {isGpsConfigured ? '✓' : '!'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A' }}>Location & GPS</span>
+                        </div>
+                        <span style={{ fontSize: '0.70rem', color: isGpsConfigured ? '#16A34A' : '#DC2626', fontWeight: 700 }}>
+                          {isGpsConfigured ? 'Done' : 'Set GPS'}
+                        </span>
+                      </div>
+
+                      {/* 4. Order Alerts */}
+                      <div
+                        onClick={() => { setShowProgressMenu(false); testAlarmSound(); }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '8px 10px',
+                          borderRadius: '10px',
+                          background: '#F8FAFC',
+                          cursor: 'pointer',
+                          border: '1px solid #F1F5F9'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isAlertsConfigured ? '#DCFCE7' : '#FEE2E2', color: isAlertsConfigured ? '#16A34A' : '#DC2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', fontWeight: 900 }}>
+                            {isAlertsConfigured ? '✓' : '!'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A' }}>Order Alert Sound</span>
+                        </div>
+                        <span style={{ fontSize: '0.70rem', color: '#0284C7', fontWeight: 700 }}>
+                          Test 🔔
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
-            );
-          })()}
+            </div>
 
-          {/* ========================================================
+            {saveSuccessMsg && (
+              <div style={{
+                background: '#DCFCE7',
+                color: '#15803D',
+                border: '1px solid #86EFAC',
+                padding: '10px 16px',
+                borderRadius: '12px',
+                fontSize: '0.82rem',
+                fontWeight: 800,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}>
+                <CheckCircle2 size={16} />
+                <span>{saveSuccessMsg}</span>
+              </div>
+            )}
+
+            {/* UNIFIED HORIZONTAL PILL TABS + QUICK SEARCH BAR */}
+            <div className="settings-nav-bar">
+              <div className="settings-pill-tabs">
+                {navTabs.map(tab => {
+                  const isActive = settingsTab === tab.id && !settingsSearch.trim();
+                  const IconComponent = tab.icon;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => { setSettingsSearch(''); setSettingsTab(tab.id); }}
+                      className={`settings-pill-tab-btn ${isActive ? 'active' : ''}`}
+                    >
+                      <IconComponent size={15} color={isActive ? '#FFFFFF' : '#64748B'} />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="settings-search-wrap">
+                <Search size={14} color="#94A3B8" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                <input
+                  type="text"
+                  value={settingsSearch}
+                  onChange={(e) => setSettingsSearch(e.target.value)}
+                  placeholder="Search settings (GST, PIN, GPS...)"
+                  aria-label="Search settings"
+                  style={{
+                    width: '100%',
+                    height: '36px',
+                    padding: settingsSearch ? '0 30px 0 34px' : '0 12px 0 34px',
+                    borderRadius: '12px',
+                    border: '1px solid #E2E8F0',
+                    background: '#FFFFFF',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    color: '#0F172A',
+                    outline: 'none',
+                    boxSizing: 'border-box'
+                  }}
+                />
+                {settingsSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setSettingsSearch('')}
+                    aria-label="Clear settings search"
+                    style={{
+                      position: 'absolute',
+                      right: '8px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      color: '#94A3B8',
+                      cursor: 'pointer',
+                      padding: '2px',
+                      display: 'flex',
+                      alignItems: 'center'
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {settingsSearch.trim() && (() => {
+              const q = settingsSearch.trim().toLowerCase();
+              const searchableItems = [
+                { title: 'Business Profile & Branding', desc: 'Name, phone, address, logo & banner', badge: isProfileConfigured ? 'Configured' : 'Needs Attention', action: () => setActiveSubPage('profile'), keys: 'business profile name logo phone address hours timing' },
+                { title: 'Location & GPS Geofence', desc: 'Coordinates & customer presence radius', badge: isGpsConfigured ? 'GPS Active' : 'Setup Required', action: () => setActiveSubPage('location'), keys: 'location gps map coordinates radius geofence' },
+                { title: 'Google Reviews Link', desc: 'Route diners to Google Business reviews', badge: settingsForm.google_review_url ? 'Connected' : 'Not Set', action: () => setActiveBpModal('google_review'), keys: 'google review link rating maps' },
+                { title: 'Dietary & Menu Preferences', desc: 'Veg/Non-veg markers, currency & badges', badge: 'Active', action: () => setActiveSubPage('menu-preferences'), keys: 'menu dietary veg nonveg currency badges categories' },
+                { title: 'Customer Bill GST & Tax', desc: 'POS GST rate, CGST/SGST & GSTIN', badge: isMenuTaxGstOn ? `${activeGstRateLabel}% GST Active` : 'GST Off', action: () => setActiveSubPage('menu-preferences'), keys: 'gst tax cgst sgst gstin bill invoice rate' },
+                { title: 'Order Siren & Notifications', desc: 'Incoming order alarm, volume & push alerts', badge: isAlertsConfigured ? 'Alerts On' : 'Muted', action: () => setActiveSubPage('orders-devices'), keys: 'order alert siren sound alarm notification push' },
+                { title: 'Thermal POS Printer', desc: '58mm/80mm thermal receipt & KOT printer', badge: isPrinterConfigured ? 'Configured' : 'Default / Setup', action: () => (setShowPrinterModal ? setShowPrinterModal(true) : setActiveSubPage('orders-devices')), keys: 'printer thermal pos kot receipt bluetooth usb' },
+                { title: 'Admin Password & Username', desc: 'Update login credentials & security', badge: 'Secure', action: () => { setActiveSubPage('security'); setSecurityModal('password'); }, keys: 'password username login admin credentials security' },
+                { title: 'KDS 4-Digit Kitchen PIN', desc: 'Lock kitchen display console with PIN', badge: isKdsPinConfigured ? 'PIN Protected' : 'Not Set', action: () => { setActiveSubPage('security'); setSecurityModal('kds_pin'); }, keys: 'kds kitchen pin 4 digit lock' },
+                { title: 'Billing & Subscription', desc: 'TouchQR plan, invoices & payment history', badge: formattedPlanBadge, action: () => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription')), keys: 'billing subscription plan upgrade invoice receipt' }
+              ].filter(item => item.title.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q) || item.keys.includes(q));
+
+              return (
+                <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #EAE5DF', padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569' }}>
+                    {searchableItems.length > 0 ? `Matching settings (${searchableItems.length})` : `No settings found for "${settingsSearch.trim()}"`}
+                  </div>
+                  {searchableItems.length > 0 && (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(240px, 100%), 1fr))', gap: '10px' }}>
+                      {searchableItems.map(item => (
+                        <div
+                          key={item.title}
+                          className="settings-card-secondary"
+                          onClick={() => { setSettingsSearch(''); item.action(); }}
+                        >
+                          <div>
+                            <strong style={{ fontSize: '0.86rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '2px' }}>{item.title}</strong>
+                            <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block' }}>{item.desc}</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
+                            <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #BBF7D0' }}>
+                              {item.badge}
+                            </span>
+                            <ChevronRight size={15} color="#94A3B8" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* ========================================================
           2. MAIN BODY: FULL-WIDTH CONTENT
          ======================================================== */}
-          <div className="settings-body-layout">
-            {/* RIGHT MAIN CONTENT CONTAINER */}
-            <div key={settingsTab} className="settings-main-content settings-tab-panel">
-              {/* ========================================================
+            <div className="settings-body-layout">
+              {/* RIGHT MAIN CONTENT CONTAINER */}
+              <div key={settingsTab} className="settings-main-content settings-tab-panel">
+                {/* ========================================================
               TAB VIEW 1: GENERAL (DASHBOARD OVERVIEW)
              ======================================================== */}
-              {settingsTab === 'general' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                  {/* SECTION 1: QUICK ACTIONS */}
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                      <strong style={{ fontSize: '0.88rem', color: '#0F172A', fontWeight: 800 }}>Quick Actions</strong>
-                    </div>
-
-                    {/* DESKTOP: 3 Cards Row */}
-                    <div className="quick-actions-desktop">
-                      <div className="quick-action-card-desktop" onClick={testAlarmSound}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                          <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                            <Bell size={18} />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Test Order Siren</strong>
-                            <span style={{ fontSize: '0.70rem', color: '#64748B', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Sound alarm & volume test</span>
-                          </div>
-                        </div>
-                        <ChevronRight size={16} color="#94A3B8" />
-                      </div>
-
-                      <div className="quick-action-card-desktop" onClick={handlePrintSampleThermalBill}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                          <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                            <Printer size={18} />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Print Test Bill</strong>
-                            <span style={{ fontSize: '0.70rem', color: '#64748B', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Verify thermal POS receipt output</span>
-                          </div>
-                        </div>
-                        <ChevronRight size={16} color="#94A3B8" />
-                      </div>
-
-                      <div className="quick-action-card-desktop" onClick={handlePrintSampleThermalKot}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                          <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                            <FileText size={18} />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Print Test KOT</strong>
-                            <span style={{ fontSize: '0.70rem', color: '#64748B', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Verify kitchen order ticket</span>
-                          </div>
-                        </div>
-                        <ChevronRight size={16} color="#94A3B8" />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* SECTION 2: BUSINESS HEALTH BANNER (Shown only when setup is incomplete to reduce clutter) */}
-                  {!isFullySetup && (
-                  <div className="restaurant-health-banner">
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <ShieldCheck size={17} color="#16A34A" />
-                          <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>Business Health</strong>
-                        </div>
-                        <p style={{ fontSize: '0.74rem', color: '#64748B', margin: '2px 0 0 0' }}>
-                          {isFullySetup ? 'All core settings are configured and ready.' : `${passedChecks} of ${totalChecks} core setup steps completed — finish remaining items below.`}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Desktop 4-col */}
-                    <div className="health-items-desktop">
-                      <div className="health-item-card">
-                        <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: isProfileConfigured ? '#DCFCE7' : '#F1F5F9', color: isProfileConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 900 }}>✓</span>
-                        <div>
-                          <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0F172A' }}>Business Profile</div>
-                          <div style={{ fontSize: '0.68rem', color: isProfileConfigured ? '#15803D' : '#64748B', fontWeight: 600 }}>{isProfileConfigured ? 'Configured' : 'Needs attention'}</div>
-                        </div>
-                      </div>
-
-                      <div className="health-item-card">
-                        <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: isLogoConfigured ? '#DCFCE7' : '#F1F5F9', color: isLogoConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 900 }}>✓</span>
-                        <div>
-                          <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0F172A' }}>Brand Logo</div>
-                          <div style={{ fontSize: '0.68rem', color: isLogoConfigured ? '#15803D' : '#64748B', fontWeight: 600 }}>{isLogoConfigured ? 'Configured' : 'Pending'}</div>
-                        </div>
-                      </div>
-
-                      <div className="health-item-card">
-                        <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: isGpsConfigured ? '#DCFCE7' : '#F1F5F9', color: isGpsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 900 }}>✓</span>
-                        <div>
-                          <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0F172A' }}>Location & GPS</div>
-                          <div style={{ fontSize: '0.68rem', color: isGpsConfigured ? '#15803D' : '#64748B', fontWeight: 600 }}>{isGpsConfigured ? 'Configured' : 'Pending'}</div>
-                        </div>
-                      </div>
-
-                      <div className="health-item-card">
-                        <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: isAlertsConfigured ? '#DCFCE7' : '#F1F5F9', color: isAlertsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 900 }}>✓</span>
-                        <div>
-                          <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0F172A' }}>Order Alerts</div>
-                          <div style={{ fontSize: '0.68rem', color: isAlertsConfigured ? '#15803D' : '#64748B', fontWeight: 600 }}>{isAlertsConfigured ? 'Alerts On' : 'Muted'}</div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Mobile compact checklist */}
-                    <div className="health-items-mobile">
-                      <div className="health-item-row-mobile">
-                        <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isProfileConfigured ? '#DCFCE7' : '#F1F5F9', color: isProfileConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.70rem', fontWeight: 900 }}>✓</span>
-                        <span>Business Profile</span>
-                      </div>
-                      <div className="health-item-row-mobile">
-                        <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isGpsConfigured ? '#DCFCE7' : '#F1F5F9', color: isGpsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.70rem', fontWeight: 900 }}>✓</span>
-                        <span>Location & GPS</span>
-                      </div>
-                      <div className="health-item-row-mobile">
-                        <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isAlertsConfigured ? '#DCFCE7' : '#F1F5F9', color: isAlertsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.70rem', fontWeight: 900 }}>✓</span>
-                        <span>Order Alerts</span>
-                      </div>
-                    </div>
-                  </div>
-                  )}
-
-                  {/* SECTION 3: FREQUENTLY USED */}
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                      <div>
-                        <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Frequently Used</strong>
-                        <span style={{ fontSize: '0.74rem', color: '#64748B' }}>Quick access to the most important settings.</span>
-                      </div>
-                    </div>
-
-                    {/* Desktop 4-col Cards */}
-                    <div className="frequently-used-grid">
-                      <div className="settings-card-primary" onClick={() => setActiveSubPage('profile')}>
-                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <Store size={20} />
-                        </div>
-                        <div>
-                          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Business Profile</strong>
-                          <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
-                            Business name, logo, contact details and address
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isProfileConfigured ? '#DCFCE7' : '#FEF3C7', color: isProfileConfigured ? '#15803D' : '#D97706', border: isProfileConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
-                            {isProfileConfigured ? 'Configured' : 'Needs Attention'}
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-
-                      <div className="settings-card-primary" onClick={() => setActiveSubPage('menu-preferences')}>
-                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <Utensils size={20} />
-                        </div>
-                        <div>
-                          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Menu & Tax</strong>
-                          <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
-                            Currency, customer bill GST, categories and badges
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isMenuTaxGstOn ? '#DCFCE7' : '#F1F5F9', color: isMenuTaxGstOn ? '#15803D' : '#475569', border: isMenuTaxGstOn ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
-                            {isMenuTaxGstOn ? `${activeGstRateLabel}% GST On` : 'GST Off'}
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-
-                      <div className="settings-card-primary" onClick={() => setActiveSubPage('orders-devices')}>
-                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <Bell size={20} />
-                        </div>
-                        <div>
-                          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Orders & Devices</strong>
-                          <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
-                            Order alerts, devices, printers and notifications
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isAlertsConfigured ? '#E0F2FE' : '#FEF3C7', color: isAlertsConfigured ? '#0284C7' : '#D97706', border: isAlertsConfigured ? '1px solid #BAE6FD' : '1px solid #FDE68A' }}>
-                            {isAlertsConfigured ? 'Alerts On' : 'Muted'}
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-
-                      <div className="settings-card-primary" onClick={() => setActiveSubPage('location')}>
-                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <MapPin size={20} />
-                        </div>
-                        <div>
-                          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Location & GPS</strong>
-                          <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
-                            GPS coordinates, geofence radius and presence verification
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
-                            {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-
-                      <div className="settings-card-primary" onClick={() => setActiveSubPage('security')}>
-                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <ShieldCheck size={20} />
-                        </div>
-                        <div>
-                          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Security & Credentials</strong>
-                          <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
-                            Owner password, staff PINs and access control
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #A7F3D0' }}>
-                            Protected
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-
-                      <div className="settings-card-primary" onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}>
-                        <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <CreditCard size={20} />
-                        </div>
-                        <div>
-                          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Billing & Subscription</strong>
-                          <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
-                            Current plan, invoices, usage and upgrades
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                            {formattedPlanBadge}
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Mobile Compact List Rows */}
-                    <div className="frequently-used-list-mobile">
-                      <div className="mobile-list-item-row" onClick={() => setActiveSubPage('profile')}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Store size={18} />
-                          </div>
-                          <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Business Profile</strong>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isProfileConfigured ? '#DCFCE7' : '#FEF3C7', color: isProfileConfigured ? '#15803D' : '#D97706', border: isProfileConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
-                            {isProfileConfigured ? 'Configured' : 'Needs Attention'}
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-
-                      <div className="mobile-list-item-row" onClick={() => setActiveSubPage('menu-preferences')}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Utensils size={18} />
-                          </div>
-                          <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Menu & Tax</strong>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isMenuTaxGstOn ? '#DCFCE7' : '#F1F5F9', color: isMenuTaxGstOn ? '#15803D' : '#475569', border: isMenuTaxGstOn ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
-                            {isMenuTaxGstOn ? `${activeGstRateLabel}% GST On` : 'GST Off'}
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-
-                      <div className="mobile-list-item-row" onClick={() => setActiveSubPage('orders-devices')}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Bell size={18} />
-                          </div>
-                          <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Orders & Devices</strong>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isAlertsConfigured ? '#E0F2FE' : '#FEF3C7', color: isAlertsConfigured ? '#0284C7' : '#D97706', border: isAlertsConfigured ? '1px solid #BAE6FD' : '1px solid #FDE68A' }}>
-                            {isAlertsConfigured ? 'Alerts On' : 'Muted'}
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-
-                      <div className="mobile-list-item-row" onClick={() => setActiveSubPage('location')}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <MapPin size={18} />
-                          </div>
-                          <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Location & GPS</strong>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
-                            {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-
-                      <div className="mobile-list-item-row" onClick={() => setActiveSubPage('security')}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <ShieldCheck size={18} />
-                          </div>
-                          <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Security & Credentials</strong>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #A7F3D0' }}>
-                            Protected
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-
-                      <div className="mobile-list-item-row" onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <CreditCard size={18} />
-                          </div>
-                          <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Billing & Subscription</strong>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                            {formattedPlanBadge}
-                          </span>
-                          <ChevronRight size={16} color="#94A3B8" />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-          {/* ========================================================
-              TAB VIEW 2: RESTAURANT
-             ======================================================== */}
-          {settingsTab === 'restaurant' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
-                  🏪 {terms.businessNoun || 'Business'} Settings
-                </h3>
-                <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
-                  Manage your business profile, branding logo, physical address and customer location geofence.
-                </span>
-              </div>
-
-              <div className="tab-content-grid-3col">
-                {/* Card 1: Business Profile & Branding */}
-                <div className="settings-card-primary" onClick={() => setActiveSubPage('profile')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Store size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Business Profile & Branding</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Business name, phone, address, brand logo icon and high-resolution header banner.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isProfileConfigured ? '#DCFCE7' : '#FEF3C7', color: isProfileConfigured ? '#15803D' : '#D97706', border: isProfileConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
-                      {isProfileConfigured ? 'Configured' : 'Needs Attention'}
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Edit Profile & Logo →</span>
-                  </div>
-                </div>
-
-                {/* Card 2: Location & GPS Geofence */}
-                <div className="settings-card-primary" onClick={() => setActiveSubPage('location')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <MapPin size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Location & GPS Geofence</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Set physical GPS coordinates and customer presence verification radius.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
-                      {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Configure GPS →</span>
-                  </div>
-                </div>
-
-                {/* Card 3: Google Reviews Link */}
-                <div className="settings-card-primary" onClick={() => setActiveBpModal('google_review')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: settingsForm.google_review_url ? '#ECFDF5' : '#FEF3C7', color: settingsForm.google_review_url ? '#059669' : '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Globe size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Google Reviews Link</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      {settingsForm.google_review_url ? 'Diners are routed to your public Google Business review page.' : 'Connect your Google review link so diners can rate your restaurant.'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: settingsForm.google_review_url ? '#ECFDF5' : '#F1F5F9', color: settingsForm.google_review_url ? '#059669' : '#64748B', border: settingsForm.google_review_url ? '1px solid #A7F3D0' : '1px solid #CBD5E1' }}>
-                      {settingsForm.google_review_url ? 'Connected' : 'Not Set'}
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 700 }}>Manage Link →</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ========================================================
-              TAB VIEW 3: OPERATIONS
-             ======================================================== */}
-          {settingsTab === 'operations' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
-                  ⚙️ Operations & Devices
-                </h3>
-                <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
-                  Manage incoming order siren sounds, notifications, thermal receipt printers, and QR standees.
-                </span>
-              </div>
-
-              <div className="tab-content-grid-3col">
-                {/* Card 1: Orders & Devices */}
-                <div className="settings-card-primary" onClick={() => setActiveSubPage('orders-devices')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Bell size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Order Siren & Notifications</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Swiggy/Zomato style order alarm, volume adjustment, browser and push alerts.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isAlertsConfigured ? '#E0F2FE' : '#FEF3C7', color: isAlertsConfigured ? '#0284C7' : '#D97706', border: isAlertsConfigured ? '1px solid #BAE6FD' : '1px solid #FDE68A' }}>
-                      {isAlertsConfigured ? 'Alerts Enabled' : 'Alerts Muted'}
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#0284C7', fontWeight: 700 }}>Device Settings →</span>
-                  </div>
-                </div>
-
-                {/* Card 2: QR Standees & Space Stickers */}
-                <div className="settings-card-primary" onClick={() => onNavigate && onNavigate('qr-generator')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Printer size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>QR Standees & Space Stickers</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Generate and print high-resolution QR standees, tent cards, and stickers.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#FEF3C7', color: '#D97706', border: '1px solid #FDE68A' }}>
-                      Ready to Print
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#D97706', fontWeight: 700 }}>Open Generator →</span>
-                  </div>
-                </div>
-
-                {/* Card 3: Thermal Receipt Printer */}
-                <div className="settings-card-primary" onClick={() => setShowPrinterModal ? setShowPrinterModal(true) : setActiveSubPage('orders-devices')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Printer size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Thermal POS Printer</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Configure 58mm/80mm thermal receipt printer, Bluetooth & USB direct printing.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isPrinterConfigured ? '#DCFCE7' : '#F1F5F9', color: isPrinterConfigured ? '#16A34A' : '#475569', border: isPrinterConfigured ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
-                      {isPrinterConfigured ? 'Configured' : 'Default / Setup'}
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Open Printer Setup →</span>
-                  </div>
-                </div>
-
-                {/* Card 4: Customer Payments & PhonePe UPI */}
-                <div className="settings-card-primary" onClick={() => { setActiveSubPage('orders-devices'); setTimeout(() => document.getElementById('ops-payments-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <CreditCard size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Customer Payments & UPI</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Dynamic UPI QR on bills, PhonePe merchant gateway & prepaid/pay-after mode.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? '#ECFDF5' : '#F1F5F9'), color: ppConfigured ? '#16A34A' : (devicePrintUpiQr ? '#064E3B' : '#475569'), border: `1px solid ${ppConfigured || devicePrintUpiQr ? '#BBF7D0' : '#CBD5E1'}` }}>
-                      {ppConfigured ? 'PhonePe Connected' : (devicePrintUpiQr ? 'UPI QR Active' : 'Pay at Counter')}
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Configure Payments →</span>
-                  </div>
-                </div>
-
-                {/* Cinema Card if active */}
-                {isCinema && (
-                  <div className="settings-card-primary" onClick={() => setOpenDrawer('cinema')} style={{ borderColor: '#0284C7', background: '#F0F9FF' }}>
-                    <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.3rem' }}>
-                      🎬
-                    </div>
+                {settingsTab === 'general' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                    {/* SECTION 1: QUICK ACTIONS */}
                     <div>
-                      <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Cinema Screens & Seats</strong>
-                      <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                        Auditorium screens, rows and seats for seat-based QR ordering.
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                      <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#E0F2FE', color: '#0284C7', border: '1px solid #BAE6FD' }}>
-                        {cinemaScreens.length} {cinemaScreens.length === 1 ? 'Screen' : 'Screens'}
-                      </span>
-                      <span style={{ fontSize: '0.78rem', color: '#0284C7', fontWeight: 700 }}>Manage Screens →</span>
-                    </div>
-                  </div>
-                )}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+                        <strong style={{ fontSize: '0.88rem', color: '#0F172A', fontWeight: 800 }}>Quick Actions</strong>
+                      </div>
 
-                {/* Hotel Guest Rooms Card if active */}
-                {isHotel && (
-                  <div className="settings-card-primary" onClick={() => setActiveSubPage('profile')} style={{ borderColor: '#10B981', background: '#F0FDF4' }}>
-                    <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.3rem' }}>
-                      🏨
-                    </div>
-                    <div>
-                      <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Hotel Guest Rooms</strong>
-                      <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                        Configure total guest rooms for in-room QR dining, service calls, and room status.
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                      <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                        {Number(settingsForm?.total_rooms ?? restaurantInfo?.total_rooms ?? 0)} Rooms Active
-                      </span>
-                      <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Configure Rooms →</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* ========================================================
-              TAB VIEW 4: MENU & BILLING
-             ======================================================== */}
-          {settingsTab === 'menu-billing' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
-                  🍽️ Menu & Customer Tax Settings
-                </h3>
-                <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
-                  Configure dish badges, customer bill GST calculation, currency symbol, and billing shortcut.
-                </span>
-              </div>
-
-              <div className="tab-content-grid-3col">
-                {/* Card 1: Dietary & Menu Preferences */}
-                <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-basics-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Utensils size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Dietary & Menu Preferences</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Vegetarian/Non-veg markers, spice indicators, cuisine classifications, and customer badges (Must-Try, Chef Special).
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      Active
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Menu Settings →</span>
-                  </div>
-                </div>
-
-                {/* Card 2: GST & Tax Calculation */}
-                <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-gst-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <FileText size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Customer Bill GST & Tax</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Automatic GST tax calculation on customer checkout bills, CGST/SGST breakdown, and GSTIN registration display.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isMenuTaxGstOn ? '#DCFCE7' : '#F1F5F9', color: isMenuTaxGstOn ? '#15803D' : '#475569', border: isMenuTaxGstOn ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
-                      {isMenuTaxGstOn ? `${activeGstRateLabel}% GST Active` : 'GST Off'}
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Configure Tax →</span>
-                  </div>
-                </div>
-
-                {/* Card 3: Currency & Display Theme */}
-                <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-theme-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Palette size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Currency & Menu Theme</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Set menu currency symbol, customer storefront theme, and service mode defaults.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
-                      {settingsForm?.currency_symbol || restaurantInfo?.currency_symbol || '₹'} Active
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Customize →</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ========================================================
-              TAB VIEW 5: SECURITY
-             ======================================================== */}
-          {settingsTab === 'security' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div>
-                <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
-                  🔒 Security & Credentials
-                </h3>
-                <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
-                  Update admin username, change password, manage kitchen KDS PIN, and account protection.
-                </span>
-              </div>
-
-              <div className="tab-content-grid-3col">
-                {/* Card 1: Security & Credentials */}
-                <div className="settings-card-primary" onClick={() => { setActiveSubPage('security'); setSecurityModal('password'); }}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEE2E2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Lock size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Admin Credentials</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Update admin login username and password with encrypted hash protection.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#FEE2E2', color: '#DC2626', border: '1px solid #FECACA' }}>
-                      Secure
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#DC2626', fontWeight: 700 }}>Change Password →</span>
-                  </div>
-                </div>
-
-                {/* Card 2: KDS Kitchen PIN */}
-                <div className="settings-card-primary" onClick={() => { setActiveSubPage('security'); setSecurityModal('kds_pin'); }}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <ShieldCheck size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>KDS 4-Digit Kitchen PIN</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      Lock kitchen display console so only authorized kitchen staff can mark items ready.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isKdsPinConfigured ? '#DCFCE7' : '#FEF3C7', color: isKdsPinConfigured ? '#15803D' : '#D97706', border: isKdsPinConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
-                      {isKdsPinConfigured ? 'PIN Protected' : 'Not Set'}
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#D97706', fontWeight: 700 }}>{isKdsPinConfigured ? 'Update PIN →' : 'Set PIN →'}</span>
-                  </div>
-                </div>
-
-                {/* Card 3: Account Protection */}
-                <div className="settings-card-primary" onClick={() => setActiveSubPage('security')}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <ShieldCheck size={22} />
-                  </div>
-                  <div>
-                    <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Session & Data Protection</strong>
-                    <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
-                      JWT token encrypted session, automated auto-timeout, and security audit log.
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                    <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                      Active
-                    </span>
-                    <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>View Security →</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-        </>
-      )
-}
-      </div>
-
-{/* Drawer 1: Business Profile (Mobile-First Polish) */ }
-<AdminDrawer
-  isOpen={openDrawer === 'profile'}
-  onClose={() => setOpenDrawer(null)}
-  title="Business Profile"
-  subtitle="Business identity & contact details"
-  footer={(
-    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'center' }}>
-      <button
-        onClick={handleFormSave}
-        disabled={savingForm}
-        style={{
-          width: '100%',
-          height: '50px',
-          borderRadius: '14px',
-          border: 'none',
-          background: '#064E3B',
-          color: '#FFFFFF',
-          fontWeight: 800,
-          fontSize: '0.94rem',
-          cursor: savingForm ? 'wait' : 'pointer',
-          opacity: savingForm ? 0.75 : 1,
-          boxShadow: '0 4px 14px rgba(6, 78, 59, 0.3)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '8px',
-          transition: 'all 0.15s ease'
-        }}
-      >
-        <Check size={18} />
-        <span>{savingForm ? 'Saving Changes...' : 'Save Changes'}</span>
-      </button>
-      <span style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 600 }}>
-        All changes are saved securely
-      </span>
-    </div>
-  )}
->
-  <form onSubmit={handleFormSave} style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontSize: '0.84rem' }}>
-    {saveSuccessMsg && (
-      <div style={{
-        background: saveSuccessMsg.startsWith('⚠️') ? '#FEF2F2' : '#DCFCE7',
-        color: saveSuccessMsg.startsWith('⚠️') ? '#B91C1C' : '#15803D',
-        border: saveSuccessMsg.startsWith('⚠️') ? '1px solid #FECACA' : '1px solid #86EFAC',
-        padding: '10px 14px',
-        borderRadius: '10px',
-        fontSize: '0.78rem',
-        fontWeight: 800
-      }}>
-        {saveSuccessMsg}
-      </div>
-    )}
-
-    {/* 1. BUSINESS IDENTITY */}
-    <div style={{
-      background: '#FFFFFF',
-      borderRadius: '16px',
-      border: '1px solid #EAE5DF',
-      padding: '16px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '14px',
-      boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span style={{ fontSize: '1rem' }}>🏪</span>
-        <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>1. Business Identity</strong>
-      </div>
-
-      <div>
-        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '6px' }}>
-          Business Logo
-        </label>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          {settingsForm.logo || restaurantInfo?.logo ? (
-            <img src={settingsForm.logo || restaurantInfo?.logo} alt="Logo" style={{ width: '80px', height: '80px', borderRadius: '14px', objectFit: 'cover', border: '1px solid #CBD5E1', flexShrink: 0, background: '#FFFFFF' }} />
-          ) : (
-            <div style={{ width: '80px', height: '80px', borderRadius: '14px', background: 'linear-gradient(135deg, #7C1D1D 0%, #450A0A 100%)', color: '#F59E0B', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: '1.8rem', border: '2px solid #F59E0B', flexShrink: 0, boxShadow: '0 4px 10px rgba(124, 29, 29, 0.2)' }}>
-              {(settingsForm.name || restaurantInfo?.name || terms.businessNoun || 'Business').charAt(0).toUpperCase()}
-            </div>
-          )}
-          <label style={{
-            flex: 1,
-            border: '1.5px dashed #CBD5E1',
-            borderRadius: '14px',
-            padding: '14px',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            textAlign: 'center',
-            background: '#FAF8F5',
-            cursor: 'pointer',
-            gap: '4px',
-            transition: 'all 0.15s ease'
-          }}>
-            <Upload size={18} color="#64748B" />
-            <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800 }}>Upload Logo</strong>
-            <span style={{ fontSize: '0.66rem', color: '#64748B' }}>PNG, JPG up to 2MB</span>
-            <span style={{ fontSize: '0.62rem', color: '#94A3B8' }}>512x512px</span>
-            <input type="file" accept="image/*" onChange={handleLogoUpload} disabled={uploadingLogo} style={{ display: 'none' }} />
-          </label>
-        </div>
-      </div>
-
-      <div>
-        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
-          Business Name <span style={{ color: '#EF4444' }}>*</span>
-        </label>
-        <input
-          type="text"
-          required
-          placeholder="e.g. Grand Bistro & Cafe"
-          value={settingsForm.name || ''}
-          onChange={(e) => setSettingsForm({ ...settingsForm, name: e.target.value })}
-          style={{
-            width: '100%',
-            height: '46px',
-            padding: '0 14px',
-            borderRadius: '10px',
-            border: '1px solid #E2E8F0',
-            background: '#FFFFFF',
-            fontSize: '0.84rem',
-            color: '#0F172A',
-            boxSizing: 'border-box',
-            outline: 'none',
-            fontFamily: 'inherit'
-          }}
-        />
-      </div>
-
-      <div>
-        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
-          Tagline / Slogan
-        </label>
-        <input
-          type="text"
-          placeholder="Pure Veg Family Restaurant & Bakery"
-          value={settingsForm.tagline || ''}
-          onChange={(e) => setSettingsForm({ ...settingsForm, tagline: e.target.value })}
-          style={{
-            width: '100%',
-            height: '46px',
-            padding: '0 14px',
-            borderRadius: '10px',
-            border: '1px solid #E2E8F0',
-            background: '#FFFFFF',
-            fontSize: '0.84rem',
-            color: '#0F172A',
-            boxSizing: 'border-box',
-            outline: 'none',
-            fontFamily: 'inherit'
-          }}
-        />
-      </div>
-
-    </div>
-
-    {/* 2. MENU BRANDING */}
-    <div style={{
-      background: '#FFFFFF',
-      borderRadius: '16px',
-      border: '1px solid #EAE5DF',
-      padding: '16px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '14px',
-      boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span style={{ fontSize: '1rem' }}>🎨</span>
-        <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>2. Menu Branding</strong>
-      </div>
-
-      {renderThemeBrandingContent({ compact: true, showChangeButton: true })}
-    </div>
-
-    {/* 3. OWNER & CONTACT */}
-    <div style={{
-      background: '#FFFFFF',
-      borderRadius: '16px',
-      border: '1px solid #EAE5DF',
-      padding: '16px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '14px',
-      boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span style={{ fontSize: '1rem' }}>👤</span>
-        <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>3. Owner & Contact</strong>
-      </div>
-
-      <div>
-        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
-          Owner Full Name <span style={{ color: '#94A3B8', fontWeight: 500 }}>(Optional)</span>
-        </label>
-        <input
-          type="text"
-          placeholder="e.g. John Doe"
-          value={settingsForm.owner_name || ''}
-          onChange={(e) => setSettingsForm({ ...settingsForm, owner_name: e.target.value })}
-          style={{
-            width: '100%',
-            height: '46px',
-            padding: '0 14px',
-            borderRadius: '10px',
-            border: '1px solid #E2E8F0',
-            background: '#FFFFFF',
-            fontSize: '0.84rem',
-            color: '#0F172A',
-            boxSizing: 'border-box',
-            outline: 'none',
-            fontFamily: 'inherit'
-          }}
-        />
-      </div>
-
-      <div>
-        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
-          Owner Email <span style={{ color: '#94A3B8', fontWeight: 500 }}>(Optional)</span>
-        </label>
-        <input
-          type="email"
-          placeholder="contact@yourrestaurant.com"
-          value={settingsForm.owner_email || ''}
-          onChange={(e) => setSettingsForm({ ...settingsForm, owner_email: e.target.value })}
-          style={{
-            width: '100%',
-            height: '46px',
-            padding: '0 14px',
-            borderRadius: '10px',
-            border: '1px solid #E2E8F0',
-            background: '#FFFFFF',
-            fontSize: '0.84rem',
-            color: '#0F172A',
-            boxSizing: 'border-box',
-            outline: 'none',
-            fontFamily: 'inherit'
-          }}
-        />
-      </div>
-
-      <div>
-        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
-          Contact Phone <span style={{ color: '#EF4444' }}>*</span>
-        </label>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '4px',
-            padding: '0 12px',
-            background: '#FAF8F5',
-            border: '1px solid #E2E8F0',
-            borderRadius: '10px',
-            fontSize: '0.84rem',
-            fontWeight: 700,
-            color: '#0F172A',
-            height: '46px'
-          }}>
-            <span>+91</span>
-            <ChevronDown size={13} color="#64748B" />
-          </div>
-          <input
-            type="text"
-            placeholder="9876543210"
-            value={settingsForm.phone || ''}
-            onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })}
-            style={{
-              flex: 1,
-              height: '46px',
-              padding: '0 14px',
-              borderRadius: '10px',
-              border: '1px solid #E2E8F0',
-              background: '#FFFFFF',
-              fontSize: '0.84rem',
-              color: '#0F172A',
-              boxSizing: 'border-box',
-              outline: 'none',
-              fontFamily: 'inherit'
-            }}
-          />
-        </div>
-      </div>
-    </div>
-
-    {/* 4. BUSINESS DETAILS */}
-    <div style={{
-      background: '#FFFFFF',
-      borderRadius: '16px',
-      border: '1px solid #EAE5DF',
-      padding: '16px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '14px',
-      boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span style={{ fontSize: '1rem' }}>📄</span>
-        <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>4. Business Details</strong>
-      </div>
-
-      <div>
-        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
-          FSSAI License Number <span style={{ color: '#94A3B8', fontWeight: 500 }}>(Optional)</span>
-        </label>
-        <input
-          type="text"
-          placeholder="12345678901234"
-          value={settingsForm.fssai_lic_no || ''}
-          onChange={(e) => setSettingsForm({ ...settingsForm, fssai_lic_no: e.target.value })}
-          style={{
-            width: '100%',
-            height: '46px',
-            padding: '0 14px',
-            borderRadius: '10px',
-            border: '1px solid #E2E8F0',
-            background: '#FFFFFF',
-            fontSize: '0.84rem',
-            color: '#0F172A',
-            boxSizing: 'border-box',
-            outline: 'none',
-            fontFamily: 'inherit'
-          }}
-        />
-      </div>
-
-      <div>
-        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
-          Opening Hours <span style={{ color: '#EF4444' }}>*</span>
-        </label>
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '10px 14px',
-          background: '#FAF8F5',
-          borderRadius: '10px',
-          border: '1px solid #E2E8F0'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Clock size={18} color="#D97706" />
-            <div>
-              <input
-                type="text"
-                placeholder="8:00 AM - 10:30 PM"
-                value={settingsForm.openingHours || '8:00 AM - 10:30 PM'}
-                onChange={(e) => setSettingsForm({ ...settingsForm, openingHours: e.target.value })}
-                style={{
-                  border: 'none',
-                  background: 'transparent',
-                  fontSize: '0.84rem',
-                  fontWeight: 700,
-                  color: '#0F172A',
-                  outline: 'none',
-                  padding: 0,
-                  fontFamily: 'inherit'
-                }}
-              />
-              <div style={{ fontSize: '0.68rem', color: '#64748B' }}>Mon - Sun</div>
-            </div>
-          </div>
-          <ChevronDown size={14} color="#64748B" />
-        </div>
-      </div>
-
-      <div>
-        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
-          Address <span style={{ color: '#EF4444' }}>*</span>
-        </label>
-        <textarea
-          rows={3}
-          placeholder="Hawai Adda Chowk, Near Katchari Gumti, Motihari, Bihar - 845401"
-          value={settingsForm.address || ''}
-          onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })}
-          style={{
-            width: '100%',
-            padding: '10px 14px',
-            borderRadius: '10px',
-            border: '1px solid #E2E8F0',
-            background: '#FFFFFF',
-            fontSize: '0.82rem',
-            color: '#0F172A',
-            boxSizing: 'border-box',
-            outline: 'none',
-            fontFamily: 'inherit',
-            lineHeight: 1.4
-          }}
-        />
-      </div>
-
-      {isHotel && (
-        <div>
-          <label htmlFor="drawer-total-rooms-input" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
-            Total Guest Rooms (In-Room Dining Standees)
-          </label>
-          <input
-            id="drawer-total-rooms-input"
-            type="number"
-            min={0}
-            max={resolvedCaps?.max_rooms || 9999}
-            value={settingsForm.total_rooms ?? ''}
-            onChange={(e) => {
-              const raw = e.target.value;
-              if (raw === '') {
-                setSettingsForm({ ...settingsForm, total_rooms: '' });
-                return;
-              }
-              const parsed = parseInt(raw, 10);
-              if (!isNaN(parsed)) {
-                setSettingsForm({ ...settingsForm, total_rooms: Math.max(0, parsed) });
-              }
-            }}
-            style={{
-              width: '100%',
-              height: '46px',
-              padding: '0 14px',
-              borderRadius: '10px',
-              border: '1px solid #E2E8F0',
-              background: '#FFFFFF',
-              fontSize: '0.84rem',
-              fontWeight: 700,
-              color: '#0F172A',
-              boxSizing: 'border-box'
-            }}
-          />
-        </div>
-      )}
-    </div>
-
-    {/* 5. ONLINE PRESENCE */}
-    <div style={{
-      background: '#FFFFFF',
-      borderRadius: '16px',
-      border: '1px solid #EAE5DF',
-      padding: '16px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '14px',
-      boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <span style={{ fontSize: '1rem' }}>🌐</span>
-        <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>5. Online Presence</strong>
-      </div>
-
-      <div>
-        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
-          Google Maps Location Link <span style={{ color: '#94A3B8', fontWeight: 500 }}>(Optional)</span>
-        </label>
-        <div style={{ position: 'relative' }}>
-          <input
-            type="url"
-            placeholder="https://share.google/2M5mFMPlmS6pAXRf7"
-            value={settingsForm.google_maps_url || ''}
-            onChange={(e) => setSettingsForm({ ...settingsForm, google_maps_url: e.target.value })}
-            style={{
-              width: '100%',
-              height: '46px',
-              padding: '0 36px 0 14px',
-              borderRadius: '10px',
-              border: '1px solid #E2E8F0',
-              background: '#FFFFFF',
-              fontSize: '0.82rem',
-              color: '#0F172A',
-              boxSizing: 'border-box',
-              outline: 'none',
-              fontFamily: 'inherit'
-            }}
-          />
-          <ArrowUpRight size={16} color="#64748B" style={{ position: 'absolute', right: '12px', top: '15px' }} />
-        </div>
-      </div>
-    </div>
-
-    {/* 6. LIVE MENU PREVIEW CARD (MATCHING MOBILE MOCKUP) */}
-    <div style={{
-      background: '#FFFFFF',
-      borderRadius: '16px',
-      border: '1px solid #EAE5DF',
-      padding: '16px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '14px',
-      boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '1rem' }}>👁️</span>
-          <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>Live Menu Preview</strong>
-        </div>
-        <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', background: '#DCFCE7', padding: '3px 8px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#059669' }} />
-          Live
-        </span>
-      </div>
-
-      {/* Complete Simulated Customer Menu Card */}
-      <div style={{
-        borderRadius: '16px',
-        background: 'linear-gradient(180deg, #064E3B 0%, #022c22 45%, #FFFFFF 45%, #FFFFFF 100%)',
-        border: '1px solid #E2E8F0',
-        overflow: 'hidden',
-        boxShadow: '0 4px 16px rgba(0,0,0,0.06)'
-      }}>
-        {/* Header Hero Area */}
-        <div style={{ padding: '18px 16px 14px 16px', textAlign: 'center', position: 'relative' }}>
-          <span style={{
-            position: 'absolute',
-            top: '10px',
-            right: '10px',
-            background: '#F59E0B',
-            color: '#450A0A',
-            fontSize: '0.62rem',
-            fontWeight: 800,
-            padding: '2px 8px',
-            borderRadius: '6px'
-          }}>
-            Gold & Forest Green
-          </span>
-
-          {settingsForm.logo || restaurantInfo?.logo ? (
-            <img
-              src={settingsForm.logo || restaurantInfo?.logo}
-              alt="Logo"
-              style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '12px',
-                objectFit: 'cover',
-                border: '2px solid #F59E0B',
-                margin: '0 auto 8px auto',
-                display: 'block',
-                boxShadow: '0 4px 10px rgba(0,0,0,0.3)',
-                background: '#FFFFFF'
-              }}
-            />
-          ) : (
-            <div style={{
-              width: '56px',
-              height: '56px',
-              borderRadius: '12px',
-              background: 'linear-gradient(135deg, #7C1D1D 0%, #450A0A 100%)',
-              color: '#F59E0B',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 900,
-              fontSize: '1.4rem',
-              border: '2px solid #F59E0B',
-              margin: '0 auto 8px auto',
-              boxShadow: '0 4px 10px rgba(0,0,0,0.3)'
-            }}>
-              {(settingsForm.name || restaurantInfo?.name || 'Your Restaurant').charAt(0).toUpperCase()}
-            </div>
-          )}
-        </div>
-
-        {/* Body Content Area */}
-        <div style={{ padding: '0 16px 16px 16px', textAlign: 'center', background: '#FFFFFF' }}>
-          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 900, display: 'block', marginBottom: '2px' }}>
-            {settingsForm.name || 'Business Name'}
-          </strong>
-          <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block', marginBottom: '10px' }}>
-            {settingsForm.tagline || 'Pure Veg Family Restaurant & Bakery'}
-          </span>
-
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '14px' }}>
-            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#059669' }} /> Pure Veg
-            </span>
-            <span style={{ fontSize: '0.68rem', color: '#64748B' }}>•</span>
-            <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#0F172A' }}>
-              🕒 8:00 AM - 10:30 PM <span style={{ color: '#059669' }}>Open</span>
-            </span>
-          </div>
-
-          <button
-            type="button"
-            style={{
-              width: '100%',
-              height: '42px',
-              borderRadius: '10px',
-              border: 'none',
-              background: '#064E3B',
-              color: '#FFFFFF',
-              fontSize: '0.82rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              marginBottom: '14px'
-            }}
-          >
-            <span>View Digital Menu</span>
-            <Printer size={14} />
-          </button>
-
-          {/* 4 Action Icons */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', borderTop: '1px solid #F1F5F9', paddingTop: '10px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-              <Printer size={14} color="#64748B" />
-              <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Scan QR</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-              <Utensils size={14} color="#64748B" />
-              <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>View Menu</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-              <Store size={14} color="#64748B" />
-              <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Place Order</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-              <CreditCard size={14} color="#64748B" />
-              <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Pay Bill</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Informational Tip Card */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'flex-start',
-        gap: '10px',
-        padding: '10px 12px',
-        background: '#FFFBEB',
-        borderRadius: '10px',
-        border: '1px solid #FEF3C7',
-        fontSize: '0.74rem',
-        color: '#92400E'
-      }}>
-        <span>💡</span>
-        <span>This is how your customers will see your digital menu and business information.</span>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => window.open(window.location.origin, '_blank')}
-        style={{
-          width: '100%',
-          padding: '9px 14px',
-          borderRadius: '10px',
-          border: '1px solid #E2E8F0',
-          background: '#FFFFFF',
-          color: '#0F172A',
-          fontSize: '0.78rem',
-          fontWeight: 700,
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px'
-        }}
-      >
-        <span>Preview Full Menu</span>
-        <ArrowUpRight size={14} />
-      </button>
-    </div>
-
-    <div style={{ fontSize: '0.72rem', color: '#64748B', textAlign: 'center', padding: '4px 0' }}>
-      ℹ️ All changes are saved automatically.
-    </div>
-
-    {/* Custom Menu Domain (CNAME) - Only displayed if custom_domain_enabled on plan */}
-    {renderCustomDomainField()}
-  </form>
-</AdminDrawer>
-
-{/* Drawer 2: Orders & Devices */ }
-<AdminDrawer
-  isOpen={openDrawer === 'devices'}
-  onClose={() => setOpenDrawer(null)}
-  title="🔔 Orders & Devices"
-  subtitle="Manage live order siren ringtones and thermal printer settings"
-  footer={(
-    <button
-      onClick={handleFormSave}
-      disabled={savingForm}
-      style={{
-        width: '100%',
-        padding: '12px',
-        borderRadius: '12px',
-        border: 'none',
-        background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
-        color: '#FFFFFF',
-        fontWeight: 900,
-        fontSize: '0.90rem',
-        cursor: savingForm ? 'wait' : 'pointer',
-        opacity: savingForm ? 0.75 : 1,
-        boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
-      }}
-    >
-      {savingForm ? 'Saving Device Settings...' : 'Save Device Settings'}
-    </button>
-  )}
->
-  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-    {/* Card 1: Siren Audio Alert Box */}
-    <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-            🔊
-          </div>
-          <div>
-            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Live Order Siren Ringtone</strong>
-            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Swiggy/Zomato style order alert sound</span>
-          </div>
-        </div>
-        <input
-          type="checkbox"
-          checked={resolveOrderAlarmEnabled(settingsForm)}
-          onChange={(e) => setSettingsForm({ ...settingsForm, order_alarm_enabled: e.target.checked })}
-          style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
-        />
-      </div>
-      <p style={{ fontSize: '0.76rem', color: '#64748B', margin: '0 0 12px 0', lineHeight: 1.45, paddingLeft: '46px' }}>
-        Plays a loud ringing alarm automatically whenever a new customer order arrives.
-      </p>
-      <div style={{ display: 'flex', gap: '10px', paddingLeft: '46px' }}>
-        <button
-          type="button"
-          onClick={testAlarmSound}
-          style={{
-            flex: 1,
-            padding: '9px 12px',
-            borderRadius: '10px',
-            background: '#FFFBEB',
-            color: '#B45309',
-            border: '1px solid #FDE68A',
-            fontWeight: 800,
-            fontSize: '0.78rem',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          <Volume2 size={15} /> Test Siren Sound
-        </button>
-        <button
-          type="button"
-          onClick={requestPushPermission}
-          style={{
-            flex: 1,
-            padding: '9px 12px',
-            borderRadius: '10px',
-            background: '#F1F5F9',
-            color: '#334155',
-            border: '1px solid #CBD5E1',
-            fontWeight: 800,
-            fontSize: '0.78rem',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          🔔 Push Notifications
-        </button>
-      </div>
-    </div>
-
-    {/* Card 2: Kitchen Display System (KDS) Screen Toggle */}
-    <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EDE9FE', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-            🍳
-          </div>
-          <div>
-            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Kitchen Display System (KDS)</strong>
-            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Dedicated kitchen tablet screen for chef prep</span>
-          </div>
-        </div>
-        {isKdsPlanAllowed ? (
-          <input
-            type="checkbox"
-            checked={isSetupFlagOn(settingsForm.kds_screen_enabled, true)}
-            onChange={(e) => setSettingsForm({ ...settingsForm, kds_screen_enabled: e.target.checked ? 1 : 0 })}
-            style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
-          />
-        ) : (
-          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#B45309', background: '#FEF3C7', border: '1px solid #F59E0B', padding: '3px 10px', borderRadius: '20px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            🔒 {isCinema ? 'Cinema Pro Feature' : 'Enterprise Feature'}
-          </span>
-        )}
-      </div>
-      <p style={{ fontSize: '0.76rem', color: '#64748B', margin: 0, lineHeight: 1.45, paddingLeft: '46px' }}>
-        {isKdsPlanAllowed
-          ? 'Enables the fullscreen Kitchen Display Screen tab for chef order preparation and instant completed alerts.'
-          : `Kitchen Display screen access is restricted to the ${isCinema ? 'Cinema Pro & Enterprise' : 'Enterprise'} Plan tier. Contact SuperAdmin to upgrade.`}
-      </p>
-    </div>
-
-    {/* Card 3: Printer Setup Box */}
-    <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '14px', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-            🖨️
-          </div>
-          <div>
-            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Thermal Receipt Printer & Routing</strong>
-            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>58mm / 80mm ESC/POS, Bluetooth, USB & RawBT</span>
-          </div>
-        </div>
-        {(() => {
-          const isDualAllowed = Boolean(
-            resolvedCaps?.dual_printer_enabled ||
-            capabilities?.dual_printer_enabled ||
-            restaurantInfo?.permissions?.dual_printer_enabled ||
-            settingsForm?.dual_printer_enabled === 1 ||
-            settingsForm?.dual_printer_enabled === true ||
-            settingsForm?.dual_printer_enabled === '1'
-          );
-          return (
-            <span style={{
-              padding: '4px 10px',
-              borderRadius: '20px',
-              fontSize: '0.70rem',
-              fontWeight: 900,
-              background: isDualAllowed ? '#DCFCE7' : '#F1F5F9',
-              color: isDualAllowed ? '#15803D' : '#64748B',
-              border: `1px solid ${isDualAllowed ? '#86EFAC' : '#CBD5E1'}`
-            }}>
-              {isDualAllowed ? '⚡ DUAL PRINTER READY (VIP ULTRA)' : '🔒 SINGLE PRINTER MODE'}
-            </span>
-          );
-        })()}
-      </div>
-      <p style={{ fontSize: '0.76rem', color: '#64748B', margin: '0', lineHeight: 1.45, paddingLeft: '46px' }}>
-        Configure Kitchen Order Ticket (KOT) and Customer Bill thermal printing.
-      </p>
-
-      <div style={{ paddingLeft: '46px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        {(() => {
-          const isDualAllowed = Boolean(
-            resolvedCaps?.dual_printer_enabled ||
-            capabilities?.dual_printer_enabled ||
-            restaurantInfo?.permissions?.dual_printer_enabled ||
-            settingsForm?.dual_printer_enabled === 1 ||
-            settingsForm?.dual_printer_enabled === true ||
-            settingsForm?.dual_printer_enabled === '1'
-          );
-
-          return (
-            <>
-              <div>
-                <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  Printer Routing Mode:
-                </label>
-
-                <select
-                  value={isDualAllowed ? (settingsForm.printer_mode || 'single') : 'single'}
-                  onChange={(e) => {
-                    if (!isDualAllowed) return;
-                    setSettingsForm({ ...settingsForm, printer_mode: e.target.value });
-                  }}
-                  disabled={!isDualAllowed}
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box' }}
-                >
-                  <option value="single">🟢 Single Printer (Same Printer for KOT & Customer Bill)</option>
-                  {isDualAllowed && (
-                    <option value="dual">⚡ Dual Separate Printers (Kitchen KOT + Customer Bill)</option>
-                  )}
-                </select>
-              </div>
-
-              {/* Single Mode Card */}
-              {(!isDualAllowed || settingsForm.printer_mode !== 'dual') && (
-                <div style={{ padding: '14px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <strong style={{ fontSize: '0.84rem', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    🖨️ Main Receipt Printer (KOT & Billing)
-                  </strong>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: '8px' }}>
-                    <div style={{ minWidth: 0 }}>
-                      <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#64748B', display: 'block', marginBottom: '3px' }}>
-                        PAPER WIDTH:
-                      </label>
-                      <select
-                        value={settingsForm.printer_paper_width || '80mm'}
-                        onChange={(e) => setSettingsForm({ ...settingsForm, printer_paper_width: e.target.value })}
-                        style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box' }}
-                      >
-                        <option value="80mm">80mm (Standard 3-Inch)</option>
-                        <option value="58mm">58mm (Compact 2-Inch)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#64748B', display: 'block', marginBottom: '3px' }}>
-                        CONNECTION:
-                      </label>
-                      <select
-                        value={settingsForm.connection_type || 'browser_dialog'}
-                        onChange={(e) => setSettingsForm({ ...settingsForm, connection_type: e.target.value })}
-                        style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box' }}
-                      >
-                        <option value="browser_dialog">Default OS / Browser Dialog</option>
-                        <option value="rawbt">Android RawBT Direct App</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={settingsForm.auto_print_kot === 1 || settingsForm.auto_print_kot === true}
-                        onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_kot: e.target.checked ? 1 : 0 })}
-                      />
-                      <span>Auto-prompt KOT print on new live orders</span>
-                    </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={settingsForm.auto_print_bill === 1 || settingsForm.auto_print_bill === true}
-                        onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_bill: e.target.checked ? 1 : 0 })}
-                      />
-                      <span>Auto-prompt Bill print on order settlement</span>
-                    </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={isSetupFlagOn(settingsForm.print_upi_qr, true)}
-                        onChange={(e) => {
-                          const val = e.target.checked ? 1 : 0;
-                          setSettingsForm({ ...settingsForm, print_upi_qr: val });
-                          setDevicePrintUpiQr(Boolean(val !== 0));
-                        }}
-                      />
-                      <span>Print dynamic UPI payment QR on customer bills</span>
-                    </label>
-                    {isSetupFlagOn(settingsForm.print_upi_qr, true) && (
-                      <div style={{ marginTop: '8px', padding: '10px 12px', background: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <div>
-                          <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '2px' }}>
-                            UPI ID / VPA *
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="e.g. 9876543210@paytm or store@upi"
-                            value={settingsForm.upi_id || ''}
-                            onChange={(e) => {
-                              const val = e.target.value.trim();
-                              setSettingsForm({ ...settingsForm, upi_id: val });
-                              setDeviceUpiId(val);
-                            }}
-                            style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '0.80rem', fontWeight: 700, boxSizing: 'border-box' }}
-                          />
+                      {/* DESKTOP: 3 Cards Row */}
+                      <div className="quick-actions-desktop">
+                        <div className="quick-action-card-desktop" onClick={testAlarmSound}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                            <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <Bell size={18} />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Test Order Siren</strong>
+                              <span style={{ fontSize: '0.70rem', color: '#64748B', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Sound alarm & volume test</span>
+                            </div>
+                          </div>
+                          <ChevronRight size={16} color="#94A3B8" />
                         </div>
-                        <div>
-                          <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '2px' }}>
-                            Payee / Business Name
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="e.g. Raman Sweets & Restro"
-                            value={settingsForm.upi_payee_name || ''}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setSettingsForm({ ...settingsForm, upi_payee_name: val });
-                              setDeviceUpiPayeeName(val);
-                            }}
-                            style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '0.80rem', fontWeight: 700, boxSizing: 'border-box' }}
-                          />
+
+                        <div className="quick-action-card-desktop" onClick={handlePrintSampleThermalBill}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                            <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <Printer size={18} />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Print Test Bill</strong>
+                              <span style={{ fontSize: '0.70rem', color: '#64748B', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Verify thermal POS receipt output</span>
+                            </div>
+                          </div>
+                          <ChevronRight size={16} color="#94A3B8" />
+                        </div>
+
+                        <div className="quick-action-card-desktop" onClick={handlePrintSampleThermalKot}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                            <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <FileText size={18} />
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Print Test KOT</strong>
+                              <span style={{ fontSize: '0.70rem', color: '#64748B', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Verify kitchen order ticket</span>
+                            </div>
+                          </div>
+                          <ChevronRight size={16} color="#94A3B8" />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* SECTION 2: BUSINESS HEALTH BANNER (Shown only when setup is incomplete to reduce clutter) */}
+                    {!isFullySetup && (
+                      <div className="restaurant-health-banner">
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <ShieldCheck size={17} color="#16A34A" />
+                              <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>Business Health</strong>
+                            </div>
+                            <p style={{ fontSize: '0.74rem', color: '#64748B', margin: '2px 0 0 0' }}>
+                              {isFullySetup ? 'All core settings are configured and ready.' : `${passedChecks} of ${totalChecks} core setup steps completed — finish remaining items below.`}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Desktop 4-col */}
+                        <div className="health-items-desktop">
+                          <div className="health-item-card">
+                            <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: isProfileConfigured ? '#DCFCE7' : '#F1F5F9', color: isProfileConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 900 }}>✓</span>
+                            <div>
+                              <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0F172A' }}>Business Profile</div>
+                              <div style={{ fontSize: '0.68rem', color: isProfileConfigured ? '#15803D' : '#64748B', fontWeight: 600 }}>{isProfileConfigured ? 'Configured' : 'Needs attention'}</div>
+                            </div>
+                          </div>
+
+                          <div className="health-item-card">
+                            <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: isLogoConfigured ? '#DCFCE7' : '#F1F5F9', color: isLogoConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 900 }}>✓</span>
+                            <div>
+                              <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0F172A' }}>Brand Logo</div>
+                              <div style={{ fontSize: '0.68rem', color: isLogoConfigured ? '#15803D' : '#64748B', fontWeight: 600 }}>{isLogoConfigured ? 'Configured' : 'Pending'}</div>
+                            </div>
+                          </div>
+
+                          <div className="health-item-card">
+                            <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: isGpsConfigured ? '#DCFCE7' : '#F1F5F9', color: isGpsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 900 }}>✓</span>
+                            <div>
+                              <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0F172A' }}>Location & GPS</div>
+                              <div style={{ fontSize: '0.68rem', color: isGpsConfigured ? '#15803D' : '#64748B', fontWeight: 600 }}>{isGpsConfigured ? 'Configured' : 'Pending'}</div>
+                            </div>
+                          </div>
+
+                          <div className="health-item-card">
+                            <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: isAlertsConfigured ? '#DCFCE7' : '#F1F5F9', color: isAlertsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 900 }}>✓</span>
+                            <div>
+                              <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0F172A' }}>Order Alerts</div>
+                              <div style={{ fontSize: '0.68rem', color: isAlertsConfigured ? '#15803D' : '#64748B', fontWeight: 600 }}>{isAlertsConfigured ? 'Alerts On' : 'Muted'}</div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Mobile compact checklist */}
+                        <div className="health-items-mobile">
+                          <div className="health-item-row-mobile">
+                            <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isProfileConfigured ? '#DCFCE7' : '#F1F5F9', color: isProfileConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.70rem', fontWeight: 900 }}>✓</span>
+                            <span>Business Profile</span>
+                          </div>
+                          <div className="health-item-row-mobile">
+                            <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isGpsConfigured ? '#DCFCE7' : '#F1F5F9', color: isGpsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.70rem', fontWeight: 900 }}>✓</span>
+                            <span>Location & GPS</span>
+                          </div>
+                          <div className="health-item-row-mobile">
+                            <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isAlertsConfigured ? '#DCFCE7' : '#F1F5F9', color: isAlertsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.70rem', fontWeight: 900 }}>✓</span>
+                            <span>Order Alerts</span>
+                          </div>
                         </div>
                       </div>
                     )}
-                  </div>
-                </div>
-              )}
 
-              {/* Dual Mode Cards */}
-              {isDualAllowed && settingsForm.printer_mode === 'dual' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {/* Kitchen Printer Card */}
-                  <div style={{ padding: '14px', background: '#FEF3C7', borderRadius: '12px', border: '1px solid #FCD34D', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <strong style={{ fontSize: '0.86rem', color: '#92400E', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        🍳 KITCHEN PRINTER (KOT Receipts Only)
-                      </strong>
-                      <span style={{ fontSize: '0.70rem', background: '#F59E0B', color: '#FFF', padding: '2px 8px', borderRadius: '6px', fontWeight: 800 }}>KITCHEN</span>
-                    </div>
+                    {/* SECTION 3: FREQUENTLY USED */}
                     <div>
-                      <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#78350F', display: 'block', marginBottom: '2px' }}>
-                        PRINTER NAME / TARGET:
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Kitchen_Thermal_KOT or 192.168.1.200"
-                        value={settingsForm.kot_printer_target || ''}
-                        onChange={(e) => setSettingsForm({ ...settingsForm, kot_printer_target: e.target.value })}
-                        style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #FDE68A', fontSize: '0.84rem', boxSizing: 'border-box' }}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: '#78350F', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={settingsForm.auto_print_kot === 1 || settingsForm.auto_print_kot === true}
-                          onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_kot: e.target.checked ? 1 : 0 })}
-                        />
-                        <span>Auto-print KOT on new round</span>
-                      </label>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+                        <div>
+                          <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Frequently Used</strong>
+                          <span style={{ fontSize: '0.74rem', color: '#64748B' }}>Quick access to the most important settings.</span>
+                        </div>
+                      </div>
+
+                      {/* Desktop 4-col Cards */}
+                      <div className="frequently-used-grid">
+                        <div className="settings-card-primary" onClick={() => setActiveSubPage('profile')}>
+                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <Store size={20} />
+                          </div>
+                          <div>
+                            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Business Profile</strong>
+                            <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
+                              Business name, logo, contact details and address
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isProfileConfigured ? '#DCFCE7' : '#FEF3C7', color: isProfileConfigured ? '#15803D' : '#D97706', border: isProfileConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                              {isProfileConfigured ? 'Configured' : 'Needs Attention'}
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+
+                        <div className="settings-card-primary" onClick={() => setActiveSubPage('menu-preferences')}>
+                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <Utensils size={20} />
+                          </div>
+                          <div>
+                            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Menu & Tax</strong>
+                            <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
+                              Currency, customer bill GST, categories and badges
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isMenuTaxGstOn ? '#DCFCE7' : '#F1F5F9', color: isMenuTaxGstOn ? '#15803D' : '#475569', border: isMenuTaxGstOn ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
+                              {isMenuTaxGstOn ? `${activeGstRateLabel}% GST On` : 'GST Off'}
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+
+                        <div className="settings-card-primary" onClick={() => setActiveSubPage('orders-devices')}>
+                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <Bell size={20} />
+                          </div>
+                          <div>
+                            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Orders & Devices</strong>
+                            <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
+                              Order alerts, devices, printers and notifications
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isAlertsConfigured ? '#E0F2FE' : '#FEF3C7', color: isAlertsConfigured ? '#0284C7' : '#D97706', border: isAlertsConfigured ? '1px solid #BAE6FD' : '1px solid #FDE68A' }}>
+                              {isAlertsConfigured ? 'Alerts On' : 'Muted'}
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+
+                        <div className="settings-card-primary" onClick={() => setActiveSubPage('location')}>
+                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <MapPin size={20} />
+                          </div>
+                          <div>
+                            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Location & GPS</strong>
+                            <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
+                              GPS coordinates, geofence radius and presence verification
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                              {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+
+                        <div className="settings-card-primary" onClick={() => setActiveSubPage('security')}>
+                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <ShieldCheck size={20} />
+                          </div>
+                          <div>
+                            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Security & Credentials</strong>
+                            <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
+                              Owner password, staff PINs and access control
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #A7F3D0' }}>
+                              Protected
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+
+                        <div className="settings-card-primary" onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}>
+                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <CreditCard size={20} />
+                          </div>
+                          <div>
+                            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Billing & Subscription</strong>
+                            <span style={{ fontSize: '0.74rem', color: '#64748B', lineHeight: 1.4, display: 'block' }}>
+                              Current plan, invoices, usage and upgrades
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
+                              {formattedPlanBadge}
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Mobile Compact List Rows */}
+                      <div className="frequently-used-list-mobile">
+                        <div className="mobile-list-item-row" onClick={() => setActiveSubPage('profile')}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <Store size={18} />
+                            </div>
+                            <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Business Profile</strong>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isProfileConfigured ? '#DCFCE7' : '#FEF3C7', color: isProfileConfigured ? '#15803D' : '#D97706', border: isProfileConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                              {isProfileConfigured ? 'Configured' : 'Needs Attention'}
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+
+                        <div className="mobile-list-item-row" onClick={() => setActiveSubPage('menu-preferences')}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <Utensils size={18} />
+                            </div>
+                            <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Menu & Tax</strong>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isMenuTaxGstOn ? '#DCFCE7' : '#F1F5F9', color: isMenuTaxGstOn ? '#15803D' : '#475569', border: isMenuTaxGstOn ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
+                              {isMenuTaxGstOn ? `${activeGstRateLabel}% GST On` : 'GST Off'}
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+
+                        <div className="mobile-list-item-row" onClick={() => setActiveSubPage('orders-devices')}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <Bell size={18} />
+                            </div>
+                            <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Orders & Devices</strong>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isAlertsConfigured ? '#E0F2FE' : '#FEF3C7', color: isAlertsConfigured ? '#0284C7' : '#D97706', border: isAlertsConfigured ? '1px solid #BAE6FD' : '1px solid #FDE68A' }}>
+                              {isAlertsConfigured ? 'Alerts On' : 'Muted'}
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+
+                        <div className="mobile-list-item-row" onClick={() => setActiveSubPage('location')}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <MapPin size={18} />
+                            </div>
+                            <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Location & GPS</strong>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                              {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+
+                        <div className="mobile-list-item-row" onClick={() => setActiveSubPage('security')}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <ShieldCheck size={18} />
+                            </div>
+                            <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Security & Credentials</strong>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #A7F3D0' }}>
+                              Protected
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+
+                        <div className="mobile-list-item-row" onClick={() => (onNavigate ? onNavigate('billing') : setActiveSubPage('subscription'))}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <CreditCard size={18} />
+                            </div>
+                            <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Billing & Subscription</strong>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
+                              {formattedPlanBadge}
+                            </span>
+                            <ChevronRight size={16} color="#94A3B8" />
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
+                )}
 
-                  {/* Counter Billing Printer Card */}
-                  <div style={{ padding: '14px', background: '#E0F2FE', borderRadius: '12px', border: '1px solid #BAE6FD', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <strong style={{ fontSize: '0.86rem', color: '#0369A1', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        🧾 CUSTOMER BILL PRINTER (Customer Invoices Only)
-                      </strong>
-                      <span style={{ fontSize: '0.70rem', background: '#0284C7', color: '#FFF', padding: '2px 8px', borderRadius: '6px', fontWeight: 800 }}>BILLING</span>
-                    </div>
+                {/* ========================================================
+              TAB VIEW 2: RESTAURANT
+             ======================================================== */}
+                {settingsTab === 'restaurant' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                     <div>
-                      <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#075985', display: 'block', marginBottom: '2px' }}>
-                        PRINTER NAME / TARGET:
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Bill_Thermal_Printer or 192.168.1.201"
-                        value={settingsForm.bill_printer_target || ''}
-                        onChange={(e) => setSettingsForm({ ...settingsForm, bill_printer_target: e.target.value })}
-                        style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #BAE6FD', fontSize: '0.84rem', boxSizing: 'border-box' }}
-                      />
+                      <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
+                        🏪 {terms.businessNoun || 'Business'} Settings
+                      </h3>
+                      <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
+                        Manage your business profile, branding logo, physical address and customer location geofence.
+                      </span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: '#075985', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={settingsForm.auto_print_bill === 1 || settingsForm.auto_print_bill === true}
-                          onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_bill: e.target.checked ? 1 : 0 })}
-                        />
-                        <span>Auto-print Bill on settlement</span>
-                      </label>
+
+                    <div className="tab-content-grid-3col">
+                      {/* Card 1: Business Profile & Branding */}
+                      <div className="settings-card-primary" onClick={() => setActiveSubPage('profile')}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Store size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Business Profile & Branding</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            Business name, phone, address, brand logo icon and high-resolution header banner.
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isProfileConfigured ? '#DCFCE7' : '#FEF3C7', color: isProfileConfigured ? '#15803D' : '#D97706', border: isProfileConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                            {isProfileConfigured ? 'Configured' : 'Needs Attention'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Edit Profile & Logo →</span>
+                        </div>
+                      </div>
+
+                      {/* Card 2: Location & GPS Geofence */}
+                      <div className="settings-card-primary" onClick={() => setActiveSubPage('location')}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <MapPin size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Location & GPS Geofence</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            Set physical GPS coordinates and customer presence verification radius.
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isGpsConfigured ? '#DCFCE7' : '#FEF3C7', color: isGpsConfigured ? '#15803D' : '#D97706', border: isGpsConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                            {isGpsConfigured ? 'GPS Active' : 'Setup Required'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Configure GPS →</span>
+                        </div>
+                      </div>
+
+                      {/* Card 3: Google Reviews Link */}
+                      <div className="settings-card-primary" onClick={() => setActiveBpModal('google_review')}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: settingsForm.google_review_url ? '#ECFDF5' : '#FEF3C7', color: settingsForm.google_review_url ? '#059669' : '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Globe size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Google Reviews Link</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            {settingsForm.google_review_url ? 'Diners are routed to your public Google Business review page.' : 'Connect your Google review link so diners can rate your restaurant.'}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: settingsForm.google_review_url ? '#ECFDF5' : '#F1F5F9', color: settingsForm.google_review_url ? '#059669' : '#64748B', border: settingsForm.google_review_url ? '1px solid #A7F3D0' : '1px solid #CBD5E1' }}>
+                            {settingsForm.google_review_url ? 'Connected' : 'Not Set'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 700 }}>Manage Link →</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
-            </>
-          );
-        })()}
+                )}
 
-        <button
-          onClick={() => { setOpenDrawer(null); setShowPrinterModal(true); }}
-          style={{
-            width: '100%',
-            padding: '10px 14px',
-            borderRadius: '10px',
-            background: '#F1F5F9',
-            color: '#334155',
-            border: '1px solid #CBD5E1',
-            fontWeight: 800,
-            fontSize: '0.80rem',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px'
-          }}
-        >
-          <Printer size={15} /> Open Printer Pairing Guide & Test Suite
-        </button>
-      </div>
-    </div>
-  </div>
-</AdminDrawer>
+                {/* ========================================================
+              TAB VIEW 3: OPERATIONS
+             ======================================================== */}
+                {settingsTab === 'operations' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    <div>
+                      <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
+                        ⚙️ Operations & Devices
+                      </h3>
+                      <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
+                        Manage incoming order siren sounds, notifications, thermal receipt printers, and QR standees.
+                      </span>
+                    </div>
 
-{/* Drawer 3: Menu Settings */ }
-<AdminDrawer
-  isOpen={openDrawer === 'menu'}
-  onClose={() => setOpenDrawer(null)}
-  title="🍽 Menu & GST Settings"
-  subtitle="Configure cuisine type, tax rate, and dish badge visibility"
-  footer={(
-    <button
-      onClick={handleFormSave}
-      disabled={savingForm}
-      style={{
-        width: '100%',
-        padding: '12px',
-        borderRadius: '12px',
-        border: 'none',
-        background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
-        color: '#FFFFFF',
-        fontWeight: 900,
-        fontSize: '0.90rem',
-        cursor: savingForm ? 'wait' : 'pointer',
-        opacity: savingForm ? 0.75 : 1,
-        boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
-      }}
-    >
-      {savingForm ? 'Saving Menu & Tax...' : 'Save Menu & Tax Settings'}
-    </button>
-  )}
->
-  <form onSubmit={handleFormSave} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-    {/* Card 1: Business Profile */}
-    {(() => {
-      const resolvedProfile = resolveBusinessProfile(settingsForm);
-      const currentBusinessType = settingsForm.business_type || resolvedProfile.business_type;
-      const currentFoodType = settingsForm.food_type || resolvedProfile.food_type;
-      const currentServiceModel = settingsForm.service_model || resolvedProfile.service_model;
+                    <div className="tab-content-grid-3col">
+                      {/* Card 1: Orders & Devices */}
+                      <div className="settings-card-primary" onClick={() => setActiveSubPage('orders-devices')}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Bell size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Order Siren & Notifications</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            Swiggy/Zomato style order alarm, volume adjustment, browser and push alerts.
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isAlertsConfigured ? '#E0F2FE' : '#FEF3C7', color: isAlertsConfigured ? '#0284C7' : '#D97706', border: isAlertsConfigured ? '1px solid #BAE6FD' : '1px solid #FDE68A' }}>
+                            {isAlertsConfigured ? 'Alerts Enabled' : 'Alerts Muted'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#0284C7', fontWeight: 700 }}>Device Settings →</span>
+                        </div>
+                      </div>
 
-      const isLegacyBiz = settingsForm.business_type == null;
-      const isLegacyFood = settingsForm.food_type == null;
+                      {/* Card 2: QR Standees & Space Stickers */}
+                      <div className="settings-card-primary" onClick={() => onNavigate && onNavigate('qr-generator')}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Printer size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>QR Standees & Space Stickers</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            Generate and print high-resolution QR standees, tent cards, and stickers.
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#FEF3C7', color: '#D97706', border: '1px solid #FDE68A' }}>
+                            Ready to Print
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#D97706', fontWeight: 700 }}>Open Generator →</span>
+                        </div>
+                      </div>
 
-      // Canonical category badge & service mode derivation
-      const serviceModelMeta = SERVICE_MODEL_METADATA[currentServiceModel] || SERVICE_MODEL_METADATA.dine_in;
-      const bannerBadgeText = resolveBannerBadge(settingsForm);
+                      {/* Card 3: Thermal Receipt Printer */}
+                      <div className="settings-card-primary" onClick={() => setShowPrinterModal ? setShowPrinterModal(true) : setActiveSubPage('orders-devices')}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Printer size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Thermal POS Printer</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            Configure 58mm/80mm thermal receipt printer, Bluetooth & USB direct printing.
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isPrinterConfigured ? '#DCFCE7' : '#F1F5F9', color: isPrinterConfigured ? '#16A34A' : '#475569', border: isPrinterConfigured ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
+                            {isPrinterConfigured ? 'Configured' : 'Default / Setup'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Open Printer Setup →</span>
+                        </div>
+                      </div>
 
-      const serviceModeDescription = currentServiceModel === 'hotel'
-        ? '🏨 In-Room Guest Dining'
-        : currentServiceModel === 'cinema'
-          ? '🎬 Cinema Seat Ordering'
-          : '🍽️ Dine-In Table Ordering';
+                      {/* Card 4: Customer Payments & PhonePe UPI */}
+                      <div className="settings-card-primary" onClick={() => { setActiveSubPage('orders-devices'); setTimeout(() => document.getElementById('ops-payments-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <CreditCard size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Customer Payments & UPI</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            Dynamic UPI QR on bills, PhonePe merchant gateway & prepaid/pay-after mode.
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? '#ECFDF5' : '#F1F5F9'), color: ppConfigured ? '#16A34A' : (devicePrintUpiQr ? '#064E3B' : '#475569'), border: `1px solid ${ppConfigured || devicePrintUpiQr ? '#BBF7D0' : '#CBD5E1'}` }}>
+                            {ppConfigured ? 'PhonePe Connected' : (devicePrintUpiQr ? 'UPI QR Active' : 'Pay at Counter')}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Configure Payments →</span>
+                        </div>
+                      </div>
 
-      return (
-        <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-              🏢
+                      {/* Cinema Card if active */}
+                      {isCinema && (
+                        <div className="settings-card-primary" onClick={() => setOpenDrawer('cinema')} style={{ borderColor: '#0284C7', background: '#F0F9FF' }}>
+                          <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.3rem' }}>
+                            🎬
+                          </div>
+                          <div>
+                            <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Cinema Screens & Seats</strong>
+                            <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                              Auditorium screens, rows and seats for seat-based QR ordering.
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                            <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#E0F2FE', color: '#0284C7', border: '1px solid #BAE6FD' }}>
+                              {cinemaScreens.length} {cinemaScreens.length === 1 ? 'Screen' : 'Screens'}
+                            </span>
+                            <span style={{ fontSize: '0.78rem', color: '#0284C7', fontWeight: 700 }}>Manage Screens →</span>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Hotel Guest Rooms Card if active */}
+                      {isHotel && (
+                        <div className="settings-card-primary" onClick={() => setActiveSubPage('profile')} style={{ borderColor: '#10B981', background: '#F0FDF4' }}>
+                          <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.3rem' }}>
+                            🏨
+                          </div>
+                          <div>
+                            <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Hotel Guest Rooms</strong>
+                            <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                              Configure total guest rooms for in-room QR dining, service calls, and room status.
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                            <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
+                              {Number(settingsForm?.total_rooms ?? restaurantInfo?.total_rooms ?? 0)} Rooms Active
+                            </span>
+                            <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>Configure Rooms →</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* ========================================================
+              TAB VIEW 4: MENU & BILLING
+             ======================================================== */}
+                {settingsTab === 'menu-billing' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    <div>
+                      <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
+                        🍽️ Menu & Customer Tax Settings
+                      </h3>
+                      <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
+                        Configure dish badges, customer bill GST calculation, currency symbol, and billing shortcut.
+                      </span>
+                    </div>
+
+                    <div className="tab-content-grid-3col">
+                      {/* Card 1: Dietary & Menu Preferences */}
+                      <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-basics-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Utensils size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Dietary & Menu Preferences</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            Vegetarian/Non-veg markers, spice indicators, cuisine classifications, and customer badges (Must-Try, Chef Special).
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
+                            Active
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Menu Settings →</span>
+                        </div>
+                      </div>
+
+                      {/* Card 2: GST & Tax Calculation */}
+                      <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-gst-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <FileText size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Customer Bill GST & Tax</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            Automatic GST tax calculation on customer checkout bills, CGST/SGST breakdown, and GSTIN registration display.
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isMenuTaxGstOn ? '#DCFCE7' : '#F1F5F9', color: isMenuTaxGstOn ? '#15803D' : '#475569', border: isMenuTaxGstOn ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
+                            {isMenuTaxGstOn ? `${activeGstRateLabel}% GST Active` : 'GST Off'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Configure Tax →</span>
+                        </div>
+                      </div>
+
+                      {/* Card 3: Currency & Display Theme */}
+                      <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-theme-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Palette size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Currency & Menu Theme</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            Set menu currency symbol, customer storefront theme, and service mode defaults.
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
+                            {settingsForm?.currency_symbol || restaurantInfo?.currency_symbol || '₹'} Active
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Customize →</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ========================================================
+              TAB VIEW 5: SECURITY
+             ======================================================== */}
+                {settingsTab === 'security' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    <div>
+                      <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
+                        🔒 Security & Credentials
+                      </h3>
+                      <span style={{ fontSize: '0.76rem', color: '#64748B' }}>
+                        Update admin username, change password, manage kitchen KDS PIN, and account protection.
+                      </span>
+                    </div>
+
+                    <div className="tab-content-grid-3col">
+                      {/* Card 1: Security & Credentials */}
+                      <div className="settings-card-primary" onClick={() => { setActiveSubPage('security'); setSecurityModal('password'); }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEE2E2', color: '#DC2626', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Lock size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Admin Credentials</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            Update admin login username and password with encrypted hash protection.
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#FEE2E2', color: '#DC2626', border: '1px solid #FECACA' }}>
+                            Secure
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#DC2626', fontWeight: 700 }}>Change Password →</span>
+                        </div>
+                      </div>
+
+                      {/* Card 2: KDS Kitchen PIN */}
+                      <div className="settings-card-primary" onClick={() => { setActiveSubPage('security'); setSecurityModal('kds_pin'); }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <ShieldCheck size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>KDS 4-Digit Kitchen PIN</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            Lock kitchen display console so only authorized kitchen staff can mark items ready.
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isKdsPinConfigured ? '#DCFCE7' : '#FEF3C7', color: isKdsPinConfigured ? '#15803D' : '#D97706', border: isKdsPinConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
+                            {isKdsPinConfigured ? 'PIN Protected' : 'Not Set'}
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#D97706', fontWeight: 700 }}>{isKdsPinConfigured ? 'Update PIN →' : 'Set PIN →'}</span>
+                        </div>
+                      </div>
+
+                      {/* Card 3: Account Protection */}
+                      <div className="settings-card-primary" onClick={() => setActiveSubPage('security')}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <ShieldCheck size={22} />
+                        </div>
+                        <div>
+                          <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '4px' }}>Session & Data Protection</strong>
+                          <span style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, display: 'block' }}>
+                            JWT token encrypted session, automated auto-timeout, and security audit log.
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#16A34A', border: '1px solid #BBF7D0' }}>
+                            Active
+                          </span>
+                          <span style={{ fontSize: '0.78rem', color: '#16A34A', fontWeight: 700 }}>View Security →</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
+          </>
+        )
+        }
+      </div>
+
+      {/* Drawer 1: Business Profile (Mobile-First Polish) */}
+      <AdminDrawer
+        isOpen={openDrawer === 'profile'}
+        onClose={() => setOpenDrawer(null)}
+        title="Business Profile"
+        subtitle="Business identity & contact details"
+        footer={(
+          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'center' }}>
+            <button
+              onClick={handleFormSave}
+              disabled={savingForm}
+              style={{
+                width: '100%',
+                height: '50px',
+                borderRadius: '14px',
+                border: 'none',
+                background: '#064E3B',
+                color: '#FFFFFF',
+                fontWeight: 800,
+                fontSize: '0.94rem',
+                cursor: savingForm ? 'wait' : 'pointer',
+                opacity: savingForm ? 0.75 : 1,
+                boxShadow: '0 4px 14px rgba(6, 78, 59, 0.3)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <Check size={18} />
+              <span>{savingForm ? 'Saving Changes...' : 'Save Changes'}</span>
+            </button>
+            <span style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 600 }}>
+              All changes are saved securely
+            </span>
+          </div>
+        )}
+      >
+        <form onSubmit={handleFormSave} style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontSize: '0.84rem' }}>
+          {saveSuccessMsg && (
+            <div style={{
+              background: saveSuccessMsg.startsWith('⚠️') ? '#FEF2F2' : '#DCFCE7',
+              color: saveSuccessMsg.startsWith('⚠️') ? '#B91C1C' : '#15803D',
+              border: saveSuccessMsg.startsWith('⚠️') ? '1px solid #FECACA' : '1px solid #86EFAC',
+              padding: '10px 14px',
+              borderRadius: '10px',
+              fontSize: '0.78rem',
+              fontWeight: 800
+            }}>
+              {saveSuccessMsg}
+            </div>
+          )}
+
+          {/* 1. BUSINESS IDENTITY */}
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: '16px',
+            border: '1px solid #EAE5DF',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontSize: '1rem' }}>🏪</span>
+              <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>1. Business Identity</strong>
+            </div>
+
             <div>
-              <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Business Profile</strong>
-              <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Configure business venue type, dietary profile and ordering mode</span>
+              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '6px' }}>
+                Business Logo
+              </label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                {settingsForm.logo || restaurantInfo?.logo ? (
+                  <img src={settingsForm.logo || restaurantInfo?.logo} alt="Logo" style={{ width: '80px', height: '80px', borderRadius: '14px', objectFit: 'cover', border: '1px solid #CBD5E1', flexShrink: 0, background: '#FFFFFF' }} />
+                ) : (
+                  <div style={{ width: '80px', height: '80px', borderRadius: '14px', background: 'linear-gradient(135deg, #7C1D1D 0%, #450A0A 100%)', color: '#F59E0B', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: '1.8rem', border: '2px solid #F59E0B', flexShrink: 0, boxShadow: '0 4px 10px rgba(124, 29, 29, 0.2)' }}>
+                    {(settingsForm.name || restaurantInfo?.name || terms.businessNoun || 'Business').charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <label style={{
+                  flex: 1,
+                  border: '1.5px dashed #CBD5E1',
+                  borderRadius: '14px',
+                  padding: '14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  textAlign: 'center',
+                  background: '#FAF8F5',
+                  cursor: 'pointer',
+                  gap: '4px',
+                  transition: 'all 0.15s ease'
+                }}>
+                  <Upload size={18} color="#64748B" />
+                  <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800 }}>Upload Logo</strong>
+                  <span style={{ fontSize: '0.66rem', color: '#64748B' }}>PNG, JPG up to 2MB</span>
+                  <span style={{ fontSize: '0.62rem', color: '#94A3B8' }}>512x512px</span>
+                  <input type="file" accept="image/*" onChange={handleLogoUpload} disabled={uploadingLogo} style={{ display: 'none' }} />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                Business Name <span style={{ color: '#EF4444' }}>*</span>
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Grand Bistro & Cafe"
+                value={settingsForm.name || ''}
+                onChange={(e) => setSettingsForm({ ...settingsForm, name: e.target.value })}
+                style={{
+                  width: '100%',
+                  height: '46px',
+                  padding: '0 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #E2E8F0',
+                  background: '#FFFFFF',
+                  fontSize: '0.84rem',
+                  color: '#0F172A',
+                  boxSizing: 'border-box',
+                  outline: 'none',
+                  fontFamily: 'inherit'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                Tagline / Slogan
+              </label>
+              <input
+                type="text"
+                placeholder="Pure Veg Family Restaurant & Bakery"
+                value={settingsForm.tagline || ''}
+                onChange={(e) => setSettingsForm({ ...settingsForm, tagline: e.target.value })}
+                style={{
+                  width: '100%',
+                  height: '46px',
+                  padding: '0 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #E2E8F0',
+                  background: '#FFFFFF',
+                  fontSize: '0.84rem',
+                  color: '#0F172A',
+                  boxSizing: 'border-box',
+                  outline: 'none',
+                  fontFamily: 'inherit'
+                }}
+              />
+            </div>
+
+          </div>
+
+          {/* 2. MENU BRANDING */}
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: '16px',
+            border: '1px solid #EAE5DF',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontSize: '1rem' }}>🎨</span>
+              <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>2. Menu Branding</strong>
+            </div>
+
+            {renderThemeBrandingContent({ compact: true, showChangeButton: true })}
+          </div>
+
+          {/* 3. OWNER & CONTACT */}
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: '16px',
+            border: '1px solid #EAE5DF',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontSize: '1rem' }}>👤</span>
+              <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>3. Owner & Contact</strong>
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                Owner Full Name <span style={{ color: '#94A3B8', fontWeight: 500 }}>(Optional)</span>
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. John Doe"
+                value={settingsForm.owner_name || ''}
+                onChange={(e) => setSettingsForm({ ...settingsForm, owner_name: e.target.value })}
+                style={{
+                  width: '100%',
+                  height: '46px',
+                  padding: '0 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #E2E8F0',
+                  background: '#FFFFFF',
+                  fontSize: '0.84rem',
+                  color: '#0F172A',
+                  boxSizing: 'border-box',
+                  outline: 'none',
+                  fontFamily: 'inherit'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                Owner Email <span style={{ color: '#94A3B8', fontWeight: 500 }}>(Optional)</span>
+              </label>
+              <input
+                type="email"
+                placeholder="contact@yourrestaurant.com"
+                value={settingsForm.owner_email || ''}
+                onChange={(e) => setSettingsForm({ ...settingsForm, owner_email: e.target.value })}
+                style={{
+                  width: '100%',
+                  height: '46px',
+                  padding: '0 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #E2E8F0',
+                  background: '#FFFFFF',
+                  fontSize: '0.84rem',
+                  color: '#0F172A',
+                  boxSizing: 'border-box',
+                  outline: 'none',
+                  fontFamily: 'inherit'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                Contact Phone <span style={{ color: '#EF4444' }}>*</span>
+              </label>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '0 12px',
+                  background: '#FAF8F5',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: '10px',
+                  fontSize: '0.84rem',
+                  fontWeight: 700,
+                  color: '#0F172A',
+                  height: '46px'
+                }}>
+                  <span>+91</span>
+                  <ChevronDown size={13} color="#64748B" />
+                </div>
+                <input
+                  type="text"
+                  placeholder="9876543210"
+                  value={settingsForm.phone || ''}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })}
+                  style={{
+                    flex: 1,
+                    height: '46px',
+                    padding: '0 14px',
+                    borderRadius: '10px',
+                    border: '1px solid #E2E8F0',
+                    background: '#FFFFFF',
+                    fontSize: '0.84rem',
+                    color: '#0F172A',
+                    boxSizing: 'border-box',
+                    outline: 'none',
+                    fontFamily: 'inherit'
+                  }}
+                />
+              </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingLeft: '46px' }}>
-            {/* Control A: Business Type (Verified & Locked) */}
-            <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <label htmlFor="admin-business-type" style={{ fontSize: '0.80rem', fontWeight: 800, color: '#1E293B' }}>
-                  Business Type & Industry
-                </label>
-                <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#065F46', background: '#D1FAE5', padding: '2px 8px', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  🔒 Verified Category
-                </span>
-              </div>
-              <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block', marginBottom: '8px' }}>
-                Business vertical is bound to your account and SaaS plan. To request an industry change, please contact SuperAdmin.
-              </span>
+          {/* 4. BUSINESS DETAILS */}
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: '16px',
+            border: '1px solid #EAE5DF',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontSize: '1rem' }}>📄</span>
+              <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>4. Business Details</strong>
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                FSSAI License Number <span style={{ color: '#94A3B8', fontWeight: 500 }}>(Optional)</span>
+              </label>
+              <input
+                type="text"
+                placeholder="12345678901234"
+                value={settingsForm.fssai_lic_no || ''}
+                onChange={(e) => setSettingsForm({ ...settingsForm, fssai_lic_no: e.target.value })}
+                style={{
+                  width: '100%',
+                  height: '46px',
+                  padding: '0 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #E2E8F0',
+                  background: '#FFFFFF',
+                  fontSize: '0.84rem',
+                  color: '#0F172A',
+                  boxSizing: 'border-box',
+                  outline: 'none',
+                  fontFamily: 'inherit'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                Opening Hours <span style={{ color: '#EF4444' }}>*</span>
+              </label>
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '10px 14px',
-                borderRadius: '8px',
-                border: '1px solid #CBD5E1',
-                background: '#F1F5F9',
-                color: '#0F172A',
-                fontWeight: 700,
-                fontSize: '0.84rem'
+                background: '#FAF8F5',
+                borderRadius: '10px',
+                border: '1px solid #E2E8F0'
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span>{BUSINESS_TYPE_METADATA[currentBusinessType]?.icon || '🏢'}</span>
-                  <span>{BUSINESS_TYPE_METADATA[currentBusinessType]?.label || currentBusinessType || 'Business Outlet'}</span>
-                </div>
-                <Lock size={14} color="#64748B" />
-              </div>
-            </div>
-
-            {/* Control B: Food Type */}
-            <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <label htmlFor="admin-food-type" style={{ fontSize: '0.80rem', fontWeight: 800, color: '#1E293B' }}>
-                  Food Dietary Type
-                </label>
-                {isLegacyFood && (
-                  <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#64748B', background: '#E2E8F0', padding: '2px 6px', borderRadius: '8px' }}>
-                    Using legacy setting
-                  </span>
-                )}
-              </div>
-              <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block', marginBottom: '8px' }}>
-                Tell customers what dietary profile applies to this menu.
-              </span>
-              <select
-                id="admin-food-type"
-                value={currentFoodType || 'pure_veg'}
-                onChange={(e) => {
-                  const newFood = e.target.value;
-                  const safeResto = (newFood === 'pure_veg' ? 'pure_veg' : newFood === 'non_veg' ? 'non_veg' : (currentBusinessType === 'bakery_confectionery' ? 'bakery' : 'veg_nonveg'));
-                  setSettingsForm({
-                    ...settingsForm,
-                    food_type: newFood,
-                    resto_type: safeResto
-                  });
-                }}
-                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 700, background: '#FFFFFF', color: '#0F172A' }}
-              >
-                {FOOD_TYPES.map(type => (
-                  <option key={type} value={type}>
-                    {FOOD_TYPE_METADATA[type]?.icon || '🥗'} {FOOD_TYPE_METADATA[type]?.label || type}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Premium Summary Card: Business Profile Preview */}
-            <div style={{
-              padding: '14px 16px',
-              background: 'linear-gradient(135deg, #F8FAFC 0%, #F1F5F9 100%)',
-              borderRadius: '12px',
-              border: '1px solid #E2E8F0',
-              boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.02)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-                <span style={{ fontSize: '0.70rem', fontWeight: 900, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  ✨ Live Profile Preview
-                </span>
-                <span style={{
-                  fontSize: '0.72rem',
-                  fontWeight: 900,
-                  background: currentServiceModel === 'hotel' ? '#EFF6FF' : currentServiceModel === 'cinema' ? '#FDF2F8' : '#F0FDF4',
-                  color: currentServiceModel === 'hotel' ? '#1D4ED8' : currentServiceModel === 'cinema' ? '#BE185D' : '#15803D',
-                  border: `1px solid ${currentServiceModel === 'hotel' ? '#BFDBFE' : currentServiceModel === 'cinema' ? '#FBCFE8' : '#BBF7D0'}`,
-                  padding: '3px 9px',
-                  borderRadius: '20px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px'
-                }}>
-                  {serviceModelMeta.emoji} {currentServiceModel === 'hotel' ? 'HOTEL' : currentServiceModel === 'cinema' ? 'CINEMA' : 'DINE-IN'}
-                </span>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
-                <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                  <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Business</span>
-                  <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                    {BUSINESS_TYPE_METADATA[currentBusinessType]?.icon || '🏢'} {BUSINESS_TYPE_METADATA[currentBusinessType]?.label?.replace(/\s*\(.*\)/, '') || currentBusinessType}
-                  </strong>
-                </div>
-
-                <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                  <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Food Dietary</span>
-                  <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                    {FOOD_TYPE_METADATA[currentFoodType]?.icon || '🟢'} {FOOD_TYPE_METADATA[currentFoodType]?.label || currentFoodType}
-                  </strong>
-                </div>
-
-                <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                  <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Service Mode</span>
-                  <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                    {serviceModeDescription}
-                  </strong>
-                </div>
-
-                <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                  <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Menu Badge</span>
-                  <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                    🏷️ {bannerBadgeText}
-                  </strong>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      );
-    })()}
-
-    {/* Card 2: Currency Symbol */}
-    <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-        <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-          🪙
-        </div>
-        <div>
-          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Currency & Pricing Symbol</strong>
-          <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Shown on customer QR menu and printed receipts</span>
-        </div>
-      </div>
-      <div style={{ paddingLeft: '46px' }}>
-        <select
-          value={settingsForm.currency_symbol != null ? settingsForm.currency_symbol : '₹'}
-          onChange={(e) => setSettingsForm({ ...settingsForm, currency_symbol: e.target.value })}
-          style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
-        >
-          <option value="₹">₹ — Indian Rupee (INR)</option>
-          <option value="$">$ — US Dollar (USD)</option>
-          <option value="€">€ — Euro (EUR)</option>
-          <option value="£">£ — British Pound (GBP)</option>
-          <option value="">None — No Currency Symbol</option>
-        </select>
-      </div>
-    </div>
-
-
-
-    {/* Card 3: GST Configuration */}
-    <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isSetupFlagOn(settingsForm.gst_enabled, false) ? '12px' : '0' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-            🏷️
-          </div>
-          <div>
-            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>5% GST Tax Billing & Invoicing</strong>
-            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Adds 5% GST tax automatically on customer orders</span>
-          </div>
-        </div>
-
-        {(settingsForm.gst_invoice_enabled !== false && settingsForm.gst_invoice_enabled !== 0) ? (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isSetupFlagOn(settingsForm.gst_enabled, false)}
-            aria-label="Toggle 5% GST Tax Billing"
-            onClick={() => setSettingsForm({ ...settingsForm, gst_enabled: isSetupFlagOn(settingsForm.gst_enabled, false) ? 0 : 1 })}
-            style={{
-              width: '48px',
-              height: '28px',
-              minWidth: '48px',
-              minHeight: '28px',
-              padding: '2px',
-              borderRadius: '14px',
-              border: 'none',
-              background: isSetupFlagOn(settingsForm.gst_enabled, false) ? '#059669' : '#CBD5E1',
-              cursor: 'pointer',
-              position: 'relative',
-              transition: 'background-color 0.2s ease',
-              display: 'inline-flex',
-              alignItems: 'center',
-              boxSizing: 'border-box'
-            }}
-          >
-            <span
-              style={{
-                width: '24px',
-                height: '24px',
-                borderRadius: '50%',
-                background: '#FFFFFF',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                transform: isSetupFlagOn(settingsForm.gst_enabled, false) ? 'translateX(20px)' : 'translateX(0px)',
-                transition: 'transform 0.2s ease',
-                display: 'block'
-              }}
-            />
-          </button>
-        ) : (
-          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#B45309', background: '#FEF3C7', border: '1px solid #F59E0B', padding: '3px 10px', borderRadius: '20px' }}>
-            🔒 Pro Feature
-          </span>
-        )}
-      </div>
-
-      {isSetupFlagOn(settingsForm.gst_enabled, false) && (
-        <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px' }}>
-          <label htmlFor="admin-gstin-number" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            GSTIN Number:
-          </label>
-          <input
-            id="admin-gstin-number"
-            type="text"
-            placeholder="e.g. 10AAAAA0000A1Z5"
-            value={settingsForm.gstin_number || ''}
-            onChange={(e) => setSettingsForm({ ...settingsForm, gstin_number: e.target.value.toUpperCase() })}
-            style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-          />
-          <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Printed on all customer receipt printouts and tax reports.</span>
-        </div>
-      )}
-    </div>
-
-    {/* Card 3B: Direct Dynamic UPI Payment QR on Bills */}
-    <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isSetupFlagOn(settingsForm.print_upi_qr, true) ? '12px' : '0' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#DBEAFE', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-            📱
-          </div>
-          <div>
-            <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Dynamic UPI QR on Printed Bills</strong>
-            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Prints QR code with auto-filled bill amount for GPay, PhonePe & Paytm (0% Fee)</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          role="switch"
-          aria-checked={isSetupFlagOn(settingsForm.print_upi_qr, true)}
-          aria-label="Toggle Dynamic UPI QR on Bills"
-          onClick={() => setSettingsForm({ ...settingsForm, print_upi_qr: isSetupFlagOn(settingsForm.print_upi_qr, true) ? 0 : 1 })}
-          style={{
-            width: '48px',
-            height: '28px',
-            minWidth: '48px',
-            minHeight: '28px',
-            padding: '2px',
-            borderRadius: '14px',
-            border: 'none',
-            background: isSetupFlagOn(settingsForm.print_upi_qr, true) ? '#2563EB' : '#CBD5E1',
-            cursor: 'pointer',
-            position: 'relative',
-            transition: 'background-color 0.2s ease',
-            display: 'inline-flex',
-            alignItems: 'center',
-            boxSizing: 'border-box'
-          }}
-        >
-          <span
-            style={{
-              width: '24px',
-              height: '24px',
-              borderRadius: '50%',
-              background: '#FFFFFF',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-              transform: isSetupFlagOn(settingsForm.print_upi_qr, true) ? 'translateX(20px)' : 'translateX(0px)',
-              transition: 'transform 0.2s ease',
-              display: 'block'
-            }}
-          />
-        </button>
-      </div>
-
-      {isSetupFlagOn(settingsForm.print_upi_qr, true) && (
-        <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div>
-            <label htmlFor="admin-upi-id" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              UPI ID / VPA (e.g. 9876543210@paytm or store@upi) *:
-            </label>
-            <input
-              id="admin-upi-id"
-              type="text"
-              placeholder="e.g. 9876543210@paytm, store@okaxis"
-              value={settingsForm.upi_id || ''}
-              onChange={(e) => {
-                const val = e.target.value.trim();
-                setSettingsForm({ ...settingsForm, upi_id: val });
-                setDeviceUpiId(val);
-              }}
-              style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-            />
-            <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Money goes straight to your bank account with 0% payment gateway deduction.</span>
-          </div>
-
-          <div>
-            <label htmlFor="admin-upi-payee-name" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Payee Name / Business Name on UPI:
-            </label>
-            <input
-              id="admin-upi-payee-name"
-              type="text"
-              placeholder="e.g. Raman Sweets & Restro"
-              value={settingsForm.upi_payee_name || ''}
-              onChange={(e) => {
-                const val = e.target.value;
-                setSettingsForm({ ...settingsForm, upi_payee_name: val });
-                setDeviceUpiPayeeName(val);
-              }}
-              style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-            />
-            <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Displayed in GPay / PhonePe when customer scans the printed QR code.</span>
-          </div>
-        </div>
-      )}
-
-      {isCinema && (
-        <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <label htmlFor="cinema-payment-mode-select" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            🎬 Cinema In-Seat Checkout Payment Policy:
-          </label>
-          <select
-            id="cinema-payment-mode-select"
-            value={settingsForm.cinema_payment_mode || settingsForm.menu_preferences?.cinema_payment_mode || 'prepaid_only'}
-            onChange={(e) => {
-              const mode = e.target.value;
-              setSettingsForm(prev => ({
-                ...prev,
-                cinema_payment_mode: mode,
-                menu_preferences: { ...(prev?.menu_preferences || {}), cinema_payment_mode: mode }
-              }));
-            }}
-            style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 700, color: '#0F172A', background: '#FFFFFF' }}
-          >
-            <option value="prepaid_only">Mandatory Prepaid Only (Recommended — Requires UPI ID or PhonePe PG)</option>
-            <option value="prepaid_preferred">Online / UPI Prepaid (Flexible)</option>
-          </select>
-          <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
-            Prepaid orders display a direct UPI App/QR payment flow (or PhonePe online checkout when active). Direct UPI transfers stay marked &ldquo;Awaiting Verification&rdquo; until staff confirms receipt.
-          </span>
-        </div>
-      )}
-    </div>
-
-    {/* Card 3C: Takeaway & Billing Counter QR Ordering (Hidden unless Super Admin enables) */}
-    {(settingsForm.counter_ordering_enabled === 1 || settingsForm.counter_ordering_enabled === true || settingsForm.counter_ordering_enabled === '1' || String(settingsForm.counter_ordering_enabled || '').toLowerCase() === 'true') && (
-    <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', opacity: resolvedCaps?.counter_ordering_enabled === false ? 0.75 : 1 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-            ⚡
-          </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800 }}>Takeaway & Billing Counter QR Ordering</strong>
-              {resolvedCaps?.counter_ordering_enabled === false && (
-                <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 8px', borderRadius: '6px', background: '#FEE2E2', color: '#DC2626', border: '1px solid rgba(220, 38, 38, 0.2)' }}>
-                  🔒 Locked by SaaS Plan
-                </span>
-              )}
-            </div>
-            <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
-              {resolvedCaps?.counter_ordering_enabled === false
-                ? 'Counter POS & Takeaway Ordering is disabled in your SaaS subscription plan. Managed centrally by Super Admin.'
-                : 'Enables customers to scan the counter standee QR to view menu and order takeaway / counter pickup'}
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          role="switch"
-          disabled={true}
-          aria-checked={Boolean(resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0)}
-          aria-label="Counter QR Ordering (Managed by Super Admin)"
-          title="Counter QR Ordering access is managed by TouchQR Super Admin"
-          onClick={() => {}}
-          style={{
-            width: '48px',
-            height: '28px',
-            minWidth: '48px',
-            minHeight: '28px',
-            padding: '2px',
-            borderRadius: '14px',
-            border: 'none',
-            background: (resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) ? '#059669' : '#CBD5E1',
-            cursor: 'not-allowed',
-            opacity: 0.78,
-            position: 'relative',
-            transition: 'background-color 0.2s ease',
-            display: 'inline-flex',
-            alignItems: 'center',
-            boxSizing: 'border-box'
-          }}
-        >
-          <span
-            style={{
-              width: '24px',
-              height: '24px',
-              borderRadius: '50%',
-              background: '#FFFFFF',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-              transform: (resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) ? 'translateX(20px)' : 'translateX(0px)',
-              transition: 'transform 0.2s ease',
-              display: 'block'
-            }}
-          />
-        </button>
-      </div>
-      {resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0 && (
-        <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155' }}>Counter Payment Mode:</label>
-            <select
-              value={settingsForm.counter_payment_mode || settingsForm.menu_preferences?.counter_payment_mode || 'allow_pay_later'}
-              onChange={(e) => setSettingsForm({ ...settingsForm, counter_payment_mode: e.target.value })}
-              style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.76rem', fontWeight: 700, background: '#FFFFFF', color: '#0F172A' }}
-            >
-              <option value="allow_pay_later">Allow Pay at Counter</option>
-              <option value="prepaid_only">Prepaid Only (Online / UPI)</option>
-            </select>
-          </div>
-          {restaurantInfo?.slug && (
-            <a
-              href={`/${encodeURIComponent(restaurantInfo.slug)}/tokens`}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #A7F3D0', background: '#ECFDF5', color: '#047857', fontSize: '0.75rem', fontWeight: 800, textDecoration: 'none', whiteSpace: 'nowrap' }}
-            >
-              📺 Open Token Display Board ↗
-            </a>
-          )}
-        </div>
-      )}
-    </div>
-    )}
-
-    {/* Card 4: Dish Filter Visibility Toggles */}
-    <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-        <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EDE9FE', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
-          👁️
-        </div>
-        <div>
-          <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Customer Menu Badges & Filters</strong>
-          <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Toggle badge visibility pills in the customer QR menu</span>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingLeft: '46px' }}>
-        {/* Filter 1 */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-          <div>
-            <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>⭐ "Must Try" Badge Filter</strong>
-            <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Highlights chef special recommended items</span>
-          </div>
-          <input
-            type="checkbox"
-            checked={settingsForm.filters_visibility?.must_try !== false}
-            onChange={(e) => setSettingsForm({
-              ...settingsForm,
-              filters_visibility: { ...settingsForm.filters_visibility, must_try: e.target.checked }
-            })}
-            style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-          />
-        </div>
-
-        {/* Filter 2 */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-          <div>
-            <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>✨ "Today Special" Badge Filter</strong>
-            <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Highlights daily limited-time special dishes</span>
-          </div>
-          <input
-            type="checkbox"
-            checked={settingsForm.filters_visibility?.special !== false}
-            onChange={(e) => setSettingsForm({
-              ...settingsForm,
-              filters_visibility: { ...settingsForm.filters_visibility, special: e.target.checked }
-            })}
-            style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-          />
-        </div>
-
-        {/* Filter 3 */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-          <div>
-            <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🍱 "Combos" Navigation Pill & Section</strong>
-            <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Displays dedicated Combo Deals section & category pill</span>
-          </div>
-          <input
-            type="checkbox"
-            checked={settingsForm.filters_visibility?.combo !== false}
-            onChange={(e) => setSettingsForm({
-              ...settingsForm,
-              filters_visibility: { ...settingsForm.filters_visibility, combo: e.target.checked }
-            })}
-            style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-          />
-        </div>
-
-        {/* Filter 4: Under 100 Budget Pill */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-          <div>
-            <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>⚡ "Under ₹100" Budget Filter Pill</strong>
-            <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Allows customers to filter affordable pocket-friendly items</span>
-          </div>
-          <input
-            type="checkbox"
-            checked={settingsForm.filters_visibility?.under100 !== false}
-            onChange={(e) => setSettingsForm({
-              ...settingsForm,
-              filters_visibility: { ...settingsForm.filters_visibility, under100: e.target.checked }
-            })}
-            style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-          />
-        </div>
-
-        {/* Filter 5: Pure Veg Pill */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-          <div>
-            <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🟢 "Pure Veg" Dietary Filter Pill</strong>
-            <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for 100% vegetarian dishes</span>
-          </div>
-          <input
-            type="checkbox"
-            checked={settingsForm.filters_visibility?.veg !== false}
-            onChange={(e) => setSettingsForm({
-              ...settingsForm,
-              filters_visibility: { ...settingsForm.filters_visibility, veg: e.target.checked }
-            })}
-            style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-          />
-        </div>
-
-        {/* Filter 6: Non-Veg Pill */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-          <div>
-            <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🔴 "Non-Veg" Dietary Filter Pill</strong>
-            <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for non-vegetarian dishes</span>
-          </div>
-          <input
-            type="checkbox"
-            checked={settingsForm.filters_visibility?.nonveg !== false}
-            onChange={(e) => setSettingsForm({
-              ...settingsForm,
-              filters_visibility: { ...settingsForm.filters_visibility, nonveg: e.target.checked }
-            })}
-            style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-          />
-        </div>
-
-        {/* Filter 7: Egg Pill */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-          <div>
-            <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🟡 "Egg" Dietary Filter Pill</strong>
-            <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for egg-containing items</span>
-          </div>
-          <input
-            type="checkbox"
-            checked={settingsForm.filters_visibility?.egg !== false}
-            onChange={(e) => setSettingsForm({
-              ...settingsForm,
-              filters_visibility: { ...settingsForm.filters_visibility, egg: e.target.checked }
-            })}
-            style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-          />
-        </div>
-
-        {/* Filter 8: Customizable Badge */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
-          <div>
-            <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>✨ "Customizable" Dish Badge</strong>
-            <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Shows pill on dishes with half/full portions or add-on modifiers</span>
-          </div>
-          <input
-            type="checkbox"
-            checked={settingsForm.filters_visibility?.customizable !== false}
-            onChange={(e) => setSettingsForm({
-              ...settingsForm,
-              filters_visibility: { ...settingsForm.filters_visibility, customizable: e.target.checked }
-            })}
-            style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
-          />
-        </div>
-      </div>
-    </div>
-  </form>
-</AdminDrawer>
-
-
-
-{/* Drawer 7: Dedicated Cinema Management Drawer */ }
-{
-  isCinema && (
-    <AdminDrawer
-      isOpen={openDrawer === 'cinema'}
-      onClose={() => {
-        setOpenDrawer(null);
-        setSelectedScreenForSeats(null);
-        setCinemaMsg(null);
-      }}
-      title="🎬 Cinema Management"
-      subtitle="Configure auditorium screens, rows and seats for seat-based QR ordering"
-    >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        {/* Header Action Bar */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-          <div>
-            <strong style={{ fontSize: '0.98rem', color: '#0F172A', fontWeight: 900, display: 'block' }}>
-              Auditorium Screens & Seats
-            </strong>
-            <span style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
-              Manage screen layouts and generate unique cryptographic seat QR codes
-            </span>
-          </div>
-
-          {!selectedScreenForSeats && (
-            <button
-              type="button"
-              onClick={handleOpenAddScreen}
-              className="adm-btn adm-btn-primary adm-btn-sm"
-              style={{ fontWeight: 800 }}
-            >
-              <Plus size={15} /> Add Screen
-            </button>
-          )}
-        </div>
-
-        {/* Feedback Message Banner */}
-        {cinemaMsg && (
-          <div style={{
-            padding: '10px 14px',
-            borderRadius: '10px',
-            fontSize: '0.82rem',
-            fontWeight: 700,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '8px',
-            background: cinemaMsg.type === 'success' ? '#F0FDF4' : '#FEF2F2',
-            border: `1px solid ${cinemaMsg.type === 'success' ? '#BBF7D0' : '#FECACA'}`,
-            color: cinemaMsg.type === 'success' ? '#166534' : '#991B1B'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {cinemaMsg.type === 'success' ? <Check size={16} /> : <AlertTriangle size={16} />}
-              <span>{cinemaMsg.text}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCinemaMsg(null)}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: '2px' }}
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-
-        {/* Loading State */}
-        {loadingCinema && (
-          <div style={{ padding: '16px', textAlign: 'center', color: '#64748B', fontSize: '0.82rem', fontWeight: 700 }}>
-            ⏳ Loading configured auditorium screens & seats...
-          </div>
-        )}
-
-        {/* VIEW A: SCREENS LIST (Default View) */}
-        {!selectedScreenForSeats && !loadingCinema && (
-          <div>
-            {cinemaScreens.length === 0 ? (
-              <div style={{
-                padding: '28px 20px',
-                background: '#F8FAFC',
-                borderRadius: '12px',
-                border: '1.5px dashed #CBD5E1',
-                textAlign: 'center',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '10px'
-              }}>
-                <div style={{ fontSize: '2.2rem' }}>🎬</div>
-                <strong style={{ fontSize: '1rem', color: '#0F172A' }}>No Cinema Screens Configured</strong>
-                <p style={{ fontSize: '0.80rem', color: '#64748B', margin: 0, maxWidth: '360px' }}>
-                  Create your first auditorium screen and add rows/seats to enable seat QR ordering.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleOpenAddScreen}
-                  className="adm-btn adm-btn-primary"
-                  style={{ marginTop: '8px', fontWeight: 800, padding: '10px 18px' }}
-                >
-                  <Plus size={16} /> Add Screen
-                </button>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {cinemaScreens.map(screen => {
-                  const screenActive = isSetupFlagOn(screen.active, true);
-                  const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(screen.id) && isSetupFlagOn(st.active, true));
-                  const seatCount = screenSeats.length;
-                  return (
-                    <div
-                      key={screen.id}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <Clock size={18} color="#D97706" />
+                  <div>
+                    <input
+                      type="text"
+                      placeholder="8:00 AM - 10:30 PM"
+                      value={settingsForm.openingHours || '8:00 AM - 10:30 PM'}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, openingHours: e.target.value })}
                       style={{
-                        padding: '14px 16px',
-                        background: '#FFFFFF',
-                        borderRadius: '12px',
-                        border: '1px solid #E2E8F0',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: '10px',
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
+                        border: 'none',
+                        background: 'transparent',
+                        fontSize: '0.84rem',
+                        fontWeight: 700,
+                        color: '#0F172A',
+                        outline: 'none',
+                        padding: 0,
+                        fontFamily: 'inherit'
                       }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <div style={{
-                          width: '38px',
-                          height: '38px',
-                          borderRadius: '10px',
-                          background: screenActive ? '#F1F5F9' : '#FEE2E2',
-                          color: screenActive ? '#0F172A' : '#EF4444',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontWeight: 900,
-                          fontSize: '0.92rem'
-                        }}>
-                          S{screen.screen_number}
-                        </div>
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800 }}>
-                              {screen.name || `Screen ${screen.screen_number}`}
-                            </strong>
-                            <span style={{
-                              fontSize: '0.7rem',
-                              fontWeight: 800,
-                              padding: '1px 6px',
-                              borderRadius: '10px',
-                              background: screenActive ? '#DCFCE7' : '#F3F4F6',
-                              color: screenActive ? '#15803D' : '#6B7280'
-                            }}>
-                              {screenActive ? 'Active' : 'Inactive'}
-                            </span>
-                          </div>
-                          <span style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 600 }}>
-                            {seatCount} {seatCount === 1 ? 'Seat' : 'Seats'} Configured
-                          </span>
-                        </div>
-                      </div>
+                    />
+                    <div style={{ fontSize: '0.68rem', color: '#64748B' }}>Mon - Sun</div>
+                  </div>
+                </div>
+                <ChevronDown size={14} color="#64748B" />
+              </div>
+            </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedScreenForSeats(screen);
-                            setBulkSeatForm({ row_label: 'A', seat_start: 1, seat_end: 20 });
-                            setCinemaMsg(null);
-                          }}
-                          className="adm-btn adm-btn-primary adm-btn-sm"
-                          style={{ fontWeight: 800, padding: '6px 12px', fontSize: '0.78rem' }}
-                        >
-                          💺 Manage Seats
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditScreen(screen)}
-                          className="adm-btn adm-btn-secondary adm-btn-sm"
-                          style={{ padding: '6px 10px', fontSize: '0.78rem' }}
-                          title="Edit Screen"
-                        >
-                          <Edit size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteScreen(screen)}
-                          className="adm-btn adm-btn-danger adm-btn-sm"
-                          style={{ padding: '6px 10px', fontSize: '0.78rem' }}
-                          title="Delete Screen"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+            <div>
+              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                Address <span style={{ color: '#EF4444' }}>*</span>
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Hawai Adda Chowk, Near Katchari Gumti, Motihari, Bihar - 845401"
+                value={settingsForm.address || ''}
+                onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })}
+                style={{
+                  width: '100%',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #E2E8F0',
+                  background: '#FFFFFF',
+                  fontSize: '0.82rem',
+                  color: '#0F172A',
+                  boxSizing: 'border-box',
+                  outline: 'none',
+                  fontFamily: 'inherit',
+                  lineHeight: 1.4
+                }}
+              />
+            </div>
+
+            {isHotel && (
+              <div>
+                <label htmlFor="drawer-total-rooms-input" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                  Total Guest Rooms (In-Room Dining Standees)
+                </label>
+                <input
+                  id="drawer-total-rooms-input"
+                  type="number"
+                  min={0}
+                  max={resolvedCaps?.max_rooms || 9999}
+                  value={settingsForm.total_rooms ?? ''}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === '') {
+                      setSettingsForm({ ...settingsForm, total_rooms: '' });
+                      return;
+                    }
+                    const parsed = parseInt(raw, 10);
+                    if (!isNaN(parsed)) {
+                      setSettingsForm({ ...settingsForm, total_rooms: Math.max(0, parsed) });
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    height: '46px',
+                    padding: '0 14px',
+                    borderRadius: '10px',
+                    border: '1px solid #E2E8F0',
+                    background: '#FFFFFF',
+                    fontSize: '0.84rem',
+                    fontWeight: 700,
+                    color: '#0F172A',
+                    boxSizing: 'border-box'
+                  }}
+                />
               </div>
             )}
           </div>
-        )}
 
-        {/* VIEW B: SEAT MANAGEMENT FOR SELECTED SCREEN */}
-        {selectedScreenForSeats && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {/* Top Bar with Back Button */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', borderBottom: '1px solid #E2E8F0', paddingBottom: '12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedScreenForSeats(null)}
-                  className="adm-btn adm-btn-secondary adm-btn-sm"
-                  style={{ fontWeight: 800 }}
-                >
-                  ← Back to Screens
-                </button>
-                <div>
-                  <strong style={{ fontSize: '0.95rem', color: '#0F172A' }}>
-                    Screen {selectedScreenForSeats.screen_number}: {selectedScreenForSeats.name}
-                  </strong>
-                  <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block' }}>
-                    Configure seat layout and manage row ranges
+          {/* 5. ONLINE PRESENCE */}
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: '16px',
+            border: '1px solid #EAE5DF',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontSize: '1rem' }}>🌐</span>
+              <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>5. Online Presence</strong>
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '4px' }}>
+                Google Maps Location Link <span style={{ color: '#94A3B8', fontWeight: 500 }}>(Optional)</span>
+              </label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type="url"
+                  placeholder="https://share.google/2M5mFMPlmS6pAXRf7"
+                  value={settingsForm.google_maps_url || ''}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, google_maps_url: e.target.value })}
+                  style={{
+                    width: '100%',
+                    height: '46px',
+                    padding: '0 36px 0 14px',
+                    borderRadius: '10px',
+                    border: '1px solid #E2E8F0',
+                    background: '#FFFFFF',
+                    fontSize: '0.82rem',
+                    color: '#0F172A',
+                    boxSizing: 'border-box',
+                    outline: 'none',
+                    fontFamily: 'inherit'
+                  }}
+                />
+                <ArrowUpRight size={16} color="#64748B" style={{ position: 'absolute', right: '12px', top: '15px' }} />
+              </div>
+            </div>
+          </div>
+
+          {/* 6. LIVE MENU PREVIEW CARD (MATCHING MOBILE MOCKUP) */}
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: '16px',
+            border: '1px solid #EAE5DF',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '1rem' }}>👁️</span>
+                <strong style={{ fontSize: '0.90rem', color: '#0F172A', fontWeight: 800 }}>Live Menu Preview</strong>
+              </div>
+              <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', background: '#DCFCE7', padding: '3px 8px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#059669' }} />
+                Live
+              </span>
+            </div>
+
+            {/* Complete Simulated Customer Menu Card */}
+            <div style={{
+              borderRadius: '16px',
+              background: 'linear-gradient(180deg, #064E3B 0%, #022c22 45%, #FFFFFF 45%, #FFFFFF 100%)',
+              border: '1px solid #E2E8F0',
+              overflow: 'hidden',
+              boxShadow: '0 4px 16px rgba(0,0,0,0.06)'
+            }}>
+              {/* Header Hero Area */}
+              <div style={{ padding: '18px 16px 14px 16px', textAlign: 'center', position: 'relative' }}>
+                <span style={{
+                  position: 'absolute',
+                  top: '10px',
+                  right: '10px',
+                  background: '#F59E0B',
+                  color: '#450A0A',
+                  fontSize: '0.62rem',
+                  fontWeight: 800,
+                  padding: '2px 8px',
+                  borderRadius: '6px'
+                }}>
+                  Gold & Forest Green
+                </span>
+
+                {settingsForm.logo || restaurantInfo?.logo ? (
+                  <img
+                    src={settingsForm.logo || restaurantInfo?.logo}
+                    alt="Logo"
+                    style={{
+                      width: '56px',
+                      height: '56px',
+                      borderRadius: '12px',
+                      objectFit: 'cover',
+                      border: '2px solid #F59E0B',
+                      margin: '0 auto 8px auto',
+                      display: 'block',
+                      boxShadow: '0 4px 10px rgba(0,0,0,0.3)',
+                      background: '#FFFFFF'
+                    }}
+                  />
+                ) : (
+                  <div style={{
+                    width: '56px',
+                    height: '56px',
+                    borderRadius: '12px',
+                    background: 'linear-gradient(135deg, #7C1D1D 0%, #450A0A 100%)',
+                    color: '#F59E0B',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 900,
+                    fontSize: '1.4rem',
+                    border: '2px solid #F59E0B',
+                    margin: '0 auto 8px auto',
+                    boxShadow: '0 4px 10px rgba(0,0,0,0.3)'
+                  }}>
+                    {(settingsForm.name || restaurantInfo?.name || 'Your Restaurant').charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </div>
+
+              {/* Body Content Area */}
+              <div style={{ padding: '0 16px 16px 16px', textAlign: 'center', background: '#FFFFFF' }}>
+                <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 900, display: 'block', marginBottom: '2px' }}>
+                  {settingsForm.name || 'Business Name'}
+                </strong>
+                <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block', marginBottom: '10px' }}>
+                  {settingsForm.tagline || 'Pure Veg Family Restaurant & Bakery'}
+                </span>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '14px' }}>
+                  <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#059669' }} /> Pure Veg
+                  </span>
+                  <span style={{ fontSize: '0.68rem', color: '#64748B' }}>•</span>
+                  <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#0F172A' }}>
+                    🕒 8:00 AM - 10:30 PM <span style={{ color: '#059669' }}>Open</span>
                   </span>
                 </div>
+
+                <button
+                  type="button"
+                  style={{
+                    width: '100%',
+                    height: '42px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: '#064E3B',
+                    color: '#FFFFFF',
+                    fontSize: '0.82rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    marginBottom: '14px'
+                  }}
+                >
+                  <span>View Digital Menu</span>
+                  <Printer size={14} />
+                </button>
+
+                {/* 4 Action Icons */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', borderTop: '1px solid #F1F5F9', paddingTop: '10px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+                    <Printer size={14} color="#64748B" />
+                    <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Scan QR</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+                    <Utensils size={14} color="#64748B" />
+                    <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>View Menu</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+                    <Store size={14} color="#64748B" />
+                    <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Place Order</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+                    <CreditCard size={14} color="#64748B" />
+                    <span style={{ fontSize: '0.60rem', color: '#64748B', fontWeight: 600 }}>Pay Bill</span>
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Bulk Add Row / Seats Form */}
-            <div style={{ padding: '14px 16px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <strong style={{ fontSize: '0.84rem', color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                ➕ Add / Configure Seats by Row
-              </strong>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                    ROW LETTER:
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={8}
-                    placeholder="e.g. A"
-                    value={bulkSeatForm.row_label}
-                    onChange={(e) => setBulkSeatForm({ ...bulkSeatForm, row_label: e.target.value.toUpperCase() })}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem', textTransform: 'uppercase' }}
-                  />
-                </div>
+            {/* Informational Tip Card */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '10px',
+              padding: '10px 12px',
+              background: '#FFFBEB',
+              borderRadius: '10px',
+              border: '1px solid #FEF3C7',
+              fontSize: '0.74rem',
+              color: '#92400E'
+            }}>
+              <span>💡</span>
+              <span>This is how your customers will see your digital menu and business information.</span>
+            </div>
 
-                <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                    START SEAT:
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={bulkSeatForm.seat_start}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      setBulkSeatForm({ ...bulkSeatForm, seat_start: raw === '' ? '' : Math.min(100, Math.max(1, parseInt(raw, 10) || 1)) });
-                    }}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem' }}
-                  />
-                </div>
+            <button
+              type="button"
+              onClick={() => window.open(window.location.origin, '_blank')}
+              style={{
+                width: '100%',
+                padding: '9px 14px',
+                borderRadius: '10px',
+                border: '1px solid #E2E8F0',
+                background: '#FFFFFF',
+                color: '#0F172A',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px'
+              }}
+            >
+              <span>Preview Full Menu</span>
+              <ArrowUpRight size={14} />
+            </button>
+          </div>
 
-                <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                    END SEAT:
-                  </label>
-                  <input
-                    type="number"
-                    min={bulkSeatForm.seat_start || 1}
-                    max={100}
-                    value={bulkSeatForm.seat_end}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      setBulkSeatForm({ ...bulkSeatForm, seat_end: raw === '' ? '' : Math.min(100, Math.max(1, parseInt(raw, 10) || 1)) });
-                    }}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem' }}
-                  />
-                </div>
+          <div style={{ fontSize: '0.72rem', color: '#64748B', textAlign: 'center', padding: '4px 0' }}>
+            ℹ️ All changes are saved automatically.
+          </div>
 
-                <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-                  <button
-                    type="button"
-                    onClick={handleBatchCreateSeats}
-                    disabled={savingSeats}
-                    className="adm-btn adm-btn-primary"
-                    style={{ width: '100%', padding: '8px 14px', fontWeight: 800, fontSize: '0.82rem' }}
-                  >
-                    {savingSeats ? 'Creating...' : '+ Create Seats'}
-                  </button>
+          {/* Custom Menu Domain (CNAME) - Only displayed if custom_domain_enabled on plan */}
+          {renderCustomDomainField()}
+        </form>
+      </AdminDrawer>
+
+      {/* Drawer 2: Orders & Devices */}
+      <AdminDrawer
+        isOpen={openDrawer === 'devices'}
+        onClose={() => setOpenDrawer(null)}
+        title="🔔 Orders & Devices"
+        subtitle="Manage live order siren ringtones and thermal printer settings"
+        footer={(
+          <button
+            onClick={handleFormSave}
+            disabled={savingForm}
+            style={{
+              width: '100%',
+              padding: '12px',
+              borderRadius: '12px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
+              color: '#FFFFFF',
+              fontWeight: 900,
+              fontSize: '0.90rem',
+              cursor: savingForm ? 'wait' : 'pointer',
+              opacity: savingForm ? 0.75 : 1,
+              boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
+            }}
+          >
+            {savingForm ? 'Saving Device Settings...' : 'Save Device Settings'}
+          </button>
+        )}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {/* Card 1: Siren Audio Alert Box */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                  🔊
+                </div>
+                <div>
+                  <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Live Order Siren Ringtone</strong>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Swiggy/Zomato style order alert sound</span>
                 </div>
               </div>
+              <input
+                type="checkbox"
+                checked={resolveOrderAlarmEnabled(settingsForm)}
+                onChange={(e) => setSettingsForm({ ...settingsForm, order_alarm_enabled: e.target.checked })}
+                style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
+              />
+            </div>
+            <p style={{ fontSize: '0.76rem', color: '#64748B', margin: '0 0 12px 0', lineHeight: 1.45, paddingLeft: '46px' }}>
+              Plays a loud ringing alarm automatically whenever a new customer order arrives.
+            </p>
+            <div style={{ display: 'flex', gap: '10px', paddingLeft: '46px' }}>
+              <button
+                type="button"
+                onClick={testAlarmSound}
+                style={{
+                  flex: 1,
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  background: '#FFFBEB',
+                  color: '#B45309',
+                  border: '1px solid #FDE68A',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <Volume2 size={15} /> Test Siren Sound
+              </button>
+              <button
+                type="button"
+                onClick={requestPushPermission}
+                style={{
+                  flex: 1,
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  background: '#F1F5F9',
+                  color: '#334155',
+                  border: '1px solid #CBD5E1',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                🔔 Push Notifications
+              </button>
+            </div>
+          </div>
 
-              {bulkSeatForm.row_label && (
-                <div style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
-                  Preview: <strong>Row {bulkSeatForm.row_label.toUpperCase()}</strong> • Seats {bulkSeatForm.seat_start}–{bulkSeatForm.seat_end} ({Math.max(0, bulkSeatForm.seat_end - bulkSeatForm.seat_start + 1)} seats)
+          {/* Card 2: Kitchen Display System (KDS) Screen Toggle */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EDE9FE', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                  🍳
                 </div>
+                <div>
+                  <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Kitchen Display System (KDS)</strong>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Dedicated kitchen tablet screen for chef prep</span>
+                </div>
+              </div>
+              {isKdsPlanAllowed ? (
+                <input
+                  type="checkbox"
+                  checked={isSetupFlagOn(settingsForm.kds_screen_enabled, true)}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, kds_screen_enabled: e.target.checked ? 1 : 0 })}
+                  style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#059669' }}
+                />
+              ) : (
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#B45309', background: '#FEF3C7', border: '1px solid #F59E0B', padding: '3px 10px', borderRadius: '20px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  🔒 {isCinema ? 'Cinema Pro Feature' : 'Enterprise Feature'}
+                </span>
               )}
             </div>
+            <p style={{ fontSize: '0.76rem', color: '#64748B', margin: 0, lineHeight: 1.45, paddingLeft: '46px' }}>
+              {isKdsPlanAllowed
+                ? 'Enables the fullscreen Kitchen Display Screen tab for chef order preparation and instant completed alerts.'
+                : `Kitchen Display screen access is restricted to the ${isCinema ? 'Cinema Pro & Enterprise' : 'Enterprise'} Plan tier. Contact SuperAdmin to upgrade.`}
+            </p>
+          </div>
 
-            {/* Configured Seats Grid Grouped by Row */}
-            <div>
-              <strong style={{ fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}>
-                Configured Seats for Screen {selectedScreenForSeats.screen_number}:
-              </strong>
-
+          {/* Card 3: Printer Setup Box */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '14px', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                  🖨️
+                </div>
+                <div>
+                  <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Thermal Receipt Printer & Routing</strong>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>58mm / 80mm ESC/POS, Bluetooth, USB & RawBT</span>
+                </div>
+              </div>
               {(() => {
-                const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(selectedScreenForSeats.id) && isSetupFlagOn(st.active, true));
-                if (screenSeats.length === 0) {
-                  return (
-                    <div style={{ padding: '18px', background: '#F8FAFC', borderRadius: '10px', border: '1px dashed #CBD5E1', textAlign: 'center', fontSize: '0.8rem', color: '#64748B' }}>
-                      No seats configured yet for this screen. Use the builder above to add your first row of seats.
-                    </div>
-                  );
-                }
-
-                // Group by row_label
-                const rowMap = {};
-                screenSeats.forEach(st => {
-                  const r = st.row_label || 'A';
-                  if (!rowMap[r]) rowMap[r] = [];
-                  rowMap[r].push(st);
-                });
-
-                const sortedRows = Object.keys(rowMap).sort((a, b) => (rowAlphaIndex(a) - rowAlphaIndex(b)) || a.localeCompare(b));
-
+                const isDualAllowed = Boolean(
+                  resolvedCaps?.dual_printer_enabled ||
+                  capabilities?.dual_printer_enabled ||
+                  restaurantInfo?.permissions?.dual_printer_enabled ||
+                  settingsForm?.dual_printer_enabled === 1 ||
+                  settingsForm?.dual_printer_enabled === true ||
+                  settingsForm?.dual_printer_enabled === '1'
+                );
                 return (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {sortedRows.map(rowLetter => {
-                      const rowSeats = rowMap[rowLetter].sort((a, b) => Number(a.seat_number) - Number(b.seat_number));
-                      return (
-                        <div
-                          key={rowLetter}
-                          style={{
-                            padding: '10px 14px',
-                            background: '#FFFFFF',
-                            borderRadius: '10px',
-                            border: '1px solid #E2E8F0',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '12px',
-                            flexWrap: 'wrap'
-                          }}
-                        >
-                          <div style={{
-                            width: '32px',
-                            height: '32px',
-                            borderRadius: '6px',
-                            background: '#0A2315',
-                            color: '#D4AF37',
-                            fontWeight: 900,
-                            fontSize: '0.88rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flexShrink: 0
-                          }}>
-                            {rowLetter}
-                          </div>
-
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', flex: 1 }}>
-                            {rowSeats.map(seat => (
-                              <span
-                                key={seat.id}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                  padding: '3px 8px',
-                                  borderRadius: '6px',
-                                  background: '#F1F5F9',
-                                  border: '1px solid #CBD5E1',
-                                  fontSize: '0.74rem',
-                                  fontWeight: 800,
-                                  color: (seat.active === 0 || seat.active === false) ? '#94A3B8' : '#0F172A',
-                                  opacity: (seat.active === 0 || seat.active === false) ? 0.65 : 1
-                                }}
-                              >
-                                <span style={{ textDecoration: (seat.active === 0 || seat.active === false) ? 'line-through' : 'none' }}>
-                                  {seat.row_label}{seat.seat_number}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleSeatActive(seat)}
-                                  title={(seat.active === 0 || seat.active === false) ? `Activate Seat ${seat.seat_code}` : `Pause Seat ${seat.seat_code}`}
-                                  style={{
-                                    background: 'none',
-                                    border: 'none',
-                                    padding: '0 2px',
-                                    cursor: 'pointer',
-                                    fontSize: '0.68rem',
-                                    lineHeight: 1
-                                  }}
-                                >
-                                  {(seat.active === 0 || seat.active === false) ? '▶' : '⏸'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteSeat(seat)}
-                                  title={`Delete Seat ${seat.seat_code}`}
-                                  style={{
-                                    background: 'none',
-                                    border: 'none',
-                                    color: '#94A3B8',
-                                    cursor: 'pointer',
-                                    padding: 0,
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    marginLeft: '2px'
-                                  }}
-                                  onMouseEnter={(e) => { e.currentTarget.style.color = '#EF4444'; }}
-                                  onMouseLeave={(e) => { e.currentTarget.style.color = '#94A3B8'; }}
-                                >
-                                  <X size={12} />
-                                </button>
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <span style={{
+                    padding: '4px 10px',
+                    borderRadius: '20px',
+                    fontSize: '0.70rem',
+                    fontWeight: 900,
+                    background: isDualAllowed ? '#DCFCE7' : '#F1F5F9',
+                    color: isDualAllowed ? '#15803D' : '#64748B',
+                    border: `1px solid ${isDualAllowed ? '#86EFAC' : '#CBD5E1'}`
+                  }}>
+                    {isDualAllowed ? '⚡ DUAL PRINTER READY (VIP ULTRA)' : '🔒 SINGLE PRINTER MODE'}
+                  </span>
                 );
               })()}
             </div>
-          </div>
-        )}
+            <p style={{ fontSize: '0.76rem', color: '#64748B', margin: '0', lineHeight: 1.45, paddingLeft: '46px' }}>
+              Configure Kitchen Order Ticket (KOT) and Customer Bill thermal printing.
+            </p>
 
-        {/* MOVIE SHOWTIMES & INTERVAL AUTO-FIRE */}
-        <div style={{
-          padding: '16px',
-          background: '#FFFBEB',
-          borderRadius: '14px',
-          border: '1px solid #FDE68A',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px',
-          marginTop: '14px'
-        }}>
-          <div>
-            <strong style={{ fontSize: '0.88rem', color: '#92400E', fontWeight: 800, display: 'block' }}>
-              🎬 Movie Showtimes & Interval Auto-Fire
-            </strong>
-            <span style={{ fontSize: '0.72rem', color: '#78350F' }}>
-              Schedule movie showtimes & interval times per screen so interval orders fire to kitchen automatically.
-            </span>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '8px' }}>
-            <input
-              type="number"
-              min="1"
-              value={showForm.screen_number}
-              onChange={(e) => setShowForm({ ...showForm, screen_number: e.target.value })}
-              placeholder="Screen #"
-              style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCD34D', fontSize: '0.78rem', fontWeight: 700, background: '#FFFFFF' }}
-            />
-            <input
-              type="text"
-              value={showForm.movie_title}
-              onChange={(e) => setShowForm({ ...showForm, movie_title: e.target.value })}
-              placeholder="Movie Title"
-              style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCD34D', fontSize: '0.78rem', fontWeight: 700, background: '#FFFFFF' }}
-            />
-            <input
-              type="text"
-              value={showForm.show_time}
-              onChange={(e) => setShowForm({ ...showForm, show_time: e.target.value })}
-              placeholder="Show (14:00)"
-              style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCD34D', fontSize: '0.78rem', fontWeight: 700, background: '#FFFFFF' }}
-            />
-            <input
-              type="text"
-              value={showForm.interval_at}
-              onChange={(e) => setShowForm({ ...showForm, interval_at: e.target.value })}
-              placeholder="Interval (15:15)"
-              style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCD34D', fontSize: '0.78rem', fontWeight: 700, background: '#FFFFFF' }}
-            />
-            <input
-              type="number"
-              min="0"
-              max="60"
-              value={showForm.auto_fire_minutes_before}
-              onChange={(e) => setShowForm({ ...showForm, auto_fire_minutes_before: e.target.value })}
-              placeholder="Auto-fire mins"
-              title="Minutes before interval to auto-fire kitchen batch"
-              style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCD34D', fontSize: '0.78rem', fontWeight: 700, background: '#FFFFFF' }}
-            />
-            <button
-              type="button"
-              disabled={savingShow || !showForm.movie_title.trim()}
-              onClick={async () => {
-                setSavingShow(true);
-                try {
-                  await createCinemaShow(token, showForm);
-                  setShowForm(prev => ({ ...prev, movie_title: '' }));
-                  await loadCinemaData();
-                } catch (err) {
-                  setCinemaMsg({ type: 'error', text: err?.message || 'Failed to add show' });
-                } finally {
-                  setSavingShow(false);
-                }
-              }}
-              style={{ padding: '8px 12px', borderRadius: '8px', border: 'none', background: '#D97706', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer' }}
-            >
-              {savingShow ? '...' : '+ Add Show'}
-            </button>
-          </div>
-          {cinemaShows.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {cinemaShows.map((sh) => (
-                <div key={sh.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#FFFFFF', padding: '7px 10px', borderRadius: '8px', border: '1px solid #FDE68A', fontSize: '0.76rem' }}>
-                  <span>
-                    <strong>Screen {sh.screen_number}</strong> · {sh.movie_title} (Show {sh.show_time} · Interval {sh.interval_at} · Auto-fire {sh.auto_fire_minutes_before}m before)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await deleteCinemaShow(token, sh.id).catch(() => {});
-                      await loadCinemaData();
-                    }}
-                    style={{ background: 'none', border: 'none', color: '#DC2626', fontWeight: 800, cursor: 'pointer' }}
-                  >
-                    Delete
-                  </button>
-                </div>
-              ))}
+            <div style={{ paddingLeft: '46px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {(() => {
+                const isDualAllowed = Boolean(
+                  resolvedCaps?.dual_printer_enabled ||
+                  capabilities?.dual_printer_enabled ||
+                  restaurantInfo?.permissions?.dual_printer_enabled ||
+                  settingsForm?.dual_printer_enabled === 1 ||
+                  settingsForm?.dual_printer_enabled === true ||
+                  settingsForm?.dual_printer_enabled === '1'
+                );
+
+                return (
+                  <>
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        Printer Routing Mode:
+                      </label>
+
+                      <select
+                        value={isDualAllowed ? (settingsForm.printer_mode || 'single') : 'single'}
+                        onChange={(e) => {
+                          if (!isDualAllowed) return;
+                          setSettingsForm({ ...settingsForm, printer_mode: e.target.value });
+                        }}
+                        disabled={!isDualAllowed}
+                        style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box' }}
+                      >
+                        <option value="single">🟢 Single Printer (Same Printer for KOT & Customer Bill)</option>
+                        {isDualAllowed && (
+                          <option value="dual">⚡ Dual Separate Printers (Kitchen KOT + Customer Bill)</option>
+                        )}
+                      </select>
+                    </div>
+
+                    {/* Single Mode Card */}
+                    {(!isDualAllowed || settingsForm.printer_mode !== 'dual') && (
+                      <div style={{ padding: '14px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <strong style={{ fontSize: '0.84rem', color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          🖨️ Main Receipt Printer (KOT & Billing)
+                        </strong>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: '8px' }}>
+                          <div style={{ minWidth: 0 }}>
+                            <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#64748B', display: 'block', marginBottom: '3px' }}>
+                              PAPER WIDTH:
+                            </label>
+                            <select
+                              value={settingsForm.printer_paper_width || '80mm'}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, printer_paper_width: e.target.value })}
+                              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box' }}
+                            >
+                              <option value="80mm">80mm (Standard 3-Inch)</option>
+                              <option value="58mm">58mm (Compact 2-Inch)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#64748B', display: 'block', marginBottom: '3px' }}>
+                              CONNECTION:
+                            </label>
+                            <select
+                              value={settingsForm.connection_type || 'browser_dialog'}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, connection_type: e.target.value })}
+                              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box' }}
+                            >
+                              <option value="browser_dialog">Default OS / Browser Dialog</option>
+                              <option value="rawbt">Android RawBT Direct App</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={settingsForm.auto_print_kot === 1 || settingsForm.auto_print_kot === true}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_kot: e.target.checked ? 1 : 0 })}
+                            />
+                            <span>Auto-prompt KOT print on new live orders</span>
+                          </label>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={settingsForm.auto_print_bill === 1 || settingsForm.auto_print_bill === true}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_bill: e.target.checked ? 1 : 0 })}
+                            />
+                            <span>Auto-prompt Bill print on order settlement</span>
+                          </label>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: '#334155', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={isSetupFlagOn(settingsForm.print_upi_qr, true)}
+                              onChange={(e) => {
+                                const val = e.target.checked ? 1 : 0;
+                                setSettingsForm({ ...settingsForm, print_upi_qr: val });
+                                setDevicePrintUpiQr(Boolean(val !== 0));
+                              }}
+                            />
+                            <span>Print dynamic UPI payment QR on customer bills</span>
+                          </label>
+                          {isSetupFlagOn(settingsForm.print_upi_qr, true) && (
+                            <div style={{ marginTop: '8px', padding: '10px 12px', background: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                              <div>
+                                <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '2px' }}>
+                                  UPI ID / VPA *
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. 9876543210@paytm or store@upi"
+                                  value={settingsForm.upi_id || ''}
+                                  onChange={(e) => {
+                                    const val = e.target.value.trim();
+                                    setSettingsForm({ ...settingsForm, upi_id: val });
+                                    setDeviceUpiId(val);
+                                  }}
+                                  style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '0.80rem', fontWeight: 700, boxSizing: 'border-box' }}
+                                />
+                              </div>
+                              <div>
+                                <label style={{ fontSize: '0.68rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '2px' }}>
+                                  Payee / Business Name
+                                </label>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. Raman Sweets & Restro"
+                                  value={settingsForm.upi_payee_name || ''}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setSettingsForm({ ...settingsForm, upi_payee_name: val });
+                                    setDeviceUpiPayeeName(val);
+                                  }}
+                                  style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '0.80rem', fontWeight: 700, boxSizing: 'border-box' }}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Dual Mode Cards */}
+                    {isDualAllowed && settingsForm.printer_mode === 'dual' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        {/* Kitchen Printer Card */}
+                        <div style={{ padding: '14px', background: '#FEF3C7', borderRadius: '12px', border: '1px solid #FCD34D', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <strong style={{ fontSize: '0.86rem', color: '#92400E', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              🍳 KITCHEN PRINTER (KOT Receipts Only)
+                            </strong>
+                            <span style={{ fontSize: '0.70rem', background: '#F59E0B', color: '#FFF', padding: '2px 8px', borderRadius: '6px', fontWeight: 800 }}>KITCHEN</span>
+                          </div>
+                          <div>
+                            <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#78350F', display: 'block', marginBottom: '2px' }}>
+                              PRINTER NAME / TARGET:
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Kitchen_Thermal_KOT or 192.168.1.200"
+                              value={settingsForm.kot_printer_target || ''}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, kot_printer_target: e.target.value })}
+                              style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #FDE68A', fontSize: '0.84rem', boxSizing: 'border-box' }}
+                            />
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: '#78350F', cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={settingsForm.auto_print_kot === 1 || settingsForm.auto_print_kot === true}
+                                onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_kot: e.target.checked ? 1 : 0 })}
+                              />
+                              <span>Auto-print KOT on new round</span>
+                            </label>
+                          </div>
+                        </div>
+
+                        {/* Counter Billing Printer Card */}
+                        <div style={{ padding: '14px', background: '#E0F2FE', borderRadius: '12px', border: '1px solid #BAE6FD', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <strong style={{ fontSize: '0.86rem', color: '#0369A1', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              🧾 CUSTOMER BILL PRINTER (Customer Invoices Only)
+                            </strong>
+                            <span style={{ fontSize: '0.70rem', background: '#0284C7', color: '#FFF', padding: '2px 8px', borderRadius: '6px', fontWeight: 800 }}>BILLING</span>
+                          </div>
+                          <div>
+                            <label style={{ fontSize: '0.70rem', fontWeight: 800, color: '#075985', display: 'block', marginBottom: '2px' }}>
+                              PRINTER NAME / TARGET:
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Bill_Thermal_Printer or 192.168.1.201"
+                              value={settingsForm.bill_printer_target || ''}
+                              onChange={(e) => setSettingsForm({ ...settingsForm, bill_printer_target: e.target.value })}
+                              style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #BAE6FD', fontSize: '0.84rem', boxSizing: 'border-box' }}
+                            />
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: '#075985', cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={settingsForm.auto_print_bill === 1 || settingsForm.auto_print_bill === true}
+                                onChange={(e) => setSettingsForm({ ...settingsForm, auto_print_bill: e.target.checked ? 1 : 0 })}
+                              />
+                              <span>Auto-print Bill on settlement</span>
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+
+              <button
+                onClick={() => { setOpenDrawer(null); setShowPrinterModal(true); }}
+                style={{
+                  width: '100%',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  background: '#F1F5F9',
+                  color: '#334155',
+                  border: '1px solid #CBD5E1',
+                  fontWeight: 800,
+                  fontSize: '0.80rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Printer size={15} /> Open Printer Pairing Guide & Test Suite
+              </button>
             </div>
-          )}
+          </div>
         </div>
+      </AdminDrawer>
 
-        {/* ADD / EDIT SCREEN MODAL */}
-        {showScreenModal && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={editingScreen ? 'Edit Cinema Screen' : 'Add Cinema Screen'}
-            onClick={() => !savingScreen && setShowScreenModal(false)}
+      {/* Drawer 3: Menu Settings */}
+      <AdminDrawer
+        isOpen={openDrawer === 'menu'}
+        onClose={() => setOpenDrawer(null)}
+        title="🍽 Menu & GST Settings"
+        subtitle="Configure cuisine type, tax rate, and dish badge visibility"
+        footer={(
+          <button
+            onClick={handleFormSave}
+            disabled={savingForm}
             style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: 'rgba(0,0,0,0.5)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 99999,
-              padding: '16px'
-            }}>
-            <div onClick={(e) => e.stopPropagation()} style={{
-              background: '#FFFFFF',
-              borderRadius: '16px',
               width: '100%',
-              maxWidth: '420px',
-              maxHeight: '90dvh',
-              overflowY: 'auto',
-              boxSizing: 'border-box',
-              padding: '24px',
-              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '16px'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <strong style={{ fontSize: '1.05rem', color: '#0F172A' }}>
-                  {editingScreen ? '✏️ Edit Cinema Screen' : '🎬 Add Cinema Screen'}
-                </strong>
-                <button
-                  type="button"
-                  aria-label="Close screen modal"
-                  onClick={() => !savingScreen && setShowScreenModal(false)}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
-                >
-                  <X size={18} />
-                </button>
+              padding: '12px',
+              borderRadius: '12px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
+              color: '#FFFFFF',
+              fontWeight: 900,
+              fontSize: '0.90rem',
+              cursor: savingForm ? 'wait' : 'pointer',
+              opacity: savingForm ? 0.75 : 1,
+              boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)'
+            }}
+          >
+            {savingForm ? 'Saving Menu & Tax...' : 'Save Menu & Tax Settings'}
+          </button>
+        )}
+      >
+        <form onSubmit={handleFormSave} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {/* Card 1: Business Profile */}
+          {(() => {
+            const resolvedProfile = resolveBusinessProfile(settingsForm);
+            const currentBusinessType = settingsForm.business_type || resolvedProfile.business_type;
+            const currentFoodType = settingsForm.food_type || resolvedProfile.food_type;
+            const currentServiceModel = settingsForm.service_model || resolvedProfile.service_model;
+
+            const isLegacyBiz = settingsForm.business_type == null;
+            const isLegacyFood = settingsForm.food_type == null;
+
+            // Canonical category badge & service mode derivation
+            const serviceModelMeta = SERVICE_MODEL_METADATA[currentServiceModel] || SERVICE_MODEL_METADATA.dine_in;
+            const bannerBadgeText = resolveBannerBadge(settingsForm);
+
+            const serviceModeDescription = currentServiceModel === 'hotel'
+              ? '🏨 In-Room Guest Dining'
+              : currentServiceModel === 'cinema'
+                ? '🎬 Cinema Seat Ordering'
+                : '🍽️ Dine-In Table Ordering';
+
+            return (
+              <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#DCFCE7', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                    🏢
+                  </div>
+                  <div>
+                    <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Business Profile</strong>
+                    <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Configure business venue type, dietary profile and ordering mode</span>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingLeft: '46px' }}>
+                  {/* Control A: Business Type (Verified & Locked) */}
+                  <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <label htmlFor="admin-business-type" style={{ fontSize: '0.80rem', fontWeight: 800, color: '#1E293B' }}>
+                        Business Type & Industry
+                      </label>
+                      <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#065F46', background: '#D1FAE5', padding: '2px 8px', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        🔒 Verified Category
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block', marginBottom: '8px' }}>
+                      Business vertical is bound to your account and SaaS plan. To request an industry change, please contact SuperAdmin.
+                    </span>
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '10px 14px',
+                      borderRadius: '8px',
+                      border: '1px solid #CBD5E1',
+                      background: '#F1F5F9',
+                      color: '#0F172A',
+                      fontWeight: 700,
+                      fontSize: '0.84rem'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span>{BUSINESS_TYPE_METADATA[currentBusinessType]?.icon || '🏢'}</span>
+                        <span>{BUSINESS_TYPE_METADATA[currentBusinessType]?.label || currentBusinessType || 'Business Outlet'}</span>
+                      </div>
+                      <Lock size={14} color="#64748B" />
+                    </div>
+                  </div>
+
+                  {/* Control B: Food Type */}
+                  <div style={{ background: '#F8FAFC', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <label htmlFor="admin-food-type" style={{ fontSize: '0.80rem', fontWeight: 800, color: '#1E293B' }}>
+                        Food Dietary Type
+                      </label>
+                      {isLegacyFood && (
+                        <span style={{ fontSize: '0.66rem', fontWeight: 700, color: '#64748B', background: '#E2E8F0', padding: '2px 6px', borderRadius: '8px' }}>
+                          Using legacy setting
+                        </span>
+                      )}
+                    </div>
+                    <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block', marginBottom: '8px' }}>
+                      Tell customers what dietary profile applies to this menu.
+                    </span>
+                    <select
+                      id="admin-food-type"
+                      value={currentFoodType || 'pure_veg'}
+                      onChange={(e) => {
+                        const newFood = e.target.value;
+                        const safeResto = (newFood === 'pure_veg' ? 'pure_veg' : newFood === 'non_veg' ? 'non_veg' : (currentBusinessType === 'bakery_confectionery' ? 'bakery' : 'veg_nonveg'));
+                        setSettingsForm({
+                          ...settingsForm,
+                          food_type: newFood,
+                          resto_type: safeResto
+                        });
+                      }}
+                      style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 700, background: '#FFFFFF', color: '#0F172A' }}
+                    >
+                      {FOOD_TYPES.map(type => (
+                        <option key={type} value={type}>
+                          {FOOD_TYPE_METADATA[type]?.icon || '🥗'} {FOOD_TYPE_METADATA[type]?.label || type}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Premium Summary Card: Business Profile Preview */}
+                  <div style={{
+                    padding: '14px 16px',
+                    background: 'linear-gradient(135deg, #F8FAFC 0%, #F1F5F9 100%)',
+                    borderRadius: '12px',
+                    border: '1px solid #E2E8F0',
+                    boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.02)'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+                      <span style={{ fontSize: '0.70rem', fontWeight: 900, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        ✨ Live Profile Preview
+                      </span>
+                      <span style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 900,
+                        background: currentServiceModel === 'hotel' ? '#EFF6FF' : currentServiceModel === 'cinema' ? '#FDF2F8' : '#F0FDF4',
+                        color: currentServiceModel === 'hotel' ? '#1D4ED8' : currentServiceModel === 'cinema' ? '#BE185D' : '#15803D',
+                        border: `1px solid ${currentServiceModel === 'hotel' ? '#BFDBFE' : currentServiceModel === 'cinema' ? '#FBCFE8' : '#BBF7D0'}`,
+                        padding: '3px 9px',
+                        borderRadius: '20px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}>
+                        {serviceModelMeta.emoji} {currentServiceModel === 'hotel' ? 'HOTEL' : currentServiceModel === 'cinema' ? 'CINEMA' : 'DINE-IN'}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
+                      <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Business</span>
+                        <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                          {BUSINESS_TYPE_METADATA[currentBusinessType]?.icon || '🏢'} {BUSINESS_TYPE_METADATA[currentBusinessType]?.label?.replace(/\s*\(.*\)/, '') || currentBusinessType}
+                        </strong>
+                      </div>
+
+                      <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Food Dietary</span>
+                        <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                          {FOOD_TYPE_METADATA[currentFoodType]?.icon || '🟢'} {FOOD_TYPE_METADATA[currentFoodType]?.label || currentFoodType}
+                        </strong>
+                      </div>
+
+                      <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Service Mode</span>
+                        <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                          {serviceModeDescription}
+                        </strong>
+                      </div>
+
+                      <div style={{ background: '#FFFFFF', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <span style={{ fontSize: '0.64rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>Menu Badge</span>
+                        <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                          🏷️ {bannerBadgeText}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Card 2: Currency Symbol */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+              <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                🪙
+              </div>
+              <div>
+                <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Currency & Pricing Symbol</strong>
+                <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Shown on customer QR menu and printed receipts</span>
+              </div>
+            </div>
+            <div style={{ paddingLeft: '46px' }}>
+              <select
+                value={settingsForm.currency_symbol != null ? settingsForm.currency_symbol : '₹'}
+                onChange={(e) => setSettingsForm({ ...settingsForm, currency_symbol: e.target.value })}
+                style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.88rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
+              >
+                <option value="₹">₹ — Indian Rupee (INR)</option>
+                <option value="$">$ — US Dollar (USD)</option>
+                <option value="€">€ — Euro (EUR)</option>
+                <option value="£">£ — British Pound (GBP)</option>
+                <option value="">None — No Currency Symbol</option>
+              </select>
+            </div>
+          </div>
+
+
+
+          {/* Card 3: GST Configuration */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isSetupFlagOn(settingsForm.gst_enabled, false) ? '12px' : '0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#E0F2FE', color: '#0284C7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                  🏷️
+                </div>
+                <div>
+                  <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>5% GST Tax Billing & Invoicing</strong>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Adds 5% GST tax automatically on customer orders</span>
+                </div>
               </div>
 
+              {(settingsForm.gst_invoice_enabled !== false && settingsForm.gst_invoice_enabled !== 0) ? (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isSetupFlagOn(settingsForm.gst_enabled, false)}
+                  aria-label="Toggle 5% GST Tax Billing"
+                  onClick={() => setSettingsForm({ ...settingsForm, gst_enabled: isSetupFlagOn(settingsForm.gst_enabled, false) ? 0 : 1 })}
+                  style={{
+                    width: '48px',
+                    height: '28px',
+                    minWidth: '48px',
+                    minHeight: '28px',
+                    padding: '2px',
+                    borderRadius: '14px',
+                    border: 'none',
+                    background: isSetupFlagOn(settingsForm.gst_enabled, false) ? '#059669' : '#CBD5E1',
+                    cursor: 'pointer',
+                    position: 'relative',
+                    transition: 'background-color 0.2s ease',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '50%',
+                      background: '#FFFFFF',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                      transform: isSetupFlagOn(settingsForm.gst_enabled, false) ? 'translateX(20px)' : 'translateX(0px)',
+                      transition: 'transform 0.2s ease',
+                      display: 'block'
+                    }}
+                  />
+                </button>
+              ) : (
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#B45309', background: '#FEF3C7', border: '1px solid #F59E0B', padding: '3px 10px', borderRadius: '20px' }}>
+                  🔒 Pro Feature
+                </span>
+              )}
+            </div>
+
+            {isSetupFlagOn(settingsForm.gst_enabled, false) && (
+              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px' }}>
+                <label htmlFor="admin-gstin-number" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  GSTIN Number:
+                </label>
+                <input
+                  id="admin-gstin-number"
+                  type="text"
+                  placeholder="e.g. 10AAAAA0000A1Z5"
+                  value={settingsForm.gstin_number || ''}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, gstin_number: e.target.value.toUpperCase() })}
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                />
+                <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Printed on all customer receipt printouts and tax reports.</span>
+              </div>
+            )}
+          </div>
+
+          {/* Card 3B: Direct Dynamic UPI Payment QR on Bills */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isSetupFlagOn(settingsForm.print_upi_qr, true) ? '12px' : '0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#DBEAFE', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                  📱
+                </div>
+                <div>
+                  <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Dynamic UPI QR on Printed Bills</strong>
+                  <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Prints QR code with auto-filled bill amount for GPay, PhonePe & Paytm (0% Fee)</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isSetupFlagOn(settingsForm.print_upi_qr, true)}
+                aria-label="Toggle Dynamic UPI QR on Bills"
+                onClick={() => setSettingsForm({ ...settingsForm, print_upi_qr: isSetupFlagOn(settingsForm.print_upi_qr, true) ? 0 : 1 })}
+                style={{
+                  width: '48px',
+                  height: '28px',
+                  minWidth: '48px',
+                  minHeight: '28px',
+                  padding: '2px',
+                  borderRadius: '14px',
+                  border: 'none',
+                  background: isSetupFlagOn(settingsForm.print_upi_qr, true) ? '#2563EB' : '#CBD5E1',
+                  cursor: 'pointer',
+                  position: 'relative',
+                  transition: 'background-color 0.2s ease',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  boxSizing: 'border-box'
+                }}
+              >
+                <span
+                  style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '50%',
+                    background: '#FFFFFF',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                    transform: isSetupFlagOn(settingsForm.print_upi_qr, true) ? 'translateX(20px)' : 'translateX(0px)',
+                    transition: 'transform 0.2s ease',
+                    display: 'block'
+                  }}
+                />
+              </button>
+            </div>
+
+            {isSetupFlagOn(settingsForm.print_upi_qr, true) && (
+              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div>
+                  <label htmlFor="admin-upi-id" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    UPI ID / VPA (e.g. 9876543210@paytm or store@upi) *:
+                  </label>
+                  <input
+                    id="admin-upi-id"
+                    type="text"
+                    placeholder="e.g. 9876543210@paytm, store@okaxis"
+                    value={settingsForm.upi_id || ''}
+                    onChange={(e) => {
+                      const val = e.target.value.trim();
+                      setSettingsForm({ ...settingsForm, upi_id: val });
+                      setDeviceUpiId(val);
+                    }}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                  <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Money goes straight to your bank account with 0% payment gateway deduction.</span>
+                </div>
+
+                <div>
+                  <label htmlFor="admin-upi-payee-name" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Payee Name / Business Name on UPI:
+                  </label>
+                  <input
+                    id="admin-upi-payee-name"
+                    type="text"
+                    placeholder="e.g. Raman Sweets & Restro"
+                    value={settingsForm.upi_payee_name || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSettingsForm({ ...settingsForm, upi_payee_name: val });
+                      setDeviceUpiPayeeName(val);
+                    }}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.86rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+                  />
+                  <span style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px', display: 'block' }}>Displayed in GPay / PhonePe when customer scans the printed QR code.</span>
+                </div>
+              </div>
+            )}
+
+            {isCinema && (
+              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #F1F5F9', paddingLeft: '46px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <label htmlFor="cinema-payment-mode-select" style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0F172A', display: 'block', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  🎬 Cinema In-Seat Checkout Payment Policy:
+                </label>
+                <select
+                  id="cinema-payment-mode-select"
+                  value={settingsForm.cinema_payment_mode || settingsForm.menu_preferences?.cinema_payment_mode || 'prepaid_only'}
+                  onChange={(e) => {
+                    const mode = e.target.value;
+                    setSettingsForm(prev => ({
+                      ...prev,
+                      cinema_payment_mode: mode,
+                      menu_preferences: { ...(prev?.menu_preferences || {}), cinema_payment_mode: mode }
+                    }));
+                  }}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 700, color: '#0F172A', background: '#FFFFFF' }}
+                >
+                  <option value="prepaid_only">Mandatory Prepaid Only (Recommended — Requires UPI ID or PhonePe PG)</option>
+                  <option value="prepaid_preferred">Online / UPI Prepaid (Flexible)</option>
+                </select>
+                <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
+                  Prepaid orders display a direct UPI App/QR payment flow (or PhonePe online checkout when active). Direct UPI transfers stay marked &ldquo;Awaiting Verification&rdquo; until staff confirms receipt.
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Card 3C: Takeaway & Billing Counter QR Ordering (Hidden unless Super Admin enables) */}
+          {(settingsForm.counter_ordering_enabled === 1 || settingsForm.counter_ordering_enabled === true || settingsForm.counter_ordering_enabled === '1' || String(settingsForm.counter_ordering_enabled || '').toLowerCase() === 'true') && (
+            <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', opacity: resolvedCaps?.counter_ordering_enabled === false ? 0.75 : 1 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FEF3C7', color: '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                    ⚡
+                  </div>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800 }}>Takeaway & Billing Counter QR Ordering</strong>
+                      {resolvedCaps?.counter_ordering_enabled === false && (
+                        <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 8px', borderRadius: '6px', background: '#FEE2E2', color: '#DC2626', border: '1px solid rgba(220, 38, 38, 0.2)' }}>
+                          🔒 Locked by SaaS Plan
+                        </span>
+                      )}
+                    </div>
+                    <span style={{ fontSize: '0.72rem', color: '#64748B' }}>
+                      {resolvedCaps?.counter_ordering_enabled === false
+                        ? 'Counter POS & Takeaway Ordering is disabled in your SaaS subscription plan. Managed centrally by Super Admin.'
+                        : 'Enables customers to scan the counter standee QR to view menu and order takeaway / counter pickup'}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  disabled={true}
+                  aria-checked={Boolean(resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0)}
+                  aria-label="Counter QR Ordering (Managed by Super Admin)"
+                  title="Counter QR Ordering access is managed by TouchQR Super Admin"
+                  onClick={() => { }}
+                  style={{
+                    width: '48px',
+                    height: '28px',
+                    minWidth: '48px',
+                    minHeight: '28px',
+                    padding: '2px',
+                    borderRadius: '14px',
+                    border: 'none',
+                    background: (resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) ? '#059669' : '#CBD5E1',
+                    cursor: 'not-allowed',
+                    opacity: 0.78,
+                    position: 'relative',
+                    transition: 'background-color 0.2s ease',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '50%',
+                      background: '#FFFFFF',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                      transform: (resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0) ? 'translateX(20px)' : 'translateX(0px)',
+                      transition: 'transform 0.2s ease',
+                      display: 'block'
+                    }}
+                  />
+                </button>
+              </div>
+              {resolvedCaps?.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== false && settingsForm.counter_ordering_enabled !== 0 && (
+                <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#334155' }}>Counter Payment Mode:</label>
+                    <select
+                      value={settingsForm.counter_payment_mode || settingsForm.menu_preferences?.counter_payment_mode || 'allow_pay_later'}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, counter_payment_mode: e.target.value })}
+                      style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.76rem', fontWeight: 700, background: '#FFFFFF', color: '#0F172A' }}
+                    >
+                      <option value="allow_pay_later">Allow Pay at Counter</option>
+                      <option value="prepaid_only">Prepaid Only (Online / UPI)</option>
+                    </select>
+                  </div>
+                  {restaurantInfo?.slug && (
+                    <a
+                      href={`/${encodeURIComponent(restaurantInfo.slug)}/tokens`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #A7F3D0', background: '#ECFDF5', color: '#047857', fontSize: '0.75rem', fontWeight: 800, textDecoration: 'none', whiteSpace: 'nowrap' }}
+                    >
+                      📺 Open Token Display Board ↗
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Card 4: Dish Filter Visibility Toggles */}
+          <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+              <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EDE9FE', color: '#7C3AED', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.1rem', flexShrink: 0 }}>
+                👁️
+              </div>
+              <div>
+                <strong style={{ fontSize: '0.92rem', color: '#0F172A', fontWeight: 800, display: 'block' }}>Customer Menu Badges & Filters</strong>
+                <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Toggle badge visibility pills in the customer QR menu</span>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingLeft: '46px' }}>
+              {/* Filter 1 */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>⭐ "Must Try" Badge Filter</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Highlights chef special recommended items</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.must_try !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, must_try: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 2 */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>✨ "Today Special" Badge Filter</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Highlights daily limited-time special dishes</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.special !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, special: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 3 */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🍱 "Combos" Navigation Pill & Section</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Displays dedicated Combo Deals section & category pill</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.combo !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, combo: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 4: Under 100 Budget Pill */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>⚡ "Under ₹100" Budget Filter Pill</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Allows customers to filter affordable pocket-friendly items</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.under100 !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, under100: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 5: Pure Veg Pill */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🟢 "Pure Veg" Dietary Filter Pill</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for 100% vegetarian dishes</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.veg !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, veg: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 6: Non-Veg Pill */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🔴 "Non-Veg" Dietary Filter Pill</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for non-vegetarian dishes</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.nonveg !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, nonveg: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 7: Egg Pill */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>🟡 "Egg" Dietary Filter Pill</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Quick toggle for egg-containing items</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.egg !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, egg: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+
+              {/* Filter 8: Customizable Badge */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #F1F5F9' }}>
+                <div>
+                  <strong style={{ fontSize: '0.84rem', color: '#1E293B', display: 'block' }}>✨ "Customizable" Dish Badge</strong>
+                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Shows pill on dishes with half/full portions or add-on modifiers</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settingsForm.filters_visibility?.customizable !== false}
+                  onChange={(e) => setSettingsForm({
+                    ...settingsForm,
+                    filters_visibility: { ...settingsForm.filters_visibility, customizable: e.target.checked }
+                  })}
+                  style={{ width: '18px', height: '18px', accentColor: '#059669', cursor: 'pointer' }}
+                />
+              </div>
+            </div>
+          </div>
+        </form>
+      </AdminDrawer>
+
+
+
+      {/* Drawer 7: Dedicated Cinema Management Drawer */}
+      {
+        isCinema && (
+          <AdminDrawer
+            isOpen={openDrawer === 'cinema'}
+            onClose={() => {
+              setOpenDrawer(null);
+              setSelectedScreenForSeats(null);
+              setCinemaMsg(null);
+            }}
+            title="🎬 Cinema Management"
+            subtitle="Configure auditorium screens, rows and seats for seat-based QR ordering"
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {/* Header Action Bar */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                <div>
+                  <strong style={{ fontSize: '0.98rem', color: '#0F172A', fontWeight: 900, display: 'block' }}>
+                    Auditorium Screens & Seats
+                  </strong>
+                  <span style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
+                    Manage screen layouts and generate unique cryptographic seat QR codes
+                  </span>
+                </div>
+
+                {!selectedScreenForSeats && (
+                  <button
+                    type="button"
+                    onClick={handleOpenAddScreen}
+                    className="adm-btn adm-btn-primary adm-btn-sm"
+                    style={{ fontWeight: 800 }}
+                  >
+                    <Plus size={15} /> Add Screen
+                  </button>
+                )}
+              </div>
+
+              {/* Feedback Message Banner */}
               {cinemaMsg && (
                 <div style={{
-                  padding: '10px 12px',
+                  padding: '10px 14px',
                   borderRadius: '10px',
-                  fontSize: '0.80rem',
+                  fontSize: '0.82rem',
                   fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
                   background: cinemaMsg.type === 'success' ? '#F0FDF4' : '#FEF2F2',
                   border: `1px solid ${cinemaMsg.type === 'success' ? '#BBF7D0' : '#FECACA'}`,
                   color: cinemaMsg.type === 'success' ? '#166534' : '#991B1B'
                 }}>
-                  {cinemaMsg.text}
-                </div>
-              )}
-
-              <form onSubmit={handleSaveScreen} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                    SCREEN NUMBER:
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={99}
-                    disabled={Boolean(editingScreen)}
-                    value={screenForm.screen_number}
-                    onChange={(e) => setScreenForm({ ...screenForm, screen_number: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      border: '1px solid #CBD5E1',
-                      fontWeight: 800,
-                      boxSizing: 'border-box',
-                      background: editingScreen ? '#F1F5F9' : '#FFFFFF'
-                    }}
-                    placeholder="e.g. 1"
-                  />
-                  {editingScreen && (
-                    <span style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '2px', display: 'block' }}>
-                      Screen number cannot be changed after creation.
-                    </span>
-                  )}
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                    SCREEN NAME:
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={100}
-                    value={screenForm.name}
-                    onChange={(e) => setScreenForm({ ...screenForm, name: e.target.value })}
-                    style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, boxSizing: 'border-box' }}
-                    placeholder="e.g. Audi 1 - Dolby Atmos"
-                  />
-                </div>
-
-                {editingScreen && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
-                    <input
-                      type="checkbox"
-                      id="screenActiveCheckbox"
-                      checked={screenForm.active}
-                      onChange={(e) => setScreenForm({ ...screenForm, active: e.target.checked })}
-                    />
-                    <label htmlFor="screenActiveCheckbox" style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A', cursor: 'pointer' }}>
-                      Screen is active and accepting QR orders
-                    </label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {cinemaMsg.type === 'success' ? <Check size={16} /> : <AlertTriangle size={16} />}
+                    <span>{cinemaMsg.text}</span>
                   </div>
-                )}
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
                   <button
                     type="button"
-                    onClick={() => setShowScreenModal(false)}
-                    className="adm-btn adm-btn-secondary"
-                    style={{ fontWeight: 800 }}
+                    onClick={() => setCinemaMsg(null)}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: '2px' }}
                   >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingScreen}
-                    className="adm-btn adm-btn-primary"
-                    style={{ fontWeight: 800 }}
-                  >
-                    {savingScreen ? 'Saving...' : (editingScreen ? 'Save Changes' : 'Create Screen')}
+                    <X size={14} />
                   </button>
                 </div>
-              </form>
-            </div>
-          </div>
-        )}
-      </div>
-    </AdminDrawer>
-  )
-}
+              )}
 
-{/* Modal: Confirm Cancel Auto-Renew */ }
-{
-  showCancelModal && (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Confirm Cancel Auto-Renew"
-      onClick={() => !actionLoading && setShowCancelModal(false)}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 11000,
-        background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-      }}>
-      <div onClick={(e) => e.stopPropagation()} style={{
-        background: '#FFFFFF', borderRadius: '20px', maxWidth: '440px', width: '100%', maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
-        padding: '24px', boxShadow: '0 20px 40px rgba(0,0,0,0.25)', animation: 'fadeIn 0.2s ease-out'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
-          <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <AlertTriangle size={22} />
-          </div>
-          <div style={{ minWidth: 0 }}>
-            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 900, color: '#0F172A' }}>Turn off auto-renew?</h3>
-            <span style={{ fontSize: '0.76rem', color: '#64748B' }}>Your current billing period remains active</span>
-          </div>
-        </div>
-
-        <p style={{ fontSize: '0.82rem', color: '#475569', lineHeight: 1.5, margin: '0 0 18px' }}>
-          Your service will remain fully active until the current billing period ends. After that, your account will switch to the free view-only plan without recurring charges.
-        </p>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
-          <button
-            type="button"
-            disabled={actionLoading}
-            onClick={() => setShowCancelModal(false)}
-            style={{
-              padding: '11px',
-              borderRadius: '10px',
-              border: '1px solid #CBD5E1',
-              background: '#FFFFFF',
-              color: '#334155',
-              fontWeight: 800,
-              fontSize: '0.84rem',
-              cursor: 'pointer'
-            }}
-          >
-            Keep Auto-Renew
-          </button>
-          <button
-            type="button"
-            disabled={actionLoading}
-            onClick={handleCancelAutoRenew}
-            style={{
-              padding: '11px',
-              borderRadius: '10px',
-              border: '1px solid #FECACA',
-              background: '#FEF2F2',
-              color: '#DC2626',
-              fontWeight: 800,
-              fontSize: '0.84rem',
-              cursor: actionLoading ? 'not-allowed' : 'pointer',
-              opacity: actionLoading ? 0.7 : 1,
-              transition: 'all 0.15s ease'
-            }}
-          >
-            {actionLoading ? 'Cancelling...' : 'Turn Off'}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-{/* Modal: Confirm Plan Change (Upgrade / Downgrade) */ }
-{
-  planToChange && (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Confirm Subscription Plan Change"
-      onClick={() => !actionLoading && setPlanToChange(null)}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 11000,
-        background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(4px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-      }}>
-      <div onClick={(e) => e.stopPropagation()} style={{
-        background: '#FFFFFF', borderRadius: '18px', border: '1px solid #EAE5DF', maxWidth: '460px', width: '100%',
-        padding: '24px', boxShadow: '0 20px 40px rgba(0,0,0,0.15)', animation: 'fadeIn 0.2s ease-out'
-      }}>
-        {(() => {
-          const currentPlanPrice = subData?.plan_price || restaurantInfo?.plan_price || 999;
-          const isUpgrade = Number(planToChange.price) > Number(currentPlanPrice);
-          const isTrial = (subData?.status || restaurantInfo?.subscription_status) === 'trialing';
-          const rawDate = subData?.current_period_end || subData?.trial_ends_at || restaurantInfo?.access_until;
-          const formattedDate = rawDate ? new Date(rawDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
-
-          return (
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
-                <div style={{
-                  width: '42px', height: '42px', borderRadius: '12px',
-                  background: isUpgrade ? '#ECFDF5' : '#FFFBEB',
-                  color: isUpgrade ? '#064E3B' : '#D97706',
-                  border: `1px solid ${isUpgrade ? '#A7F3D0' : '#FDE68A'}`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
-                }}>
-                  {isUpgrade ? <Zap size={22} /> : <ArrowDownRight size={22} />}
+              {/* Loading State */}
+              {loadingCinema && (
+                <div style={{ padding: '16px', textAlign: 'center', color: '#64748B', fontSize: '0.82rem', fontWeight: 700 }}>
+                  ⏳ Loading configured auditorium screens & seats...
                 </div>
+              )}
+
+              {/* VIEW A: SCREENS LIST (Default View) */}
+              {!selectedScreenForSeats && !loadingCinema && (
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 900, color: '#0F172A' }}>
-                    Confirm {isUpgrade ? 'Upgrade' : 'Plan Switch'}
-                  </h3>
-                  <span style={{ fontSize: '0.78rem', color: '#64748B' }}>
-                    Switching to {planToChange.name} (₹{planToChange.price}/mo)
+                  {cinemaScreens.length === 0 ? (
+                    <div style={{
+                      padding: '28px 20px',
+                      background: '#F8FAFC',
+                      borderRadius: '12px',
+                      border: '1.5px dashed #CBD5E1',
+                      textAlign: 'center',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '10px'
+                    }}>
+                      <div style={{ fontSize: '2.2rem' }}>🎬</div>
+                      <strong style={{ fontSize: '1rem', color: '#0F172A' }}>No Cinema Screens Configured</strong>
+                      <p style={{ fontSize: '0.80rem', color: '#64748B', margin: 0, maxWidth: '360px' }}>
+                        Create your first auditorium screen and add rows/seats to enable seat QR ordering.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleOpenAddScreen}
+                        className="adm-btn adm-btn-primary"
+                        style={{ marginTop: '8px', fontWeight: 800, padding: '10px 18px' }}
+                      >
+                        <Plus size={16} /> Add Screen
+                      </button>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      {cinemaScreens.map(screen => {
+                        const screenActive = isSetupFlagOn(screen.active, true);
+                        const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(screen.id) && isSetupFlagOn(st.active, true));
+                        const seatCount = screenSeats.length;
+                        return (
+                          <div
+                            key={screen.id}
+                            style={{
+                              padding: '14px 16px',
+                              background: '#FFFFFF',
+                              borderRadius: '12px',
+                              border: '1px solid #E2E8F0',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              flexWrap: 'wrap',
+                              gap: '10px',
+                              boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                              <div style={{
+                                width: '38px',
+                                height: '38px',
+                                borderRadius: '10px',
+                                background: screenActive ? '#F1F5F9' : '#FEE2E2',
+                                color: screenActive ? '#0F172A' : '#EF4444',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontWeight: 900,
+                                fontSize: '0.92rem'
+                              }}>
+                                S{screen.screen_number}
+                              </div>
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                  <strong style={{ fontSize: '0.94rem', color: '#0F172A', fontWeight: 800 }}>
+                                    {screen.name || `Screen ${screen.screen_number}`}
+                                  </strong>
+                                  <span style={{
+                                    fontSize: '0.7rem',
+                                    fontWeight: 800,
+                                    padding: '1px 6px',
+                                    borderRadius: '10px',
+                                    background: screenActive ? '#DCFCE7' : '#F3F4F6',
+                                    color: screenActive ? '#15803D' : '#6B7280'
+                                  }}>
+                                    {screenActive ? 'Active' : 'Inactive'}
+                                  </span>
+                                </div>
+                                <span style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 600 }}>
+                                  {seatCount} {seatCount === 1 ? 'Seat' : 'Seats'} Configured
+                                </span>
+                              </div>
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedScreenForSeats(screen);
+                                  setBulkSeatForm({ row_label: 'A', seat_start: 1, seat_end: 20 });
+                                  setCinemaMsg(null);
+                                }}
+                                className="adm-btn adm-btn-primary adm-btn-sm"
+                                style={{ fontWeight: 800, padding: '6px 12px', fontSize: '0.78rem' }}
+                              >
+                                💺 Manage Seats
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditScreen(screen)}
+                                className="adm-btn adm-btn-secondary adm-btn-sm"
+                                style={{ padding: '6px 10px', fontSize: '0.78rem' }}
+                                title="Edit Screen"
+                              >
+                                <Edit size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteScreen(screen)}
+                                className="adm-btn adm-btn-danger adm-btn-sm"
+                                style={{ padding: '6px 10px', fontSize: '0.78rem' }}
+                                title="Delete Screen"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* VIEW B: SEAT MANAGEMENT FOR SELECTED SCREEN */}
+              {selectedScreenForSeats && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  {/* Top Bar with Back Button */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', borderBottom: '1px solid #E2E8F0', paddingBottom: '12px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedScreenForSeats(null)}
+                        className="adm-btn adm-btn-secondary adm-btn-sm"
+                        style={{ fontWeight: 800 }}
+                      >
+                        ← Back to Screens
+                      </button>
+                      <div>
+                        <strong style={{ fontSize: '0.95rem', color: '#0F172A' }}>
+                          Screen {selectedScreenForSeats.screen_number}: {selectedScreenForSeats.name}
+                        </strong>
+                        <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block' }}>
+                          Configure seat layout and manage row ranges
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bulk Add Row / Seats Form */}
+                  <div style={{ padding: '14px 16px', background: '#F8FAFC', borderRadius: '12px', border: '1px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <strong style={{ fontSize: '0.84rem', color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      ➕ Add / Configure Seats by Row
+                    </strong>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '10px' }}>
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          ROW LETTER:
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={8}
+                          placeholder="e.g. A"
+                          value={bulkSeatForm.row_label}
+                          onChange={(e) => setBulkSeatForm({ ...bulkSeatForm, row_label: e.target.value.toUpperCase() })}
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem', textTransform: 'uppercase' }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          START SEAT:
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={bulkSeatForm.seat_start}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setBulkSeatForm({ ...bulkSeatForm, seat_start: raw === '' ? '' : Math.min(100, Math.max(1, parseInt(raw, 10) || 1)) });
+                          }}
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem' }}
+                        />
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          END SEAT:
+                        </label>
+                        <input
+                          type="number"
+                          min={bulkSeatForm.seat_start || 1}
+                          max={100}
+                          value={bulkSeatForm.seat_end}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setBulkSeatForm({ ...bulkSeatForm, seat_end: raw === '' ? '' : Math.min(100, Math.max(1, parseInt(raw, 10) || 1)) });
+                          }}
+                          style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, fontSize: '0.86rem' }}
+                        />
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+                        <button
+                          type="button"
+                          onClick={handleBatchCreateSeats}
+                          disabled={savingSeats}
+                          className="adm-btn adm-btn-primary"
+                          style={{ width: '100%', padding: '8px 14px', fontWeight: 800, fontSize: '0.82rem' }}
+                        >
+                          {savingSeats ? 'Creating...' : '+ Create Seats'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {bulkSeatForm.row_label && (
+                      <div style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
+                        Preview: <strong>Row {bulkSeatForm.row_label.toUpperCase()}</strong> • Seats {bulkSeatForm.seat_start}–{bulkSeatForm.seat_end} ({Math.max(0, bulkSeatForm.seat_end - bulkSeatForm.seat_start + 1)} seats)
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Configured Seats Grid Grouped by Row */}
+                  <div>
+                    <strong style={{ fontSize: '0.82rem', color: '#475569', textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}>
+                      Configured Seats for Screen {selectedScreenForSeats.screen_number}:
+                    </strong>
+
+                    {(() => {
+                      const screenSeats = cinemaSeats.filter(st => String(st.screen_id) === String(selectedScreenForSeats.id) && isSetupFlagOn(st.active, true));
+                      if (screenSeats.length === 0) {
+                        return (
+                          <div style={{ padding: '18px', background: '#F8FAFC', borderRadius: '10px', border: '1px dashed #CBD5E1', textAlign: 'center', fontSize: '0.8rem', color: '#64748B' }}>
+                            No seats configured yet for this screen. Use the builder above to add your first row of seats.
+                          </div>
+                        );
+                      }
+
+                      // Group by row_label
+                      const rowMap = {};
+                      screenSeats.forEach(st => {
+                        const r = st.row_label || 'A';
+                        if (!rowMap[r]) rowMap[r] = [];
+                        rowMap[r].push(st);
+                      });
+
+                      const sortedRows = Object.keys(rowMap).sort((a, b) => (rowAlphaIndex(a) - rowAlphaIndex(b)) || a.localeCompare(b));
+
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                          {sortedRows.map(rowLetter => {
+                            const rowSeats = rowMap[rowLetter].sort((a, b) => Number(a.seat_number) - Number(b.seat_number));
+                            return (
+                              <div
+                                key={rowLetter}
+                                style={{
+                                  padding: '10px 14px',
+                                  background: '#FFFFFF',
+                                  borderRadius: '10px',
+                                  border: '1px solid #E2E8F0',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '12px',
+                                  flexWrap: 'wrap'
+                                }}
+                              >
+                                <div style={{
+                                  width: '32px',
+                                  height: '32px',
+                                  borderRadius: '6px',
+                                  background: '#0A2315',
+                                  color: '#D4AF37',
+                                  fontWeight: 900,
+                                  fontSize: '0.88rem',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  flexShrink: 0
+                                }}>
+                                  {rowLetter}
+                                </div>
+
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', flex: 1 }}>
+                                  {rowSeats.map(seat => (
+                                    <span
+                                      key={seat.id}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '3px 8px',
+                                        borderRadius: '6px',
+                                        background: '#F1F5F9',
+                                        border: '1px solid #CBD5E1',
+                                        fontSize: '0.74rem',
+                                        fontWeight: 800,
+                                        color: (seat.active === 0 || seat.active === false) ? '#94A3B8' : '#0F172A',
+                                        opacity: (seat.active === 0 || seat.active === false) ? 0.65 : 1
+                                      }}
+                                    >
+                                      <span style={{ textDecoration: (seat.active === 0 || seat.active === false) ? 'line-through' : 'none' }}>
+                                        {seat.row_label}{seat.seat_number}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleSeatActive(seat)}
+                                        title={(seat.active === 0 || seat.active === false) ? `Activate Seat ${seat.seat_code}` : `Pause Seat ${seat.seat_code}`}
+                                        style={{
+                                          background: 'none',
+                                          border: 'none',
+                                          padding: '0 2px',
+                                          cursor: 'pointer',
+                                          fontSize: '0.68rem',
+                                          lineHeight: 1
+                                        }}
+                                      >
+                                        {(seat.active === 0 || seat.active === false) ? '▶' : '⏸'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteSeat(seat)}
+                                        title={`Delete Seat ${seat.seat_code}`}
+                                        style={{
+                                          background: 'none',
+                                          border: 'none',
+                                          color: '#94A3B8',
+                                          cursor: 'pointer',
+                                          padding: 0,
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          marginLeft: '2px'
+                                        }}
+                                        onMouseEnter={(e) => { e.currentTarget.style.color = '#EF4444'; }}
+                                        onMouseLeave={(e) => { e.currentTarget.style.color = '#94A3B8'; }}
+                                      >
+                                        <X size={12} />
+                                      </button>
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              )}
+
+              {/* MOVIE SHOWTIMES & INTERVAL AUTO-FIRE */}
+              <div style={{
+                padding: '16px',
+                background: '#FFFBEB',
+                borderRadius: '14px',
+                border: '1px solid #FDE68A',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+                marginTop: '14px'
+              }}>
+                <div>
+                  <strong style={{ fontSize: '0.88rem', color: '#92400E', fontWeight: 800, display: 'block' }}>
+                    🎬 Movie Showtimes & Interval Auto-Fire
+                  </strong>
+                  <span style={{ fontSize: '0.72rem', color: '#78350F' }}>
+                    Schedule movie showtimes & interval times per screen so interval orders fire to kitchen automatically.
                   </span>
                 </div>
-              </div>
-
-              <div style={{ background: '#FAF8F5', padding: '14px', borderRadius: '12px', border: '1px solid #EAE5DF', marginBottom: '14px', fontSize: '0.80rem', color: '#334155', lineHeight: 1.5 }}>
-                {isTrial ? (
-                  <div>
-                    🚀 <strong>Immediate Trial Switch:</strong> Your trial continues unchanged until <strong>{formattedDate || 'trial end'}</strong>. Your new plan price of ₹{planToChange.price}/month will apply starting on your first billing cycle.
-                  </div>
-                ) : (
-                  <div>
-                    🕒 <strong>Scheduled Plan Change:</strong> Your current plan continues until <strong>{formattedDate || 'your next billing date'}</strong>. <strong>{planToChange.name}</strong> (₹{planToChange.price}/month) will activate from your next billing cycle.
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '8px' }}>
+                  <input
+                    type="number"
+                    min="1"
+                    value={showForm.screen_number}
+                    onChange={(e) => setShowForm({ ...showForm, screen_number: e.target.value })}
+                    placeholder="Screen #"
+                    style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCD34D', fontSize: '0.78rem', fontWeight: 700, background: '#FFFFFF' }}
+                  />
+                  <input
+                    type="text"
+                    value={showForm.movie_title}
+                    onChange={(e) => setShowForm({ ...showForm, movie_title: e.target.value })}
+                    placeholder="Movie Title"
+                    style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCD34D', fontSize: '0.78rem', fontWeight: 700, background: '#FFFFFF' }}
+                  />
+                  <input
+                    type="text"
+                    value={showForm.show_time}
+                    onChange={(e) => setShowForm({ ...showForm, show_time: e.target.value })}
+                    placeholder="Show (14:00)"
+                    style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCD34D', fontSize: '0.78rem', fontWeight: 700, background: '#FFFFFF' }}
+                  />
+                  <input
+                    type="text"
+                    value={showForm.interval_at}
+                    onChange={(e) => setShowForm({ ...showForm, interval_at: e.target.value })}
+                    placeholder="Interval (15:15)"
+                    style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCD34D', fontSize: '0.78rem', fontWeight: 700, background: '#FFFFFF' }}
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    max="60"
+                    value={showForm.auto_fire_minutes_before}
+                    onChange={(e) => setShowForm({ ...showForm, auto_fire_minutes_before: e.target.value })}
+                    placeholder="Auto-fire mins"
+                    title="Minutes before interval to auto-fire kitchen batch"
+                    style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #FCD34D', fontSize: '0.78rem', fontWeight: 700, background: '#FFFFFF' }}
+                  />
+                  <button
+                    type="button"
+                    disabled={savingShow || !showForm.movie_title.trim()}
+                    onClick={async () => {
+                      setSavingShow(true);
+                      try {
+                        await createCinemaShow(token, showForm);
+                        setShowForm(prev => ({ ...prev, movie_title: '' }));
+                        await loadCinemaData();
+                      } catch (err) {
+                        setCinemaMsg({ type: 'error', text: err?.message || 'Failed to add show' });
+                      } finally {
+                        setSavingShow(false);
+                      }
+                    }}
+                    style={{ padding: '8px 12px', borderRadius: '8px', border: 'none', background: '#D97706', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    {savingShow ? '...' : '+ Add Show'}
+                  </button>
+                </div>
+                {cinemaShows.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {cinemaShows.map((sh) => (
+                      <div key={sh.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#FFFFFF', padding: '7px 10px', borderRadius: '8px', border: '1px solid #FDE68A', fontSize: '0.76rem' }}>
+                        <span>
+                          <strong>Screen {sh.screen_number}</strong> · {sh.movie_title} (Show {sh.show_time} · Interval {sh.interval_at} · Auto-fire {sh.auto_fire_minutes_before}m before)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await deleteCinemaShow(token, sh.id).catch(() => { });
+                            await loadCinemaData();
+                          }}
+                          style={{ background: 'none', border: 'none', color: '#DC2626', fontWeight: 800, cursor: 'pointer' }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
 
-              {!isUpgrade && (
-                <div style={{
-                  background: '#FFFBEB',
-                  border: '1px solid #FDE68A',
-                  borderRadius: '12px',
-                  padding: '12px 14px',
-                  marginBottom: '18px',
-                  fontSize: '0.76rem',
-                  color: '#92400E',
-                  lineHeight: 1.4
-                }}>
-                  ⚠️ <strong>Data Safety:</strong> Lower limits will apply to future space and menu additions. Your existing tables, dishes, categories, and custom domain configuration remain <strong>100% preserved</strong>.
+              {/* ADD / EDIT SCREEN MODAL */}
+              {showScreenModal && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={editingScreen ? 'Edit Cinema Screen' : 'Add Cinema Screen'}
+                  onClick={() => !savingScreen && setShowScreenModal(false)}
+                  style={{
+                    position: 'fixed',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    background: 'rgba(0,0,0,0.5)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 99999,
+                    padding: '16px'
+                  }}>
+                  <div onClick={(e) => e.stopPropagation()} style={{
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    width: '100%',
+                    maxWidth: '420px',
+                    maxHeight: '90dvh',
+                    overflowY: 'auto',
+                    boxSizing: 'border-box',
+                    padding: '24px',
+                    boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '16px'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <strong style={{ fontSize: '1.05rem', color: '#0F172A' }}>
+                        {editingScreen ? '✏️ Edit Cinema Screen' : '🎬 Add Cinema Screen'}
+                      </strong>
+                      <button
+                        type="button"
+                        aria-label="Close screen modal"
+                        onClick={() => !savingScreen && setShowScreenModal(false)}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    {cinemaMsg && (
+                      <div style={{
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        fontSize: '0.80rem',
+                        fontWeight: 700,
+                        background: cinemaMsg.type === 'success' ? '#F0FDF4' : '#FEF2F2',
+                        border: `1px solid ${cinemaMsg.type === 'success' ? '#BBF7D0' : '#FECACA'}`,
+                        color: cinemaMsg.type === 'success' ? '#166534' : '#991B1B'
+                      }}>
+                        {cinemaMsg.text}
+                      </div>
+                    )}
+
+                    <form onSubmit={handleSaveScreen} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <div>
+                        <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          SCREEN NUMBER:
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={99}
+                          disabled={Boolean(editingScreen)}
+                          value={screenForm.screen_number}
+                          onChange={(e) => setScreenForm({ ...screenForm, screen_number: e.target.value })}
+                          style={{
+                            width: '100%',
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            border: '1px solid #CBD5E1',
+                            fontWeight: 800,
+                            boxSizing: 'border-box',
+                            background: editingScreen ? '#F1F5F9' : '#FFFFFF'
+                          }}
+                          placeholder="e.g. 1"
+                        />
+                        {editingScreen && (
+                          <span style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '2px', display: 'block' }}>
+                            Screen number cannot be changed after creation.
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <label style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                          SCREEN NAME:
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={100}
+                          value={screenForm.name}
+                          onChange={(e) => setScreenForm({ ...screenForm, name: e.target.value })}
+                          style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontWeight: 800, boxSizing: 'border-box' }}
+                          placeholder="e.g. Audi 1 - Dolby Atmos"
+                        />
+                      </div>
+
+                      {editingScreen && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                          <input
+                            type="checkbox"
+                            id="screenActiveCheckbox"
+                            checked={screenForm.active}
+                            onChange={(e) => setScreenForm({ ...screenForm, active: e.target.checked })}
+                          />
+                          <label htmlFor="screenActiveCheckbox" style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0F172A', cursor: 'pointer' }}>
+                            Screen is active and accepting QR orders
+                          </label>
+                        </div>
+                      )}
+
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setShowScreenModal(false)}
+                          className="adm-btn adm-btn-secondary"
+                          style={{ fontWeight: 800 }}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingScreen}
+                          className="adm-btn adm-btn-primary"
+                          style={{ fontWeight: 800 }}
+                        >
+                          {savingScreen ? 'Saving...' : (editingScreen ? 'Save Changes' : 'Create Screen')}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
                 </div>
               )}
+            </div>
+          </AdminDrawer>
+        )
+      }
+
+      {/* Modal: Confirm Cancel Auto-Renew */}
+      {
+        showCancelModal && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm Cancel Auto-Renew"
+            onClick={() => !actionLoading && setShowCancelModal(false)}
+            style={{
+              position: 'fixed', inset: 0, zIndex: 11000,
+              background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+            }}>
+            <div onClick={(e) => e.stopPropagation()} style={{
+              background: '#FFFFFF', borderRadius: '20px', maxWidth: '440px', width: '100%', maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
+              padding: '24px', boxShadow: '0 20px 40px rgba(0,0,0,0.25)', animation: 'fadeIn 0.2s ease-out'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
+                <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#FEF2F2', color: '#DC2626', border: '1px solid #FECACA', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <AlertTriangle size={22} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 900, color: '#0F172A' }}>Turn off auto-renew?</h3>
+                  <span style={{ fontSize: '0.76rem', color: '#64748B' }}>Your current billing period remains active</span>
+                </div>
+              </div>
+
+              <p style={{ fontSize: '0.82rem', color: '#475569', lineHeight: 1.5, margin: '0 0 18px' }}>
+                Your service will remain fully active until the current billing period ends. After that, your account will switch to the free view-only plan without recurring charges.
+              </p>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
                 <button
                   type="button"
                   disabled={actionLoading}
-                  onClick={() => setPlanToChange(null)}
+                  onClick={() => setShowCancelModal(false)}
                   style={{
                     padding: '11px',
                     borderRadius: '10px',
                     border: '1px solid #CBD5E1',
                     background: '#FFFFFF',
-                    color: '#475569',
+                    color: '#334155',
                     fontWeight: 800,
                     fontSize: '0.84rem',
                     cursor: 'pointer'
                   }}
                 >
-                  Cancel
+                  Keep Auto-Renew
                 </button>
                 <button
                   type="button"
                   disabled={actionLoading}
-                  onClick={handleConfirmPlanChange}
+                  onClick={handleCancelAutoRenew}
                   style={{
                     padding: '11px',
                     borderRadius: '10px',
-                    border: 'none',
-                    background: '#064E3B',
-                    color: '#FFFFFF',
-                    fontWeight: 900,
+                    border: '1px solid #FECACA',
+                    background: '#FEF2F2',
+                    color: '#DC2626',
+                    fontWeight: 800,
                     fontSize: '0.84rem',
                     cursor: actionLoading ? 'not-allowed' : 'pointer',
                     opacity: actionLoading ? 0.7 : 1,
-                    boxShadow: '0 2px 8px rgba(6, 78, 59, 0.25)'
+                    transition: 'all 0.15s ease'
                   }}
                 >
-                  {actionLoading ? 'Processing...' : `Confirm ${isUpgrade ? 'Upgrade' : 'Switch'}`}
+                  {actionLoading ? 'Cancelling...' : 'Turn Off'}
                 </button>
               </div>
             </div>
-          );
-        })()}
-      </div>
-    </div>
-  )
-}
-
-{/* Root-Level Subpage Modals (e.g. Google Reviews link) */ }
-{ renderBpModal() }
-
-{/* Interactive Pinpoint Map Modal */ }
-<LocationPickerModal
-  isOpen={showMapModal}
-  onClose={() => setShowMapModal(false)}
-  initialLat={settingsForm.latitude !== undefined && settingsForm.latitude !== null ? settingsForm.latitude : 26.6500}
-  initialLng={settingsForm.longitude !== undefined && settingsForm.longitude !== null ? settingsForm.longitude : 86.5800}
-  initialRadius={settingsForm.max_distance_meters || 500}
-  initialAddress={settingsForm.address || ''}
-  onSave={async (coords) => {
-    const nextForm = {
-      ...settingsForm,
-      latitude: coords.latitude,
-      longitude: coords.longitude,
-      max_distance_meters: coords.max_distance_meters,
-      location_initialized: true
-    };
-    if (handleSaveSettings) {
-      try {
-        await handleSaveSettings({
-          latitude: coords.latitude,
-          longitude: coords.longitude,
-          max_distance_meters: coords.max_distance_meters,
-          location_initialized: true
-        });
-        if (setSettingsForm) setSettingsForm(nextForm);
-        setGpsSuccessMsg(`✓ Coordinates updated (${Number(coords.latitude).toFixed(4)}, ${Number(coords.longitude).toFixed(4)})`);
-        setTimeout(() => setGpsSuccessMsg(''), 6000);
-      } catch (e) {
-        console.error('Failed saving picked coordinates:', e);
-        throw e;
+          </div>
+        )
       }
-    } else if (setSettingsForm) {
-      setSettingsForm(nextForm);
-    }
-  }}
-/>
+
+      {/* Modal: Confirm Plan Change (Upgrade / Downgrade) */}
+      {
+        planToChange && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm Subscription Plan Change"
+            onClick={() => !actionLoading && setPlanToChange(null)}
+            style={{
+              position: 'fixed', inset: 0, zIndex: 11000,
+              background: 'rgba(15, 23, 42, 0.5)', backdropFilter: 'blur(4px)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+            }}>
+            <div onClick={(e) => e.stopPropagation()} style={{
+              background: '#FFFFFF', borderRadius: '18px', border: '1px solid #EAE5DF', maxWidth: '460px', width: '100%',
+              padding: '24px', boxShadow: '0 20px 40px rgba(0,0,0,0.15)', animation: 'fadeIn 0.2s ease-out'
+            }}>
+              {(() => {
+                const currentPlanPrice = subData?.plan_price || restaurantInfo?.plan_price || 999;
+                const isUpgrade = Number(planToChange.price) > Number(currentPlanPrice);
+                const isTrial = (subData?.status || restaurantInfo?.subscription_status) === 'trialing';
+                const rawDate = subData?.current_period_end || subData?.trial_ends_at || restaurantInfo?.access_until;
+                const formattedDate = rawDate ? new Date(rawDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+
+                return (
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
+                      <div style={{
+                        width: '42px', height: '42px', borderRadius: '12px',
+                        background: isUpgrade ? '#ECFDF5' : '#FFFBEB',
+                        color: isUpgrade ? '#064E3B' : '#D97706',
+                        border: `1px solid ${isUpgrade ? '#A7F3D0' : '#FDE68A'}`,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
+                      }}>
+                        {isUpgrade ? <Zap size={22} /> : <ArrowDownRight size={22} />}
+                      </div>
+                      <div>
+                        <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 900, color: '#0F172A' }}>
+                          Confirm {isUpgrade ? 'Upgrade' : 'Plan Switch'}
+                        </h3>
+                        <span style={{ fontSize: '0.78rem', color: '#64748B' }}>
+                          Switching to {planToChange.name} (₹{planToChange.price}/mo)
+                        </span>
+                      </div>
+                    </div>
+
+                    <div style={{ background: '#FAF8F5', padding: '14px', borderRadius: '12px', border: '1px solid #EAE5DF', marginBottom: '14px', fontSize: '0.80rem', color: '#334155', lineHeight: 1.5 }}>
+                      {isTrial ? (
+                        <div>
+                          🚀 <strong>Immediate Trial Switch:</strong> Your trial continues unchanged until <strong>{formattedDate || 'trial end'}</strong>. Your new plan price of ₹{planToChange.price}/month will apply starting on your first billing cycle.
+                        </div>
+                      ) : (
+                        <div>
+                          🕒 <strong>Scheduled Plan Change:</strong> Your current plan continues until <strong>{formattedDate || 'your next billing date'}</strong>. <strong>{planToChange.name}</strong> (₹{planToChange.price}/month) will activate from your next billing cycle.
+                        </div>
+                      )}
+                    </div>
+
+                    {!isUpgrade && (
+                      <div style={{
+                        background: '#FFFBEB',
+                        border: '1px solid #FDE68A',
+                        borderRadius: '12px',
+                        padding: '12px 14px',
+                        marginBottom: '18px',
+                        fontSize: '0.76rem',
+                        color: '#92400E',
+                        lineHeight: 1.4
+                      }}>
+                        ⚠️ <strong>Data Safety:</strong> Lower limits will apply to future space and menu additions. Your existing tables, dishes, categories, and custom domain configuration remain <strong>100% preserved</strong>.
+                      </div>
+                    )}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => setPlanToChange(null)}
+                        style={{
+                          padding: '11px',
+                          borderRadius: '10px',
+                          border: '1px solid #CBD5E1',
+                          background: '#FFFFFF',
+                          color: '#475569',
+                          fontWeight: 800,
+                          fontSize: '0.84rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={handleConfirmPlanChange}
+                        style={{
+                          padding: '11px',
+                          borderRadius: '10px',
+                          border: 'none',
+                          background: '#064E3B',
+                          color: '#FFFFFF',
+                          fontWeight: 900,
+                          fontSize: '0.84rem',
+                          cursor: actionLoading ? 'not-allowed' : 'pointer',
+                          opacity: actionLoading ? 0.7 : 1,
+                          boxShadow: '0 2px 8px rgba(6, 78, 59, 0.25)'
+                        }}
+                      >
+                        {actionLoading ? 'Processing...' : `Confirm ${isUpgrade ? 'Upgrade' : 'Switch'}`}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )
+      }
+
+      {/* Root-Level Subpage Modals (e.g. Google Reviews link) */}
+      {renderBpModal()}
+
+      {/* Interactive Pinpoint Map Modal */}
+      <LocationPickerModal
+        isOpen={showMapModal}
+        onClose={() => setShowMapModal(false)}
+        initialLat={settingsForm.latitude !== undefined && settingsForm.latitude !== null ? settingsForm.latitude : 26.6500}
+        initialLng={settingsForm.longitude !== undefined && settingsForm.longitude !== null ? settingsForm.longitude : 86.5800}
+        initialRadius={settingsForm.max_distance_meters || 500}
+        initialAddress={settingsForm.address || ''}
+        onSave={async (coords) => {
+          const nextForm = {
+            ...settingsForm,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            max_distance_meters: coords.max_distance_meters,
+            location_initialized: true
+          };
+          if (handleSaveSettings) {
+            try {
+              await handleSaveSettings({
+                latitude: coords.latitude,
+                longitude: coords.longitude,
+                max_distance_meters: coords.max_distance_meters,
+                location_initialized: true
+              });
+              if (setSettingsForm) setSettingsForm(nextForm);
+              setGpsSuccessMsg(`✓ Coordinates updated (${Number(coords.latitude).toFixed(4)}, ${Number(coords.longitude).toFixed(4)})`);
+              setTimeout(() => setGpsSuccessMsg(''), 6000);
+            } catch (e) {
+              console.error('Failed saving picked coordinates:', e);
+              throw e;
+            }
+          } else if (setSettingsForm) {
+            setSettingsForm(nextForm);
+          }
+        }}
+      />
     </div >
   );
 }
