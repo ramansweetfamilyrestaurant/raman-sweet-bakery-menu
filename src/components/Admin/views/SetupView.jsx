@@ -6788,26 +6788,20 @@ export default function SetupView({
     const isExplicitLifetime = !rawExpiryDate || String(rawExpiryDate).toLowerCase() === 'lifetime';
     const renewalText = isComplimentary
       ? (isExplicitLifetime ? 'Complimentary Lifetime' : (formattedDate ? `Complimentary (Valid until ${formattedDate})` : 'Complimentary Lifetime'))
-      : (formattedDate || '24 Jun 2026');
+      : (formattedDate || 'Not Scheduled');
 
     const autoRenewActive = !isComplimentary && (subData?.auto_renew === 1 || (subData?.auto_renew === undefined && subData?.mandate_status === 'active'));
     const isCancelRequested = Boolean(subData?.cancel_requested_at || subData?.auto_renew === 0 || subData?.mandate_status === 'cancelled');
 
-    const sampleInvoices = [
-      { id: 'INV-2026-0524', date: '24 May 2026', amount: 999, method: 'UPI AutoPay', status: 'Paid' },
-      { id: 'INV-2026-0424', date: '24 Apr 2026', amount: 999, method: 'UPI AutoPay', status: 'Paid' },
-      { id: 'INV-2026-0324', date: '24 Mar 2026', amount: 999, method: 'UPI AutoPay', status: 'Paid' }
-    ];
-
     const actualInvoices = (paymentHistory?.data && paymentHistory.data.length > 0)
-      ? paymentHistory.data.map((pay, idx) => ({
-        id: pay.gateway_payment_id || `INV-2026-0${5 - (idx % 5)}${24 - (idx * 2)}`,
-        date: pay.paid_at ? new Date(pay.paid_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : `24 May 2026`,
+      ? paymentHistory.data.map((pay) => ({
+        id: pay.gateway_payment_id || `TXN-${pay.id}`,
+        date: pay.paid_at ? new Date(pay.paid_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-',
         amount: pay.amount || activePlanPrice,
-        method: pay.payment_method || 'UPI AutoPay',
+        method: pay.payment_method || 'Online Payment',
         status: (pay.status || 'paid').toLowerCase() === 'success' || (pay.status || '').toLowerCase() === 'paid' ? 'Paid' : 'Failed'
       }))
-      : sampleInvoices;
+      : [];
 
     const filteredInvoices = actualInvoices.filter(inv => {
       const q = historySearchQuery.trim().toLowerCase();
@@ -9495,26 +9489,30 @@ export default function SetupView({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.74rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #F1F5F9' }}>
                   <div>
-                    <strong style={{ color: '#0F172A', display: 'block' }}>Successful admin login</strong>
-                    <span style={{ fontSize: '0.68rem', color: '#64748B' }}>Chrome on Windows</span>
+                    <strong style={{ color: '#0F172A', display: 'block' }}>Current admin session</strong>
+                    <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                      {typeof navigator !== 'undefined'
+                        ? `${/Edg/.test(navigator.userAgent) ? 'Edge' : /Chrome/.test(navigator.userAgent) ? 'Chrome' : /Firefox/.test(navigator.userAgent) ? 'Firefox' : /Safari/.test(navigator.userAgent) ? 'Safari' : 'Browser'} on ${/Windows/.test(navigator.userAgent) ? 'Windows' : /Mac/.test(navigator.userAgent) ? 'macOS' : /Android/.test(navigator.userAgent) ? 'Android' : /iPhone|iPad/.test(navigator.userAgent) ? 'iOS' : 'Device'}`
+                        : 'Web Browser'}
+                    </span>
                   </div>
-                  <span style={{ fontSize: '0.68rem', color: '#059669', fontWeight: 700 }}>Today</span>
+                  <span style={{ fontSize: '0.68rem', color: '#059669', fontWeight: 700 }}>Active Now</span>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #F1F5F9' }}>
                   <div>
-                    <strong style={{ color: '#0F172A', display: 'block' }}>Admin session active</strong>
-                    <span style={{ fontSize: '0.68rem', color: '#64748B' }}>Encrypted token verified</span>
+                    <strong style={{ color: '#0F172A', display: 'block' }}>Session token</strong>
+                    <span style={{ fontSize: '0.68rem', color: '#64748B' }}>{token ? 'Encrypted JWT verified' : 'Not authenticated'}</span>
                   </div>
-                  <span style={{ fontSize: '0.68rem', color: '#64748B' }}>Recently</span>
+                  <span style={{ fontSize: '0.68rem', color: token ? '#059669' : '#DC2626', fontWeight: 700 }}>{token ? 'Valid' : 'Inactive'}</span>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0' }}>
                   <div>
-                    <strong style={{ color: '#0F172A', display: 'block' }}>KDS PIN status check</strong>
-                    <span style={{ fontSize: '0.68rem', color: '#64748B' }}>{isKdsConfigured ? 'PIN Verified' : 'No PIN'}</span>
+                    <strong style={{ color: '#0F172A', display: 'block' }}>KDS PIN status</strong>
+                    <span style={{ fontSize: '0.68rem', color: '#64748B' }}>{isKdsConfigured ? '4-Digit PIN configured' : 'Not set yet'}</span>
                   </div>
-                  <span style={{ fontSize: '0.68rem', color: '#64748B' }}>Verified</span>
+                  <span style={{ fontSize: '0.68rem', color: isKdsConfigured ? '#059669' : '#D97706', fontWeight: 700 }}>{isKdsConfigured ? 'Protected' : 'Unset'}</span>
                 </div>
               </div>
             </div>
@@ -11554,10 +11552,10 @@ export default function SetupView({
                       </div>
 
                       <div className="health-item-card">
-                        <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#DCFCE7', color: '#16A34A', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 900 }}>✓</span>
+                        <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: isAlertsConfigured ? '#DCFCE7' : '#F1F5F9', color: isAlertsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', fontWeight: 900 }}>✓</span>
                         <div>
                           <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0F172A' }}>Order Alerts</div>
-                          <div style={{ fontSize: '0.68rem', color: '#15803D', fontWeight: 600 }}>Configured</div>
+                          <div style={{ fontSize: '0.68rem', color: isAlertsConfigured ? '#15803D' : '#64748B', fontWeight: 600 }}>{isAlertsConfigured ? 'Alerts On' : 'Muted'}</div>
                         </div>
                       </div>
                     </div>
@@ -11573,7 +11571,7 @@ export default function SetupView({
                         <span>Location & GPS</span>
                       </div>
                       <div className="health-item-row-mobile">
-                        <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: '#DCFCE7', color: '#16A34A', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.70rem', fontWeight: 900 }}>✓</span>
+                        <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: isAlertsConfigured ? '#DCFCE7' : '#F1F5F9', color: isAlertsConfigured ? '#16A34A' : '#94A3B8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.70rem', fontWeight: 900 }}>✓</span>
                         <span>Order Alerts</span>
                       </div>
                     </div>
