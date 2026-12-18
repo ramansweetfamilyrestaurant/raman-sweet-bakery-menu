@@ -2282,14 +2282,14 @@
 }
 
 .sa-settings-nav-btn.active {
-  background: #0A2315;
-  color: #DFBA67;
-  border-color: rgba(212, 175, 55, 0.4);
-  box-shadow: 0 2px 8px rgba(10, 35, 21, 0.2);
+  background: #EAF4EE;
+  color: #167A55;
+  border-color: #B7DEC8;
+  box-shadow: none;
 }
 
 .sa-settings-nav-btn.active .sa-settings-nav-sub {
-  color: #A7F3D0;
+  color: #667085;
 }
 
 .sa-settings-nav-icon-wrap {
@@ -2305,8 +2305,9 @@
 }
 
 .sa-settings-nav-btn.active .sa-settings-nav-icon-wrap {
-  background: rgba(223, 186, 103, 0.15);
-  color: #DFBA67;
+  background: #FFFFFF;
+  color: #167A55;
+  border: 1px solid #B7DEC8;
 }
 
 .sa-settings-nav-text {

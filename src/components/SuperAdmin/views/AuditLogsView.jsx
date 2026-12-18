@@ -472,34 +472,34 @@ export default function AuditLogsView({
   return (
     <div className="sa-audit-container">
 
-      {/* 🌟 1. LUXURY SIGNATURE AUDIT HERO BANNER */}
+      {/* 1. AUDIT HERO BANNER */}
       <div className="sa-audit-hero-card">
-        {/* Ambient Glow */}
-        <div style={{ position: 'absolute', top: -30, right: -30, width: '150px', height: '150px', background: 'radial-gradient(circle, rgba(212, 175, 55, 0.2) 0%, transparent 70%)', pointerEvents: 'none' }} />
-
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', position: 'relative', zIndex: 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: '1 1 260px' }}>
             <div style={{
-              width: '46px', height: '46px', borderRadius: '12px',
-              background: 'linear-gradient(135deg, #D4AF37 0%, #AA7C11 100%)',
-              color: '#0A2315', display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: '0 4px 14px rgba(212, 175, 55, 0.35)', flexShrink: 0
+              width: '44px', height: '44px', borderRadius: '10px',
+              background: '#EAF4EE', border: '1px solid #B7DEC8',
+              color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center',
+              flexShrink: 0
             }}>
-              <FileText size={22} color="#0A2315" />
+              <FileText size={20} color="#167A55" />
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 900, color: '#FFFFFF', letterSpacing: '-0.01em', lineHeight: 1.2 }}>
+                <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 700, color: '#171A1F', letterSpacing: '-0.01em', lineHeight: 1.2 }}>
                   Platform Security & Audit Log Trail
                 </h2>
                 <span style={{
-                  padding: '2px 7px', borderRadius: '6px', fontSize: '0.66rem', fontWeight: 900,
-                  background: error ? '#EF4444' : '#10B981', color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px'
+                  padding: '2px 8px', borderRadius: '6px', fontSize: '0.68rem', fontWeight: 600,
+                  background: error ? '#FEF3F2' : '#EAF4EE',
+                  color: error ? '#B42318' : '#167A55',
+                  border: error ? '1px solid #FECDCA' : '1px solid #B7DEC8',
+                  display: 'inline-flex', alignItems: 'center', gap: '4px'
                 }}>
                   {error ? '● SYNC FAILED' : '● LIVE STREAM'}
                 </span>
               </div>
-              <p style={{ margin: '3px 0 0 0', fontSize: '0.74rem', color: '#A7F3D0', fontWeight: 600, lineHeight: 1.3 }}>
+              <p style={{ margin: '3px 0 0 0', fontSize: '0.76rem', color: '#667085', fontWeight: 500, lineHeight: 1.35 }}>
                 Append-only PostgreSQL security trail of all master actions, gateway webhooks, shop grants & tenant events.
               </p>
             </div>
@@ -512,13 +512,13 @@ export default function AuditLogsView({
               onClick={() => setViewMode('archives')}
               className="sa-btn"
               style={{
-                background: 'rgba(212, 175, 55, 0.15)', color: '#DFBA67', border: '1px solid #D4AF37',
-                fontSize: '0.74rem', fontWeight: 900, padding: '7px 12px', borderRadius: '10px', whiteSpace: 'nowrap',
+                background: '#FFFFFF', color: '#171A1F', border: '1px solid #E6E8EB',
+                fontSize: '0.75rem', fontWeight: 600, padding: '7px 12px', borderRadius: '8px', whiteSpace: 'nowrap',
                 cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px'
               }}
               title="Inspect Cloudflare R2 Cold Storage Archive Vault"
             >
-              <Archive size={13} color="#DFBA67" /> Cold Vault
+              <Archive size={13} color="#167A55" /> Cold Vault
             </button>
 
             <button
@@ -527,12 +527,13 @@ export default function AuditLogsView({
               className="sa-btn"
               disabled={filteredLogs.length === 0}
               style={{
-                background: 'rgba(255,255,255,0.1)', color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.2)',
-                fontSize: '0.74rem', fontWeight: 800, padding: '7px 12px', borderRadius: '10px', whiteSpace: 'nowrap',
-                opacity: filteredLogs.length === 0 ? 0.5 : 1, cursor: filteredLogs.length === 0 ? 'not-allowed' : 'pointer'
+                background: '#FFFFFF', color: '#171A1F', border: '1px solid #E6E8EB',
+                fontSize: '0.75rem', fontWeight: 600, padding: '7px 12px', borderRadius: '8px', whiteSpace: 'nowrap',
+                opacity: filteredLogs.length === 0 ? 0.5 : 1, cursor: filteredLogs.length === 0 ? 'not-allowed' : 'pointer',
+                display: 'inline-flex', alignItems: 'center', gap: '5px'
               }}
             >
-              <Download size={13} /> Export CSV
+              <Download size={13} color="#667085" /> Export CSV
             </button>
 
             <button
@@ -541,14 +542,15 @@ export default function AuditLogsView({
               disabled={loading}
               className="sa-btn"
               style={{
-                background: 'linear-gradient(135deg, #D4AF37 0%, #AA7C11 100%)',
-                color: '#0A2315', border: 'none',
-                fontSize: '0.74rem', fontWeight: 900, padding: '7px 12px', borderRadius: '10px',
-                boxShadow: '0 4px 12px rgba(212, 175, 55, 0.35)', whiteSpace: 'nowrap',
-                opacity: loading ? 0.8 : 1, cursor: loading ? 'not-allowed' : 'pointer'
+                background: '#167A55',
+                color: '#FFFFFF', border: '1px solid #167A55',
+                fontSize: '0.75rem', fontWeight: 600, padding: '7px 12px', borderRadius: '8px',
+                whiteSpace: 'nowrap',
+                opacity: loading ? 0.8 : 1, cursor: loading ? 'not-allowed' : 'pointer',
+                display: 'inline-flex', alignItems: 'center', gap: '5px'
               }}
             >
-              <RefreshCw size={13} className={loading ? 'spin' : ''} color="#0A2315" />
+              <RefreshCw size={13} className={loading ? 'spin' : ''} color="#FFFFFF" />
               {loading ? 'Refreshing...' : 'Refresh Trail'}
             </button>
           </div>
@@ -557,16 +559,16 @@ export default function AuditLogsView({
         {/* 5 High-Impact Live Metric Cards (Platform Totals) */}
         <div className="sa-audit-hero-metrics">
           <div className="sa-audit-metric-tile" title="Total platform events recorded">
-            <div style={{ fontSize: '0.64rem', color: '#94A3B8', fontWeight: 800, textTransform: 'uppercase' }}>PLATFORM TOTAL</div>
-            <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#34D399', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
-              📜 {stats.total} Events
+            <div style={{ fontSize: '0.66rem', color: '#667085', fontWeight: 700, textTransform: 'uppercase' }}>PLATFORM TOTAL</div>
+            <div style={{ fontSize: '0.90rem', fontWeight: 700, color: '#167A55', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+              {stats.total} Events
             </div>
           </div>
 
           <div className="sa-audit-metric-tile" title="Total security and authentication events">
-            <div style={{ fontSize: '0.64rem', color: '#94A3B8', fontWeight: 800, textTransform: 'uppercase' }}>SECURITY & ACCESS</div>
-            <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#C084FC', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
-              🔑 {stats.security} Events
+            <div style={{ fontSize: '0.66rem', color: '#667085', fontWeight: 700, textTransform: 'uppercase' }}>SECURITY & ACCESS</div>
+            <div style={{ fontSize: '0.90rem', fontWeight: 700, color: '#171A1F', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+              {stats.security} Events
             </div>
           </div>
 
@@ -659,41 +661,38 @@ export default function AuditLogsView({
       {/* 🧭 2. FILTER PILLS STRIP, SEARCH, TENANT, DATE & ACTOR CONTROLS */}
       <div className="sa-audit-controls-strip">
 
-        {/* Category Filter Pills Strip with Touch Overflow */}
-        <div className="sa-filter-strip-wrapper">
-          <div className="sa-filter-pills-strip">
-            {[
-              { id: 'all', label: `All (${stats.total})`, icon: FileText },
-              { id: 'security', label: `Security (${stats.security})`, icon: Key },
-              { id: 'tenant', label: `Shop (${stats.tenant})`, icon: Store },
-              { id: 'billing', label: `Billing (${stats.billing})`, icon: CreditCard },
-              { id: 'vip', label: `VIP & Grants (${stats.vip})`, icon: Sparkles },
-              { id: 'system', label: `System (${stats.system})`, icon: Settings },
-            ].map(pill => {
-              const Icon = pill.icon;
-              const isActive = activeFilter === pill.id;
-              return (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => handleCategoryChange(pill.id)}
-                  className="sa-filter-pill-btn"
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '5px',
-                    padding: '7px 12px', fontWeight: 800, fontSize: '0.74rem',
-                    borderRadius: '10px', border: isActive ? '1.5px solid #D4AF37' : '1px solid var(--sa-border)',
-                    background: isActive ? '#0A2315' : '#FFFFFF',
-                    color: isActive ? '#DFBA67' : 'var(--sa-text-muted)',
-                    cursor: 'pointer', transition: 'all 0.15s ease', flexShrink: 0
-                  }}
-                >
-                  <Icon size={12} color={isActive ? '#DFBA67' : 'currentColor'} />
-                  <span>{pill.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="sa-filter-strip-fade" />
+        {/* Category Filter Pills Strip */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', width: '100%' }}>
+          {[
+            { id: 'all', label: `All (${stats.total})`, icon: FileText },
+            { id: 'security', label: `Security (${stats.security})`, icon: Key },
+            { id: 'tenant', label: `Shop (${stats.tenant})`, icon: Store },
+            { id: 'billing', label: `Billing (${stats.billing})`, icon: CreditCard },
+            { id: 'vip', label: `VIP & Grants (${stats.vip})`, icon: Sparkles },
+            { id: 'system', label: `System (${stats.system})`, icon: Settings },
+          ].map(pill => {
+            const Icon = pill.icon;
+            const isActive = activeFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => handleCategoryChange(pill.id)}
+                className="sa-filter-pill-btn"
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: '5px',
+                  padding: '6px 11px', fontWeight: 600, fontSize: '0.75rem',
+                  borderRadius: '8px', border: isActive ? '1px solid #B7DEC8' : '1px solid #E6E8EB',
+                  background: isActive ? '#EAF4EE' : '#FFFFFF',
+                  color: isActive ? '#167A55' : '#667085',
+                  cursor: 'pointer', transition: 'all 0.15s ease', flexShrink: 0
+                }}
+              >
+                <Icon size={12} color={isActive ? '#167A55' : '#667085'} />
+                <span>{pill.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Server-Side Filter Controls (Responsive Desktop row / Mobile stack) */}
