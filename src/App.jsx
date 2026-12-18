@@ -6,19 +6,10 @@ import MenuCardItem from './components/MenuCardItem';
 import SearchBar from './components/SearchBar';
 import CategoryJumpRail from './components/CategoryJumpRail';
 import DishCard from './components/DishCard';
-import DishModal from './components/DishModal';
-import ComboModal from './components/ComboModal';
-import RestaurantInfoModal from './components/RestaurantInfoModal';
 import BottomDock from './components/BottomDock';
 import Footer from './components/Footer';
-import DishFormModal from './components/Admin/DishFormModal';
-import CategoryFormModal from './components/Admin/CategoryFormModal';
 import { fetchRestaurantInfo, fetchCategories, fetchDishes, toggleDishAvailability, deleteDish, createDirectOrder, trackOrderStatus, fetchActiveTableOrder, subscribeOrderLiveStream, fetchCombos, verifyCustomerPgOrder } from './api/client';
 import { LayoutList, Grid, BookOpen, X, Sparkles, ShieldAlert, Phone, Plus, Edit3, Trash2, LogOut, Settings, Crown, CheckCircle, MessageSquare, XCircle } from 'lucide-react';
-import ServiceRequestModal from './components/ServiceRequestModal';
-import CustomerReviewModal from './components/CustomerReviewModal';
-import BillCompletedModal from './components/BillCompletedModal';
-import CinemaPrepaidModal from './components/CinemaPrepaidModal';
 import CategoryImage from './components/CategoryImage';
 import DietBadgeIcon from './components/Common/DietBadgeIcon';
 import { resolveImageUrl, getDishImageUrl, getComboImageUrl } from './utils/imageHelper';
@@ -102,6 +93,15 @@ const StandaloneHotelStaffPage = lazyWithRetry(() => import('./components/Admin/
 const StandaloneWaiterPage = lazyWithRetry(() => import('./components/Admin/views/StandaloneWaiterPage'));
 const StandaloneTokenBoardPage = lazyWithRetry(() => import('./components/StandaloneTokenBoardPage'));
 const PresenceVerificationModal = lazyWithRetry(() => import('./components/PresenceVerificationModal'));
+const DishModal = lazyWithRetry(() => import('./components/DishModal'));
+const ComboModal = lazyWithRetry(() => import('./components/ComboModal'));
+const RestaurantInfoModal = lazyWithRetry(() => import('./components/RestaurantInfoModal'));
+const DishFormModal = lazyWithRetry(() => import('./components/Admin/DishFormModal'));
+const CategoryFormModal = lazyWithRetry(() => import('./components/Admin/CategoryFormModal'));
+const ServiceRequestModal = lazyWithRetry(() => import('./components/ServiceRequestModal'));
+const CustomerReviewModal = lazyWithRetry(() => import('./components/CustomerReviewModal'));
+const BillCompletedModal = lazyWithRetry(() => import('./components/BillCompletedModal'));
+const CinemaPrepaidModal = lazyWithRetry(() => import('./components/CinemaPrepaidModal'));
 
 // Pure URL helper functions declared at module level
 export const getSlugFromUrl = () => {
@@ -7671,25 +7671,28 @@ export default function App() {
         const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
         const resolvedCallToken = currentTableToken || initialSpaceInfo.token || (sp ? (sp.get('tkn') || sp.get('token') || sp.get('sig') || '').trim() : '');
         return (
-          <ServiceRequestModal
-            tableNum={effectiveTableNum || currentTableNum || '1'}
-            spaceType={currentSpaceType || initialSpaceInfo.type || ''}
-            tableToken={resolvedCallToken}
-            slug={getSlugFromUrl() || (info && info.slug)}
-            info={info}
-            lang={lang}
-            onClose={() => setShowServiceModal(false)}
-            onSuccess={(msg) => {
-              setServiceToastMsg(msg);
-              setTimeout(() => setServiceToastMsg(''), 6000);
-            }}
-          />
+          <Suspense fallback={null}>
+            <ServiceRequestModal
+              tableNum={effectiveTableNum || currentTableNum || '1'}
+              spaceType={currentSpaceType || initialSpaceInfo.type || ''}
+              tableToken={resolvedCallToken}
+              slug={getSlugFromUrl() || (info && info.slug)}
+              info={info}
+              lang={lang}
+              onClose={() => setShowServiceModal(false)}
+              onSuccess={(msg) => {
+                setServiceToastMsg(msg);
+                setTimeout(() => setServiceToastMsg(''), 6000);
+              }}
+            />
+          </Suspense>
         );
       })()}
 
       {/* 🧾 Post-Bill Settled Receipt & Review Sheet */}
       {billCompletedModal && (
-        <BillCompletedModal
+        <Suspense fallback={null}>
+          <BillCompletedModal
           bill={billCompletedModal}
           info={info}
           lang={lang}
@@ -7728,11 +7731,13 @@ export default function App() {
           onOpenReview={isFlagEnabled(info?.google_reviews_enabled, false) ? handleRateUsClick : undefined}
           onClose={() => setBillCompletedModal(null)}
         />
+        </Suspense>
       )}
 
       {/* 🌟 Smart AI Google Review Booster Modal */}
       {showReviewModal && isFlagEnabled(info?.google_reviews_enabled, false) && (
-        <CustomerReviewModal
+        <Suspense fallback={null}>
+          <CustomerReviewModal
           info={info}
           lang={lang}
           spaceLabel={(() => {
@@ -7763,6 +7768,7 @@ export default function App() {
           })()}
           onClose={() => setShowReviewModal(false)}
         />
+        </Suspense>
       )}
 
       {/* 📍 Table Presence Verification Modal */}
@@ -9401,7 +9407,8 @@ export default function App() {
 
       {/* Floating Bottom Navigation Dock */}
       {cinemaPrepaidOrder && (
-        <CinemaPrepaidModal
+        <Suspense fallback={null}>
+          <CinemaPrepaidModal
           key={cinemaPrepaidOrder.order_id}
           orderData={cinemaPrepaidOrder}
           info={info}
@@ -9458,6 +9465,7 @@ export default function App() {
             setActiveOrderTrack((prev) => prev && String(prev.id) === String(prevPrepaid?.order_id) ? { ...prev, ...patch } : prev);
           }}
         />
+        </Suspense>
       )}
 
       <BottomDock
@@ -9745,7 +9753,8 @@ export default function App() {
       {selectedDishModal && (() => {
         const liveDish = (dishes || []).find(d => String(d.id) === String(selectedDishModal.id)) || selectedDishModal;
         return (
-          <DishModal
+          <Suspense fallback={null}>
+            <DishModal
             key={`${liveDish.id}_${selectedDishModalMode}_${selectedDishInitialPortion || 'default'}`}
             dish={liveDish}
             lang={lang}
@@ -9760,6 +9769,7 @@ export default function App() {
               setSelectedDishModalMode('detail');
             }}
           />
+          </Suspense>
         );
       })()}
 
@@ -9767,7 +9777,8 @@ export default function App() {
       {selectedComboModal && (() => {
         const liveCombo = (combos || []).find(c => String(c.id) === String(selectedComboModal.id)) || selectedComboModal;
         return (
-          <ComboModal
+          <Suspense fallback={null}>
+            <ComboModal
             combo={liveCombo}
             onClose={() => setSelectedComboModal(null)}
             onAddToCart={isDirectOrderingActive ? handleAddComboToCart : undefined}
@@ -9790,6 +9801,7 @@ export default function App() {
             foodType={info?.food_type}
             isPureVeg={isPureVegResto}
           />
+          </Suspense>
         );
       })()}
 
@@ -9890,36 +9902,42 @@ export default function App() {
 
       {/* Restaurant Information Modal */}
       {showInfoModal && (
-        <RestaurantInfoModal
-          info={info}
-          lang={lang}
-          onClose={() => setShowInfoModal(false)}
-          onOpenReviewModal={handleRateUsClick}
-        />
+        <Suspense fallback={null}>
+          <RestaurantInfoModal
+            info={info}
+            lang={lang}
+            onClose={() => setShowInfoModal(false)}
+            onOpenReviewModal={handleRateUsClick}
+          />
+        </Suspense>
       )}
 
       {/* Owner Dish Edit/Add Form Modal */}
       {ownerDishModalData && (
-        <DishFormModal
-          dish={ownerDishModalData === 'new' ? null : ownerDishModalData}
-          categories={categories}
-          token={adminToken}
-          modifiersEnabled={isFlagEnabled(info?.modifiers_enabled, true)}
-          currencySymbol={getCurrencySymbol(info?.currency_symbol)}
-          restaurantInfo={info}
-          onSave={handleSaveInlineDish}
-          onClose={() => setOwnerDishModalData(null)}
-        />
+        <Suspense fallback={null}>
+          <DishFormModal
+            dish={ownerDishModalData === 'new' ? null : ownerDishModalData}
+            categories={categories}
+            token={adminToken}
+            modifiersEnabled={isFlagEnabled(info?.modifiers_enabled, true)}
+            currencySymbol={getCurrencySymbol(info?.currency_symbol)}
+            restaurantInfo={info}
+            onSave={handleSaveInlineDish}
+            onClose={() => setOwnerDishModalData(null)}
+          />
+        </Suspense>
       )}
 
       {/* Owner Category Edit/Add Form Modal */}
       {ownerCatModalData && (
-        <CategoryFormModal
-          category={ownerCatModalData === 'new' ? null : ownerCatModalData}
-          token={adminToken}
-          onSave={handleSaveInlineCategory}
-          onClose={() => setOwnerCatModalData(null)}
-        />
+        <Suspense fallback={null}>
+          <CategoryFormModal
+            category={ownerCatModalData === 'new' ? null : ownerCatModalData}
+            token={adminToken}
+            onSave={handleSaveInlineCategory}
+            onClose={() => setOwnerCatModalData(null)}
+          />
+        </Suspense>
       )}
 
       {/* Footer */}
