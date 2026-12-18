@@ -88,11 +88,13 @@ export default function OwnerLoginModal({
         aria-labelledby="owner-login-modal-title"
         onClick={e => e.stopPropagation()}
         style={{
-          background: 'linear-gradient(145deg, #0A2315 0%, #0F321E 100%)',
-          border: '1.5px solid rgba(212, 175, 55, 0.5)',
-          borderRadius: '24px',
-          padding: '28px 20px', maxWidth: '420px', width: '100%', maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
-          color: '#FFFFFF', boxShadow: '0 25px 60px rgba(0,0,0,0.85), 0 0 30px rgba(212, 175, 55, 0.15)',
+          background: '#FFFFFF',
+          border: '1px solid #E6E8EB',
+          borderRadius: '16px',
+          padding: '28px 22px', maxWidth: '420px', width: '100%', maxHeight: '90dvh', overflowY: 'auto', boxSizing: 'border-box',
+          color: '#171A1F',
+          fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+          boxShadow: '0 20px 50px rgba(15, 23, 42, 0.18)',
           position: 'relative'
         }}
       >
@@ -102,8 +104,8 @@ export default function OwnerLoginModal({
           onClick={onClose}
           style={{
             position: 'absolute', top: '14px', right: '14px',
-            background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '50%',
-            width: '38px', height: '38px', color: '#FFF', cursor: 'pointer',
+            background: '#F6F7F8', border: '1px solid #E6E8EB', borderRadius: '50%',
+            width: '36px', height: '36px', color: '#667085', cursor: 'pointer',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             transition: 'all 0.2s ease'
           }}
@@ -117,23 +119,23 @@ export default function OwnerLoginModal({
           {mode === 'forgot' ? (
             <div style={{
               display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              width: '54px', height: '54px', borderRadius: '16px',
-              background: 'rgba(212, 175, 55, 0.15)', border: '1px solid #D4AF37',
-              color: '#FFD700', marginBottom: '12px'
+              width: '52px', height: '52px', borderRadius: '12px',
+              background: '#EAF4EE', border: '1px solid #C6E3D5',
+              color: '#167A55', marginBottom: '12px'
             }}>
-              <Lock size={26} />
+              <Lock size={24} />
             </div>
           ) : (
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
-              <TqSquareBadge size={54} />
+              <TqSquareBadge size={52} />
             </div>
           )}
 
-          <h2 id="owner-login-modal-title" style={{ fontSize: '1.35rem', fontWeight: 900, color: '#FFD700', margin: '0 0 6px 0', letterSpacing: '-0.3px' }}>
-            {mode === 'forgot' ? 'Reset Admin Password' : <><TouchQrWordmark darkBg={true} /> <span style={{ color: '#FFF' }}>Business Login</span></>}
+          <h2 id="owner-login-modal-title" style={{ fontSize: '1.3rem', fontWeight: 800, color: '#171A1F', margin: '0 0 6px 0', letterSpacing: '-0.3px' }}>
+            {mode === 'forgot' ? 'Reset Admin Password' : <><TouchQrWordmark darkBg={false} /> <span style={{ color: '#171A1F' }}>Business Login</span></>}
           </h2>
 
-          <p style={{ fontSize: '0.84rem', color: '#94A3B8', margin: 0, lineHeight: 1.4 }}>
+          <p style={{ fontSize: '0.84rem', color: '#667085', margin: 0, lineHeight: 1.45 }}>
             {mode === 'forgot'
               ? 'Enter your business slug or username to verify account recovery via Super Admin WhatsApp support.'
               : 'Access your TouchQR digital ordering, operations & growth hub.'}
@@ -142,42 +144,42 @@ export default function OwnerLoginModal({
 
         {/* Mode Toggle Switcher */}
         <div style={{
-          display: 'flex', background: 'rgba(0,0,0,0.3)', borderRadius: '12px',
-          padding: '4px', marginBottom: '20px', border: '1px solid rgba(255,255,255,0.08)'
+          display: 'flex', background: '#F6F7F8', borderRadius: '10px',
+          padding: '4px', marginBottom: '20px', border: '1px solid #E6E8EB'
         }}>
           <button
             type="button"
             onClick={() => { setMode('login'); setErrMessage(''); setSuccessMessage(''); }}
             style={{
               flex: 1, padding: '8px 12px', border: 'none', borderRadius: '8px',
-              fontSize: '0.8rem', fontWeight: 800, cursor: 'pointer',
-              background: mode === 'login' ? '#D4AF37' : 'transparent',
-              color: mode === 'login' ? '#0A0A0A' : '#94A3B8',
+              fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer',
+              background: mode === 'login' ? '#167A55' : 'transparent',
+              color: mode === 'login' ? '#FFFFFF' : '#667085',
               transition: 'all 0.2s ease'
             }}
           >
-            🔑 Business Login
+            Business Login
           </button>
           <button
             type="button"
             onClick={() => { setMode('forgot'); setErrMessage(''); setSuccessMessage(''); }}
             style={{
               flex: 1, padding: '8px 12px', border: 'none', borderRadius: '8px',
-              fontSize: '0.8rem', fontWeight: 800, cursor: 'pointer',
-              background: mode === 'forgot' ? '#D4AF37' : 'transparent',
-              color: mode === 'forgot' ? '#0A0A0A' : '#94A3B8',
+              fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer',
+              background: mode === 'forgot' ? '#167A55' : 'transparent',
+              color: mode === 'forgot' ? '#FFFFFF' : '#667085',
               transition: 'all 0.2s ease'
             }}
           >
-            🔒 Reset Password
+            Reset Password
           </button>
         </div>
 
         {/* Alert Notifications */}
         {successMessage && (
           <div style={{
-            background: 'rgba(16, 185, 129, 0.18)', border: '1px solid #10B981', color: '#34D399',
-            padding: '12px 14px', borderRadius: '12px', fontSize: '0.82rem', marginBottom: '18px', fontWeight: 700
+            background: '#EAF4EE', border: '1px solid #C6E3D5', color: '#167A55',
+            padding: '12px 14px', borderRadius: '10px', fontSize: '0.82rem', marginBottom: '18px', fontWeight: 700
           }}>
             {successMessage}
           </div>
@@ -185,8 +187,8 @@ export default function OwnerLoginModal({
 
         {errMessage && (
           <div style={{
-            background: 'rgba(239, 68, 68, 0.18)', border: '1px solid #EF4444', color: '#F87171',
-            padding: '12px 14px', borderRadius: '12px', fontSize: '0.82rem', marginBottom: '18px', fontWeight: 700
+            background: '#FEF2F2', border: '1px solid #FECACA', color: '#DC2626',
+            padding: '12px 14px', borderRadius: '10px', fontSize: '0.82rem', marginBottom: '18px', fontWeight: 700
           }}>
             {errMessage}
           </div>
@@ -195,7 +197,7 @@ export default function OwnerLoginModal({
         {/* Login / Reset Password Form */}
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '16px' }}>
-            <label htmlFor="owner-login-username" style={{ display: 'block', fontSize: '0.75rem', fontWeight: 900, color: '#D4AF37', marginBottom: '6px', letterSpacing: '0.5px' }}>
+            <label htmlFor="owner-login-username" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#171A1F', marginBottom: '6px', letterSpacing: '0.03em' }}>
               {mode === 'forgot' ? 'BUSINESS SLUG OR USERNAME *' : 'BUSINESS ADMIN USERNAME / EMAIL *'}
             </label>
             <input
@@ -206,26 +208,26 @@ export default function OwnerLoginModal({
               onChange={e => setUsernameInput(e.target.value)}
               placeholder={mode === 'forgot' ? 'e.g. business-slug or admin' : 'e.g. admin'}
               style={{
-                width: '100%', padding: '12px 14px', borderRadius: '10px',
-                border: '1px solid rgba(212, 175, 55, 0.4)', background: 'rgba(0,0,0,0.4)',
-                color: '#FFFFFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
+                width: '100%', padding: '11px 14px', borderRadius: '10px',
+                border: '1px solid #E6E8EB', background: '#FFFFFF',
+                color: '#171A1F', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
               }}
             />
           </div>
 
           {mode === 'forgot' ? (
             <div style={{
-              background: 'rgba(16, 185, 129, 0.12)',
-              border: '1.5px solid rgba(16, 185, 129, 0.4)',
-              borderRadius: '16px',
+              background: '#EAF4EE',
+              border: '1px solid #C6E3D5',
+              borderRadius: '12px',
               padding: '18px 16px',
               textAlign: 'center',
               marginBottom: '20px'
             }}>
-              <div style={{ fontWeight: 800, color: '#34D399', fontSize: '0.94rem', marginBottom: '8px' }}>
-                🔒 Account Recovery Support
+              <div style={{ fontWeight: 800, color: '#167A55', fontSize: '0.94rem', marginBottom: '8px' }}>
+                Account Recovery Support
               </div>
-              <p style={{ fontSize: '0.80rem', color: '#94A3B8', lineHeight: 1.5, margin: '0 0 16px 0' }}>
+              <p style={{ fontSize: '0.80rem', color: '#667085', lineHeight: 1.5, margin: '0 0 16px 0' }}>
                 For account protection and security, password recovery is verified directly via Super Admin support on WhatsApp. Click below to request credential assistance for your business.
               </p>
               <a
@@ -239,29 +241,28 @@ export default function OwnerLoginModal({
                   gap: '8px',
                   width: '100%',
                   padding: '12px 16px',
-                  borderRadius: '12px',
-                  background: '#059669',
+                  borderRadius: '10px',
+                  background: '#167A55',
                   color: '#FFFFFF',
-                  fontWeight: 800,
+                  fontWeight: 700,
                   fontSize: '0.86rem',
                   textDecoration: 'none',
-                  boxShadow: '0 4px 14px rgba(5, 150, 105, 0.35)',
                   boxSizing: 'border-box'
                 }}
               >
-                💬 Contact Support on WhatsApp
+                Contact Support on WhatsApp
               </a>
             </div>
           ) : (
             <div style={{ marginBottom: '20px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <label htmlFor="owner-login-password" style={{ fontSize: '0.75rem', fontWeight: 900, color: '#D4AF37', letterSpacing: '0.5px' }}>
+                <label htmlFor="owner-login-password" style={{ fontSize: '0.74rem', fontWeight: 700, color: '#171A1F', letterSpacing: '0.03em' }}>
                   PASSWORD *
                 </label>
                 <button
                   type="button"
                   onClick={() => { setMode('forgot'); setErrMessage(''); setSuccessMessage(''); }}
-                  style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: '0.74rem', cursor: 'pointer', textDecoration: 'underline', minHeight: '36px', padding: '6px 8px' }}
+                  style={{ background: 'none', border: 'none', color: '#167A55', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', minHeight: '36px', padding: '6px 8px' }}
                 >
                   Forgot Password?
                 </button>
@@ -274,9 +275,9 @@ export default function OwnerLoginModal({
                 onChange={e => setPasswordInput(e.target.value)}
                 placeholder="••••••••"
                 style={{
-                  width: '100%', padding: '12px 14px', borderRadius: '10px',
-                  border: '1px solid rgba(212, 175, 55, 0.4)', background: 'rgba(0,0,0,0.4)',
-                  color: '#FFFFFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
+                  width: '100%', padding: '11px 14px', borderRadius: '10px',
+                  border: '1px solid #E6E8EB', background: '#FFFFFF',
+                  color: '#171A1F', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
                 }}
               />
             </div>
@@ -288,11 +289,11 @@ export default function OwnerLoginModal({
               type="submit"
               disabled={loading}
               style={{
-                width: '100%', padding: '14px', borderRadius: '12px', border: 'none',
-                background: 'linear-gradient(135deg, #FFD700 0%, #D4AF37 100%)',
-                color: '#0A0A0A', fontSize: '0.95rem', fontWeight: 900, cursor: loading ? 'wait' : 'pointer',
+                width: '100%', padding: '13px', borderRadius: '10px', border: 'none',
+                background: '#167A55',
+                color: '#FFFFFF', fontSize: '0.95rem', fontWeight: 700, cursor: loading ? 'wait' : 'pointer',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                boxShadow: '0 4px 18px rgba(212, 175, 55, 0.35)', transition: 'all 0.2s ease'
+                transition: 'all 0.2s ease'
               }}
             >
               {loading ? (
@@ -306,8 +307,8 @@ export default function OwnerLoginModal({
               type="button"
               onClick={() => { setMode('login'); setErrMessage(''); setSuccessMessage(''); }}
               style={{
-                width: '100%', padding: '12px', borderRadius: '12px', border: '1px solid rgba(212, 175, 55, 0.3)',
-                background: 'rgba(0,0,0,0.3)', color: '#FFD700', fontSize: '0.88rem', fontWeight: 800,
+                width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid #E6E8EB',
+                background: '#F6F7F8', color: '#171A1F', fontSize: '0.88rem', fontWeight: 700,
                 cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
               }}
             >
@@ -317,8 +318,8 @@ export default function OwnerLoginModal({
         </form>
 
         {/* Registration Link */}
-        <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.08)', textAlign: 'center' }}>
-          <span style={{ fontSize: '0.82rem', color: '#94A3B8' }}>Don't have a TouchQR account yet? </span>
+        <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #E6E8EB', textAlign: 'center' }}>
+          <span style={{ fontSize: '0.82rem', color: '#667085' }}>Don't have a TouchQR account yet? </span>
           <a
             href="/register"
             onClick={(e) => {
@@ -327,7 +328,7 @@ export default function OwnerLoginModal({
               window.history.pushState({}, '', '/register');
               window.dispatchEvent(new PopStateEvent('popstate'));
             }}
-            style={{ fontSize: '0.82rem', color: '#FFD700', fontWeight: 900, cursor: 'pointer', textDecoration: 'underline' }}
+            style={{ fontSize: '0.82rem', color: '#167A55', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
           >
             Start {dynamicTrialDays}-Day Free Trial →
           </a>

@@ -121,7 +121,8 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
     <div style={{
       minHeight: '100dvh',
       boxSizing: 'border-box',
-      background: 'linear-gradient(135deg, #05140B 0%, #0A2315 50%, #164E2A 100%)',
+      background: '#F6F7F8',
+      fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
@@ -130,21 +131,14 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
       overflowX: 'hidden',
       overflowY: 'auto'
     }}>
-      {/* Background Ambient Glow */}
-      <div style={{
-        position: 'absolute', width: 'min(380px, 90vw)', height: 'min(380px, 90vw)',
-        borderRadius: '50%', background: 'radial-gradient(circle, rgba(212,175,55,0.15) 0%, rgba(0,0,0,0) 70%)',
-        top: '10%', left: '20%', pointerEvents: 'none'
-      }} />
-
       <div style={{
         background: '#FFFFFF',
-        borderRadius: '24px',
+        borderRadius: '16px',
         width: '100%',
         maxWidth: '430px',
-        boxShadow: '0 25px 60px -10px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(212, 175, 55, 0.35)',
-        border: '1.5px solid rgba(212, 175, 55, 0.4)',
-        padding: 'clamp(24px, 5vw, 36px) clamp(18px, 5vw, 28px) clamp(20px, 4vw, 28px)',
+        boxShadow: '0 8px 24px rgba(15, 23, 42, 0.06)',
+        border: '1px solid #E6E8EB',
+        padding: 'clamp(24px, 5vw, 32px) clamp(18px, 5vw, 28px)',
         position: 'relative',
         zIndex: 2,
         boxSizing: 'border-box'
@@ -153,40 +147,39 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
         <div style={{ textAlign: 'center', marginBottom: '24px' }}>
           {mode === 'forgot' ? (
             <div style={{
-              width: '56px',
-              height: '56px',
-              borderRadius: '16px',
-              background: 'linear-gradient(135deg, #0A2315 0%, #153B25 100%)',
-              border: '1.5px solid #D4AF37',
+              width: '52px',
+              height: '52px',
+              borderRadius: '12px',
+              background: '#EAF4EE',
+              border: '1px solid #C6E3D5',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              margin: '0 auto 14px',
-              boxShadow: '0 6px 18px rgba(10, 35, 21, 0.25)'
+              margin: '0 auto 14px'
             }}>
-              <Lock size={26} color="#DFBA67" />
+              <Lock size={24} color="#167A55" />
             </div>
           ) : (
-            <div style={{ display: 'flex', justifyContent: 'center', margin: '0 auto 14px', filter: 'drop-shadow(0 6px 18px rgba(10, 35, 21, 0.22))' }}>
-              <TqSquareBadge size={56} />
+            <div style={{ display: 'flex', justifyContent: 'center', margin: '0 auto 14px' }}>
+              <TqSquareBadge size={52} />
             </div>
           )}
 
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '6px', background: 'rgba(10, 35, 21, 0.08)', color: '#0A2315', fontSize: '0.70rem', fontWeight: 900, letterSpacing: '0.08em', border: '1px solid rgba(212, 175, 55, 0.4)', marginBottom: '8px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '6px', background: '#EAF4EE', color: '#167A55', fontSize: '0.70rem', fontWeight: 800, letterSpacing: '0.08em', border: '1px solid #C6E3D5', marginBottom: '8px' }}>
             BUSINESS ADMIN
           </div>
 
           <h1 style={{
             fontSize: 'clamp(1.22rem, 3.8vw, 1.45rem)',
-            fontWeight: 900,
-            color: '#0A2315',
+            fontWeight: 800,
+            color: '#171A1F',
             margin: '0 0 4px 0',
             letterSpacing: '-0.02em',
             overflowWrap: 'anywhere'
           }}>
             {mode === 'reset' ? 'Set New Password' : mode === 'forgot' ? 'Reset Password' : (restaurantName ? `${restaurantName}` : <>Sign in to <TouchQrWordmark darkBg={false} /></>)}
           </h1>
-          <p style={{ fontSize: 'clamp(0.8rem, 2.2vw, 0.88rem)', color: '#64748B', margin: 0, fontWeight: 600, lineHeight: 1.45 }}>
+          <p style={{ fontSize: 'clamp(0.8rem, 2.2vw, 0.88rem)', color: '#667085', margin: 0, fontWeight: 500, lineHeight: 1.45 }}>
             {mode === 'reset'
               ? 'Choose a strong password for your Admin account'
               : mode === 'forgot'
@@ -329,16 +322,15 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 disabled={loading}
                 style={{
                   width: '100%',
-                  height: '48px',
-                  borderRadius: '12px',
-                  border: '1.5px solid #D4AF37',
-                  background: 'linear-gradient(135deg, #0A2315 0%, #153B25 100%)',
-                  color: '#DFBA67',
-                  fontWeight: 900,
+                  height: '46px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: '#167A55',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
                   fontSize: '0.94rem',
                   cursor: loading ? 'not-allowed' : 'pointer',
-                  opacity: loading ? 0.75 : 1,
-                  boxShadow: '0 4px 16px rgba(10, 35, 21, 0.25)'
+                  opacity: loading ? 0.75 : 1
                 }}
               >
                 {loading ? 'Updating...' : 'Save New Password'}
@@ -346,7 +338,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
               <button
                 type="button"
                 onClick={() => { setMode('forgot'); setError(''); setSuccessMsg(''); }}
-                style={{ background: 'none', border: 'none', color: '#065F46', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer', padding: '4px' }}
+                style={{ background: 'none', border: 'none', color: '#167A55', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', padding: '4px' }}
               >
                 Link expired? Request a new reset link →
               </button>
@@ -358,27 +350,26 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 disabled={loading}
                 style={{
                   width: '100%',
-                  height: '48px',
-                  borderRadius: '12px',
-                  border: '1.5px solid #D4AF37',
-                  background: 'linear-gradient(135deg, #0A2315 0%, #153B25 100%)',
-                  color: '#DFBA67',
-                  fontWeight: 900,
+                  height: '46px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: '#167A55',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
                   fontSize: '0.94rem',
                   cursor: loading ? 'not-allowed' : 'pointer',
-                  opacity: loading ? 0.75 : 1,
-                  boxShadow: '0 4px 16px rgba(10, 35, 21, 0.25)'
+                  opacity: loading ? 0.75 : 1
                 }}
               >
                 {loading ? 'Sending Reset Link...' : 'Send Reset Link'}
               </button>
-              <div style={{ textAlign: 'center', fontSize: '0.76rem', color: '#64748B' }}>
+              <div style={{ textAlign: 'center', fontSize: '0.76rem', color: '#667085' }}>
                 No email linked?{' '}
                 <a
                   href={`https://wa.me/${(supportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my business: ' + (restaurantName || targetSlug || ''))}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: '#065F46', fontWeight: 800, textDecoration: 'none' }}
+                  style={{ color: '#167A55', fontWeight: 700, textDecoration: 'none' }}
                 >
                   WhatsApp Support →
                 </a>
@@ -391,8 +382,8 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                   htmlFor="admin-password-input"
                   style={{
                     fontSize: '0.76rem',
-                    fontWeight: 800,
-                    color: '#334155',
+                    fontWeight: 700,
+                    color: '#171A1F',
                     letterSpacing: '0.02em',
                     textTransform: 'uppercase'
                   }}
@@ -403,8 +394,8 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                   type="button"
                   onClick={() => { setMode('forgot'); setError(''); setSuccessMsg(''); }}
                   style={{
-                    background: 'none', border: 'none', color: '#065F46',
-                    fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer', padding: '2px 4px', lineHeight: 1.2
+                    background: 'none', border: 'none', color: '#167A55',
+                    fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', padding: '2px 4px', lineHeight: 1.2
                   }}
                 >
                   Forgot Password?
@@ -436,8 +427,8 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                     transition: 'border-color 0.15s ease, box-shadow 0.15s ease'
                   }}
                   onFocus={(e) => {
-                    e.target.style.borderColor = '#D4AF37';
-                    e.target.style.boxShadow = '0 0 0 3px rgba(212, 175, 55, 0.2)';
+                    e.target.style.borderColor = '#167A55';
+                    e.target.style.boxShadow = '0 0 0 3px rgba(22, 122, 85, 0.14)';
                   }}
                   onBlur={(e) => {
                     e.target.style.borderColor = '#CBD5E1';
@@ -477,19 +468,18 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
               disabled={loading}
               style={{
                 width: '100%',
-                height: '48px',
+                height: '46px',
                 marginTop: '4px',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, #0A2315 0%, #153B25 100%)',
-                color: '#DFBA67',
-                border: '1.5px solid #D4AF37',
+                borderRadius: '10px',
+                background: '#167A55',
+                color: '#FFFFFF',
+                border: 'none',
                 fontSize: '0.94rem',
-                fontWeight: 900,
+                fontWeight: 700,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px',
-                boxShadow: '0 4px 16px rgba(10, 35, 21, 0.25)',
                 cursor: loading ? 'not-allowed' : 'pointer',
                 opacity: loading ? 0.75 : 1,
                 transition: 'all 0.15s ease'
@@ -511,8 +501,8 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
               type="button"
               onClick={() => { setMode('login'); setError(''); setSuccessMsg(''); }}
               style={{
-                width: '100%', padding: '10px', color: '#065F46',
-                fontSize: '0.84rem', fontWeight: 800, border: 'none', background: 'none', cursor: 'pointer'
+                width: '100%', padding: '10px', color: '#167A55',
+                fontSize: '0.84rem', fontWeight: 700, border: 'none', background: 'none', cursor: 'pointer'
               }}
             >
               ← Back to Business Sign In
