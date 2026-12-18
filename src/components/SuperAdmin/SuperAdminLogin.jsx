@@ -57,7 +57,7 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
   return (
     <div style={{
       minHeight: '100dvh',
-      background: 'linear-gradient(135deg, #05140B 0%, #0A2315 50%, #164E2A 100%)',
+      background: '#F6F7F8',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
@@ -65,23 +65,17 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
       boxSizing: 'border-box',
       position: 'relative',
       overflowX: 'hidden',
-      overflowY: 'auto'
+      overflowY: 'auto',
+      fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
     }}>
-      {/* Background Radial Glow */}
-      <div style={{
-        position: 'absolute', width: 'min(380px, 90vw)', height: 'min(380px, 90vw)',
-        borderRadius: '50%', background: 'radial-gradient(circle, rgba(223,186,103,0.18) 0%, rgba(0,0,0,0) 70%)',
-        top: '15%', left: '30%', pointerEvents: 'none'
-      }} />
-
       <div style={{
         maxWidth: '430px',
         width: '100%',
         background: '#FFFFFF',
-        borderRadius: '24px',
-        padding: 'clamp(24px, 5vw, 36px) clamp(18px, 5vw, 28px) clamp(20px, 4vw, 28px)',
-        boxShadow: '0 25px 60px -10px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(212, 175, 55, 0.35)',
-        border: '1.5px solid #D4AF37',
+        borderRadius: '12px',
+        padding: 'clamp(24px, 5vw, 32px) clamp(18px, 5vw, 28px)',
+        boxShadow: '0 4px 16px rgba(16, 24, 40, 0.06)',
+        border: '1px solid #E6E8EB',
         textAlign: 'center',
         position: 'relative',
         zIndex: 2,
@@ -206,8 +200,8 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
                   transition: 'border-color 0.15s ease, box-shadow 0.15s ease'
                 }}
                 onFocus={(e) => {
-                  e.target.style.borderColor = '#D4AF37';
-                  e.target.style.boxShadow = '0 0 0 3px rgba(212, 175, 55, 0.2)';
+                  e.target.style.borderColor = '#167A55';
+                  e.target.style.boxShadow = '0 0 0 3px rgba(22, 122, 85, 0.14)';
                 }}
                 onBlur={(e) => {
                   e.target.style.borderColor = '#CBD5E1';
@@ -250,8 +244,8 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
                   transition: 'border-color 0.15s ease, box-shadow 0.15s ease'
                 }}
                 onFocus={(e) => {
-                  e.target.style.borderColor = '#D4AF37';
-                  e.target.style.boxShadow = '0 0 0 3px rgba(212, 175, 55, 0.2)';
+                  e.target.style.borderColor = '#167A55';
+                  e.target.style.boxShadow = '0 0 0 3px rgba(22, 122, 85, 0.14)';
                 }}
                 onBlur={(e) => {
                   e.target.style.borderColor = '#CBD5E1';
@@ -288,22 +282,21 @@ export default function SuperAdminLogin({ onLoginSuccess, onCancel }) {
             type="submit"
             disabled={loading}
             style={{
-              height: '48px',
+              height: '46px',
               marginTop: '4px',
-              background: 'linear-gradient(135deg, #0A2315 0%, #164E2A 100%)',
-              color: '#DFBA67',
-              borderRadius: '12px',
-              fontSize: '0.94rem',
-              fontWeight: 900,
-              border: '1.5px solid #D4AF37',
-              boxShadow: '0 4px 16px rgba(10, 35, 21, 0.3)',
+              background: '#167A55',
+              color: '#FFFFFF',
+              borderRadius: '8px',
+              fontSize: '0.92rem',
+              fontWeight: 600,
+              border: '1px solid #167A55',
               cursor: loading ? 'not-allowed' : 'pointer',
               opacity: loading ? 0.75 : 1,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               gap: '8px',
-              transition: 'all 0.15s ease'
+              transition: 'background-color 0.15s ease'
             }}
           >
             {loading ? (

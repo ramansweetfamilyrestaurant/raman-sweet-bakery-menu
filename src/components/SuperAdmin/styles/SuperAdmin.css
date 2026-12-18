@@ -2899,12 +2899,12 @@
 }
 
 .sa-audit-hero-card {
-  background: linear-gradient(135deg, #0A2315 0%, #153B25 100%);
-  color: #FFFFFF;
-  border-radius: 20px;
-  padding: 20px 20px;
-  border: 1.5px solid rgba(212, 175, 55, 0.45);
-  box-shadow: 0 8px 24px rgba(10, 35, 21, 0.25);
+  background: #FFFFFF;
+  color: #171A1F;
+  border-radius: 12px;
+  padding: 20px;
+  border: 1px solid #E6E8EB;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
   position: relative;
   overflow: hidden;
   box-sizing: border-box;
@@ -2916,14 +2916,14 @@
   gap: 10px;
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 1px solid #E6E8EB;
 }
 
 .sa-audit-metric-tile {
-  background: rgba(255, 255, 255, 0.07);
+  background: #F6F7F8;
   padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  border: 1px solid #E6E8EB;
 }
 
 .sa-audit-controls-strip {
