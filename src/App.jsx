@@ -4768,7 +4768,7 @@ export default function App() {
         alignItems: 'center',
         justifyContent: 'center',
         color: '#DFBA67',
-        fontFamily: "'Plus Jakarta Sans', sans-serif"
+        fontFamily: "'Inter', sans-serif"
       }}>
         <div style={{ fontSize: '2.4rem', marginBottom: '14px' }}>🔐</div>
         <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#FFFFFF', letterSpacing: '0.2px' }}>
@@ -5049,12 +5049,11 @@ export default function App() {
               padding: '13px 30px',
               borderRadius: '9999px',
               border: 'none',
-              background: 'linear-gradient(135deg, #FFD700 0%, #D4AF37 100%)',
-              color: '#0A0A0A',
-              fontWeight: 900,
+              background: '#167A55',
+              color: '#FFFFFF',
+              fontWeight: 800,
               fontSize: '0.92rem',
-              cursor: 'pointer',
-              boxShadow: '0 4px 16px rgba(255,215,0,0.3)'
+              cursor: 'pointer'
             }}
           >
             🏠 Go to TouchQR Homepage
@@ -5161,28 +5160,28 @@ export default function App() {
     return (
       <div style={{
         minHeight: '100vh',
-        background: '#0A2315',
+        background: '#F6F7F8',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        color: '#DFBA67',
-        fontFamily: "'Plus Jakarta Sans', sans-serif",
+        color: '#171A1F',
+        fontFamily: "'Inter', sans-serif",
         textAlign: 'center',
         padding: '24px'
       }}>
         <div style={{
           width: '48px', height: '48px',
-          border: '4px solid rgba(223,186,103,0.25)',
-          borderTopColor: '#FFD700',
+          border: '4px solid #E6E8EB',
+          borderTopColor: '#167A55',
           borderRadius: '50%',
           marginBottom: '20px',
           animation: 'spin 0.8s linear infinite'
         }} />
-        <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#FFD700', letterSpacing: '0.3px' }}>
-          🎉 Welcome to TouchQR!
+        <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#171A1F', letterSpacing: '0.2px' }}>
+          Welcome to TouchQR
         </div>
-        <p style={{ fontSize: '0.88rem', color: '#E2E8F0', marginTop: '8px', fontWeight: 600, maxWidth: '380px', lineHeight: 1.5 }}>
+        <p style={{ fontSize: '0.88rem', color: '#667085', marginTop: '8px', fontWeight: 500, maxWidth: '380px', lineHeight: 1.5 }}>
           Setting up your portal security & launching Admin Dashboard...
         </p>
       </div>
@@ -5195,8 +5194,8 @@ export default function App() {
       return (
         <div style={{
           minHeight: '100vh', display: 'flex', flexDirection: 'column',
-          alignItems: 'center', justifyContent: 'center', background: '#0A2315',
-          color: '#DFBA67', fontWeight: 800
+          alignItems: 'center', justifyContent: 'center', background: '#F6F7F8',
+          color: '#171A1F', fontFamily: "'Inter', sans-serif", fontWeight: 700
         }}>
           <div style={{
             width: '44px', height: '44px', border: '3.5px solid rgba(223,186,103,0.2)',
@@ -6127,7 +6126,7 @@ export default function App() {
                             </span>
                           )}
                           {activeOrderTrack?.payment_status === 'paid' && (
-                            <span style={{ fontWeight: 900, color: 'var(--alert-success-text, #059669)' }}>
+                            <span style={{ fontWeight: 900, color: 'var(--alert-success-text, #167A55)' }}>
                               ✓ {lang === 'hi' ? 'ऑनलाइन / प्रीपेड भुगतान पूर्ण' : 'Prepaid Payment Verified'}
                             </span>
                           )}
@@ -6343,7 +6342,7 @@ export default function App() {
 
         return (
           <div style={{
-            background: 'linear-gradient(135deg, #064E3B 0%, #047857 100%)',
+            background: 'var(--theme-btn-gradient, #167A55)',
             color: '#FFFFFF',
             padding: '10px 14px',
             borderBottom: '1px solid rgba(255, 255, 255, 0.2)',
@@ -6421,7 +6420,7 @@ export default function App() {
                   onClick={() => { triggerHaptic('light'); setBillCompletedModal(lastCompletedBill); }}
                   style={{
                     background: '#FFFFFF',
-                    color: '#064E3B',
+                    color: 'var(--theme-primary, #167A55)',
                     border: 'none',
                     borderRadius: '9999px',
                     padding: '5px 11px',
