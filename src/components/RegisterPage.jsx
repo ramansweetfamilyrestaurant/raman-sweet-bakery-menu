@@ -1006,9 +1006,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
                       onClick={handleApplyCoupon}
                       disabled={couponChecking || !couponInput.trim()}
                       style={{
-                        background: couponInput.trim() ? '#064E3B' : '#E2E8F0',
-                        border: 'none', color: couponInput.trim() ? '#FFFFFF' : '#94A3B8',
-                        borderRadius: '8px', padding: '8px 14px', fontSize: '0.74rem', fontWeight: 900,
+                        background: couponInput.trim() ? '#167A55' : '#E6E8EB',
+                        border: 'none', color: couponInput.trim() ? '#FFFFFF' : '#667085',
+                        borderRadius: '8px', padding: '8px 14px', fontSize: '0.74rem', fontWeight: 700,
                         cursor: couponChecking || !couponInput.trim() ? 'not-allowed' : 'pointer'
                       }}
                     >
@@ -1033,10 +1033,10 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 required
                 checked={formData.agree_terms}
                 onChange={e => setFormData({ ...formData, agree_terms: e.target.checked })}
-                style={{ marginTop: '2px', cursor: 'pointer', accentColor: '#059669' }}
+                style={{ marginTop: '2px', cursor: 'pointer', accentColor: '#167A55' }}
               />
-              <label htmlFor="agree_terms" style={{ fontSize: '0.74rem', color: '#475569', cursor: 'pointer', lineHeight: 1.4 }}>
-                I agree to the <a href="/terms" target="_blank" rel="noreferrer" style={{ color: '#059669', fontWeight: 700, textDecoration: 'underline' }}>Terms of Service</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer" style={{ color: '#059669', fontWeight: 700, textDecoration: 'underline' }}>Privacy Policy</a>.
+              <label htmlFor="agree_terms" style={{ fontSize: '0.74rem', color: '#667085', cursor: 'pointer', lineHeight: 1.4 }}>
+                I agree to the <a href="/terms" target="_blank" rel="noreferrer" style={{ color: '#167A55', fontWeight: 700, textDecoration: 'underline' }}>Terms of Service</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer" style={{ color: '#167A55', fontWeight: 700, textDecoration: 'underline' }}>Privacy Policy</a>.
               </label>
             </div>
 

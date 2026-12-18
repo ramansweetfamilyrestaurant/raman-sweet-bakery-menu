@@ -77,7 +77,7 @@ export default function LegalPageLayout({
       <div className="km-legal-wrapper">
         <main className="km-legal-container" style={{ paddingTop: '64px', paddingBottom: '64px' }}>
           <div className="km-legal-title-card" style={{ textAlign: 'center', padding: '40px 24px' }}>
-            <div style={{ width: '34px', height: '34px', border: '3px solid #E2E8F0', borderTopColor: '#059669', borderRadius: '50%', margin: '0 auto 14px', animation: 'spin 0.8s linear infinite' }} />
+            <div style={{ width: '34px', height: '34px', border: '3px solid #E6E8EB', borderTopColor: '#167A55', borderRadius: '50%', margin: '0 auto 14px', animation: 'spin 0.8s linear infinite' }} />
             <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0F172A' }}>Loading {title}...</div>
             <div style={{ fontSize: '0.8rem', color: '#64748B', marginTop: '4px' }}>Fetching business policy details</div>
           </div>
@@ -109,7 +109,7 @@ export default function LegalPageLayout({
         {/* Title Header Card */}
         <div className="km-legal-title-card">
           <div className="km-legal-badge">
-            <ShieldCheck size={13} color="#856404" />
+            <ShieldCheck size={13} color="#167A55" />
             <span>{merchantInfo?.name ? `${categoryBadge} · ${merchantInfo.name.toUpperCase()}` : categoryBadge}</span>
           </div>
           <h1 className="km-legal-h1">{merchantInfo?.name ? `${merchantInfo.name} — ${title}` : title}</h1>

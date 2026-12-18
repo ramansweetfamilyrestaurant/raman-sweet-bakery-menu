@@ -75,8 +75,9 @@
 .km-legal-logo-badge {
   font-size: 0.65rem;
   font-weight: 800;
-  background: var(--km-green);
-  color: var(--km-gold);
+  background: var(--km-gold-light);
+  color: var(--km-green);
+  border: 1px solid #C6E3D5;
   padding: 2px 6px;
   border-radius: 4px;
   text-transform: uppercase;
@@ -158,12 +159,12 @@
   align-items: center;
   gap: 6px;
   font-size: 0.72rem;
-  font-weight: 900;
-  color: #856404;
+  font-weight: 800;
+  color: var(--km-green);
   background: var(--km-gold-light);
   padding: 4px 10px;
   border-radius: 6px;
-  border: 1px solid rgba(212, 175, 55, 0.3);
+  border: 1px solid #C6E3D5;
   margin-bottom: 12px;
   text-transform: uppercase;
 }
@@ -171,7 +172,7 @@
 .km-legal-h1 {
   font-size: 2.1rem;
   font-weight: 900;
-  color: var(--km-green);
+  color: var(--km-text);
   line-height: 1.2;
   margin: 0 0 8px 0;
   letter-spacing: -0.02em;
@@ -254,10 +255,10 @@
 .km-legal-h2 {
   font-size: 1.25rem;
   font-weight: 800;
-  color: var(--km-green);
+  color: var(--km-text);
   margin: 0 0 12px 0;
   padding-bottom: 8px;
-  border-bottom: 1.5px solid var(--km-gold-light);
+  border-bottom: 1px solid var(--km-border);
 }
 
 .km-legal-h3 {
@@ -286,21 +287,21 @@
 
 .km-legal-callout {
   background: var(--km-gold-light);
-  border-left: 4px solid var(--km-gold);
+  border-left: 4px solid var(--km-green);
   padding: 14px 16px;
   border-radius: 6px;
   margin: 16px 0;
   font-size: 0.88rem;
-  color: #714B00;
+  color: var(--km-text);
 }
 
 /* Footer */
 .km-legal-footer {
-  background: var(--km-green);
+  background: #171A1F;
   color: #94A3B8;
   padding: 40px 0 24px;
   margin-top: auto;
-  border-top: 2px solid var(--km-gold);
+  border-top: 2px solid var(--km-green);
 }
 
 .km-legal-footer-container {
@@ -343,7 +344,7 @@
 }
 
 .km-legal-footer-links a:hover {
-  color: var(--km-gold);
+  color: #FFFFFF;
 }
 
 .km-legal-footer-bottom {
