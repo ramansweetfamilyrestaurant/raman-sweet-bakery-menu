@@ -492,11 +492,9 @@ export function resolveStandeeSpec({
     ? 'Snacks & Beverages at Your Seat!'
     : isHotel
       ? 'IN-ROOM HOSPITALITY & DINING'
-      : isCounter
-        ? 'TAKEAWAY & EXPRESS BILLING'
-        : '100% QUALITY FOOD & SERVICE';
+      : '100% QUALITY FOOD & SERVICE';
   const currentTagline = String(safeRestaurant.tagline || '').trim() || defaultTagline;
-  const rawBadge = safeSpace.badge || safeSpace.label || (isCounter ? 'BILLING COUNTER' : (isHotel ? 'ROOM 101' : (isCinema ? 'SEAT : A-1' : 'TABLE')));
+  const rawBadge = safeSpace.badge || safeSpace.label || (isCounter ? 'COUNTER' : (isHotel ? 'ROOM 101' : (isCinema ? 'SEAT : A-1' : 'TABLE')));
   const cinemaCompactMatch = isCinema ? String(rawBadge).match(/^SCREEN\s+(\d+)\s*[•·-]\s*ROW\s+([A-Z0-9]+)\s*[•·-]\s*SEAT\s+([A-Z0-9]+)$/i) : null;
   const badgeLabel = cinemaCompactMatch
     ? `S${cinemaCompactMatch[1]} • SEAT : ${cinemaCompactMatch[2].toUpperCase()}-${cinemaCompactMatch[3].toUpperCase()}`
@@ -506,31 +504,23 @@ export function resolveStandeeSpec({
     ? 'DELIVER TO SEAT'
     : isHotel
       ? 'IN-ROOM DINING'
-      : isCounter
-        ? 'TAKEAWAY / COUNTER'
-        : 'SCAN TO ORDER & VIEW MENU';
+      : 'SCAN TO ORDER & VIEW MENU';
 
   const instructionEn = isCinema
     ? 'SCAN & ORDER SNACKS TO YOUR SEAT'
     : isHotel
       ? 'SCAN TO ORDER'
-      : isCounter
-        ? 'POINT CAMERA AT QR TO ORDER'
-        : 'POINT CAMERA AT QR TO ORDER';
+      : 'POINT CAMERA AT QR TO ORDER';
 
   const subtitleEn = isHotel
     ? 'Meals, water & room service at your door'
-    : isCounter
-      ? 'Order fresh items directly from the counter'
-      : '';
+    : '';
 
   const instructionHi = isCinema
     ? 'बिना लाइन लगे, सीधे अपनी सीट पर मंगाएं'
     : isHotel
       ? ''
-      : isCounter
-        ? 'स्कैन करें और पार्सल / काउंटर आर्डर करें'
-        : 'QR स्कैन करें और अपना पसंदीदा खाना ऑर्डर करें';
+      : 'QR स्कैन करें और अपना पसंदीदा खाना ऑर्डर करें';
 
   const steps = isCinema
     ? [

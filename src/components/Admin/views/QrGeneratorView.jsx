@@ -588,7 +588,7 @@ export default function QrGeneratorView({
           spaceNumber: 'COUNTER',
           paramName: 'counter',
           label: 'Takeaway / Billing Counter',
-          badge: 'BILLING COUNTER',
+          badge: 'COUNTER',
           category: 'counter',
           categoryLabel: 'Takeaway Counter',
           icon: '⚡'
