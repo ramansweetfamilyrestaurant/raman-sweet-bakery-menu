@@ -10,7 +10,7 @@ export default function Footer({ info, lang = 'en', onOpenAdmin, onOpenReviewMod
     <footer style={{
       background: 'var(--footer-gradient, linear-gradient(180deg, #05140B 0%, #0A2315 100%))',
       color: '#FFFFFF',
-      marginTop: '32px',
+      marginTop: '16px',
       padding: '28px 18px calc(132px + env(safe-area-inset-bottom, 0px))',
       borderTop: '3px solid var(--gold-bright)'
     }}>

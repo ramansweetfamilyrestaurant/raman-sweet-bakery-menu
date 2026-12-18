@@ -6780,7 +6780,7 @@ export default function App() {
         maxWidth: '800px',
         margin: '0 auto',
         width: '100%',
-        padding: (cartItems.length > 0 && isDirectOrderingActive) ? '8px 12px 124px' : '8px 12px 88px'
+        padding: '8px 12px 16px'
       }}>
         {loading ? renderMenuSkeletonCards() : restaurantStatus === 'not_found' ? (
           <div style={{
