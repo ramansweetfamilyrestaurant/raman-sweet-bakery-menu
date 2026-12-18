@@ -469,23 +469,22 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
     <div style={{
       minHeight: '100dvh',
       boxSizing: 'border-box',
-      background: 'linear-gradient(135deg, #05140B 0%, #0A2315 50%, #164E2A 100%)',
+      background: '#0B1120',
       color: '#F8FAFC',
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
       padding: '24px 16px',
-      fontFamily: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif"
+      fontFamily: "'Inter', system-ui, -apple-system, sans-serif"
     }}>
       <div style={{
         width: '100%',
         maxWidth: '620px',
-        background: 'rgba(17, 44, 27, 0.95)',
-        border: '1px solid rgba(223, 186, 103, 0.3)',
-        borderRadius: '24px',
-        boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6)',
-        backdropFilter: 'blur(20px)',
+        background: '#0F172A',
+        border: '1px solid #1E293B',
+        borderRadius: '16px',
+        boxShadow: '0 20px 50px rgba(0, 0, 0, 0.45)',
         overflow: 'hidden'
       }}>
         
@@ -501,10 +500,10 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
             justifyContent: 'center',
             width: '52px',
             height: '52px',
-            background: 'rgba(223, 186, 103, 0.15)',
-            border: '1.5px solid #DFBA67',
-            borderRadius: '16px',
-            color: '#DFBA67',
+            background: 'rgba(22, 122, 85, 0.16)',
+            border: '1px solid #167A55',
+            borderRadius: '12px',
+            color: '#6EE7B7',
             marginBottom: '12px'
           }}>
             <Store size={28} />
@@ -529,26 +528,26 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
             <div style={{
               display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '9999px',
               fontSize: '0.78rem', fontWeight: 800, flexShrink: 0, whiteSpace: 'nowrap',
-              background: currentStep === 1 ? '#DFBA67' : 'rgba(255,255,255,0.08)',
-              color: currentStep === 1 ? '#0A2315' : '#94A3B8'
+              background: currentStep === 1 ? '#167A55' : 'rgba(255,255,255,0.08)',
+              color: currentStep === 1 ? '#FFFFFF' : '#94A3B8'
             }}>
               <span>1</span> Basic Info
             </div>
-            <div style={{ width: '20px', height: '2px', flexShrink: 0, background: currentStep >= 2 ? '#DFBA67' : 'rgba(255,255,255,0.1)' }} />
+            <div style={{ width: '20px', height: '2px', flexShrink: 0, background: currentStep >= 2 ? '#167A55' : 'rgba(255,255,255,0.1)' }} />
             <div style={{
               display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '9999px',
-              fontSize: '0.78rem', fontWeight: 800, flexShrink: 0, whiteSpace: 'nowrap',
-              background: currentStep === 2 ? '#DFBA67' : 'rgba(255,255,255,0.08)',
-              color: currentStep === 2 ? '#0A2315' : '#94A3B8'
+              fontSize: '0.78rem', fontWeight: 700, flexShrink: 0, whiteSpace: 'nowrap',
+              background: currentStep === 2 ? '#167A55' : 'rgba(255,255,255,0.08)',
+              color: currentStep === 2 ? '#FFFFFF' : '#94A3B8'
             }}>
               <span>2</span> Location & GPS
             </div>
-            <div style={{ width: '20px', height: '2px', flexShrink: 0, background: currentStep >= 3 ? '#DFBA67' : 'rgba(255,255,255,0.1)' }} />
+            <div style={{ width: '20px', height: '2px', flexShrink: 0, background: currentStep >= 3 ? '#167A55' : 'rgba(255,255,255,0.1)' }} />
             <div style={{
               display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '9999px',
-              fontSize: '0.78rem', fontWeight: 800, flexShrink: 0, whiteSpace: 'nowrap',
-              background: currentStep === 3 ? '#DFBA67' : 'rgba(255,255,255,0.08)',
-              color: currentStep === 3 ? '#0A2315' : '#94A3B8'
+              fontSize: '0.78rem', fontWeight: 700, flexShrink: 0, whiteSpace: 'nowrap',
+              background: currentStep === 3 ? '#167A55' : 'rgba(255,255,255,0.08)',
+              color: currentStep === 3 ? '#FFFFFF' : '#94A3B8'
             }}>
               <span>3</span> Branding & Concept
             </div>
@@ -788,10 +787,9 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                   disabled={saving}
                   style={{
                     display: 'inline-flex', alignItems: 'center', gap: '8px',
-                    padding: '12px 28px', borderRadius: '14px', border: 'none',
-                    background: 'linear-gradient(135deg, #DFBA67 0%, #C89F43 100%)',
-                    color: '#0A2315', fontWeight: 900, fontSize: '0.9rem', cursor: 'pointer',
-                    boxShadow: '0 4px 15px rgba(223, 186, 103, 0.35)'
+                    padding: '12px 28px', borderRadius: '10px', border: 'none',
+                    background: '#167A55',
+                    color: '#FFFFFF', fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer'
                   }}
                 >
                   {saving ? <Loader2 size={18} className="animate-spin" /> : <>Save & Continue <ArrowRight size={18} /></>}
@@ -847,10 +845,9 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                   style={{
                     flex: '1 1 180px',
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                    padding: '14px 18px', borderRadius: '14px', border: '1px solid #DFBA67',
-                    background: 'linear-gradient(135deg, #DFBA67 0%, #C89F43 100%)',
-                    color: '#0A2315', fontWeight: 900, fontSize: '0.88rem', cursor: 'pointer',
-                    boxShadow: '0 4px 15px rgba(223, 186, 103, 0.35)'
+                    padding: '14px 18px', borderRadius: '10px', border: '1px solid #167A55',
+                    background: '#167A55',
+                    color: '#FFFFFF', fontWeight: 700, fontSize: '0.88rem', cursor: 'pointer'
                   }}
                 >
                   <Map size={18} />
@@ -1002,10 +999,9 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                     disabled={saving}
                     style={{
                       display: 'inline-flex', alignItems: 'center', gap: '8px',
-                      padding: '12px 28px', borderRadius: '14px', border: 'none',
-                      background: 'linear-gradient(135deg, #DFBA67 0%, #C89F43 100%)',
-                      color: '#0A2315', fontWeight: 900, fontSize: '0.9rem', cursor: 'pointer',
-                      boxShadow: '0 4px 15px rgba(223, 186, 103, 0.35)'
+                      padding: '12px 28px', borderRadius: '10px', border: 'none',
+                      background: '#167A55',
+                      color: '#FFFFFF', fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer'
                     }}
                   >
                     {saving ? <Loader2 size={18} className="animate-spin" /> : <>Save & Continue <ArrowRight size={18} /></>}
@@ -1154,7 +1150,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                             resto_type: safeResto
                           }));
                         }}
-                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
+                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0B1120', border: '1px solid #334155', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                       >
                         {DINE_IN_SUBTYPES.map(type => (
                           <option key={type} value={type}>
@@ -1182,7 +1178,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                           resto_type: safeResto
                         }));
                       }}
-                      style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
+                      style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0B1120', border: '1px solid #334155', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                     >
                       {FOOD_TYPES.map(type => (
                         <option key={type} value={type}>
@@ -1208,7 +1204,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                           max="100"
                           value={formData.total_screens ?? 0}
                           onChange={(e) => setFormData(prev => ({ ...prev, total_screens: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
-                          style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
+                          style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0B1120', border: '1px solid #334155', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                         />
                       </div>
                       <div>
@@ -1222,7 +1218,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                           max="10000"
                           value={formData.total_seats ?? 0}
                           onChange={(e) => setFormData(prev => ({ ...prev, total_seats: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
-                          style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
+                          style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0B1120', border: '1px solid #334155', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                         />
                       </div>
                     </>
@@ -1238,7 +1234,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                         max="1000"
                         value={formData.total_rooms ?? 0}
                         onChange={(e) => setFormData(prev => ({ ...prev, total_rooms: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
-                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
+                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0B1120', border: '1px solid #334155', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                       />
                     </div>
                   ) : (
@@ -1253,7 +1249,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                         max="500"
                         value={formData.total_tables ?? 0}
                         onChange={(e) => setFormData(prev => ({ ...prev, total_tables: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) }))}
-                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0A2315', border: '1px solid rgba(223, 186, 103, 0.4)', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
+                        style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', background: '#0B1120', border: '1px solid #334155', color: '#FFF', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }}
                       />
                     </div>
                   )}
@@ -1313,10 +1309,9 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
                   disabled={saving}
                   style={{
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', flex: '1 1 200px',
-                    padding: '14px 20px', borderRadius: '14px', border: 'none',
-                    background: 'linear-gradient(135deg, #15803D 0%, #22C55E 100%)',
-                    color: '#FFFFFF', fontWeight: 900, fontSize: '0.94rem', cursor: 'pointer',
-                    boxShadow: '0 4px 20px rgba(34, 197, 94, 0.4)'
+                    padding: '14px 20px', borderRadius: '10px', border: 'none',
+                    background: '#167A55',
+                    color: '#FFFFFF', fontWeight: 700, fontSize: '0.94rem', cursor: 'pointer'
                   }}
                 >
                   {saving ? <Loader2 size={18} className="animate-spin" /> : <><Sparkles size={18} /> Complete Setup & Open Dashboard</>}

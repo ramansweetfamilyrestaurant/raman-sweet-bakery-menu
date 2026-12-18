@@ -5777,47 +5777,47 @@ export default function SetupView({
 
               {/* 2. PAPER WIDTH (Single Printer Mode — Printer & connection auto-detected) */}
               {devicePrinterMode !== 'dual' && (
-              <div style={{
-                background: '#F6F7F8',
-                borderRadius: '14px',
-                border: '1px solid #E6E8EB',
-                padding: '14px 16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '12px'
-              }}>
-                <div>
-                  <label htmlFor="setup-paper-width" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '2px' }}>
-                    Thermal Paper Roll Width
-                  </label>
-                  <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
-                    Printer &amp; connection are detected automatically (OS Print on Desktop, RawBT on Android).
-                  </span>
+                <div style={{
+                  background: '#F6F7F8',
+                  borderRadius: '14px',
+                  border: '1px solid #E6E8EB',
+                  padding: '14px 16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '12px'
+                }}>
+                  <div>
+                    <label htmlFor="setup-paper-width" style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A', display: 'block', marginBottom: '2px' }}>
+                      Thermal Paper Roll Width
+                    </label>
+                    <span style={{ fontSize: '0.70rem', color: '#64748B' }}>
+                      Printer &amp; connection are detected automatically (OS Print on Desktop, RawBT on Android).
+                    </span>
+                  </div>
+                  <select
+                    id="setup-paper-width"
+                    value={devicePaperWidth}
+                    onChange={(e) => setDevicePaperWidth(e.target.value)}
+                    style={{
+                      minWidth: '210px',
+                      flex: '0 1 240px',
+                      height: '42px',
+                      borderRadius: '10px',
+                      border: '1px solid #CBD5E1',
+                      background: '#FFFFFF',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      color: '#0F172A',
+                      padding: '0 12px',
+                      boxSizing: 'border-box'
+                    }}
+                  >
+                    <option value="80mm">80mm (Standard 3-inch)</option>
+                    <option value="58mm">58mm (Compact 2-inch)</option>
+                  </select>
                 </div>
-                <select
-                  id="setup-paper-width"
-                  value={devicePaperWidth}
-                  onChange={(e) => setDevicePaperWidth(e.target.value)}
-                  style={{
-                    minWidth: '210px',
-                    flex: '0 1 240px',
-                    height: '42px',
-                    borderRadius: '10px',
-                    border: '1px solid #CBD5E1',
-                    background: '#FFFFFF',
-                    fontSize: '0.82rem',
-                    fontWeight: 700,
-                    color: '#0F172A',
-                    padding: '0 12px',
-                    boxSizing: 'border-box'
-                  }}
-                >
-                  <option value="80mm">80mm (Standard 3-inch)</option>
-                  <option value="58mm">58mm (Compact 2-inch)</option>
-                </select>
-              </div>
               )}
 
               {/* 3. TWO COMPACT PREFERENCE TOGGLE ROWS */}
@@ -6077,7 +6077,7 @@ export default function SetupView({
                   onClick={() => {
                     const url = typeof window !== 'undefined' && window.location?.origin ? `${window.location.origin}/api/payment/phonepe-webhook` : '/api/payment/phonepe-webhook';
                     if (navigator?.clipboard?.writeText) {
-                      navigator.clipboard.writeText(url).then(() => setPpStatusMsg('✅ Webhook URL copied!')).catch(() => {});
+                      navigator.clipboard.writeText(url).then(() => setPpStatusMsg('✅ Webhook URL copied!')).catch(() => { });
                     }
                   }}
                   style={{ padding: '4px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0F172A', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
