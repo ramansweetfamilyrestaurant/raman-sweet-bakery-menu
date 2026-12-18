@@ -23,7 +23,7 @@ export default function CategoryStrip({ selectedIndustry = 'restaurant', onSelec
   };
 
   return (
-    <section className="km-category-strip-section">
+    <section id="solutions" className="km-category-strip-section">
       <div className="km-container">
         <div className="km-category-header">
           <span>BUILT FOR EVERY HOSPITALITY & RETAIL BUSINESS</span>

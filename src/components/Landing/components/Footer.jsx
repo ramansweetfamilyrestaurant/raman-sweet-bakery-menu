@@ -98,12 +98,12 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
           </div>
 
           <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-            <button type="button" onClick={onOpenLogin} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#D4AF37', fontWeight: 700, fontFamily: 'inherit', fontSize: 'inherit' }}>
-              🔑 Owner Login
+            <button type="button" onClick={onOpenLogin} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#34D399', fontWeight: 600, fontFamily: 'inherit', fontSize: 'inherit' }}>
+              Owner Login
             </button>
             <span>•</span>
-            <a href="/register" onClick={(e) => { e.preventDefault(); onStartTrial(); }} style={{ cursor: 'pointer', color: '#D4AF37', fontWeight: 700, textDecoration: 'none' }}>
-              🚀 Start Free Trial
+            <a href="/register" onClick={(e) => { e.preventDefault(); onStartTrial(); }} style={{ cursor: 'pointer', color: '#34D399', fontWeight: 600, textDecoration: 'none' }}>
+              Start Free Trial
             </a>
           </div>
         </div>

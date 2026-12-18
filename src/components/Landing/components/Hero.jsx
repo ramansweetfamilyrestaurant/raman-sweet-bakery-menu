@@ -64,46 +64,60 @@ export default function Hero({ trialDays = 16, onStartTrial, onLiveDemo }) {
           
           {/* Left Column: Headline & Action */}
           <div className="km-hero-content">
-            <div className="km-badge km-badge-dark">
-              <Sparkles size={14} color="#FBBF24" />
-              <span>0% COMMISSION · QR ORDERING &amp; STAFF OPERATIONS</span>
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '5px 12px',
+              borderRadius: '6px',
+              background: '#EAF4EE',
+              border: '1px solid #B7DEC8',
+              color: '#167A55',
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              marginBottom: '16px'
+            }}>
+              <span>QR Digital Menus, Ordering &amp; Kitchen Operations</span>
             </div>
 
-            <h1 className="km-title-lg" style={{ color: '#F8FAFC' }}>
-              0% Commission.<br />
-              <span style={{ 
-                background: 'linear-gradient(135deg, #34D399 0%, #FBBF24 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent'
-              }}>Faster Tables, Rooms &amp; Seats.</span>
+            <h1 className="km-title-lg" style={{ color: '#171A1F' }}>
+              Modern QR Ordering &amp; Table Operations for{' '}
+              <span style={{ color: '#167A55' }}>Hospitality</span>
             </h1>
 
-            <p className="km-subtitle" style={{ color: '#CBD5E1' }}>
-              Built for Restaurants, Hotels, Cinemas &amp; Bakeries. Launch smart QR ordering, live KDS, PIN-locked Waiter, Runner &amp; Hotel Staff Web Apps, and Google Reviews — no app download required.
+            <p className="km-subtitle" style={{ color: '#667085' }}>
+              Built for restaurants, cafes, hotels, and cinema dine-in operations. Launch digital QR menus, table &amp; room ordering, live KOT/KDS, waiter call alerts, and Google review workflows — with zero app downloads.
             </p>
 
             <div className="km-hero-ctas">
-              <button className="km-btn-primary km-btn-gold" onClick={onStartTrial}>
-                Start {trialDays}-Day Free Trial <ArrowRight size={18} />
+              <button className="km-btn-primary" onClick={onStartTrial}>
+                Start {trialDays}-Day Free Trial <ArrowRight size={16} />
               </button>
 
-              <button className="km-btn-secondary km-btn-glass" onClick={onLiveDemo}>
-                <Play size={16} fill="currentColor" /> View Live Demo
+              <button
+                className="km-btn-secondary"
+                onClick={() => {
+                  const el = document.getElementById('features') || document.getElementById('product-preview');
+                  if (el) el.scrollIntoView({ behavior: 'smooth' });
+                  else if (onLiveDemo) onLiveDemo();
+                }}
+              >
+                Explore Product
               </button>
             </div>
 
             <div className="km-hero-proof-list km-hero-proof-dark">
               <div className="km-hero-proof-item">
-                <span>✓</span> ₹0 Trial Fee
+                <span>✓</span> {trialDays}-Day Free Trial
               </div>
               <div className="km-hero-proof-item">
-                <span>✓</span> UPI · PhonePe · Cashfree
+                <span>✓</span> Direct UPI &amp; PhonePe Orders
               </div>
               <div className="km-hero-proof-item">
                 <span>✓</span> No App Download
               </div>
               <div className="km-hero-proof-item">
-                <span>✓</span> EN + हिंदी
+                <span>✓</span> English + हिंदी
               </div>
             </div>
           </div>
@@ -195,8 +209,8 @@ export default function Hero({ trialDays = 16, onStartTrial, onLiveDemo }) {
                       <div style={{ fontSize: '0.68rem', color: '#D4AF37', fontWeight: 900, marginTop: '2px' }}>{activeData.featuredPrice}</div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '0.68rem', color: '#F59E0B', fontWeight: 800 }}>
-                      <Star size={12} fill="#F59E0B" /> 4.9 Smart Review Prompter
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '0.68rem', color: '#34D399', fontWeight: 700 }}>
+                      <span>QR Menu · Live KOT · Direct Review Link</span>
                     </div>
                   </div>
                 </div>

@@ -5,18 +5,28 @@ export default function HowItWorks() {
   const steps = [
     {
       num: '01',
-      title: 'Create Your Business Profile',
-      desc: 'Sign up in 60 seconds. Choose your venue type: Restaurant, Hotel, Cinema, Bakery, or Cafe, and set up your spaces.'
+      title: 'Register Restaurant',
+      desc: 'Create your TouchQR account in under a minute and choose your venue type: Restaurant, Cafe, Hotel, or Cinema.'
     },
     {
       num: '02',
-      title: 'Customize Your Digital Catalog',
-      desc: 'Add categories, items, prices (Full/Half, By Weight, or Combos), and upload mouthwatering photos.'
+      title: 'Set Up Restaurant Profile',
+      desc: 'Add your business name, logo, opening hours, GST preferences, and optional customer GPS presence radius.'
     },
     {
       num: '03',
-      title: 'Place QRs & Start Receiving Orders',
-      desc: 'Print QR standees for your tables, rooms, seats, or counters. Customers scan, order, and live alerts ring instantly!'
+      title: 'Add Menu & Pricing',
+      desc: 'Create categories, dishes, portions (Full/Half), add-ons, and combo deals with English & Hindi support.'
+    },
+    {
+      num: '04',
+      title: 'Create Tables & QR Codes',
+      desc: 'Configure dining tables, hotel rooms, or cinema seats and download print-ready HMAC-signed QR standees.'
+    },
+    {
+      num: '05',
+      title: 'Activate Live Service',
+      desc: 'Place QR standees at your venue and start receiving live orders, KOTs, waiter calls, and direct UPI payments.'
     }
   ];
 
@@ -25,11 +35,11 @@ export default function HowItWorks() {
       <div className="km-container">
         <div className="km-section-header">
           <div className="km-badge">
-            <span>🚀 3-STEP SETUP</span>
+            <span>5-STEP SETUP</span>
           </div>
           <h2 className="km-title-lg">How TouchQR Works</h2>
           <p className="km-subtitle">
-            Get your business 100% digital and receiving QR orders in under 3 minutes.
+            Register your venue, configure your menu and QR standees, and go live in minutes.
           </p>
         </div>
 

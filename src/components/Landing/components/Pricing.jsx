@@ -563,6 +563,28 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
             );
           })}
         </div>
+
+        <div style={{
+          marginTop: '24px',
+          background: '#FFFFFF',
+          border: '1px solid #E6E8EB',
+          borderRadius: '12px',
+          padding: '16px 20px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '12px',
+          fontSize: '0.84rem',
+          color: '#667085'
+        }}>
+          <div>
+            <strong style={{ color: '#171A1F' }}>Transparent Billing:</strong> TouchQR subscription billing is handled securely via <strong style={{ color: '#171A1F' }}>Cashfree</strong> after your {trialDays}-day free trial.
+          </div>
+          <div>
+            <strong style={{ color: '#171A1F' }}>Customer Food Orders:</strong> Settled directly to your own <strong style={{ color: '#171A1F' }}>PhonePe Merchant</strong> gateway or UPI ID (0% order commission).
+          </div>
+        </div>
       </div>
     </section>
   );

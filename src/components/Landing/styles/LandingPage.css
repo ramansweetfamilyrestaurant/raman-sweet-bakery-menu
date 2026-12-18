@@ -3,26 +3,27 @@
    ========================================================================== */
 
 :root {
-  --km-green: #0A2315;
-  --km-green-dark: #05130A;
-  --km-green-surface: #0F321E;
-  --km-green-accent: #10B981;
-  --km-gold: #D4AF37;
-  --km-gold-light: #FBF0D9;
-  --km-gold-bright: #F59E0B;
-  --km-bg: #F8FAFC;
+  --km-green: #167A55;
+  --km-green-dark: #126647;
+  --km-green-surface: #126647;
+  --km-green-accent: #167A55;
+  --km-selected-bg: #EAF4EE;
+  --km-gold: #167A55;
+  --km-gold-light: #EAF4EE;
+  --km-gold-bright: #167A55;
+  --km-bg: #F6F7F8;
   --km-card-bg: #FFFFFF;
-  --km-text: #0F172A;
-  --km-muted: #64748B;
-  --km-border: #E2E8F0;
+  --km-text: #171A1F;
+  --km-muted: #667085;
+  --km-border: #E6E8EB;
   --km-white: #FFFFFF;
-  --km-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
-  --km-shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
-  --km-shadow-lg: 0 20px 40px -15px rgba(10, 35, 21, 0.15);
-  --km-radius-sm: 8px;
-  --km-radius-md: 14px;
-  --km-radius-lg: 24px;
-  --km-font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --km-shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --km-shadow-md: 0 4px 12px rgba(16, 24, 40, 0.06);
+  --km-shadow-lg: 0 12px 24px rgba(16, 24, 40, 0.08);
+  --km-radius-sm: 6px;
+  --km-radius-md: 8px;
+  --km-radius-lg: 12px;
+  --km-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 /* Global Reset & Container Scoping */
@@ -96,36 +97,35 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: linear-gradient(135deg, var(--km-green) 0%, var(--km-green-surface) 100%);
-  color: var(--km-white);
-  font-weight: 800;
-  font-size: 0.95rem;
-  padding: 14px 28px;
-  border-radius: var(--km-radius-md);
-  border: 1px solid rgba(212, 175, 55, 0.3);
-  box-shadow: 0 4px 14px rgba(10, 35, 21, 0.25);
+  background: #167A55;
+  color: #FFFFFF;
+  font-weight: 600;
+  font-size: 0.92rem;
+  padding: 12px 22px;
+  border-radius: 8px;
+  border: 1px solid #167A55;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
   cursor: pointer;
   text-decoration: none;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  min-height: 46px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  min-height: 44px;
 }
 
 .km-btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(10, 35, 21, 0.35);
-  background: linear-gradient(135deg, var(--km-green-surface) 0%, #15462C 100%);
+  background: #126647;
+  border-color: #126647;
 }
 
 .km-btn-gold {
-  background: linear-gradient(135deg, #D4AF37 0%, #B89228 100%);
-  color: #0A2315;
-  border: none;
-  box-shadow: 0 4px 14px rgba(212, 175, 55, 0.35);
+  background: #167A55;
+  color: #FFFFFF;
+  border: 1px solid #167A55;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
 }
 
 .km-btn-gold:hover {
-  background: linear-gradient(135deg, #E6C24A 0%, #D4AF37 100%);
-  box-shadow: 0 8px 22px rgba(212, 175, 55, 0.45);
+  background: #126647;
+  border-color: #126647;
 }
 
 .km-btn-secondary {
@@ -133,33 +133,33 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: var(--km-white);
-  color: var(--km-text);
-  font-weight: 700;
-  font-size: 0.95rem;
-  padding: 14px 24px;
-  border-radius: var(--km-radius-md);
-  border: 1.5px solid var(--km-border);
+  background: #FFFFFF;
+  color: #171A1F;
+  font-weight: 600;
+  font-size: 0.92rem;
+  padding: 12px 20px;
+  border-radius: 8px;
+  border: 1px solid #E6E8EB;
   cursor: pointer;
   text-decoration: none;
-  transition: all 0.2s ease;
-  min-height: 46px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  min-height: 44px;
 }
 
 .km-btn-secondary:hover {
-  background: #F1F5F9;
-  border-color: #CBD5E1;
-  color: var(--km-green);
+  background: #F6F7F8;
+  border-color: #D0D5DD;
+  color: #167A55;
 }
 
 /* Announcement Bar */
 .km-announcement-bar {
-  background: var(--km-green);
-  color: var(--km-white);
-  font-size: 0.82rem;
-  font-weight: 700;
+  background: #EAF4EE;
+  color: #171A1F;
+  font-size: 0.8125rem;
+  font-weight: 600;
   padding: 8px 16px;
-  border-bottom: 1px solid rgba(212, 175, 55, 0.25);
+  border-bottom: 1px solid #E6E8EB;
   position: relative;
   z-index: 101;
 }
@@ -2075,35 +2075,32 @@
    2026 Emerald & Gold Dark-Light Hybrid Redesign
    ========================================================================== */
 
-/* Dark Luxury Hero */
+/* Light Minimal SaaS Hero */
 .km-hero-dark {
-  background:
-    radial-gradient(circle at 18% 20%, rgba(16, 185, 129, 0.22), transparent 44%),
-    radial-gradient(circle at 86% 18%, rgba(212, 175, 55, 0.16), transparent 40%),
-    linear-gradient(160deg, #05130A 0%, #0A2315 55%, #0F321E 100%) !important;
-  color: #F8FAFC;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #F6F7F8 !important;
+  color: #171A1F;
+  border-bottom: 1px solid #E6E8EB;
 }
 
 .km-btn-glass {
-  background: rgba(255, 255, 255, 0.08) !important;
-  color: #F8FAFC !important;
-  border: 1px solid rgba(255, 255, 255, 0.22) !important;
-  backdrop-filter: blur(8px);
+  background: #FFFFFF !important;
+  color: #171A1F !important;
+  border: 1px solid #E6E8EB !important;
 }
 
 .km-btn-glass:hover {
-  background: rgba(255, 255, 255, 0.16) !important;
-  border-color: rgba(255, 255, 255, 0.35) !important;
+  background: #EAF4EE !important;
+  border-color: #167A55 !important;
+  color: #167A55 !important;
 }
 
 .km-hero-proof-dark .km-hero-proof-item {
-  color: #CBD5E1 !important;
-  font-weight: 700;
+  color: #667085 !important;
+  font-weight: 600;
 }
 
 .km-hero-proof-dark .km-hero-proof-item span {
-  color: #34D399 !important;
+  color: #167A55 !important;
 }
 
 /* Modern Bento Grid Features */

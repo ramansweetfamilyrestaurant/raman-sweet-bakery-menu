@@ -3,6 +3,7 @@ import AnnouncementBar from './components/AnnouncementBar';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import TrustStats from './components/TrustStats';
+import ProblemSolution from './components/ProblemSolution';
 import CategoryStrip from './components/CategoryStrip';
 import Features from './components/Features';
 import HowItWorks from './components/HowItWorks';
@@ -11,6 +12,7 @@ import ProductShowcase from './components/ProductShowcase';
 import RoiCalculator from './components/RoiCalculator';
 import Pricing from './components/Pricing';
 import Comparison from './components/Comparison';
+import TrustSection from './components/TrustSection';
 import FAQ from './components/FAQ';
 import Footer from './components/Footer';
 import OwnerLoginModal from './components/OwnerLoginModal';
@@ -113,10 +115,13 @@ export default function LandingPage({
         onLiveDemo={handleLiveDemo} 
       />
 
-      {/* Trust & Social Proof Strip */}
+      {/* Trust & Value Strip */}
       <TrustStats trialDays={trialDays} />
 
-      {/* Indian Food Business Category Badge Strip */}
+      {/* Problem & Solution */}
+      <ProblemSolution />
+
+      {/* Hospitality & Retail Solutions */}
       <CategoryStrip 
         selectedIndustry={selectedIndustry}
         onSelectIndustry={setSelectedIndustry}
@@ -159,6 +164,12 @@ export default function LandingPage({
       <Comparison 
         selectedIndustry={selectedIndustry}
         onSelectIndustry={setSelectedIndustry}
+      />
+
+      {/* Security, Billing Separation & Direct Contact */}
+      <TrustSection 
+        trialDays={trialDays}
+        onStartTrial={() => handleStartTrial('')}
       />
 
       {/* Accordion FAQ */}
