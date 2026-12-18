@@ -1056,7 +1056,7 @@ export default function HomeView({
                             <span style={{ color: '#64748B', fontWeight: 500, fontSize: '0.70rem', flexShrink: 0, whiteSpace: 'nowrap' }}>{dish.sold} sold</span>
                           </div>
                           <div style={{ width: '100%', height: '5px', background: '#F1F5F9', borderRadius: '4px', overflow: 'hidden' }}>
-                            <div style={{ width: `${Math.round((dish.sold / maxSold) * 100)}%`, height: '100%', background: '#0D3823', borderRadius: '4px' }} />
+                            <div style={{ width: `${Math.round((dish.sold / maxSold) * 100)}%`, height: '100%', background: '#167A55', borderRadius: '4px' }} />
                           </div>
                         </div>
                       </div>
@@ -1362,7 +1362,7 @@ export default function HomeView({
                     textAlign: 'left'
                   }}
                 >
-                  <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#EAF4EE', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                     <Users size={16} />
                   </div>
                   <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F172A' }}>Customers</span>
@@ -1434,33 +1434,33 @@ export default function HomeView({
           
           {/* 1. CURRENT PLAN CARD */}
           <div style={{
-            background: '#071F14',
-            borderRadius: '18px',
-            border: isComplimentary ? '1px solid rgba(212, 175, 55, 0.45)' : '1px solid rgba(212, 175, 55, 0.25)',
-            padding: '20px 24px',
-            color: '#FFFFFF',
-            boxShadow: '0 4px 16px rgba(7, 31, 20, 0.12)',
+            background: '#FFFFFF',
+            borderRadius: '12px',
+            border: '1px solid #E6E8EB',
+            padding: '20px',
+            color: '#171A1F',
+            boxShadow: '0 1px 2px rgba(16, 24, 40, 0.04)',
             boxSizing: 'border-box'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
-                  <Crown size={16} color="#D4AF37" />
-                  <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#D4AF37', letterSpacing: '0.04em' }}>
+                  <Crown size={15} color="#167A55" />
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#167A55', letterSpacing: '0.03em' }}>
                     {planName.toUpperCase()}
                   </span>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                  <span style={{ fontSize: '1.75rem', fontWeight: 900, color: '#FFFFFF', letterSpacing: '-0.02em' }}>
+                  <span style={{ fontSize: '1.65rem', fontWeight: 800, color: '#171A1F', letterSpacing: '-0.02em' }}>
                     {currSym}{planPrice.toLocaleString('en-IN')}
                   </span>
-                  <span style={{ fontSize: '0.82rem', color: '#94A3B8', fontWeight: 500 }}>
+                  <span style={{ fontSize: '0.80rem', color: '#667085', fontWeight: 500 }}>
                     {isComplimentary ? '· Complimentary' : '/ month'}
                   </span>
                 </div>
 
-                <div style={{ fontSize: '0.74rem', color: '#CBD5E1', marginTop: '3px' }}>
+                <div style={{ fontSize: '0.74rem', color: '#667085', marginTop: '3px' }}>
                   {isComplimentary ? nextBillingDate : `Next billing: ${nextBillingDate}`}
                 </div>
               </div>
@@ -1468,18 +1468,18 @@ export default function HomeView({
               <div className="home-plan-actions" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '10px' }}>
                 <span style={{
                   fontSize: '0.68rem',
-                  fontWeight: 800,
+                  fontWeight: 700,
                   background: isComplimentary 
-                    ? 'rgba(212, 175, 55, 0.2)' 
-                    : (subStatus === 'trialing' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(34, 197, 94, 0.2)'),
+                    ? '#EAF4EE' 
+                    : (subStatus === 'trialing' ? '#FFFAEB' : '#EAF4EE'),
                   color: isComplimentary 
-                    ? '#FDE047' 
-                    : (subStatus === 'trialing' ? '#FBBF24' : '#4ADE80'),
+                    ? '#167A55' 
+                    : (subStatus === 'trialing' ? '#B54708' : '#167A55'),
                   border: `1px solid ${isComplimentary 
-                    ? 'rgba(253, 224, 71, 0.4)' 
-                    : (subStatus === 'trialing' ? 'rgba(251, 191, 36, 0.4)' : 'rgba(74, 222, 128, 0.4)')}`,
-                  padding: '3px 10px',
-                  borderRadius: '8px',
+                    ? '#B7DEC8' 
+                    : (subStatus === 'trialing' ? '#FEDF89' : '#B7DEC8')}`,
+                  padding: '3px 9px',
+                  borderRadius: '6px',
                   textTransform: isComplimentary ? 'none' : 'capitalize'
                 }}>
                   {isComplimentary ? (nextBillingDate.includes('Lifetime') ? 'VIP Lifetime' : 'VIP Complimentary') : (subStatus === 'trialing' ? 'Trial' : (subStatus === 'active' ? 'Active' : subStatus))}
@@ -1488,16 +1488,15 @@ export default function HomeView({
                 <button
                   onClick={() => onNavigateTab ? onNavigateTab('billing') : (onNavigateToSetup ? onNavigateToSetup('subscription') : onNavigateTab('settings'))}
                   style={{
-                    padding: '10px 24px',
-                    borderRadius: '10px',
-                    background: '#EAB308',
-                    color: '#000000',
-                    fontSize: '0.82rem',
-                    fontWeight: 900,
+                    padding: '9px 18px',
+                    borderRadius: '8px',
+                    background: '#167A55',
+                    color: '#FFFFFF',
+                    fontSize: '0.80rem',
+                    fontWeight: 600,
                     border: 'none',
                     cursor: 'pointer',
-                    boxShadow: '0 2px 8px rgba(234, 179, 8, 0.3)',
-                    transition: 'all 0.15s ease'
+                    transition: 'background-color 0.15s ease'
                   }}
                 >
                   Manage Plan
@@ -1561,7 +1560,7 @@ export default function HomeView({
                     gap: '4px',
                     padding: '2px 8px',
                     borderRadius: '6px',
-                    background: '#ECFDF5',
+                    background: '#EAF4EE',
                     color: '#065F46',
                     fontSize: '0.68rem',
                     fontWeight: 700
@@ -1593,7 +1592,7 @@ export default function HomeView({
                       gap: '4px',
                       padding: '2px 8px',
                       borderRadius: '6px',
-                      background: '#ECFDF5',
+                      background: '#EAF4EE',
                       color: '#065F46',
                       fontSize: '0.68rem',
                       fontWeight: 700
@@ -1626,7 +1625,7 @@ export default function HomeView({
                     gap: '4px',
                     padding: '2px 8px',
                     borderRadius: '6px',
-                    background: '#ECFDF5',
+                    background: '#EAF4EE',
                     color: '#065F46',
                     fontSize: '0.68rem',
                     fontWeight: 700
@@ -1658,7 +1657,7 @@ export default function HomeView({
                     gap: '4px',
                     padding: '2px 8px',
                     borderRadius: '6px',
-                    background: '#ECFDF5',
+                    background: '#EAF4EE',
                     color: '#065F46',
                     fontSize: '0.68rem',
                     fontWeight: 700
@@ -1690,7 +1689,7 @@ export default function HomeView({
                     gap: '4px',
                     padding: '2px 8px',
                     borderRadius: '6px',
-                    background: '#ECFDF5',
+                    background: '#EAF4EE',
                     color: '#065F46',
                     fontSize: '0.68rem',
                     fontWeight: 700

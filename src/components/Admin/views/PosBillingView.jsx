@@ -1106,7 +1106,7 @@ export default function PosBillingView({
                 Counter Quick POS
               </h1>
               <span style={{
-                background: '#ECFDF5',
+                background: '#EAF4EE',
                 color: '#059669',
                 fontSize: '0.66rem',
                 fontWeight: 800,
@@ -1727,7 +1727,7 @@ export default function PosBillingView({
                               <button
                                 onClick={() => handleDishAddClick(dish, 'full')}
                                 disabled={isSoldOut}
-                                style={{ padding: '3px 8px', borderRadius: '6px', border: isSoldOut ? '1px solid #CBD5E1' : '1px solid #059669', background: isSoldOut ? '#E2E8F0' : '#ECFDF5', color: isSoldOut ? '#64748B' : '#065F46', fontSize: '0.70rem', fontWeight: 800, cursor: isSoldOut ? 'not-allowed' : 'pointer', opacity: isSoldOut ? 0.65 : 1, flexShrink: 0 }}
+                                style={{ padding: '3px 8px', borderRadius: '6px', border: isSoldOut ? '1px solid #CBD5E1' : '1px solid #059669', background: isSoldOut ? '#E2E8F0' : '#EAF4EE', color: isSoldOut ? '#64748B' : '#065F46', fontSize: '0.70rem', fontWeight: 800, cursor: isSoldOut ? 'not-allowed' : 'pointer', opacity: isSoldOut ? 0.65 : 1, flexShrink: 0 }}
                               >
                                 + Full{hasModifiers && fullCartCount > 0 ? ` (${fullCartCount})` : ''}
                               </button>
@@ -2143,7 +2143,7 @@ export default function PosBillingView({
                     {Array.isArray(item.modifiers) && item.modifiers.length > 0 && (
                       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '3px' }}>
                         {item.modifiers.map((m, mIdx) => (
-                          <span key={mIdx} style={{ fontSize: '0.62rem', background: '#ECFDF5', color: '#065F46', border: '1px solid #A7F3D0', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>
+                          <span key={mIdx} style={{ fontSize: '0.62rem', background: '#EAF4EE', color: '#065F46', border: '1px solid #A7F3D0', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>
                             + {m.name}{Number(m.price) > 0 ? ` (+${curr}${formatPriceNumber(m.price)})` : ''}
                           </span>
                         ))}
@@ -2263,7 +2263,7 @@ export default function PosBillingView({
                   borderRadius: '8px',
                   border: '1px solid',
                   borderColor: paymentMethod === 'cash' ? '#059669' : '#CBD5E1',
-                  background: paymentMethod === 'cash' ? '#ECFDF5' : '#FFFFFF',
+                  background: paymentMethod === 'cash' ? '#EAF4EE' : '#FFFFFF',
                   color: paymentMethod === 'cash' ? '#065F46' : '#334155',
                   fontSize: '0.74rem',
                   fontWeight: 800,
@@ -2285,7 +2285,7 @@ export default function PosBillingView({
                   borderRadius: '8px',
                   border: '1px solid',
                   borderColor: paymentMethod === 'upi' ? '#059669' : '#CBD5E1',
-                  background: paymentMethod === 'upi' ? '#ECFDF5' : '#FFFFFF',
+                  background: paymentMethod === 'upi' ? '#EAF4EE' : '#FFFFFF',
                   color: paymentMethod === 'upi' ? '#065F46' : '#334155',
                   fontSize: '0.74rem',
                   fontWeight: 800,
@@ -2307,7 +2307,7 @@ export default function PosBillingView({
                   borderRadius: '8px',
                   border: '1px solid',
                   borderColor: paymentMethod === 'card' ? '#059669' : '#CBD5E1',
-                  background: paymentMethod === 'card' ? '#ECFDF5' : '#FFFFFF',
+                  background: paymentMethod === 'card' ? '#EAF4EE' : '#FFFFFF',
                   color: paymentMethod === 'card' ? '#065F46' : '#334155',
                   fontSize: '0.74rem',
                   fontWeight: 800,
@@ -2374,7 +2374,7 @@ export default function PosBillingView({
                     padding: '3px 7px',
                     borderRadius: '5px',
                     border: '1px solid #CBD5E1',
-                    background: Number(cashTendered) === Math.ceil(grandTotal) ? '#ECFDF5' : '#FFFFFF',
+                    background: Number(cashTendered) === Math.ceil(grandTotal) ? '#EAF4EE' : '#FFFFFF',
                     color: Number(cashTendered) === Math.ceil(grandTotal) ? '#059669' : '#334155',
                     fontSize: '0.66rem',
                     fontWeight: 700,
@@ -2392,7 +2392,7 @@ export default function PosBillingView({
                       padding: '3px 7px',
                       borderRadius: '5px',
                       border: '1px solid #CBD5E1',
-                      background: Number(cashTendered) === amt ? '#ECFDF5' : '#FFFFFF',
+                      background: Number(cashTendered) === amt ? '#EAF4EE' : '#FFFFFF',
                       color: Number(cashTendered) === amt ? '#059669' : '#334155',
                       fontSize: '0.66rem',
                       fontWeight: 700,
@@ -2412,7 +2412,7 @@ export default function PosBillingView({
                   justifyContent: 'space-between',
                   padding: '5px 8px',
                   borderRadius: '6px',
-                  background: '#ECFDF5',
+                  background: '#EAF4EE',
                   border: '1px solid #A7F3D0'
                 }}>
                   <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#065F46' }}>
@@ -2676,7 +2676,7 @@ export default function PosBillingView({
             {/* Change to Return Banner if Cash Tendered > Total */}
             {successOrder.change_to_return > 0 && (
               <div style={{
-                background: '#ECFDF5',
+                background: '#EAF4EE',
                 border: '1.5px solid #6EE7B7',
                 borderRadius: '12px',
                 padding: '10px 14px',
@@ -2849,7 +2849,7 @@ export default function PosBillingView({
                       padding: '8px 10px',
                       borderRadius: '10px',
                       border: modalVariant === 'half' ? '1.5px solid #059669' : '1px solid #CBD5E1',
-                      background: modalVariant === 'half' ? '#ECFDF5' : '#FFFFFF',
+                      background: modalVariant === 'half' ? '#EAF4EE' : '#FFFFFF',
                       color: modalVariant === 'half' ? '#065F46' : '#334155',
                       fontSize: '0.78rem',
                       fontWeight: 800,
@@ -2865,7 +2865,7 @@ export default function PosBillingView({
                       padding: '8px 10px',
                       borderRadius: '10px',
                       border: modalVariant === 'full' ? '1.5px solid #059669' : '1px solid #CBD5E1',
-                      background: modalVariant === 'full' ? '#ECFDF5' : '#FFFFFF',
+                      background: modalVariant === 'full' ? '#EAF4EE' : '#FFFFFF',
                       color: modalVariant === 'full' ? '#065F46' : '#334155',
                       fontSize: '0.78rem',
                       fontWeight: 800,
@@ -2894,7 +2894,7 @@ export default function PosBillingView({
                           justifyContent: 'space-between',
                           padding: '8px 10px',
                           borderRadius: '8px',
-                          background: checked ? '#ECFDF5' : '#FFFFFF',
+                          background: checked ? '#EAF4EE' : '#FFFFFF',
                           border: checked ? '1.5px solid #059669' : '1px solid #E2E8F0',
                           cursor: 'pointer'
                         }}

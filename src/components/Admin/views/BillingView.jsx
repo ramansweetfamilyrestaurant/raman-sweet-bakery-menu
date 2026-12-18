@@ -374,7 +374,7 @@ export default function BillingView({
     if (rawStatus === 'cancelled' || subData?.cancel_requested_at) {
       return { label: 'Cancelled (Active Period)', bg: '#F1F5F9', color: '#475569', border: '#CBD5E1', icon: AlertCircle, desc: `Auto-renew is OFF. Plan access remains active until ${formattedRenewalDate}.` };
     }
-    return { label: 'Active', bg: '#ECFDF5', color: '#064E3B', border: '#A7F3D0', icon: CheckCircle2, desc: `Subscription active. Renews automatically on ${formattedRenewalDate}.` };
+    return { label: 'Active', bg: '#EAF4EE', color: '#167A55', border: '#A7F3D0', icon: CheckCircle2, desc: `Subscription active. Renews automatically on ${formattedRenewalDate}.` };
   }, [rawStatus, isComplimentary, subData, formattedRenewalDate, isLifetimeVip]);
 
   // Quota usage computations
@@ -643,22 +643,22 @@ export default function BillingView({
   <style>
     @page { size: A4 portrait; margin: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0F172A; margin: 0; padding: 28px 32px; font-size: 13px; line-height: 1.5; background: #FFFFFF; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #064E3B; padding-bottom: 16px; margin-bottom: 22px; }
-    .brand { font-size: 26px; font-weight: 900; color: #064E3B; letter-spacing: -0.5px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #167A55; padding-bottom: 16px; margin-bottom: 22px; }
+    .brand { font-size: 26px; font-weight: 900; color: #167A55; letter-spacing: -0.5px; }
     .subbrand { font-size: 12px; color: #475569; margin-top: 2px; font-weight: 600; }
     .brand-meta { font-size: 11px; color: #64748B; margin-top: 4px; }
     .invoice-title { text-align: right; }
     .invoice-title h2 { margin: 0; font-size: 20px; font-weight: 900; color: #0F172A; letter-spacing: 0.3px; }
-    .invoice-title .badge { display: inline-block; background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; font-size: 11px; font-weight: 800; padding: 2px 10px; border-radius: 999px; margin-bottom: 5px; text-transform: uppercase; }
+    .invoice-title .badge { display: inline-block; background: #EAF4EE; color: #059669; border: 1px solid #A7F3D0; font-size: 11px; font-weight: 800; padding: 2px 10px; border-radius: 999px; margin-bottom: 5px; text-transform: uppercase; }
     .inv-num { font-size: 12px; color: #475569; font-weight: 700; margin-top: 2px; }
     .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 22px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px 18px; }
     .details-grid .detail-heading { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: #64748B; margin-bottom: 6px; font-weight: 800; }
     .table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
-    .table th { background: #064E3B; color: #FFFFFF; text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+    .table th { background: #167A55; color: #FFFFFF; text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
     .table td { padding: 13px 12px; border-bottom: 1px solid #E2E8F0; font-size: 13px; }
     .summary-box { margin-left: auto; width: 270px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 16px; margin-bottom: 28px; }
     .summary-row { display: flex; justify-content: space-between; font-size: 12.5px; color: #475569; padding: 3px 0; }
-    .summary-total { display: flex; justify-content: space-between; font-size: 15px; font-weight: 900; color: #064E3B; border-top: 1.5px solid #064E3B; margin-top: 6px; padding-top: 8px; }
+    .summary-total { display: flex; justify-content: space-between; font-size: 15px; font-weight: 900; color: #167A55; border-top: 1.5px solid #167A55; margin-top: 6px; padding-top: 8px; }
     .footer { text-align: center; margin-top: 36px; font-size: 11px; color: #64748B; border-top: 1px solid #E2E8F0; padding-top: 16px; line-height: 1.6; }
     @media print {
       body { padding: 16mm 14mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -904,8 +904,8 @@ export default function BillingView({
           transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
         }
         .billing-nav-tab-btn:not(.is-active):hover {
-          border-color: #064E3B !important;
-          color: #064E3B !important;
+          border-color: #167A55 !important;
+          color: #167A55 !important;
           transform: translateY(-1px);
         }
         .billing-nav-tab-btn:active {
@@ -987,7 +987,7 @@ export default function BillingView({
       <div style={{
         background: '#FFFFFF',
         borderRadius: '16px',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         padding: '16px 20px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
         display: 'flex',
@@ -1001,7 +1001,7 @@ export default function BillingView({
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '2px' }}>
             <span>Settings</span>
             <span>/</span>
-            <span style={{ color: '#064E3B' }}>Billing & Subscription</span>
+            <span style={{ color: '#167A55' }}>Billing & Subscription</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <h1 style={{
@@ -1074,7 +1074,7 @@ export default function BillingView({
               padding: '0 14px',
               borderRadius: '10px',
               border: '1px solid #E2E8F0',
-              background: '#FAF8F5',
+              background: '#F6F7F8',
               color: '#0F172A',
               fontSize: '0.74rem',
               fontWeight: 800,
@@ -1084,7 +1084,7 @@ export default function BillingView({
               gap: '6px'
             }}
           >
-            <HelpCircle size={14} color="#064E3B" />
+            <HelpCircle size={14} color="#167A55" />
             <span>Need Help?</span>
           </button>
         </div>
@@ -1093,11 +1093,11 @@ export default function BillingView({
       {/* Action Success Toast */}
       {actionSuccessMsg && (
         <div style={{
-          background: '#ECFDF5',
+          background: '#EAF4EE',
           border: '1px solid #A7F3D0',
           borderRadius: '12px',
           padding: '12px 16px',
-          color: '#064E3B',
+          color: '#167A55',
           fontSize: '0.78rem',
           fontWeight: 800,
           display: 'flex',
@@ -1153,7 +1153,7 @@ export default function BillingView({
       <div style={{
         background: '#FFFFFF',
         borderRadius: '16px',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         padding: '8px 12px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
         display: 'flex',
@@ -1180,8 +1180,8 @@ export default function BillingView({
                 borderRadius: '10px',
                 fontSize: '0.76rem',
                 fontWeight: active ? 800 : 600,
-                border: active ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                background: active ? '#064E3B' : '#FFFFFF',
+                border: active ? '1.5px solid #167A55' : '1px solid #E2E8F0',
+                background: active ? '#167A55' : '#FFFFFF',
                 color: active ? '#FFFFFF' : '#475569',
                 cursor: 'pointer',
                 whiteSpace: 'nowrap'
@@ -1209,7 +1209,7 @@ export default function BillingView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '20px',
-            border: '1.5px solid #EAE5DF',
+            border: '1.5px solid #E6E8EB',
             padding: '24px',
             boxShadow: '0 4px 16px rgba(0,0,0,0.03)',
             position: 'relative',
@@ -1224,7 +1224,7 @@ export default function BillingView({
               height: '4px',
               background: isComplimentary
                 ? 'linear-gradient(90deg, #7E22CE 0%, #D4AF37 100%)'
-                : 'linear-gradient(90deg, #064E3B 0%, #10B981 100%)'
+                : 'linear-gradient(90deg, #167A55 0%, #10B981 100%)'
             }} />
 
             {/* Top Row: Plan Name, Badge, Price */}
@@ -1280,7 +1280,7 @@ export default function BillingView({
 
               {/* Price Display */}
               <div className="billing-hero-price-box" style={{ textAlign: 'right', background: '#F8FAFC', padding: '12px 18px', borderRadius: '14px', border: '1px solid #E2E8F0' }}>
-                <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#064E3B', lineHeight: 1 }}>
+                <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#167A55', lineHeight: 1 }}>
                   {isComplimentary ? `${sym}0` : `${sym}${formatPriceNumber(currentPlanPrice)}`}
                   {!isComplimentary && <span style={{ fontSize: '0.80rem', fontWeight: 600, color: '#64748B' }}> / month</span>}
                 </div>
@@ -1295,10 +1295,10 @@ export default function BillingView({
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
               gap: '12px',
-              background: '#FAF8F5',
+              background: '#F6F7F8',
               borderRadius: '12px',
               padding: '14px 16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               marginBottom: '20px'
             }}>
               <div>
@@ -1306,7 +1306,7 @@ export default function BillingView({
                   {isComplimentary ? 'Access Valid Until' : 'Next Renewal / Period'}
                 </span>
                 <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Calendar size={14} color="#064E3B" />
+                  <Calendar size={14} color="#167A55" />
                   <span>{isComplimentary ? (isLifetimeVip ? '👑 Lifetime Access' : formattedRenewalDate) : formattedRenewalDate}</span>
                 </div>
               </div>
@@ -1316,7 +1316,7 @@ export default function BillingView({
                   Billing Frequency
                 </span>
                 <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Clock size={14} color="#064E3B" />
+                  <Clock size={14} color="#167A55" />
                   <span>{isComplimentary ? 'Complimentary Access' : 'Monthly Recurring'}</span>
                 </div>
               </div>
@@ -1386,7 +1386,7 @@ export default function BillingView({
                     padding: '10px 20px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: '#064E3B',
+                    background: '#167A55',
                     color: '#FFFFFF',
                     fontSize: '0.80rem',
                     fontWeight: 800,
@@ -1431,7 +1431,7 @@ export default function BillingView({
                       padding: '10px 16px',
                       borderRadius: '10px',
                       border: '1.5px solid #059669',
-                      background: '#ECFDF5',
+                      background: '#EAF4EE',
                       color: '#065F46',
                       fontSize: '0.78rem',
                       fontWeight: 800,
@@ -1479,7 +1479,7 @@ export default function BillingView({
                   gap: '6px'
                 }}
               >
-                <HelpCircle size={14} color="#064E3B" />
+                <HelpCircle size={14} color="#167A55" />
                 <span>Billing Help & FAQs</span>
               </button>
             </div>
@@ -1489,7 +1489,7 @@ export default function BillingView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '14px 20px',
             display: 'flex',
             alignItems: 'center',
@@ -1498,7 +1498,7 @@ export default function BillingView({
             gap: '10px'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <TrendingUp size={17} color="#064E3B" />
+              <TrendingUp size={17} color="#167A55" />
               <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A' }}>
                 Plan Usage &amp; Included Features
               </span>
@@ -1513,8 +1513,8 @@ export default function BillingView({
                 padding: '6px 12px',
                 borderRadius: '8px',
                 border: '1px solid #CBD5E1',
-                background: '#FAF8F5',
-                color: '#064E3B',
+                background: '#F6F7F8',
+                color: '#167A55',
                 fontSize: '0.74rem',
                 fontWeight: 800,
                 cursor: 'pointer'
@@ -1530,13 +1530,13 @@ export default function BillingView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '20px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '20px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Layers size={18} color="#064E3B" />
+                <Layers size={18} color="#167A55" />
                 <h3 style={{ fontSize: '0.98rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
                   Plan Capacity & Usage
                 </h3>
@@ -1548,10 +1548,10 @@ export default function BillingView({
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
               {/* Dishes */}
-              <div style={{ background: '#FAF8F5', borderRadius: '12px', padding: '14px 16px', border: '1px solid #EAE5DF' }}>
+              <div style={{ background: '#F6F7F8', borderRadius: '12px', padding: '14px 16px', border: '1px solid #E6E8EB' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '6px' }}>
                   <span style={{ fontWeight: 700, color: '#0F172A' }}>🍽️ Menu Dishes</span>
-                  <strong style={{ color: '#064E3B' }}>{dishesCount} / {maxDishes >= 9999 ? 'Unlimited' : maxDishes}</strong>
+                  <strong style={{ color: '#167A55' }}>{dishesCount} / {maxDishes >= 9999 ? 'Unlimited' : maxDishes}</strong>
                 </div>
                 <div style={{ width: '100%', height: '6px', background: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
                   <div style={{
@@ -1559,17 +1559,17 @@ export default function BillingView({
                       ? (dishesCount > 0 ? `${Math.min(30, Math.max(8, Math.round(dishesCount * 0.5)))}%` : '0%')
                       : `${Math.min(100, Math.round((dishesCount / maxDishes) * 100))}%`,
                     height: '100%',
-                    background: maxDishes >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#064E3B',
+                    background: maxDishes >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#167A55',
                     borderRadius: '3px'
                   }} />
                 </div>
               </div>
 
               {/* Categories */}
-              <div style={{ background: '#FAF8F5', borderRadius: '12px', padding: '14px 16px', border: '1px solid #EAE5DF' }}>
+              <div style={{ background: '#F6F7F8', borderRadius: '12px', padding: '14px 16px', border: '1px solid #E6E8EB' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '6px' }}>
                   <span style={{ fontWeight: 700, color: '#0F172A' }}>📂 Categories</span>
-                  <strong style={{ color: '#064E3B' }}>{categoriesCount} / {maxCategories >= 9999 ? 'Unlimited' : maxCategories}</strong>
+                  <strong style={{ color: '#167A55' }}>{categoriesCount} / {maxCategories >= 9999 ? 'Unlimited' : maxCategories}</strong>
                 </div>
                 <div style={{ width: '100%', height: '6px', background: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
                   <div style={{
@@ -1577,17 +1577,17 @@ export default function BillingView({
                       ? (categoriesCount > 0 ? `${Math.min(30, Math.max(8, Math.round(categoriesCount * 0.8)))}%` : '0%')
                       : `${Math.min(100, Math.round((categoriesCount / maxCategories) * 100))}%`,
                     height: '100%',
-                    background: maxCategories >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#064E3B',
+                    background: maxCategories >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#167A55',
                     borderRadius: '3px'
                   }} />
                 </div>
               </div>
 
               {/* Combos */}
-              <div style={{ background: '#FAF8F5', borderRadius: '12px', padding: '14px 16px', border: '1px solid #EAE5DF' }}>
+              <div style={{ background: '#F6F7F8', borderRadius: '12px', padding: '14px 16px', border: '1px solid #E6E8EB' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '6px' }}>
                   <span style={{ fontWeight: 700, color: '#0F172A' }}>🍱 Combos & Deals</span>
-                  <strong style={{ color: combosCount >= maxCombos && maxCombos < 9999 ? '#DC2626' : '#064E3B' }}>
+                  <strong style={{ color: combosCount >= maxCombos && maxCombos < 9999 ? '#DC2626' : '#167A55' }}>
                     {combosCount} / {maxCombos >= 9999 ? 'Unlimited' : maxCombos}
                   </strong>
                 </div>
@@ -1597,7 +1597,7 @@ export default function BillingView({
                       ? (combosCount > 0 ? `${Math.min(30, Math.max(8, Math.round(combosCount * 4)))}%` : '0%')
                       : `${Math.min(100, Math.round((combosCount / maxCombos) * 100))}%`,
                     height: '100%',
-                    background: combosCount >= maxCombos && maxCombos < 9999 ? '#DC2626' : (maxCombos >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#064E3B'),
+                    background: combosCount >= maxCombos && maxCombos < 9999 ? '#DC2626' : (maxCombos >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#167A55'),
                     borderRadius: '3px'
                   }} />
                 </div>
@@ -1605,10 +1605,10 @@ export default function BillingView({
 
               {/* Spaces / Tables / Rooms / Screens & Seats */}
               {isCinema && (
-                <div style={{ background: '#FAF8F5', borderRadius: '12px', padding: '14px 16px', border: '1px solid #EAE5DF' }}>
+                <div style={{ background: '#F6F7F8', borderRadius: '12px', padding: '14px 16px', border: '1px solid #E6E8EB' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '6px' }}>
                     <span style={{ fontWeight: 700, color: '#0F172A' }}>🎬 Audi Screens</span>
-                    <strong style={{ color: '#064E3B' }}>{screensCount} / {maxScreens >= 9999 ? 'Unlimited' : maxScreens}</strong>
+                    <strong style={{ color: '#167A55' }}>{screensCount} / {maxScreens >= 9999 ? 'Unlimited' : maxScreens}</strong>
                   </div>
                   <div style={{ width: '100%', height: '6px', background: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
                     <div style={{
@@ -1616,16 +1616,16 @@ export default function BillingView({
                         ? (screensCount > 0 ? `${Math.min(30, Math.max(12, Math.round(screensCount * 5)))}%` : '0%')
                         : `${Math.min(100, Math.round((screensCount / Math.max(1, maxScreens)) * 100))}%`,
                       height: '100%',
-                      background: maxScreens >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#064E3B',
+                      background: maxScreens >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#167A55',
                       borderRadius: '3px'
                     }} />
                   </div>
                 </div>
               )}
-              <div style={{ background: '#FAF8F5', borderRadius: '12px', padding: '14px 16px', border: '1px solid #EAE5DF' }}>
+              <div style={{ background: '#F6F7F8', borderRadius: '12px', padding: '14px 16px', border: '1px solid #E6E8EB' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '6px' }}>
                   <span style={{ fontWeight: 700, color: '#0F172A' }}>{primarySpaceIcon} {primarySpaceLabel}</span>
-                  <strong style={{ color: '#064E3B' }}>{primarySpaceCount} / {primarySpaceMax >= 9999 ? 'Unlimited' : primarySpaceMax}</strong>
+                  <strong style={{ color: '#167A55' }}>{primarySpaceCount} / {primarySpaceMax >= 9999 ? 'Unlimited' : primarySpaceMax}</strong>
                 </div>
                 <div style={{ width: '100%', height: '6px', background: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
                   <div style={{
@@ -1633,7 +1633,7 @@ export default function BillingView({
                       ? (primarySpaceCount > 0 ? `${Math.min(30, Math.max(8, Math.round(primarySpaceCount * 1.5)))}%` : '0%')
                       : `${Math.min(100, Math.round((primarySpaceCount / primarySpaceMax) * 100))}%`,
                     height: '100%',
-                    background: primarySpaceMax >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#064E3B',
+                    background: primarySpaceMax >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#167A55',
                     borderRadius: '3px'
                   }} />
                 </div>
@@ -1645,7 +1645,7 @@ export default function BillingView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '20px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '20px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
           }}>
@@ -1658,11 +1658,11 @@ export default function BillingView({
               marginBottom: showAllFeatures ? '16px' : 0
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <ShieldCheck size={18} color="#064E3B" />
+                <ShieldCheck size={18} color="#167A55" />
                 <h3 style={{ fontSize: '0.98rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
                   Included in Your Plan
                 </h3>
-                <span style={{ fontSize: '0.70rem', color: '#064E3B', background: '#ECFDF5', padding: '2px 8px', borderRadius: '12px', fontWeight: 800 }}>
+                <span style={{ fontSize: '0.70rem', color: '#167A55', background: '#EAF4EE', padding: '2px 8px', borderRadius: '12px', fontWeight: 800 }}>
                   {planFeaturesList.filter(f => f.enabled).length} Features Active
                 </span>
               </div>
@@ -1671,7 +1671,7 @@ export default function BillingView({
                 type="button"
                 onClick={() => setShowAllFeatures(!showAllFeatures)}
                 style={{
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   border: '1px solid #CBD5E1',
                   borderRadius: '8px',
                   padding: '5px 12px',
@@ -1695,8 +1695,8 @@ export default function BillingView({
                   <span key={i} style={{
                     fontSize: '0.74rem',
                     fontWeight: 700,
-                    color: '#064E3B',
-                    background: '#ECFDF5',
+                    color: '#167A55',
+                    background: '#EAF4EE',
                     border: '1px solid #A7F3D0',
                     padding: '4px 10px',
                     borderRadius: '8px',
@@ -1723,10 +1723,10 @@ export default function BillingView({
                   <div
                     key={i}
                     style={{
-                      background: f.enabled ? '#FAF8F5' : '#FFFFFF',
+                      background: f.enabled ? '#F6F7F8' : '#FFFFFF',
                       borderRadius: '10px',
                       padding: '10px 12px',
-                      border: f.enabled ? '1px solid #EAE5DF' : '1px dashed #CBD5E1',
+                      border: f.enabled ? '1px solid #E6E8EB' : '1px dashed #CBD5E1',
                       display: 'flex',
                       alignItems: 'flex-start',
                       gap: '10px',
@@ -1737,7 +1737,7 @@ export default function BillingView({
                       width: '20px',
                       height: '20px',
                       borderRadius: '6px',
-                      background: f.enabled ? '#ECFDF5' : '#F1F5F9',
+                      background: f.enabled ? '#EAF4EE' : '#F1F5F9',
                       color: f.enabled ? '#059669' : '#94A3B8',
                       display: 'flex',
                       alignItems: 'center',
@@ -1767,13 +1767,13 @@ export default function BillingView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '20px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '20px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <FileText size={18} color="#064E3B" />
+                <FileText size={18} color="#167A55" />
                 <h3 style={{ fontSize: '0.98rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
                   Recent Invoices & Receipts
                 </h3>
@@ -1789,7 +1789,7 @@ export default function BillingView({
                     style={{
                       background: 'none',
                       border: 'none',
-                      color: '#064E3B',
+                      color: '#167A55',
                       fontSize: '0.76rem',
                       fontWeight: 800,
                       cursor: 'pointer',
@@ -1811,7 +1811,7 @@ export default function BillingView({
                 : paymentsList.filter(p => String(p.status || '').toUpperCase() === 'SUCCESS' && Number(p.amount || 0) > 0 && p.payment_type !== 'authorization');
               if (recentDocs.length === 0) {
                 return (
-                  <div style={{ padding: '24px 16px', textAlign: 'center', background: '#FAF8F5', borderRadius: '12px', border: '1px solid #EAE5DF' }}>
+                  <div style={{ padding: '24px 16px', textAlign: 'center', background: '#F6F7F8', borderRadius: '12px', border: '1px solid #E6E8EB' }}>
                     <p style={{ fontSize: '0.78rem', color: '#64748B', margin: 0 }}>
                       {isComplimentary
                         ? '🛡️ This account currently has Complimentary VIP access granted by the platform. No invoices or charges are pending.'
@@ -1830,9 +1830,9 @@ export default function BillingView({
                       <div
                         key={doc.id}
                         style={{
-                          background: '#FAF8F5',
+                          background: '#F6F7F8',
                           borderRadius: '12px',
-                          border: '1px solid #EAE5DF',
+                          border: '1px solid #E6E8EB',
                           padding: '12px 16px',
                           display: 'flex',
                           alignItems: 'center',
@@ -1842,7 +1842,7 @@ export default function BillingView({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <FileText size={16} />
                           </div>
                           <div>
@@ -1865,7 +1865,7 @@ export default function BillingView({
                             borderRadius: '8px',
                             border: '1px solid #E2E8F0',
                             background: '#FFFFFF',
-                            color: '#064E3B',
+                            color: '#167A55',
                             fontSize: '0.74rem',
                             fontWeight: 800,
                             cursor: 'pointer',
@@ -1893,7 +1893,7 @@ export default function BillingView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px 20px',
             display: 'flex',
             alignItems: 'center',
@@ -1909,7 +1909,7 @@ export default function BillingView({
                 Instant plan upgrades via secure Cashfree subscription mandate.
               </span>
             </div>
-            <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 800, background: '#ECFDF5', padding: '3px 8px', borderRadius: '6px', border: '1px solid #A7F3D0' }}>
+            <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 800, background: '#EAF4EE', padding: '3px 8px', borderRadius: '6px', border: '1px solid #A7F3D0' }}>
               🔒 100% Secure AutoPay Mandate
             </span>
           </div>
@@ -1936,7 +1936,7 @@ export default function BillingView({
                   style={{
                     background: '#FFFFFF',
                     borderRadius: '16px',
-                    border: isCurrent ? '2px solid #064E3B' : (isScheduledTarget ? '2px solid #2563EB' : '1px solid #EAE5DF'),
+                    border: isCurrent ? '2px solid #167A55' : (isScheduledTarget ? '2px solid #2563EB' : '1px solid #E6E8EB'),
                     padding: '20px',
                     boxShadow: isCurrent ? '0 4px 14px rgba(6, 78, 59, 0.1)' : '0 1px 3px rgba(0,0,0,0.02)',
                     display: 'flex',
@@ -1961,7 +1961,7 @@ export default function BillingView({
                         {plan.badge || plan.name.toUpperCase()}
                       </span>
                       {isCurrent && (
-                        <span style={{ fontSize: '0.66rem', fontWeight: 900, color: '#059669', background: '#ECFDF5', padding: '2px 6px', borderRadius: '4px' }}>
+                        <span style={{ fontSize: '0.66rem', fontWeight: 900, color: '#059669', background: '#EAF4EE', padding: '2px 6px', borderRadius: '4px' }}>
                           Current Plan
                         </span>
                       )}
@@ -1981,7 +1981,7 @@ export default function BillingView({
 
                     {/* Price */}
                     <div style={{ marginBottom: '16px', paddingBottom: '14px', borderBottom: '1px solid #F1F5F9' }}>
-                      <span style={{ fontSize: '1.65rem', fontWeight: 900, color: '#064E3B' }}>
+                      <span style={{ fontSize: '1.65rem', fontWeight: 900, color: '#167A55' }}>
                         {sym}{formatPriceNumber(plan.price)}
                       </span>
                       <span style={{ fontSize: '0.78rem', color: '#64748B', fontWeight: 600 }}> / month</span>
@@ -2107,9 +2107,9 @@ export default function BillingView({
                           width: '100%',
                           minHeight: '44px',
                           borderRadius: '10px',
-                          border: '1.5px solid #064E3B',
-                          background: '#ECFDF5',
-                          color: '#064E3B',
+                          border: '1.5px solid #167A55',
+                          background: '#EAF4EE',
+                          color: '#167A55',
                           fontSize: '0.78rem',
                           fontWeight: 900,
                           cursor: 'default',
@@ -2177,7 +2177,7 @@ export default function BillingView({
                           width: '100%',
                           minHeight: '44px',
                           borderRadius: '10px',
-                          background: isUpgrade ? '#064E3B' : '#FAF8F5',
+                          background: isUpgrade ? '#167A55' : '#F6F7F8',
                           color: isUpgrade ? '#FFFFFF' : '#0F172A',
                           border: isUpgrade ? 'none' : '1px solid #E2E8F0',
                           fontSize: '0.78rem',
@@ -2202,13 +2202,13 @@ export default function BillingView({
 
           {/* Plan Change History */}
           {planHistoryList.length > 0 && (
-            <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #EAE5DF', padding: '18px 20px', marginTop: '6px' }}>
+            <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E6E8EB', padding: '18px 20px', marginTop: '6px' }}>
               <h3 style={{ fontSize: '0.92rem', fontWeight: 900, color: '#0F172A', margin: '0 0 10px 0' }}>Plan Change History</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {planHistoryList.map((ph) => (
-                  <div key={ph.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', padding: '10px 12px', background: '#FAF8F5', borderRadius: '10px', border: '1px solid #EAE5DF', fontSize: '0.78rem' }}>
+                  <div key={ph.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', padding: '10px 12px', background: '#F6F7F8', borderRadius: '10px', border: '1px solid #E6E8EB', fontSize: '0.78rem' }}>
                     <div>
-                      <strong style={{ color: '#064E3B', textTransform: 'uppercase' }}>{ph.from_plan_key || 'NEW'} → {ph.to_plan_key}</strong>
+                      <strong style={{ color: '#167A55', textTransform: 'uppercase' }}>{ph.from_plan_key || 'NEW'} → {ph.to_plan_key}</strong>
                       <span style={{ color: '#64748B', marginLeft: '8px' }}>({ph.change_type} • {ph.effective_mode})</span>
                     </div>
                     <div style={{ color: '#475569', fontWeight: 700 }}>
@@ -2253,9 +2253,9 @@ export default function BillingView({
                     borderRadius: '999px',
                     fontSize: '0.75rem',
                     fontWeight: isSubActive ? 800 : 600,
-                    border: isSubActive ? '1.5px solid #064E3B' : '1px solid #CBD5E1',
-                    background: isSubActive ? '#ECFDF5' : '#FFFFFF',
-                    color: isSubActive ? '#064E3B' : '#475569',
+                    border: isSubActive ? '1.5px solid #167A55' : '1px solid #CBD5E1',
+                    background: isSubActive ? '#EAF4EE' : '#FFFFFF',
+                    color: isSubActive ? '#167A55' : '#475569',
                     cursor: 'pointer'
                   }}
                 >
@@ -2287,7 +2287,7 @@ export default function BillingView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           padding: '20px'
         }}>
@@ -2308,7 +2308,7 @@ export default function BillingView({
                     disabled={exportingReport}
                     onClick={() => handleExportCsvReport('invoices')}
                     style={{
-                      background: '#ECFDF5',
+                      background: '#EAF4EE',
                       border: '1px solid #10B981',
                       color: '#065F46',
                       borderRadius: '8px',
@@ -2329,7 +2329,7 @@ export default function BillingView({
                     disabled={exportingReport}
                     onClick={handleDownloadMonthlyPdfReport}
                     style={{
-                      background: '#064E3B',
+                      background: '#167A55',
                       border: 'none',
                       color: '#FFFFFF',
                       borderRadius: '8px',
@@ -2351,7 +2351,7 @@ export default function BillingView({
           </div>
 
           {supplierGstConfig?.gst_registered && (
-            <div style={{ marginBottom: '14px', padding: '10px 14px', borderRadius: '10px', background: '#ECFDF5', border: '1px solid #A7F3D0', fontSize: '0.76rem', color: '#065F46', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ marginBottom: '14px', padding: '10px 14px', borderRadius: '10px', background: '#EAF4EE', border: '1px solid #A7F3D0', fontSize: '0.76rem', color: '#065F46', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
               <span>
                 <strong>GST Billing Active:</strong>{' '}
                 {`GSTIN ${supplierGstConfig.gstin || 'Configured'} • SAC ${supplierGstConfig.sac_code || '998314'} @ ${supplierGstConfig.gst_rate}%`}
@@ -2361,7 +2361,7 @@ export default function BillingView({
           )}
 
           {(invoicesList.length === 0 && paymentsList.length === 0) ? (
-            <div style={{ padding: '48px 20px', textAlign: 'center', background: '#FAF8F5', borderRadius: '12px', border: '1px solid #EAE5DF' }}>
+            <div style={{ padding: '48px 20px', textAlign: 'center', background: '#F6F7F8', borderRadius: '12px', border: '1px solid #E6E8EB' }}>
               <FileText size={28} color="#94A3B8" style={{ margin: '0 auto 8px auto' }} />
               <h3 style={{ fontSize: '0.92rem', fontWeight: 800, color: '#0F172A', margin: '0 0 2px 0' }}>
                 No invoices yet
@@ -2381,9 +2381,9 @@ export default function BillingView({
                   <div
                     key={item.id}
                     style={{
-                      background: '#FAF8F5',
+                      background: '#F6F7F8',
                       borderRadius: '12px',
-                      border: '1px solid #EAE5DF',
+                      border: '1px solid #E6E8EB',
                       padding: '14px 18px',
                       display: 'flex',
                       alignItems: 'center',
@@ -2393,7 +2393,7 @@ export default function BillingView({
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <FileText size={18} />
                       </div>
                       <div>
@@ -2412,7 +2412,7 @@ export default function BillingView({
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                      <span style={{ fontSize: '0.90rem', fontWeight: 900, color: '#064E3B', marginRight: '4px' }}>
+                      <span style={{ fontSize: '0.90rem', fontWeight: 900, color: '#167A55', marginRight: '4px' }}>
                         {sym}{amtDisplay}
                       </span>
                       {isStructuredInv ? (
@@ -2420,7 +2420,7 @@ export default function BillingView({
                           <button
                             type="button"
                             onClick={() => handleDownloadDirectPdf(item, 'invoice')}
-                            style={{ padding: '6px 11px', borderRadius: '8px', border: '1px solid #064E3B', background: '#ECFDF5', color: '#064E3B', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                            style={{ padding: '6px 11px', borderRadius: '8px', border: '1px solid #167A55', background: '#EAF4EE', color: '#167A55', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                           >
                             <Download size={13} />
                             <span>{isGstInv ? 'Tax Invoice' : 'Invoice'}</span>
@@ -2438,7 +2438,7 @@ export default function BillingView({
                         <button
                           type="button"
                           onClick={() => openDocumentPreview(item, 'PAYMENT_RECEIPT')}
-                          style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #064E3B', background: '#FFFFFF', color: '#064E3B', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #167A55', background: '#FFFFFF', color: '#167A55', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                         >
                           <Printer size={13} />
                           <span>Print / View</span>
@@ -2613,7 +2613,7 @@ export default function BillingView({
 
               return (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', borderBottom: '1px solid #EAE5DF', paddingBottom: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', borderBottom: '1px solid #E6E8EB', paddingBottom: '12px' }}>
                     <div style={{ minWidth: 0 }}>
                       <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#059669', textTransform: 'uppercase' }}>
                         TouchQR {docHeading}
@@ -2656,7 +2656,7 @@ export default function BillingView({
                   </div>
 
                   {/* Line Items Table */}
-                  <div style={{ background: '#FAF8F5', borderRadius: '10px', border: '1px solid #EAE5DF', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ background: '#F6F7F8', borderRadius: '10px', border: '1px solid #E6E8EB', padding: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '0.76rem', fontWeight: 800, color: '#0F172A', borderBottom: '1px solid #E2E8F0', paddingBottom: '6px' }}>
                       <span>Description</span>
                       <span>Amount</span>
@@ -2686,7 +2686,7 @@ export default function BillingView({
                         <span>{sym}{formatPriceNumber(igstVal)}</span>
                       </div>
                     )}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 900, color: '#064E3B', borderTop: '1px solid #E2E8F0', paddingTop: '6px', marginTop: '2px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 900, color: '#167A55', borderTop: '1px solid #E2E8F0', paddingTop: '6px', marginTop: '2px' }}>
                       <span>{isReceipt ? 'Amount Paid' : 'Total Amount'}</span>
                       <span>{sym}{formatPriceNumber(totalVal)}</span>
                     </div>
@@ -2709,9 +2709,9 @@ export default function BillingView({
                       style={{
                         padding: '8px 16px',
                         borderRadius: '8px',
-                        border: '1px solid #064E3B',
-                        background: '#ECFDF5',
-                        color: '#064E3B',
+                        border: '1px solid #167A55',
+                        background: '#EAF4EE',
+                        color: '#167A55',
                         fontSize: '0.76rem',
                         fontWeight: 800,
                         cursor: 'pointer',
@@ -2730,7 +2730,7 @@ export default function BillingView({
                         padding: '8px 18px',
                         borderRadius: '8px',
                         border: 'none',
-                        background: '#064E3B',
+                        background: '#167A55',
                         color: '#FFFFFF',
                         fontSize: '0.76rem',
                         fontWeight: 800,

@@ -293,7 +293,7 @@ export default function StandaloneWaiterPage({ slug = '' }) {
 
   if (!token) {
     return (
-      <div style={{ minHeight: '100dvh', background: 'linear-gradient(180deg, #064E3B 0%, #020617 65%)', color: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+      <div style={{ minHeight: '100dvh', background: 'linear-gradient(180deg, #167A55 0%, #020617 65%)', color: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
         <form onSubmit={handleLogin} style={{ width: '100%', maxWidth: '380px', background: '#0F172A', border: '1px solid #1E293B', borderRadius: '20px', padding: '24px 20px', boxShadow: '0 20px 50px rgba(0,0,0,0.45)' }}>
           <div style={{ textAlign: 'center', marginBottom: '18px' }}>
             <div style={{ fontSize: '2rem' }}>🧑‍🍳</div>

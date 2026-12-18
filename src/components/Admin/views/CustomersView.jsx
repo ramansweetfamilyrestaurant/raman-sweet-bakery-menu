@@ -286,8 +286,8 @@ export default function CustomersView({
           transition: all 0.15s ease;
         }
         .filter-chip-btn:hover {
-          border-color: #064E3B !important;
-          color: #064E3B !important;
+          border-color: #167A55 !important;
+          color: #167A55 !important;
         }
         .guest-details-sheet-backdrop {
           animation: fadeInBackdrop 0.2s ease forwards;
@@ -380,7 +380,7 @@ export default function CustomersView({
       <div style={{
         background: '#FFFFFF',
         borderRadius: '16px',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         padding: '16px 20px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
         display: 'flex',
@@ -395,8 +395,8 @@ export default function CustomersView({
             width: '42px',
             height: '42px',
             borderRadius: '12px',
-            background: '#ECFDF5',
-            color: '#064E3B',
+            background: '#EAF4EE',
+            color: '#167A55',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -424,15 +424,15 @@ export default function CustomersView({
         {/* Right Side: Data Retention Indicator + Refresh */}
         <div className="guest-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{
-            background: '#FAF8F5',
-            border: '1px solid #EAE5DF',
+            background: '#F6F7F8',
+            border: '1px solid #E6E8EB',
             borderRadius: '12px',
             padding: '6px 12px',
             display: 'flex',
             alignItems: 'center',
             gap: '8px'
           }}>
-            <ShieldCheck size={16} color="#064E3B" />
+            <ShieldCheck size={16} color="#167A55" />
             <div>
               <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
                 <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
@@ -441,8 +441,8 @@ export default function CustomersView({
                 <span style={{
                   fontSize: '0.60rem',
                   fontWeight: 800,
-                  color: '#064E3B',
-                  background: '#ECFDF5',
+                  color: '#167A55',
+                  background: '#EAF4EE',
                   padding: '1px 6px',
                   borderRadius: '4px',
                   border: '1px solid #A7F3D0'
@@ -532,7 +532,7 @@ export default function CustomersView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '14px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '14px 16px',
           display: 'flex',
           justifyContent: 'space-between',
@@ -550,7 +550,7 @@ export default function CustomersView({
               {metrics.identifiedGuests} identified • {metrics.anonymousGuests} anonymous
             </span>
           </div>
-          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Users size={18} />
           </div>
         </div>
@@ -559,7 +559,7 @@ export default function CustomersView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '14px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '14px 16px',
           display: 'flex',
           justifyContent: 'space-between',
@@ -586,7 +586,7 @@ export default function CustomersView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '14px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '14px 16px',
           display: 'flex',
           justifyContent: 'space-between',
@@ -597,14 +597,14 @@ export default function CustomersView({
             <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block' }}>
               Retained Revenue
             </span>
-            <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#064E3B', marginTop: '2px' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#167A55', marginTop: '2px' }}>
               {sym}{formatPriceNumber(metrics.totalRevenue)}
             </div>
             <span style={{ fontSize: '0.68rem', color: '#059669', fontWeight: 700, marginTop: '2px', display: 'block' }}>
               From retained customer orders
             </span>
           </div>
-          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <TrendingUp size={18} />
           </div>
         </div>
@@ -613,7 +613,7 @@ export default function CustomersView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '14px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '14px 16px',
           display: 'flex',
           justifyContent: 'space-between',
@@ -643,7 +643,7 @@ export default function CustomersView({
       <div style={{
         background: '#FFFFFF',
         borderRadius: '16px',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         padding: '14px 16px',
         boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
         display: 'flex',
@@ -688,8 +688,8 @@ export default function CustomersView({
                     borderRadius: '8px',
                     fontSize: '0.74rem',
                     fontWeight: active ? 800 : 600,
-                    border: active ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                    background: active ? '#064E3B' : '#FFFFFF',
+                    border: active ? '1.5px solid #167A55' : '1px solid #E2E8F0',
+                    background: active ? '#167A55' : '#FFFFFF',
                     color: active ? '#FFFFFF' : '#475569',
                     cursor: 'pointer',
                     whiteSpace: 'nowrap'
@@ -712,7 +712,7 @@ export default function CustomersView({
                 padding: '6px 10px',
                 borderRadius: '8px',
                 border: '1px solid #E2E8F0',
-                background: '#FAF8F5',
+                background: '#F6F7F8',
                 fontSize: '0.74rem',
                 fontWeight: 700,
                 color: '#0F172A',
@@ -786,7 +786,7 @@ export default function CustomersView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           overflow: 'hidden',
           minWidth: 0,
@@ -796,7 +796,7 @@ export default function CustomersView({
           {/* Header */}
           <div style={{
             padding: '16px 20px',
-            borderBottom: '1px solid #EAE5DF',
+            borderBottom: '1px solid #E6E8EB',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -832,7 +832,7 @@ export default function CustomersView({
                   width: '48px',
                   height: '48px',
                   borderRadius: '50%',
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   color: '#94A3B8',
                   display: 'flex',
                   alignItems: 'center',
@@ -857,7 +857,7 @@ export default function CustomersView({
                       borderRadius: '8px',
                       border: '1px solid #E2E8F0',
                       background: '#FFFFFF',
-                      color: '#064E3B',
+                      color: '#167A55',
                       fontSize: '0.74rem',
                       fontWeight: 700,
                       cursor: 'pointer'
@@ -870,7 +870,7 @@ export default function CustomersView({
             ) : (
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                 <thead>
-                  <tr style={{ background: '#FAF8F5', borderBottom: '1px solid #EAE5DF' }}>
+                  <tr style={{ background: '#F6F7F8', borderBottom: '1px solid #E6E8EB' }}>
                     <th style={{ padding: '10px 18px', fontSize: '0.70rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                       Guest / Customer
                     </th>
@@ -919,8 +919,8 @@ export default function CustomersView({
                               width: '34px',
                               height: '34px',
                               borderRadius: '10px',
-                              background: guest.isIdentified ? '#ECFDF5' : '#F1F5F9',
-                              color: guest.isIdentified ? '#064E3B' : '#64748B',
+                              background: guest.isIdentified ? '#EAF4EE' : '#F1F5F9',
+                              color: guest.isIdentified ? '#167A55' : '#64748B',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
@@ -940,7 +940,7 @@ export default function CustomersView({
                                     fontSize: '0.58rem',
                                     fontWeight: 800,
                                     color: '#059669',
-                                    background: '#ECFDF5',
+                                    background: '#EAF4EE',
                                     padding: '1px 5px',
                                     borderRadius: '4px'
                                   }}>
@@ -964,8 +964,8 @@ export default function CustomersView({
                                 style={{
                                   fontSize: '0.68rem',
                                   fontWeight: 800,
-                                  color: src === 'WhatsApp' ? '#047857' : (src === 'QR' ? '#064E3B' : '#475569'),
-                                  background: src === 'WhatsApp' ? '#ECFDF5' : (src === 'QR' ? '#F0FDF4' : '#F1F5F9'),
+                                  color: src === 'WhatsApp' ? '#047857' : (src === 'QR' ? '#167A55' : '#475569'),
+                                  background: src === 'WhatsApp' ? '#EAF4EE' : (src === 'QR' ? '#F0FDF4' : '#F1F5F9'),
                                   border: src === 'WhatsApp' ? '1px solid #A7F3D0' : (src === 'QR' ? '1px solid #BBF7D0' : '1px solid #E2E8F0'),
                                   padding: '2px 8px',
                                   borderRadius: '6px',
@@ -998,7 +998,7 @@ export default function CustomersView({
 
                         {/* Spend */}
                         <td style={{ padding: '12px 14px' }}>
-                          <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#064E3B' }}>
+                          <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#167A55' }}>
                             {sym}{formatPriceNumber(guest.totalSpend)}
                           </span>
                         </td>
@@ -1018,9 +1018,9 @@ export default function CustomersView({
                             style={{
                               padding: '5px 10px',
                               borderRadius: '8px',
-                              border: '1px solid #064E3B',
-                              background: '#ECFDF5',
-                              color: '#064E3B',
+                              border: '1px solid #167A55',
+                              background: '#EAF4EE',
+                              color: '#167A55',
                               fontSize: '0.72rem',
                               fontWeight: 800,
                               cursor: 'pointer',
@@ -1074,7 +1074,7 @@ export default function CustomersView({
                   style={{
                     background: '#FFFFFF',
                     borderRadius: '12px',
-                    border: '1px solid #EAE5DF',
+                    border: '1px solid #E6E8EB',
                     padding: '12px 14px',
                     boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
                     display: 'flex',
@@ -1090,8 +1090,8 @@ export default function CustomersView({
                         width: '30px',
                         height: '30px',
                         borderRadius: '8px',
-                        background: guest.isIdentified ? '#ECFDF5' : '#F1F5F9',
-                        color: guest.isIdentified ? '#064E3B' : '#64748B',
+                        background: guest.isIdentified ? '#EAF4EE' : '#F1F5F9',
+                        color: guest.isIdentified ? '#167A55' : '#64748B',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -1118,8 +1118,8 @@ export default function CustomersView({
                           style={{
                             fontSize: '0.62rem',
                             fontWeight: 800,
-                            color: src === 'WhatsApp' ? '#047857' : (src === 'QR' ? '#064E3B' : '#475569'),
-                            background: src === 'WhatsApp' ? '#ECFDF5' : (src === 'QR' ? '#F0FDF4' : '#F1F5F9'),
+                            color: src === 'WhatsApp' ? '#047857' : (src === 'QR' ? '#167A55' : '#475569'),
+                            background: src === 'WhatsApp' ? '#EAF4EE' : (src === 'QR' ? '#F0FDF4' : '#F1F5F9'),
                             border: src === 'WhatsApp' ? '1px solid #A7F3D0' : (src === 'QR' ? '1px solid #BBF7D0' : '1px solid #E2E8F0'),
                             padding: '2px 6px',
                             borderRadius: '4px'
@@ -1138,10 +1138,10 @@ export default function CustomersView({
                     justifyContent: 'space-between',
                     flexWrap: 'wrap',
                     gap: '8px',
-                    background: '#FAF8F5',
+                    background: '#F6F7F8',
                     borderRadius: '8px',
                     padding: '8px 10px',
-                    border: '1px solid #EAE5DF'
+                    border: '1px solid #E6E8EB'
                   }}>
                     <div>
                       <span style={{ fontSize: '0.64rem', color: '#64748B', display: 'block' }}>Orders</span>
@@ -1149,7 +1149,7 @@ export default function CustomersView({
                     </div>
                     <div>
                       <span style={{ fontSize: '0.64rem', color: '#64748B', display: 'block' }}>Total Spend</span>
-                      <strong style={{ fontSize: '0.84rem', color: '#064E3B', fontWeight: 900 }}>
+                      <strong style={{ fontSize: '0.84rem', color: '#167A55', fontWeight: 900 }}>
                         {sym}{formatPriceNumber(guest.totalSpend)}
                       </strong>
                     </div>
@@ -1169,9 +1169,9 @@ export default function CustomersView({
                       width: '100%',
                       minHeight: '44px',
                       borderRadius: '8px',
-                      border: '1px solid #064E3B',
-                      background: '#ECFDF5',
-                      color: '#064E3B',
+                      border: '1px solid #167A55',
+                      background: '#EAF4EE',
+                      color: '#167A55',
                       fontSize: '0.76rem',
                       fontWeight: 800,
                       cursor: 'pointer',
@@ -1197,12 +1197,12 @@ export default function CustomersView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <ShieldCheck size={18} color="#064E3B" />
+              <ShieldCheck size={18} color="#167A55" />
               <h3 style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
                 Data Retention
               </h3>
@@ -1211,16 +1211,16 @@ export default function CustomersView({
               Guest activity is retained according to the platform retention policy.
             </p>
             <div style={{
-              background: '#FAF8F5',
+              background: '#F6F7F8',
               borderRadius: '10px',
               padding: '10px 12px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               marginBottom: '10px'
             }}>
               <div style={{ fontSize: '0.70rem', fontWeight: 800, color: '#64748B' }}>
                 CURRENT POLICY
               </div>
-              <div style={{ fontSize: '0.90rem', fontWeight: 900, color: '#064E3B', marginTop: '1px' }}>
+              <div style={{ fontSize: '0.90rem', fontWeight: 900, color: '#167A55', marginTop: '1px' }}>
                 {retentionDays} Days Retention
               </div>
               <span style={{ fontSize: '0.66rem', color: '#64748B', display: 'block', marginTop: '2px' }}>
@@ -1243,12 +1243,12 @@ export default function CustomersView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-              <QrCode size={18} color="#064E3B" />
+              <QrCode size={18} color="#167A55" />
               <h3 style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
                 Activity Sources
               </h3>
@@ -1259,7 +1259,7 @@ export default function CustomersView({
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', marginBottom: '3px' }}>
                   <span style={{ fontWeight: 700, color: '#0F172A' }}>📱 QR {terms.isHotel ? 'Room Service' : terms.isCinema ? 'Seat Orders' : terms.isQsr ? 'Counter Orders' : 'Table Orders'}</span>
-                  <span style={{ fontWeight: 800, color: '#064E3B' }}>
+                  <span style={{ fontWeight: 800, color: '#167A55' }}>
                     {metrics.qrCount} ({metrics.totalOrders > 0 ? Math.round((metrics.qrCount / metrics.totalOrders) * 100) : 0}%)
                   </span>
                 </div>
@@ -1267,7 +1267,7 @@ export default function CustomersView({
                   <div style={{
                     width: `${metrics.totalOrders > 0 ? (metrics.qrCount / metrics.totalOrders) * 100 : 0}%`,
                     height: '100%',
-                    background: '#064E3B',
+                    background: '#167A55',
                     borderRadius: '3px'
                   }} />
                 </div>
@@ -1323,12 +1323,12 @@ export default function CustomersView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <TrendingUp size={18} color="#064E3B" />
+              <TrendingUp size={18} color="#167A55" />
               <h3 style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
                 Repeat Guests
               </h3>
@@ -1338,12 +1338,12 @@ export default function CustomersView({
             </p>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-              <div style={{ background: '#FAF8F5', borderRadius: '10px', padding: '8px 10px', border: '1px solid #EAE5DF' }}>
+              <div style={{ background: '#F6F7F8', borderRadius: '10px', padding: '8px 10px', border: '1px solid #E6E8EB' }}>
                 <span style={{ fontSize: '0.64rem', color: '#64748B', display: 'block' }}>Repeat (2+ Orders)</span>
-                <strong style={{ fontSize: '1rem', fontWeight: 900, color: '#064E3B' }}>{metrics.returningCount}</strong>
+                <strong style={{ fontSize: '1rem', fontWeight: 900, color: '#167A55' }}>{metrics.returningCount}</strong>
                 <span style={{ fontSize: '0.62rem', color: '#059669', display: 'block' }}>{metrics.returningRate}% rate</span>
               </div>
-              <div style={{ background: '#FAF8F5', borderRadius: '10px', padding: '8px 10px', border: '1px solid #EAE5DF' }}>
+              <div style={{ background: '#F6F7F8', borderRadius: '10px', padding: '8px 10px', border: '1px solid #E6E8EB' }}>
                 <span style={{ fontSize: '0.64rem', color: '#64748B', display: 'block' }}>Single-Order Guests</span>
                 <strong style={{ fontSize: '1rem', fontWeight: 900, color: '#0F172A' }}>{metrics.singleOrderCount}</strong>
                 <span style={{ fontSize: '0.62rem', color: '#64748B', display: 'block' }}>{100 - metrics.returningRate}% rate</span>
@@ -1356,12 +1356,12 @@ export default function CustomersView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '16px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                <Utensils size={18} color="#064E3B" />
+                <Utensils size={18} color="#167A55" />
                 <h3 style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
                   Top Ordered Items
                 </h3>
@@ -1374,7 +1374,7 @@ export default function CustomersView({
                       <span style={{ fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.name}</span>
                     </div>
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                      <span style={{ fontWeight: 800, color: '#064E3B' }}>{item.quantity} qty</span>
+                      <span style={{ fontWeight: 800, color: '#167A55' }}>{item.quantity} qty</span>
                       <span style={{ fontSize: '0.66rem', color: '#94A3B8', display: 'block' }}>{sym}{formatPriceNumber(item.revenue)}</span>
                     </div>
                   </div>
@@ -1385,9 +1385,9 @@ export default function CustomersView({
 
           {/* Card 5: Contextual Marketing Connection */}
           <div style={{
-            background: 'linear-gradient(135deg, #FAF8F5 0%, #F4EFE6 100%)',
+            background: 'linear-gradient(135deg, #F6F7F8 0%, #F4EFE6 100%)',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
           }}>
@@ -1408,7 +1408,7 @@ export default function CustomersView({
                 padding: '8px 14px',
                 borderRadius: '8px',
                 border: 'none',
-                background: '#064E3B',
+                background: '#167A55',
                 color: '#FFFFFF',
                 fontSize: '0.74rem',
                 fontWeight: 800,
@@ -1470,11 +1470,11 @@ export default function CustomersView({
             {/* Sheet Header */}
             <div style={{
               padding: '18px 20px',
-              borderBottom: '1px solid #EAE5DF',
+              borderBottom: '1px solid #E6E8EB',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              background: '#FAF8F5'
+              background: '#F6F7F8'
             }}>
               <div>
                 <span style={{ fontSize: '0.66rem', fontWeight: 800, color: selectedGuest.isIdentified ? '#059669' : '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
@@ -1517,7 +1517,7 @@ export default function CustomersView({
               {/* Contact Information (Only if actually stored) */}
               {selectedGuest.customerPhone ? (
                 <div style={{
-                  background: '#ECFDF5',
+                  background: '#EAF4EE',
                   border: '1px solid #A7F3D0',
                   borderRadius: '12px',
                   padding: '12px 14px',
@@ -1528,12 +1528,12 @@ export default function CustomersView({
                   gap: '10px'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <Phone size={18} color="#064E3B" />
+                    <Phone size={18} color="#167A55" />
                     <div>
-                      <span style={{ fontSize: '0.64rem', color: '#064E3B', fontWeight: 800, textTransform: 'uppercase' }}>
+                      <span style={{ fontSize: '0.64rem', color: '#167A55', fontWeight: 800, textTransform: 'uppercase' }}>
                         Customer Contact
                       </span>
-                      <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#064E3B' }}>
+                      <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#167A55' }}>
                         {selectedGuest.customerPhone}
                       </div>
                     </div>
@@ -1546,7 +1546,7 @@ export default function CustomersView({
                       borderRadius: '6px',
                       border: '1px solid #A7F3D0',
                       background: '#FFFFFF',
-                      color: '#064E3B',
+                      color: '#167A55',
                       fontSize: '0.70rem',
                       fontWeight: 800,
                       cursor: 'pointer',
@@ -1561,8 +1561,8 @@ export default function CustomersView({
                 </div>
               ) : (
                 <div style={{
-                  background: '#FAF8F5',
-                  border: '1px solid #EAE5DF',
+                  background: '#F6F7F8',
+                  border: '1px solid #E6E8EB',
                   borderRadius: '12px',
                   padding: '10px 14px',
                   fontSize: '0.74rem',
@@ -1574,7 +1574,7 @@ export default function CustomersView({
 
               {/* Activity Summary Grid */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div style={{ background: '#FAF8F5', borderRadius: '12px', padding: '12px', border: '1px solid #EAE5DF' }}>
+                <div style={{ background: '#F6F7F8', borderRadius: '12px', padding: '12px', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.64rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
                     Total Orders
                   </span>
@@ -1586,11 +1586,11 @@ export default function CustomersView({
                   </span>
                 </div>
 
-                <div style={{ background: '#FAF8F5', borderRadius: '12px', padding: '12px', border: '1px solid #EAE5DF' }}>
+                <div style={{ background: '#F6F7F8', borderRadius: '12px', padding: '12px', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.64rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
                     Total Spend
                   </span>
-                  <div style={{ fontSize: '1.2rem', fontWeight: 900, color: '#064E3B', marginTop: '2px' }}>
+                  <div style={{ fontSize: '1.2rem', fontWeight: 900, color: '#167A55', marginTop: '2px' }}>
                     {sym}{formatPriceNumber(selectedGuest.totalSpend)}
                   </div>
                   <span style={{ fontSize: '0.66rem', color: '#059669', fontWeight: 700 }}>
@@ -1620,7 +1620,7 @@ export default function CustomersView({
                         key={ord.id || idx}
                         style={{
                           background: '#FFFFFF',
-                          border: '1px solid #EAE5DF',
+                          border: '1px solid #E6E8EB',
                           borderRadius: '12px',
                           padding: '12px 14px',
                           boxShadow: '0 1px 2px rgba(0,0,0,0.02)'
@@ -1635,15 +1635,15 @@ export default function CustomersView({
                             <span style={{
                               fontSize: '0.64rem',
                               fontWeight: 800,
-                              color: ord.status === 'completed' ? '#064E3B' : '#D97706',
-                              background: ord.status === 'completed' ? '#ECFDF5' : '#FEF3C7',
+                              color: ord.status === 'completed' ? '#167A55' : '#D97706',
+                              background: ord.status === 'completed' ? '#EAF4EE' : '#FEF3C7',
                               padding: '1px 6px',
                               borderRadius: '4px'
                             }}>
                               {ord.status}
                             </span>
                           </div>
-                          <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#064E3B' }}>
+                          <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#167A55' }}>
                             {sym}{formatPriceNumber(ordTotal)}
                           </span>
                         </div>
@@ -1658,10 +1658,10 @@ export default function CustomersView({
                         {/* Items List */}
                         {items.length > 0 && (
                           <div style={{
-                            background: '#FAF8F5',
+                            background: '#F6F7F8',
                             borderRadius: '8px',
                             padding: '8px 10px',
-                            border: '1px solid #EAE5DF',
+                            border: '1px solid #E6E8EB',
                             display: 'flex',
                             flexDirection: 'column',
                             gap: '4px'
@@ -1684,10 +1684,10 @@ export default function CustomersView({
 
               {/* Privacy Footer Notice */}
               <div style={{
-                background: '#FAF8F5',
+                background: '#F6F7F8',
                 borderRadius: '10px',
                 padding: '10px 12px',
-                border: '1px solid #EAE5DF',
+                border: '1px solid #E6E8EB',
                 fontSize: '0.68rem',
                 color: '#64748B',
                 lineHeight: 1.4
@@ -1699,7 +1699,7 @@ export default function CustomersView({
             {/* Sheet Footer */}
             <div className="guest-sheet-footer" style={{
               padding: '14px 20px',
-              borderTop: '1px solid #EAE5DF',
+              borderTop: '1px solid #E6E8EB',
               background: '#FFFFFF',
               display: 'flex',
               justifyContent: 'flex-end'
@@ -1711,7 +1711,7 @@ export default function CustomersView({
                   padding: '8px 20px',
                   borderRadius: '10px',
                   border: '1px solid #E2E8F0',
-                  background: '#064E3B',
+                  background: '#167A55',
                   color: '#FFFFFF',
                   fontSize: '0.78rem',
                   fontWeight: 800,

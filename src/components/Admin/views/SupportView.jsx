@@ -271,7 +271,7 @@ export default function SupportView({
     {
       id: 'trouble-printer',
       category: 'settings',
-      icon: <Printer size={18} color="#064E3B" />,
+      icon: <Printer size={18} color="#167A55" />,
       title: 'Thermal receipt printer not printing automatically',
       subtitle: 'Check printer connection, browser print dialog, and paper status',
       steps: [
@@ -323,7 +323,7 @@ export default function SupportView({
     {
       id: 'guide-start',
       category: 'settings',
-      icon: <BookOpen size={18} color="#064E3B" />,
+      icon: <BookOpen size={18} color="#167A55" />,
       title: 'Getting Started with TouchQR',
       desc: 'Complete walkthrough on setting up your business profile, logo, address, and spaces.',
       actionTab: 'settings',
@@ -441,7 +441,7 @@ export default function SupportView({
         .support-fast-card {
           background: #FFFFFF;
           border-radius: 16px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 16px;
           display: flex;
           flex-direction: column;
@@ -461,23 +461,23 @@ export default function SupportView({
           font-size: 0.76rem;
           font-weight: 800;
           cursor: pointer;
-          border: 1px solid #EAE5DF;
-          background: #FAF8F5;
+          border: 1px solid #E6E8EB;
+          background: #F6F7F8;
           color: #64748B;
           transition: all 0.15s ease;
           white-space: nowrap;
           flex-shrink: 0;
         }
         .support-chip-btn.active {
-          background: #064E3B;
+          background: #167A55;
           color: #FFFFFF;
-          border-color: #064E3B;
+          border-color: #167A55;
           box-shadow: 0 2px 6px rgba(6, 78, 59, 0.20);
         }
         .support-list-item {
           background: #FFFFFF;
           border-radius: 14px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 14px 16px;
           display: flex;
           align-items: center;
@@ -498,7 +498,7 @@ export default function SupportView({
           justify-content: space-between;
           background: #FFFFFF;
           border-radius: 16px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 16px 20px;
           box-shadow: 0 1px 3px rgba(0,0,0,0.02);
           box-sizing: border-box;
@@ -534,7 +534,7 @@ export default function SupportView({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          background: '#ECFDF5',
+          background: '#EAF4EE',
           color: '#059669',
           border: '1px solid #A7F3D0'
         }}>
@@ -580,7 +580,7 @@ export default function SupportView({
           )}
           <div style={{ minWidth: 0, flex: 1 }}>
             <h2 style={{ fontSize: '1.12rem', fontWeight: 900, color: '#0F172A', margin: 0, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              <Headphones size={17} color="#064E3B" style={{ flexShrink: 0 }} />
+              <Headphones size={17} color="#167A55" style={{ flexShrink: 0 }} />
               <span>Help & Support Desk</span>
             </h2>
             <p style={{ fontSize: '0.72rem', color: '#64748B', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -621,7 +621,7 @@ export default function SupportView({
             gap: '6px',
             padding: '5px 12px',
             borderRadius: '20px',
-            background: '#ECFDF5',
+            background: '#EAF4EE',
             color: '#059669',
             border: '1px solid #A7F3D0',
             fontSize: '0.74rem',
@@ -641,10 +641,10 @@ export default function SupportView({
         display: 'flex',
         alignItems: 'center',
         gap: '6px',
-        background: '#FAF8F5',
+        background: '#F6F7F8',
         padding: '5px',
         borderRadius: '14px',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         overflowX: 'auto',
         WebkitOverflowScrolling: 'touch'
       }}>
@@ -658,7 +658,7 @@ export default function SupportView({
             padding: '0 14px',
             borderRadius: '10px',
             border: 'none',
-            background: supportTab === 'guides' ? '#064E3B' : 'transparent',
+            background: supportTab === 'guides' ? '#167A55' : 'transparent',
             color: supportTab === 'guides' ? '#FFFFFF' : '#475569',
             fontSize: '0.80rem',
             fontWeight: supportTab === 'guides' ? 900 : 700,
@@ -686,7 +686,7 @@ export default function SupportView({
             padding: '0 14px',
             borderRadius: '10px',
             border: 'none',
-            background: supportTab === 'tickets' ? '#064E3B' : 'transparent',
+            background: supportTab === 'tickets' ? '#167A55' : 'transparent',
             color: supportTab === 'tickets' ? '#FFFFFF' : '#475569',
             fontSize: '0.80rem',
             fontWeight: supportTab === 'tickets' ? 900 : 700,
@@ -726,7 +726,7 @@ export default function SupportView({
             padding: '0 14px',
             borderRadius: '10px',
             border: 'none',
-            background: supportTab === 'status' ? '#064E3B' : 'transparent',
+            background: supportTab === 'status' ? '#167A55' : 'transparent',
             color: supportTab === 'status' ? '#FFFFFF' : '#475569',
             fontSize: '0.80rem',
             fontWeight: supportTab === 'status' ? 900 : 700,
@@ -755,7 +755,7 @@ export default function SupportView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px 18px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             display: 'flex',
@@ -778,7 +778,7 @@ export default function SupportView({
                   padding: '0 14px 0 40px',
                   fontSize: '0.84rem',
                   color: '#0F172A',
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   outline: 'none',
                   boxSizing: 'border-box',
                   fontWeight: 600
@@ -823,7 +823,7 @@ export default function SupportView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '18px 20px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             display: 'flex',
@@ -854,7 +854,7 @@ export default function SupportView({
                     onClick={() => setActiveGuide(guide)}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
-                      <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FAF8F5', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#F6F7F8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                         {guide.icon}
                       </div>
                       <div style={{ minWidth: 0, flex: 1 }}>
@@ -867,7 +867,7 @@ export default function SupportView({
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#064E3B', fontSize: '0.74rem', fontWeight: 800, flexShrink: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#167A55', fontSize: '0.74rem', fontWeight: 800, flexShrink: 0 }}>
                       <span>View Guide</span>
                       <ChevronRight size={14} />
                     </div>
@@ -881,7 +881,7 @@ export default function SupportView({
           <div id="support-popular-guides" style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '18px 20px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             display: 'flex',
@@ -914,7 +914,7 @@ export default function SupportView({
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
-                      <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#FAF8F5', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#F6F7F8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                         {guide.icon}
                       </div>
                       <div style={{ minWidth: 0, flex: 1 }}>
@@ -936,7 +936,7 @@ export default function SupportView({
 
           {/* Bottom Callout Banner */}
           <div style={{
-            background: '#FAF8F5',
+            background: '#F6F7F8',
             borderRadius: '14px',
             border: '1px dashed #CBD5E1',
             padding: '14px 18px',
@@ -947,7 +947,7 @@ export default function SupportView({
             flexWrap: 'wrap'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <HelpCircle size={18} color="#064E3B" style={{ flexShrink: 0 }} />
+              <HelpCircle size={18} color="#167A55" style={{ flexShrink: 0 }} />
               <div>
                 <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>
                   Didn't find what you're looking for?
@@ -965,9 +965,9 @@ export default function SupportView({
                   height: '32px',
                   padding: '0 12px',
                   borderRadius: '8px',
-                  border: '1px solid #064E3B',
+                  border: '1px solid #167A55',
                   background: '#FFFFFF',
-                  color: '#064E3B',
+                  color: '#167A55',
                   fontSize: '0.74rem',
                   fontWeight: 800,
                   cursor: 'pointer'
@@ -1011,7 +1011,7 @@ export default function SupportView({
             <div id="support-contact-form" style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '18px 20px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -1051,13 +1051,13 @@ export default function SupportView({
                 <div style={{
                   padding: '14px',
                   borderRadius: '12px',
-                  background: '#ECFDF5',
+                  background: '#EAF4EE',
                   border: '1px solid #A7F3D0',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '8px'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#064E3B' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#167A55' }}>
                     <CheckCircle2 size={18} color="#059669" />
                     <strong style={{ fontSize: '0.82rem', fontWeight: 900 }}>
                       Ticket #{confirmedTicket.ticket_ref} Confirmed & Persisted!
@@ -1151,7 +1151,7 @@ export default function SupportView({
                         padding: '0 12px',
                         fontSize: '0.80rem',
                         color: '#0F172A',
-                        background: '#FAF8F5',
+                        background: '#F6F7F8',
                         outline: 'none',
                         boxSizing: 'border-box'
                       }}
@@ -1175,7 +1175,7 @@ export default function SupportView({
                           padding: '0 10px',
                           fontSize: '0.82rem',
                           color: '#0F172A',
-                          background: '#FAF8F5',
+                          background: '#F6F7F8',
                           outline: 'none',
                           boxSizing: 'border-box'
                         }}
@@ -1208,7 +1208,7 @@ export default function SupportView({
                           padding: '0 10px',
                           fontSize: '0.82rem',
                           color: '#0F172A',
-                          background: '#FAF8F5',
+                          background: '#F6F7F8',
                           outline: 'none',
                           boxSizing: 'border-box',
                           fontWeight: supportPriority === 'urgent' ? 800 : 600
@@ -1239,7 +1239,7 @@ export default function SupportView({
                         padding: '8px 12px',
                         fontSize: '0.80rem',
                         color: '#0F172A',
-                        background: '#FAF8F5',
+                        background: '#F6F7F8',
                         outline: 'none',
                         boxSizing: 'border-box',
                         resize: 'vertical'
@@ -1254,7 +1254,7 @@ export default function SupportView({
                       height: '42px',
                       borderRadius: '10px',
                       border: 'none',
-                      background: '#064E3B',
+                      background: '#167A55',
                       color: '#FFFFFF',
                       fontSize: '0.82rem',
                       fontWeight: 900,
@@ -1290,7 +1290,7 @@ export default function SupportView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '18px 20px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -1358,11 +1358,11 @@ export default function SupportView({
                   </div>
                 )}
                 {loadingTickets && tickets.length === 0 ? (
-                  <div style={{ padding: '20px', textAlign: 'center', fontSize: '0.76rem', color: '#64748B', background: '#FAF8F5', borderRadius: '10px' }}>
+                  <div style={{ padding: '20px', textAlign: 'center', fontSize: '0.76rem', color: '#64748B', background: '#F6F7F8', borderRadius: '10px' }}>
                     Loading support tickets...
                   </div>
                 ) : tickets.length === 0 && !ticketsError ? (
-                  <div style={{ padding: '20px', textAlign: 'center', fontSize: '0.76rem', color: '#64748B', background: '#FAF8F5', borderRadius: '10px' }}>
+                  <div style={{ padding: '20px', textAlign: 'center', fontSize: '0.76rem', color: '#64748B', background: '#F6F7F8', borderRadius: '10px' }}>
                     No support tickets created yet. Use the form above to submit an inquiry.
                   </div>
                 ) : (
@@ -1371,7 +1371,7 @@ export default function SupportView({
                       open: { label: 'Open', bg: '#EFF6FF', color: '#2563EB', border: '#BFDBFE' },
                       in_progress: { label: 'In Progress', bg: '#FEF3C7', color: '#D97706', border: '#FDE68A' },
                       waiting_on_tenant: { label: 'Waiting on You', bg: '#F3E8FF', color: '#7E22CE', border: '#DDD6FE' },
-                      resolved: { label: 'Resolved', bg: '#ECFDF5', color: '#059669', border: '#A7F3D0' },
+                      resolved: { label: 'Resolved', bg: '#EAF4EE', color: '#059669', border: '#A7F3D0' },
                       closed: { label: 'Closed', bg: '#F1F5F9', color: '#64748B', border: '#CBD5E1' }
                     };
                     const st = statusMap[ticket.status] || statusMap.open;
@@ -1385,8 +1385,8 @@ export default function SupportView({
                         style={{
                           padding: '12px 14px',
                           borderRadius: '12px',
-                          background: '#FAF8F5',
-                          border: '1px solid #EAE5DF',
+                          background: '#F6F7F8',
+                          border: '1px solid #E6E8EB',
                           display: 'flex',
                           flexDirection: 'column',
                           gap: '6px',
@@ -1394,7 +1394,7 @@ export default function SupportView({
                           transition: 'all 0.15s ease'
                         }}
                         onMouseEnter={(e) => e.currentTarget.style.borderColor = '#CBD5E1'}
-                        onMouseLeave={(e) => e.currentTarget.style.borderColor = '#EAE5DF'}
+                        onMouseLeave={(e) => e.currentTarget.style.borderColor = '#E6E8EB'}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
@@ -1480,7 +1480,7 @@ export default function SupportView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '16px 18px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -1538,7 +1538,7 @@ export default function SupportView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '20px 24px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             display: 'flex',
@@ -1552,7 +1552,7 @@ export default function SupportView({
                 width: '44px',
                 height: '44px',
                 borderRadius: '12px',
-                background: '#ECFDF5',
+                background: '#EAF4EE',
                 color: '#059669',
                 display: 'flex',
                 alignItems: 'center',
@@ -1569,7 +1569,7 @@ export default function SupportView({
                     fontWeight: 900,
                     padding: '2px 8px',
                     borderRadius: '12px',
-                    background: '#ECFDF5',
+                    background: '#EAF4EE',
                     color: '#059669',
                     border: '1px solid #A7F3D0'
                   }}>
@@ -1588,8 +1588,8 @@ export default function SupportView({
               gap: '6px',
               padding: '6px 12px',
               borderRadius: '10px',
-              background: '#FAF8F5',
-              border: '1px solid #EAE5DF',
+              background: '#F6F7F8',
+              border: '1px solid #E6E8EB',
               fontSize: '0.72rem',
               color: '#475569',
               fontWeight: 700
@@ -1603,7 +1603,7 @@ export default function SupportView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '20px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             display: 'flex',
@@ -1632,8 +1632,8 @@ export default function SupportView({
                   style={{
                     padding: '14px 16px',
                     borderRadius: '12px',
-                    background: '#FAF8F5',
-                    border: '1px solid #EAE5DF',
+                    background: '#F6F7F8',
+                    border: '1px solid #E6E8EB',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -1709,7 +1709,7 @@ export default function SupportView({
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#FAF8F5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#F6F7F8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   {activeGuide.icon}
                 </div>
                 <div>
@@ -1730,7 +1730,7 @@ export default function SupportView({
               </button>
             </div>
 
-            <div style={{ padding: '14px', borderRadius: '12px', background: '#FAF8F5', border: '1px solid #EAE5DF', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ padding: '14px', borderRadius: '12px', background: '#F6F7F8', border: '1px solid #E6E8EB', display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <strong style={{ fontSize: '0.78rem', color: '#0F172A', fontWeight: 800 }}>
                 Recommended Steps:
               </strong>
@@ -1759,7 +1759,7 @@ export default function SupportView({
                     setActiveGuide(null);
                     if (actionTab && onNavigate) onNavigate(actionTab, actionDrawer);
                   }}
-                  style={{ flex: 1.4, height: '38px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
+                  style={{ flex: 1.4, height: '38px', borderRadius: '10px', border: 'none', background: '#167A55', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
                 >
                   {activeGuide.actionLabel} →
                 </button>
@@ -1815,11 +1815,11 @@ export default function SupportView({
             {/* Header */}
             <div style={{
               padding: '16px 20px',
-              borderBottom: '1px solid #EAE5DF',
+              borderBottom: '1px solid #E6E8EB',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'flex-start', flexWrap: 'wrap', gap: '10px',
-              background: '#FAF8F5'
+              background: '#F6F7F8'
             }}>
               <div style={{ minWidth: 0, flex: '1 1 200px', paddingRight: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '4px' }}>
@@ -1854,7 +1854,7 @@ export default function SupportView({
                       textTransform: 'uppercase',
                       padding: '2px 6px',
                       borderRadius: '6px',
-                      background: activeTicketData.ticket.status === 'resolved' ? '#ECFDF5' : (activeTicketData.ticket.status === 'closed' ? '#F1F5F9' : '#FEF3C7'),
+                      background: activeTicketData.ticket.status === 'resolved' ? '#EAF4EE' : (activeTicketData.ticket.status === 'closed' ? '#F1F5F9' : '#FEF3C7'),
                       color: activeTicketData.ticket.status === 'resolved' ? '#059669' : (activeTicketData.ticket.status === 'closed' ? '#64748B' : '#D97706')
                     }}>
                       {activeTicketData.ticket.status.replace('_', ' ')}
@@ -1886,7 +1886,7 @@ export default function SupportView({
                       gap: '5px',
                       padding: '5px 10px',
                       borderRadius: '8px',
-                      background: '#ECFDF5',
+                      background: '#EAF4EE',
                       border: '1px solid #A7F3D0',
                       color: '#065F46',
                       fontSize: '0.72rem',
@@ -1961,7 +1961,7 @@ export default function SupportView({
                         maxWidth: '85%',
                         padding: '12px 14px',
                         borderRadius: isTenant ? '14px 14px 2px 14px' : '14px 14px 14px 2px',
-                        background: isTenant ? '#064E3B' : '#F1F5F9',
+                        background: isTenant ? '#167A55' : '#F1F5F9',
                         color: isTenant ? '#FFFFFF' : '#0F172A',
                         boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
                         fontSize: '0.80rem',
@@ -2019,8 +2019,8 @@ export default function SupportView({
             {/* Footer / Reply Composer */}
             <div style={{
               padding: '14px 20px',
-              borderTop: '1px solid #EAE5DF',
-              background: '#FAF8F5'
+              borderTop: '1px solid #E6E8EB',
+              background: '#F6F7F8'
             }}>
               {activeTicketData?.ticket?.status === 'closed' ? (
                 <div style={{
@@ -2064,7 +2064,7 @@ export default function SupportView({
                         padding: '0 16px',
                         borderRadius: '10px',
                         border: 'none',
-                        background: '#064E3B',
+                        background: '#167A55',
                         color: '#FFFFFF',
                         fontSize: '0.78rem',
                         fontWeight: 900,

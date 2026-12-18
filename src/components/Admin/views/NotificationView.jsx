@@ -474,7 +474,7 @@ export default function NotificationView({
         gap: '4px',
         padding: '2px 8px',
         borderRadius: '6px',
-        background: '#ECFDF5',
+        background: '#EAF4EE',
         color: '#059669',
         fontSize: '0.68rem',
         fontWeight: 800,
@@ -498,7 +498,7 @@ export default function NotificationView({
         return <Star size={18} color="#D97706" />;
       case 'system':
       default:
-        return <Database size={18} color="#064E3B" />;
+        return <Database size={18} color="#167A55" />;
     }
   };
 
@@ -535,7 +535,7 @@ export default function NotificationView({
         .notif-metric-card {
           background: #FFFFFF;
           border-radius: 14px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 12px 16px;
           display: flex;
           align-items: center;
@@ -558,23 +558,23 @@ export default function NotificationView({
           font-size: 0.76rem;
           font-weight: 800;
           cursor: pointer;
-          border: 1px solid #EAE5DF;
-          background: #FAF8F5;
+          border: 1px solid #E6E8EB;
+          background: #F6F7F8;
           color: #64748B;
           transition: all 0.15s ease;
           white-space: nowrap;
           flex-shrink: 0;
         }
         .notif-filter-btn.active {
-          background: #064E3B;
+          background: #167A55;
           color: #FFFFFF;
-          border-color: #064E3B;
+          border-color: #167A55;
           box-shadow: 0 2px 6px rgba(6, 78, 59, 0.20);
         }
         .notif-row-card {
           background: #FFFFFF;
           border-radius: 14px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 14px 16px;
           display: flex;
           align-items: flex-start;
@@ -597,7 +597,7 @@ export default function NotificationView({
           justify-content: space-between;
           background: #FFFFFF;
           border-radius: 16px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 16px 20px;
           box-shadow: 0 1px 3px rgba(0,0,0,0.02);
           box-sizing: border-box;
@@ -660,7 +660,7 @@ export default function NotificationView({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          background: '#ECFDF5',
+          background: '#EAF4EE',
           color: '#059669',
           border: '1px solid #A7F3D0'
         }}>
@@ -707,7 +707,7 @@ export default function NotificationView({
           )}
           <div style={{ minWidth: 0, flex: 1 }}>
             <h2 style={{ fontSize: '1.12rem', fontWeight: 900, color: '#0F172A', margin: 0, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              <Bell size={17} color="#064E3B" style={{ flexShrink: 0 }} />
+              <Bell size={17} color="#167A55" style={{ flexShrink: 0 }} />
               <span>Notifications & Alerts</span>
             </h2>
             <p style={{ fontSize: '0.72rem', color: '#64748B', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -749,7 +749,7 @@ export default function NotificationView({
               padding: '0 12px',
               borderRadius: '8px',
               border: 'none',
-              background: '#064E3B',
+              background: '#167A55',
               color: '#FFFFFF',
               fontSize: '0.74rem',
               fontWeight: 800,
@@ -807,7 +807,7 @@ export default function NotificationView({
               {todayCount}
             </div>
           </div>
-          <div className="notif-metric-icon" style={{ background: '#ECFDF5', color: '#059669' }}>
+          <div className="notif-metric-icon" style={{ background: '#EAF4EE', color: '#059669' }}>
             <Clock size={16} />
           </div>
         </div>
@@ -819,7 +819,7 @@ export default function NotificationView({
       <div style={{
         background: '#FFFFFF',
         borderRadius: '14px',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         padding: '12px 16px',
         display: 'flex',
         alignItems: 'center',
@@ -851,7 +851,7 @@ export default function NotificationView({
             type="checkbox"
             checked={unreadOnly}
             onChange={(e) => setUnreadOnly(e.target.checked)}
-            style={{ width: '16px', height: '16px', accentColor: '#064E3B', cursor: 'pointer' }}
+            style={{ width: '16px', height: '16px', accentColor: '#167A55', cursor: 'pointer' }}
           />
           <span>Unread only</span>
         </label>
@@ -869,7 +869,7 @@ export default function NotificationView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '40px 20px',
               textAlign: 'center',
               display: 'flex',
@@ -877,7 +877,7 @@ export default function NotificationView({
               alignItems: 'center',
               gap: '10px'
             }}>
-              <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: '#EAF4EE', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <CheckCircle2 size={24} />
               </div>
               <strong style={{ fontSize: '1.05rem', color: '#0F172A', fontWeight: 900 }}>
@@ -925,7 +925,7 @@ export default function NotificationView({
                           style={{
                             background: isUnread ? '#FDFBF7' : '#FFFFFF',
                             borderRadius: '14px',
-                            border: isUnread ? '1.5px solid #FDE68A' : '1px solid #EAE5DF',
+                            border: isUnread ? '1.5px solid #FDE68A' : '1px solid #E6E8EB',
                             padding: '14px 16px',
                             display: 'flex',
                             alignItems: 'flex-start',
@@ -1013,7 +1013,7 @@ export default function NotificationView({
                                       padding: '4px 10px',
                                       borderRadius: '8px',
                                       border: 'none',
-                                      background: notif.priority === 'urgent' ? '#DC2626' : '#064E3B',
+                                      background: notif.priority === 'urgent' ? '#DC2626' : '#167A55',
                                       color: '#FFFFFF',
                                       fontSize: '0.72rem',
                                       fontWeight: 800,
@@ -1061,7 +1061,7 @@ export default function NotificationView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '18px 20px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             display: 'flex',
@@ -1096,7 +1096,7 @@ export default function NotificationView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '18px 20px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             display: 'flex',
@@ -1104,7 +1104,7 @@ export default function NotificationView({
             gap: '12px'
           }}>
             <strong style={{ fontSize: '0.90rem', fontWeight: 900, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Volume2 size={16} color="#064E3B" />
+              <Volume2 size={16} color="#167A55" />
               <span>Alert Channels</span>
             </strong>
 
@@ -1198,7 +1198,7 @@ export default function NotificationView({
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
-                <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#FAF8F5', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#F6F7F8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   {renderTypeIcon(selectedNotif.type)}
                 </div>
                 <div style={{ minWidth: 0 }}>
@@ -1220,7 +1220,7 @@ export default function NotificationView({
               </button>
             </div>
 
-            <div style={{ padding: '12px 14px', borderRadius: '10px', background: '#FAF8F5', border: '1px solid #EAE5DF', fontSize: '0.80rem', color: '#334155', lineHeight: 1.5 }}>
+            <div style={{ padding: '12px 14px', borderRadius: '10px', background: '#F6F7F8', border: '1px solid #E6E8EB', fontSize: '0.80rem', color: '#334155', lineHeight: 1.5 }}>
               {selectedNotif.description}
             </div>
 
@@ -1246,7 +1246,7 @@ export default function NotificationView({
                     setSelectedNotif(null);
                     await handleActionClick(target);
                   }}
-                  style={{ flex: 1.4, height: '38px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
+                  style={{ flex: 1.4, height: '38px', borderRadius: '10px', border: 'none', background: '#167A55', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
                 >
                   {selectedNotif.actionLabel} →
                 </button>
@@ -1294,7 +1294,7 @@ export default function NotificationView({
             flexDirection: 'column',
             gap: '14px'
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', borderBottom: '1px solid #EAE5DF', paddingBottom: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', borderBottom: '1px solid #E6E8EB', paddingBottom: '10px' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#0F172A' }}>
                   Notification Preferences
@@ -1314,7 +1314,7 @@ export default function NotificationView({
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#FAF8F5', borderRadius: '10px', border: '1px solid #EAE5DF' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F6F7F8', borderRadius: '10px', border: '1px solid #E6E8EB' }}>
                 <div>
                   <strong style={{ fontSize: '0.80rem', color: '#0F172A', display: 'block' }}>Order Alerts</strong>
                   <span style={{ fontSize: '0.68rem', color: '#64748B' }}>Real-time chimes and banners on incoming orders</span>
@@ -1323,11 +1323,11 @@ export default function NotificationView({
                   type="checkbox"
                   checked={prefOrderAlerts}
                   onChange={(e) => setPrefOrderAlerts(e.target.checked)}
-                  style={{ width: '18px', height: '18px', accentColor: '#064E3B', cursor: 'pointer' }}
+                  style={{ width: '18px', height: '18px', accentColor: '#167A55', cursor: 'pointer' }}
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#FAF8F5', borderRadius: '10px', border: '1px solid #EAE5DF' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F6F7F8', borderRadius: '10px', border: '1px solid #E6E8EB' }}>
                 <div>
                   <strong style={{ fontSize: '0.80rem', color: '#0F172A', display: 'block' }}>Payment & Billing Alerts</strong>
                   <span style={{ fontSize: '0.68rem', color: '#64748B' }}>Subscription renewals and invoice notices</span>
@@ -1336,11 +1336,11 @@ export default function NotificationView({
                   type="checkbox"
                   checked={prefPaymentAlerts}
                   onChange={(e) => setPrefPaymentAlerts(e.target.checked)}
-                  style={{ width: '18px', height: '18px', accentColor: '#064E3B', cursor: 'pointer' }}
+                  style={{ width: '18px', height: '18px', accentColor: '#167A55', cursor: 'pointer' }}
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#FAF8F5', borderRadius: '10px', border: '1px solid #EAE5DF' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F6F7F8', borderRadius: '10px', border: '1px solid #E6E8EB' }}>
                 <div>
                   <strong style={{ fontSize: '0.80rem', color: '#0F172A', display: 'block' }}>Security Alerts</strong>
                   <span style={{ fontSize: '0.68rem', color: '#64748B' }}>New device logins and credential modifications</span>
@@ -1349,11 +1349,11 @@ export default function NotificationView({
                   type="checkbox"
                   checked={prefSecurityAlerts}
                   onChange={(e) => setPrefSecurityAlerts(e.target.checked)}
-                  style={{ width: '18px', height: '18px', accentColor: '#064E3B', cursor: 'pointer' }}
+                  style={{ width: '18px', height: '18px', accentColor: '#167A55', cursor: 'pointer' }}
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#FAF8F5', borderRadius: '10px', border: '1px solid #EAE5DF' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', background: '#F6F7F8', borderRadius: '10px', border: '1px solid #E6E8EB' }}>
                 <div>
                   <strong style={{ fontSize: '0.80rem', color: '#0F172A', display: 'block' }}>System & Health Updates</strong>
                   <span style={{ fontSize: '0.68rem', color: '#64748B' }}>Database maintenance and system optimization notes</span>
@@ -1362,7 +1362,7 @@ export default function NotificationView({
                   type="checkbox"
                   checked={prefSystemAlerts}
                   onChange={(e) => setPrefSystemAlerts(e.target.checked)}
-                  style={{ width: '18px', height: '18px', accentColor: '#064E3B', cursor: 'pointer' }}
+                  style={{ width: '18px', height: '18px', accentColor: '#167A55', cursor: 'pointer' }}
                 />
               </div>
             </div>
@@ -1371,7 +1371,7 @@ export default function NotificationView({
               <button
                 type="button"
                 onClick={() => setShowPreferencesModal(false)}
-                style={{ width: '100%', height: '38px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer' }}
+                style={{ width: '100%', height: '38px', borderRadius: '10px', border: 'none', background: '#167A55', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer' }}
               >
                 Done
               </button>

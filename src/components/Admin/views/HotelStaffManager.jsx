@@ -253,7 +253,7 @@ export default function HotelStaffManager({ restaurantSlug = '', token = null })
             <button
               type="submit"
               disabled={creating || !newName.trim() || newPin.length < 4}
-              style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#10B981', color: '#064E3B', fontSize: '0.76rem', fontWeight: 900, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', opacity: (!newName.trim() || newPin.length < 4) ? 0.55 : 1 }}
+              style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#10B981', color: '#167A55', fontSize: '0.76rem', fontWeight: 900, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', opacity: (!newName.trim() || newPin.length < 4) ? 0.55 : 1 }}
             >
               <Plus size={13} /> {creating ? 'Adding...' : 'Add Staff'}
             </button>
@@ -326,7 +326,7 @@ export default function HotelStaffManager({ restaurantSlug = '', token = null })
                           <option value="room_service">Room Service</option>
                           <option value="housekeeping">Housekeeping</option>
                         </select>
-                        <button type="button" onClick={() => handleSaveEdit(s.id)} style={{ padding: '5px 11px', borderRadius: '7px', border: 'none', background: '#10B981', color: '#064E3B', fontSize: '0.73rem', fontWeight: 900, cursor: 'pointer' }}>
+                        <button type="button" onClick={() => handleSaveEdit(s.id)} style={{ padding: '5px 11px', borderRadius: '7px', border: 'none', background: '#10B981', color: '#167A55', fontSize: '0.73rem', fontWeight: 900, cursor: 'pointer' }}>
                           Save
                         </button>
                       </div>

@@ -157,7 +157,7 @@ export default function ReviewView({
         flexWrap: 'wrap',
         gap: '12px',
         background: '#FFFFFF',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         borderRadius: '14px',
         padding: '16px 20px'
       }}>
@@ -196,7 +196,7 @@ export default function ReviewView({
             fontWeight: 700,
             padding: '5px 10px',
             borderRadius: '999px',
-            background: isGoogleConnected ? '#ECFDF5' : '#FEF3C7',
+            background: isGoogleConnected ? '#EAF4EE' : '#FEF3C7',
             color: isGoogleConnected ? '#059669' : '#B45309',
             border: isGoogleConnected ? '1px solid #A7F3D0' : '1px solid #FDE68A'
           }}>
@@ -225,7 +225,7 @@ export default function ReviewView({
 
       {toastMsg && (
         <div style={{
-          background: '#ECFDF5',
+          background: '#EAF4EE',
           border: '1px solid #A7F3D0',
           color: '#065F46',
           padding: '10px 14px',
@@ -241,7 +241,7 @@ export default function ReviewView({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
         <div style={{
           background: '#FFFFFF',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           borderRadius: '12px',
           padding: '16px 18px'
         }}>
@@ -255,7 +255,7 @@ export default function ReviewView({
 
         <div style={{
           background: '#FFFFFF',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           borderRadius: '12px',
           padding: '16px 18px'
         }}>
@@ -269,7 +269,7 @@ export default function ReviewView({
 
         <div style={{
           background: '#FFFFFF',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           borderRadius: '12px',
           padding: '16px 18px',
           display: 'flex',
@@ -316,7 +316,7 @@ export default function ReviewView({
       {/* PRIVATE FEEDBACK INBOX */}
       <div style={{
         background: '#FFFFFF',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         borderRadius: '14px',
         padding: '18px 20px',
         display: 'flex',
@@ -442,7 +442,7 @@ export default function ReviewView({
                       type="button"
                       onClick={() => handleToggleStatus(fb)}
                       style={{
-                        background: isResolved ? '#ECFDF5' : '#FFFFFF',
+                        background: isResolved ? '#EAF4EE' : '#FFFFFF',
                         border: isResolved ? '1px solid #A7F3D0' : '1px solid #CBD5E1',
                         color: isResolved ? '#059669' : '#334155',
                         borderRadius: '999px',

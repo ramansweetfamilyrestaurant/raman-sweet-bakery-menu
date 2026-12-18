@@ -59,7 +59,7 @@ try {
 const restaurantMarkerIcon = L.divIcon({
   className: 'custom-resto-marker',
   html: `<div style="
-    background: linear-gradient(135deg, #064E3B 0%, #059669 100%);
+    background: linear-gradient(135deg, #167A55 0%, #059669 100%);
     width: 36px; height: 36px;
     border-radius: 50% 50% 50% 0;
     transform: rotate(-45deg);
@@ -177,7 +177,7 @@ function EmbeddedLocationMap({ lat, lng, radius, restaurantName, onLocationChang
   }, []);
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '280px', borderRadius: '14px', overflow: 'hidden', border: '1px solid #EAE5DF' }}>
+    <div style={{ position: 'relative', width: '100%', height: '280px', borderRadius: '14px', overflow: 'hidden', border: '1px solid #E6E8EB' }}>
       <div ref={mapContainerRef} style={{ width: '100%', height: '100%', zIndex: 1 }} />
       <div style={{
         position: 'absolute',
@@ -186,12 +186,12 @@ function EmbeddedLocationMap({ lat, lng, radius, restaurantName, onLocationChang
         zIndex: 1000,
         background: 'rgba(255, 255, 255, 0.95)',
         backdropFilter: 'blur(4px)',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         padding: '4px 10px',
         borderRadius: '20px',
         fontSize: '0.70rem',
         fontWeight: 800,
-        color: '#064E3B',
+        color: '#167A55',
         boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
         display: 'flex',
         alignItems: 'center',
@@ -219,7 +219,7 @@ const ToggleSwitch = ({ checked, onChange, disabled = false }) => (
       width: '44px',
       height: '24px',
       borderRadius: '12px',
-      background: checked ? '#064E3B' : '#E2E8F0',
+      background: checked ? '#167A55' : '#E2E8F0',
       position: 'relative',
       border: 'none',
       cursor: disabled ? 'not-allowed' : 'pointer',
@@ -449,7 +449,7 @@ export default function SetupView({
               padding: '9px 14px',
               borderRadius: '10px',
               border: '1px solid #E2E8F0',
-              background: '#FAF8F5',
+              background: '#F6F7F8',
               color: '#0F172A',
               fontSize: '0.78rem',
               fontWeight: 700,
@@ -2407,8 +2407,8 @@ export default function SetupView({
                   justifyContent: 'space-between',
                   padding: '12px 14px',
                   borderRadius: '12px',
-                  border: isSelected ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                  background: isSelected ? '#ECFDF5' : '#FFFFFF',
+                  border: isSelected ? '1.5px solid #167A55' : '1px solid #E2E8F0',
+                  background: isSelected ? '#EAF4EE' : '#FFFFFF',
                   cursor: 'pointer',
                   transition: 'all 0.15s ease'
                 }}
@@ -2424,7 +2424,7 @@ export default function SetupView({
                     </span>
                   </div>
                 </div>
-                {isSelected && <Check size={16} color="#064E3B" />}
+                {isSelected && <Check size={16} color="#167A55" />}
               </div>
             );
           })}
@@ -2457,7 +2457,7 @@ export default function SetupView({
                   padding: '10px 12px',
                   borderRadius: '10px',
                   border: '1px solid #E2E8F0',
-                  background: (settingsForm.openingHours || '').includes(p.split(' (')[0]) ? '#ECFDF5' : '#F8FAFC',
+                  background: (settingsForm.openingHours || '').includes(p.split(' (')[0]) ? '#EAF4EE' : '#F8FAFC',
                   fontSize: '0.80rem',
                   fontWeight: 700,
                   color: '#0F172A',
@@ -2497,7 +2497,7 @@ export default function SetupView({
               marginTop: '8px',
               height: '42px',
               borderRadius: '10px',
-              background: '#064E3B',
+              background: '#167A55',
               color: '#FFFFFF',
               fontWeight: 800,
               fontSize: '0.84rem',
@@ -2576,7 +2576,7 @@ export default function SetupView({
             style={{
               height: '44px',
               borderRadius: '10px',
-              background: '#064E3B',
+              background: '#167A55',
               color: '#FFFFFF',
               fontWeight: 800,
               fontSize: '0.84rem',
@@ -2638,7 +2638,7 @@ export default function SetupView({
                 gap: '6px'
               }}
             >
-              <Navigation size={14} color="#064E3B" />
+              <Navigation size={14} color="#167A55" />
               <span>{gpsLoading ? 'Detecting...' : 'Use Current GPS'}</span>
             </button>
             <button
@@ -2688,7 +2688,7 @@ export default function SetupView({
             style={{
               height: '44px',
               borderRadius: '10px',
-              background: '#064E3B',
+              background: '#167A55',
               color: '#FFFFFF',
               fontWeight: 800,
               fontSize: '0.84rem',
@@ -2842,7 +2842,7 @@ export default function SetupView({
           style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '20px',
             maxWidth: '400px',
             width: '100%',
@@ -3017,7 +3017,7 @@ export default function SetupView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '16px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           boxSizing: 'border-box'
@@ -3058,7 +3058,7 @@ export default function SetupView({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '5px',
-              background: '#ECFDF5',
+              background: '#EAF4EE',
               color: '#059669',
               border: '1px solid #A7F3D0',
               padding: '4px 10px',
@@ -3074,16 +3074,16 @@ export default function SetupView({
 
           {/* Compact Completion Indicator */}
           <div style={{
-            background: '#FAF8F5',
+            background: '#F6F7F8',
             borderRadius: '12px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '10px 14px'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
               <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0F172A' }}>
                 Profile Strength
               </span>
-              <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#064E3B' }}>
+              <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#167A55' }}>
                 {completedCount} of {totalCount} details completed
               </span>
             </div>
@@ -3091,7 +3091,7 @@ export default function SetupView({
               <div style={{
                 width: `${completionPercent}%`,
                 height: '100%',
-                background: 'linear-gradient(90deg, #059669 0%, #064E3B 100%)',
+                background: 'linear-gradient(90deg, #059669 0%, #167A55 100%)',
                 borderRadius: '4px',
                 transition: 'width 0.3s ease'
               }} />
@@ -3121,7 +3121,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             display: 'flex',
             flexDirection: 'column',
@@ -3154,7 +3154,7 @@ export default function SetupView({
                     width: '72px',
                     height: '72px',
                     borderRadius: '14px',
-                    background: 'linear-gradient(135deg, #064E3B 0%, #022c22 100%)',
+                    background: 'linear-gradient(135deg, #167A55 0%, #022c22 100%)',
                     color: '#F59E0B',
                     display: 'flex',
                     alignItems: 'center',
@@ -3307,8 +3307,8 @@ export default function SetupView({
                   width: '38px',
                   height: '38px',
                   borderRadius: '10px',
-                  background: '#ECFDF5',
-                  color: '#064E3B',
+                  background: '#EAF4EE',
+                  color: '#167A55',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -3371,7 +3371,7 @@ export default function SetupView({
                       }
                     }}
                     style={{
-                      background: '#064E3B',
+                      background: '#167A55',
                       color: '#FFFFFF',
                       fontSize: '0.74rem',
                       fontWeight: 800,
@@ -3502,7 +3502,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             display: 'flex',
             flexDirection: 'column',
@@ -3679,7 +3679,7 @@ export default function SetupView({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   padding: '12px 14px',
-                  background: settingsForm.google_maps_url ? '#ECFDF5' : '#F8FAFC',
+                  background: settingsForm.google_maps_url ? '#EAF4EE' : '#F8FAFC',
                   borderRadius: '12px',
                   border: settingsForm.google_maps_url ? '1px solid #A7F3D0' : '1px solid #E2E8F0',
                   cursor: 'pointer',
@@ -3729,7 +3729,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             display: 'flex',
             flexDirection: 'column',
@@ -3777,7 +3777,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             boxSizing: 'border-box'
@@ -3789,7 +3789,7 @@ export default function SetupView({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '12px 14px',
-                background: settingsForm.google_review_url ? '#ECFDF5' : '#F8FAFC',
+                background: settingsForm.google_review_url ? '#EAF4EE' : '#F8FAFC',
                 borderRadius: '12px',
                 border: settingsForm.google_review_url ? '1px solid #A7F3D0' : '1px solid #E2E8F0',
                 cursor: 'pointer',
@@ -3837,7 +3837,7 @@ export default function SetupView({
             {(() => {
               const customDomainField = renderCustomDomainField();
               return customDomainField ? (
-                <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #EAE5DF' }}>
+                <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #E6E8EB' }}>
                   {customDomainField}
                 </div>
               ) : null;
@@ -3897,7 +3897,7 @@ export default function SetupView({
             position: 'sticky',
             bottom: '12px',
             background: '#FFFFFF',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             borderRadius: '16px',
             padding: '12px 16px',
             boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
@@ -3922,8 +3922,8 @@ export default function SetupView({
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '6px',
-                  background: '#ECFDF5',
-                  color: '#064E3B',
+                  background: '#EAF4EE',
+                  color: '#167A55',
                   border: '1px solid #A7F3D0',
                   padding: '8px 12px',
                   borderRadius: '10px',
@@ -3966,7 +3966,7 @@ export default function SetupView({
                         height: '40px',
                         padding: '0 20px',
                         borderRadius: '10px',
-                        background: '#064E3B',
+                        background: '#167A55',
                         color: '#FFFFFF',
                         fontSize: '0.82rem',
                         fontWeight: 800,
@@ -4021,8 +4021,8 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 padding: '12px 14px',
                 borderRadius: '10px',
-                border: (settingsForm.business_type || 'restaurant') === type ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                background: (settingsForm.business_type || 'restaurant') === type ? '#ECFDF5' : '#FFFFFF',
+                border: (settingsForm.business_type || 'restaurant') === type ? '1.5px solid #167A55' : '1px solid #E2E8F0',
+                background: (settingsForm.business_type || 'restaurant') === type ? '#EAF4EE' : '#FFFFFF',
                 cursor: 'pointer'
               }}
             >
@@ -4033,7 +4033,7 @@ export default function SetupView({
                   <span style={{ fontSize: '0.70rem', color: '#64748B' }}>{BUSINESS_TYPE_METADATA[type]?.desc}</span>
                 </div>
               </div>
-              {(settingsForm.business_type || 'restaurant') === type && <Check size={16} color="#064E3B" />}
+              {(settingsForm.business_type || 'restaurant') === type && <Check size={16} color="#167A55" />}
             </div>
           ))}
         </div>
@@ -4055,8 +4055,8 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 padding: '12px 14px',
                 borderRadius: '10px',
-                border: prefFoodType === type ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                background: prefFoodType === type ? '#ECFDF5' : '#FFFFFF',
+                border: prefFoodType === type ? '1.5px solid #167A55' : '1px solid #E2E8F0',
+                background: prefFoodType === type ? '#EAF4EE' : '#FFFFFF',
                 cursor: 'pointer'
               }}
             >
@@ -4067,7 +4067,7 @@ export default function SetupView({
                   <span style={{ fontSize: '0.70rem', color: '#64748B' }}>{FOOD_TYPE_METADATA[type]?.desc}</span>
                 </div>
               </div>
-              {prefFoodType === type && <Check size={16} color="#064E3B" />}
+              {prefFoodType === type && <Check size={16} color="#167A55" />}
             </div>
           ))}
         </div>
@@ -4089,8 +4089,8 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 padding: '12px 14px',
                 borderRadius: '10px',
-                border: prefServiceModel === model ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                background: prefServiceModel === model ? '#ECFDF5' : '#FFFFFF',
+                border: prefServiceModel === model ? '1.5px solid #167A55' : '1px solid #E2E8F0',
+                background: prefServiceModel === model ? '#EAF4EE' : '#FFFFFF',
                 cursor: 'pointer'
               }}
             >
@@ -4101,7 +4101,7 @@ export default function SetupView({
                   <span style={{ fontSize: '0.70rem', color: '#64748B' }}>{SERVICE_MODEL_METADATA[model]?.desc}</span>
                 </div>
               </div>
-              {prefServiceModel === model && <Check size={16} color="#064E3B" />}
+              {prefServiceModel === model && <Check size={16} color="#167A55" />}
             </div>
           ))}
         </div>
@@ -4131,8 +4131,8 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 padding: '12px 14px',
                 borderRadius: '10px',
-                border: prefCurrency === c.code ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                background: prefCurrency === c.code ? '#ECFDF5' : '#FFFFFF',
+                border: prefCurrency === c.code ? '1.5px solid #167A55' : '1px solid #E2E8F0',
+                background: prefCurrency === c.code ? '#EAF4EE' : '#FFFFFF',
                 cursor: 'pointer'
               }}
             >
@@ -4140,7 +4140,7 @@ export default function SetupView({
                 <strong style={{ fontSize: '0.86rem', color: '#0F172A', display: 'block' }}>{c.label}</strong>
                 <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Code: {c.code}</span>
               </div>
-              {prefCurrency === c.code && <Check size={16} color="#064E3B" />}
+              {prefCurrency === c.code && <Check size={16} color="#167A55" />}
             </div>
           ))}
         </div>
@@ -4163,13 +4163,13 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 padding: '12px 14px',
                 borderRadius: '10px',
-                border: prefGst === t ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                background: prefGst === t ? '#ECFDF5' : '#FFFFFF',
+                border: prefGst === t ? '1.5px solid #167A55' : '1px solid #E2E8F0',
+                background: prefGst === t ? '#EAF4EE' : '#FFFFFF',
                 cursor: 'pointer'
               }}
             >
               <strong style={{ fontSize: '0.86rem', color: '#0F172A' }}>{t}</strong>
-              {prefGst === t && <Check size={16} color="#064E3B" />}
+              {prefGst === t && <Check size={16} color="#167A55" />}
             </div>
           ))}
         </div>
@@ -4196,8 +4196,8 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 padding: '12px 14px',
                 borderRadius: '10px',
-                border: prefPriceDisplay === s.id ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                background: prefPriceDisplay === s.id ? '#ECFDF5' : '#FFFFFF',
+                border: prefPriceDisplay === s.id ? '1.5px solid #167A55' : '1px solid #E2E8F0',
+                background: prefPriceDisplay === s.id ? '#EAF4EE' : '#FFFFFF',
                 cursor: 'pointer'
               }}
             >
@@ -4205,7 +4205,7 @@ export default function SetupView({
                 <strong style={{ fontSize: '0.86rem', color: '#0F172A', display: 'block' }}>{s.label}</strong>
                 <span style={{ fontSize: '0.70rem', color: '#64748B' }}>{s.desc}</span>
               </div>
-              {prefPriceDisplay === s.id && <Check size={16} color="#064E3B" />}
+              {prefPriceDisplay === s.id && <Check size={16} color="#167A55" />}
             </div>
           ))}
         </div>
@@ -4228,13 +4228,13 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 padding: '12px 14px',
                 borderRadius: '10px',
-                border: prefLanguage === l ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                background: prefLanguage === l ? '#ECFDF5' : '#FFFFFF',
+                border: prefLanguage === l ? '1.5px solid #167A55' : '1px solid #E2E8F0',
+                background: prefLanguage === l ? '#EAF4EE' : '#FFFFFF',
                 cursor: 'pointer'
               }}
             >
               <strong style={{ fontSize: '0.86rem', color: '#0F172A' }}>{l}</strong>
-              {prefLanguage === l && <Check size={16} color="#064E3B" />}
+              {prefLanguage === l && <Check size={16} color="#167A55" />}
             </div>
           ))}
         </div>
@@ -4260,13 +4260,13 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 padding: '12px 14px',
                 borderRadius: '10px',
-                border: prefDefaultCategory === cat ? '1.5px solid #064E3B' : '1px solid #E2E8F0',
-                background: prefDefaultCategory === cat ? '#ECFDF5' : '#FFFFFF',
+                border: prefDefaultCategory === cat ? '1.5px solid #167A55' : '1px solid #E2E8F0',
+                background: prefDefaultCategory === cat ? '#EAF4EE' : '#FFFFFF',
                 cursor: 'pointer'
               }}
             >
               <strong style={{ fontSize: '0.86rem', color: '#0F172A' }}>{cat}</strong>
-              {prefDefaultCategory === cat && <Check size={16} color="#064E3B" />}
+              {prefDefaultCategory === cat && <Check size={16} color="#167A55" />}
             </div>
           ))}
         </div>
@@ -4299,7 +4299,7 @@ export default function SetupView({
           style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '20px',
             maxWidth: '400px',
             width: '100%',
@@ -4426,7 +4426,7 @@ export default function SetupView({
           gap: '10px',
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '16px 20px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           boxSizing: 'border-box',
@@ -4467,7 +4467,7 @@ export default function SetupView({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            background: hasPrefChanges ? '#FEF3C7' : '#ECFDF5',
+            background: hasPrefChanges ? '#FEF3C7' : '#EAF4EE',
             color: hasPrefChanges ? '#B45309' : '#059669',
             border: `1px solid ${hasPrefChanges ? '#FDE68A' : '#A7F3D0'}`,
             padding: '5px 12px',
@@ -4489,7 +4489,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             overflow: 'hidden',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
           }}>
@@ -4538,7 +4538,7 @@ export default function SetupView({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: '0.94rem', flexShrink: 0 }}>
+                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E2E8F0', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: '0.94rem', flexShrink: 0 }}>
                   ₹
                 </div>
                 <div>
@@ -4562,7 +4562,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             display: 'flex',
             flexDirection: 'column',
@@ -4618,7 +4618,7 @@ export default function SetupView({
                       Outlet GST Number (GSTIN)
                     </label>
                     {isGstValid ? (
-                      <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '2px 8px', borderRadius: '6px' }}>
+                      <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', background: '#EAF4EE', border: '1px solid #A7F3D0', padding: '2px 8px', borderRadius: '6px' }}>
                         🛡️ GSTIN Verified
                       </span>
                     ) : (
@@ -4672,14 +4672,14 @@ export default function SetupView({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <FileText size={17} color="#064E3B" />
+                    <FileText size={17} color="#167A55" />
                     <div>
                       <strong style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0F172A', display: 'block' }}>Default GST Rate</strong>
                       <span style={{ fontSize: '0.70rem', color: '#64748B' }}>Applied on customer checkout & POS bills</span>
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#064E3B' }}>{prefGst}</span>
+                    <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#167A55' }}>{prefGst}</span>
                     <ChevronRight size={15} color="#94A3B8" />
                   </div>
                 </div>
@@ -4707,7 +4707,7 @@ export default function SetupView({
                     max={500}
                     value={prefPackagingChargeAmount}
                     onChange={(e) => setPrefPackagingChargeAmount(e.target.value === '' ? '' : Math.min(500, Math.max(0, Number(e.target.value) || 0)))}
-                    style={{ width: '100px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 800, textAlign: 'center', color: '#064E3B', background: '#FFFFFF' }}
+                    style={{ width: '100px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 800, textAlign: 'center', color: '#167A55', background: '#FFFFFF' }}
                   />
                 </div>
               )}
@@ -4743,7 +4743,7 @@ export default function SetupView({
                     step={0.5}
                     value={prefServiceChargeRate}
                     onChange={(e) => setPrefServiceChargeRate(e.target.value === '' ? '' : Math.min(20, Math.max(0, Number(e.target.value) || 0)))}
-                    style={{ width: '100px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 800, textAlign: 'center', color: '#064E3B', background: '#FFFFFF' }}
+                    style={{ width: '100px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 800, textAlign: 'center', color: '#167A55', background: '#FFFFFF' }}
                   />
                 </div>
               )}
@@ -4759,7 +4759,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             display: 'flex',
             flexDirection: 'column',
@@ -4779,7 +4779,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             overflow: 'hidden',
             boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             display: 'grid',
@@ -4913,7 +4913,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '16px',
               display: 'flex',
               flexDirection: 'column',
@@ -4947,7 +4947,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '14px 16px',
             display: 'flex',
             flexDirection: 'column',
@@ -5013,7 +5013,7 @@ export default function SetupView({
             position: 'sticky',
             bottom: '12px',
             background: '#FFFFFF',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             borderRadius: '16px',
             padding: '12px 16px',
             boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
@@ -5065,7 +5065,7 @@ export default function SetupView({
                     padding: '9px 20px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: '#064E3B',
+                    background: '#167A55',
                     color: '#FFFFFF',
                     fontSize: '0.84rem',
                     fontWeight: 800,
@@ -5186,7 +5186,7 @@ export default function SetupView({
               style={{
                 background: '#FFFFFF',
                 borderRadius: '16px',
-                border: '1px solid #EAE5DF',
+                border: '1px solid #E6E8EB',
                 padding: '22px',
                 maxWidth: '520px',
                 width: '100%',
@@ -5216,7 +5216,7 @@ export default function SetupView({
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {/* Guide Steps */}
-                <div style={{ padding: '14px', background: '#FAF8F5', borderRadius: '12px', border: '1px solid #EAE5DF', fontSize: '0.78rem', color: '#334155', lineHeight: 1.5 }}>
+                <div style={{ padding: '14px', background: '#F6F7F8', borderRadius: '12px', border: '1px solid #E6E8EB', fontSize: '0.78rem', color: '#334155', lineHeight: 1.5 }}>
                   <strong style={{ color: '#0F172A', display: 'block', marginBottom: '6px', fontSize: '0.82rem' }}>📋 Quick Thermal Printer Setup Guide</strong>
                   <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <li><strong>Windows / Desktop Chrome:</strong> Set your 80mm/58mm thermal printer as Default in Windows Printers. Enable "Kiosk Printing" in shortcut flags for instant 1-click zero-dialog printing.</li>
@@ -5250,7 +5250,7 @@ export default function SetupView({
                         boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
                       }}
                     >
-                      <Receipt size={20} color="#064E3B" />
+                      <Receipt size={20} color="#167A55" />
                       <span>Print Test Bill</span>
                     </button>
                     <button
@@ -5324,7 +5324,7 @@ export default function SetupView({
                   </button>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', background: '#ECFDF5', borderRadius: '10px', border: '1px solid #A7F3D0', fontSize: '0.74rem', color: '#065F46' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', background: '#EAF4EE', borderRadius: '10px', border: '1px solid #A7F3D0', fontSize: '0.74rem', color: '#065F46' }}>
                   <ShieldCheck size={16} color="#059669" style={{ flexShrink: 0 }} />
                   <span>Compatible with EPSON, TVS, Star Micronics, Sunmi, Xprinter & all standard 58mm/80mm ESC/POS hardware.</span>
                 </div>
@@ -5342,7 +5342,7 @@ export default function SetupView({
           gap: '10px',
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '16px 20px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           boxSizing: 'border-box',
@@ -5383,7 +5383,7 @@ export default function SetupView({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            background: hasDeviceChanges ? '#FEF3C7' : '#ECFDF5',
+            background: hasDeviceChanges ? '#FEF3C7' : '#EAF4EE',
             color: hasDeviceChanges ? '#B45309' : '#059669',
             border: `1px solid ${hasDeviceChanges ? '#FDE68A' : '#A7F3D0'}`,
             padding: '5px 12px',
@@ -5401,7 +5401,7 @@ export default function SetupView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '18px 20px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           display: 'flex',
@@ -5476,7 +5476,7 @@ export default function SetupView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '18px 20px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           display: 'flex',
@@ -5589,7 +5589,7 @@ export default function SetupView({
                   <span style={{ fontSize: '0.80rem', fontWeight: 800, color: '#FFFFFF' }}>
                     {isCinema ? 'Screen 2 · F08' : (isHotel ? 'Room 108' : 'Table 7')} • #102 (Sample)
                   </span>
-                  <span style={{ fontSize: '0.66rem', color: '#6EE7B7', background: '#064E3B', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>Ready • 1m</span>
+                  <span style={{ fontSize: '0.66rem', color: '#6EE7B7', background: '#167A55', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>Ready • 1m</span>
                 </div>
                 <div style={{ fontSize: '0.72rem', color: '#CBD5E1', lineHeight: 1.4 }}>
                   <div>• Dal Makhani ×1</div>
@@ -5604,7 +5604,7 @@ export default function SetupView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           overflow: 'hidden',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
         }}>
@@ -5651,7 +5651,7 @@ export default function SetupView({
                 <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '6px' }}>
                   PRINTER MODE
                 </label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '8px', background: '#FAF8F5', padding: '4px', borderRadius: '12px', border: '1px solid #EAE5DF' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '8px', background: '#F6F7F8', padding: '4px', borderRadius: '12px', border: '1px solid #E6E8EB' }}>
                   <button
                     type="button"
                     onClick={() => setDevicePrinterMode('single')}
@@ -5659,7 +5659,7 @@ export default function SetupView({
                       height: '42px',
                       borderRadius: '10px',
                       border: 'none',
-                      background: devicePrinterMode === 'single' ? '#064E3B' : 'transparent',
+                      background: devicePrinterMode === 'single' ? '#167A55' : 'transparent',
                       color: devicePrinterMode === 'single' ? '#FFFFFF' : '#475569',
                       fontWeight: devicePrinterMode === 'single' ? 800 : 600,
                       fontSize: '0.84rem',
@@ -5686,7 +5686,7 @@ export default function SetupView({
                       height: '42px',
                       borderRadius: '10px',
                       border: 'none',
-                      background: devicePrinterMode === 'dual' ? '#064E3B' : 'transparent',
+                      background: devicePrinterMode === 'dual' ? '#167A55' : 'transparent',
                       color: devicePrinterMode === 'dual' ? '#FFFFFF' : '#475569',
                       fontWeight: devicePrinterMode === 'dual' ? 800 : 600,
                       fontSize: '0.84rem',
@@ -5710,7 +5710,7 @@ export default function SetupView({
 
               {devicePrinterMode === 'dual' && (
                 <div style={{
-                  background: '#ECFDF5',
+                  background: '#EAF4EE',
                   borderRadius: '12px',
                   border: '1px solid #A7F3D0',
                   padding: '12px 14px',
@@ -5778,9 +5778,9 @@ export default function SetupView({
               {/* 2. PAPER WIDTH (Single Printer Mode — Printer & connection auto-detected) */}
               {devicePrinterMode !== 'dual' && (
               <div style={{
-                background: '#FAF8F5',
+                background: '#F6F7F8',
                 borderRadius: '14px',
-                border: '1px solid #EAE5DF',
+                border: '1px solid #E6E8EB',
                 padding: '14px 16px',
                 display: 'flex',
                 alignItems: 'center',
@@ -5824,7 +5824,7 @@ export default function SetupView({
               <div style={{
                 background: '#FFFFFF',
                 borderRadius: '14px',
-                border: '1px solid #EAE5DF',
+                border: '1px solid #E6E8EB',
                 overflow: 'hidden'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '13px 16px', borderBottom: '1px solid #F1F5F9', minHeight: '52px' }}>
@@ -5861,7 +5861,7 @@ export default function SetupView({
                   height: '42px',
                   borderRadius: '10px',
                   border: '1px solid #CBD5E1',
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   color: '#0F172A',
                   fontSize: '0.82rem',
                   fontWeight: 800,
@@ -5883,7 +5883,7 @@ export default function SetupView({
         <div id="ops-payments-section" style={{
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '18px 20px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           display: 'flex',
@@ -5892,7 +5892,7 @@ export default function SetupView({
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #BBF7D0', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#EAF4EE', color: '#167A55', border: '1px solid #BBF7D0', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 <CreditCard size={19} />
               </div>
               <div>
@@ -5909,8 +5909,8 @@ export default function SetupView({
               fontWeight: 800,
               padding: '3px 9px',
               borderRadius: '8px',
-              background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#ECFDF5' : '#FEF3C7') : '#F1F5F9'),
-              color: ppConfigured ? '#15803D' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#064E3B' : '#B45309') : '#475569'),
+              background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#EAF4EE' : '#FEF3C7') : '#F1F5F9'),
+              color: ppConfigured ? '#15803D' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#167A55' : '#B45309') : '#475569'),
               border: `1px solid ${ppConfigured ? '#BBF7D0' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#BBF7D0' : '#FDE68A') : '#CBD5E1')}`
             }}>
               {ppConfigured ? 'PhonePe Connected' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? 'UPI QR Active' : 'UPI ID Missing') : 'Pay at Counter')}
@@ -5963,7 +5963,7 @@ export default function SetupView({
             </div>
 
             {/* Per-Business PhonePe Payment Gateway (Standard Checkout v2) */}
-            <div style={{ padding: '16px', background: '#FAF8F5', borderTop: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ padding: '16px', background: '#F6F7F8', borderTop: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                 <div>
                   <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#0F172A' }}>
@@ -6119,7 +6119,7 @@ export default function SetupView({
                     padding: '0 18px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: '#064E3B',
+                    background: '#167A55',
                     color: '#FFFFFF',
                     fontSize: '0.80rem',
                     fontWeight: 800,
@@ -6171,7 +6171,7 @@ export default function SetupView({
                   </button>
                 )}
                 {ppStatusMsg && (
-                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: ppStatusMsg.startsWith('❌') ? '#DC2626' : '#064E3B' }}>
+                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: ppStatusMsg.startsWith('❌') ? '#DC2626' : '#167A55' }}>
                     {ppStatusMsg}
                   </span>
                 )}
@@ -6194,7 +6194,7 @@ export default function SetupView({
                   </span>
                 </div>
                 {isCinema ? (
-                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#064E3B', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '5px 12px', borderRadius: '8px' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#167A55', background: '#EAF4EE', border: '1px solid #A7F3D0', padding: '5px 12px', borderRadius: '8px' }}>
                     🔒 Payment Gateway Only
                   </span>
                 ) : (
@@ -6249,7 +6249,7 @@ export default function SetupView({
             position: 'sticky',
             bottom: '12px',
             background: '#FFFFFF',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             borderRadius: '16px',
             padding: '12px 16px',
             boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
@@ -6301,7 +6301,7 @@ export default function SetupView({
                     padding: '9px 20px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: '#064E3B',
+                    background: '#167A55',
                     color: '#FFFFFF',
                     fontSize: '0.84rem',
                     fontWeight: 800,
@@ -6487,7 +6487,7 @@ export default function SetupView({
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: '8px',
-            background: billingActionMsg.type === 'error' ? '#FEF2F2' : '#ECFDF5',
+            background: billingActionMsg.type === 'error' ? '#FEF2F2' : '#EAF4EE',
             color: billingActionMsg.type === 'error' ? '#DC2626' : '#059669',
             border: `1px solid ${billingActionMsg.type === 'error' ? '#FECACA' : '#A7F3D0'}`
           }}>
@@ -6510,7 +6510,7 @@ export default function SetupView({
           justifyContent: 'space-between',
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '16px 20px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           boxSizing: 'border-box',
@@ -6555,7 +6555,7 @@ export default function SetupView({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            background: '#ECFDF5',
+            background: '#EAF4EE',
             color: '#059669',
             border: '1px solid #A7F3D0',
             padding: '5px 12px',
@@ -6574,10 +6574,10 @@ export default function SetupView({
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
           gap: '6px',
-          background: '#FAF8F5',
+          background: '#F6F7F8',
           padding: '4px',
           borderRadius: '14px',
-          border: '1px solid #EAE5DF'
+          border: '1px solid #E6E8EB'
         }}>
           <button
             type="button"
@@ -6586,7 +6586,7 @@ export default function SetupView({
               padding: '9px 12px',
               borderRadius: '10px',
               border: 'none',
-              background: subTab === 'overview' ? '#064E3B' : 'transparent',
+              background: subTab === 'overview' ? '#167A55' : 'transparent',
               color: subTab === 'overview' ? '#FFFFFF' : '#475569',
               fontWeight: subTab === 'overview' ? 800 : 600,
               fontSize: '0.82rem',
@@ -6610,7 +6610,7 @@ export default function SetupView({
               padding: '9px 12px',
               borderRadius: '10px',
               border: 'none',
-              background: subTab === 'plans' ? '#064E3B' : 'transparent',
+              background: subTab === 'plans' ? '#167A55' : 'transparent',
               color: subTab === 'plans' ? '#FFFFFF' : '#475569',
               fontWeight: subTab === 'plans' ? 800 : 600,
               fontSize: '0.82rem',
@@ -6634,7 +6634,7 @@ export default function SetupView({
               padding: '9px 12px',
               borderRadius: '10px',
               border: 'none',
-              background: subTab === 'history' ? '#064E3B' : 'transparent',
+              background: subTab === 'history' ? '#167A55' : 'transparent',
               color: subTab === 'history' ? '#FFFFFF' : '#475569',
               fontWeight: subTab === 'history' ? 800 : 600,
               fontSize: '0.82rem',
@@ -6660,7 +6660,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -6680,7 +6680,7 @@ export default function SetupView({
                 </div>
 
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#064E3B' }}>
+                  <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#167A55' }}>
                     {isComplimentary ? 'FREE' : `₹${activePlanPrice}`}
                   </div>
                   {!isComplimentary && (
@@ -6695,7 +6695,7 @@ export default function SetupView({
                 gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
                 gap: '12px'
               }}>
-                <div style={{ background: '#FAF8F5', padding: '12px 14px', borderRadius: '12px', border: '1px solid #EAE5DF' }}>
+                <div style={{ background: '#F6F7F8', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.70rem', color: '#64748B', fontWeight: 700, display: 'block', marginBottom: '2px' }}>
                     Billing Cycle
                   </span>
@@ -6704,7 +6704,7 @@ export default function SetupView({
                   </strong>
                 </div>
 
-                <div style={{ background: '#FAF8F5', padding: '12px 14px', borderRadius: '12px', border: '1px solid #EAE5DF' }}>
+                <div style={{ background: '#F6F7F8', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.70rem', color: '#64748B', fontWeight: 700, display: 'block', marginBottom: '2px' }}>
                     Next Renewal
                   </span>
@@ -6720,9 +6720,9 @@ export default function SetupView({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '14px 16px',
-                background: '#FAF8F5',
+                background: '#F6F7F8',
                 borderRadius: '12px',
-                border: '1px solid #EAE5DF',
+                border: '1px solid #E6E8EB',
                 flexWrap: 'wrap',
                 gap: '10px'
               }}>
@@ -6736,7 +6736,7 @@ export default function SetupView({
                       borderRadius: '12px',
                       fontSize: '0.68rem',
                       fontWeight: 800,
-                      background: '#ECFDF5',
+                      background: '#EAF4EE',
                       color: '#059669',
                       border: '1px solid #A7F3D0'
                     }}>
@@ -6765,7 +6765,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -6790,7 +6790,7 @@ export default function SetupView({
                   'Priority Support'
                 ].map((feature, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', color: '#334155' }}>
-                    <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: '#EAF4EE', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                       <Check size={12} strokeWidth={3} />
                     </div>
                     <span style={{ fontWeight: 600 }}>{feature}</span>
@@ -6808,7 +6808,7 @@ export default function SetupView({
               <div style={{
                 background: '#FFFFFF',
                 borderRadius: '14px',
-                border: '1px solid #EAE5DF',
+                border: '1px solid #E6E8EB',
                 padding: '16px 18px',
                 boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
               }}>
@@ -6823,14 +6823,14 @@ export default function SetupView({
               <div style={{
                 background: '#FFFFFF',
                 borderRadius: '14px',
-                border: '1px solid #EAE5DF',
+                border: '1px solid #E6E8EB',
                 padding: '16px 18px',
                 boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
               }}>
                 <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.03em', display: 'block', marginBottom: '4px' }}>
                   MONTHLY COST
                 </span>
-                <strong style={{ fontSize: '1.05rem', fontWeight: 900, color: '#064E3B' }}>
+                <strong style={{ fontSize: '1.05rem', fontWeight: 900, color: '#167A55' }}>
                   ₹999 / month
                 </strong>
               </div>
@@ -6838,7 +6838,7 @@ export default function SetupView({
               <div style={{
                 background: '#FFFFFF',
                 borderRadius: '14px',
-                border: '1px solid #EAE5DF',
+                border: '1px solid #E6E8EB',
                 padding: '16px 18px',
                 boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
               }}>
@@ -6862,7 +6862,7 @@ export default function SetupView({
                     height: '44px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: '#064E3B',
+                    background: '#167A55',
                     color: '#FFFFFF',
                     fontSize: '0.86rem',
                     fontWeight: 800,
@@ -6924,7 +6924,7 @@ export default function SetupView({
                     style={{
                       background: '#FFFFFF',
                       borderRadius: '16px',
-                      border: isCurrent ? '2px solid #064E3B' : '1px solid #EAE5DF',
+                      border: isCurrent ? '2px solid #167A55' : '1px solid #E6E8EB',
                       padding: '20px',
                       position: 'relative',
                       boxShadow: isCurrent ? '0 4px 14px rgba(6, 78, 59, 0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
@@ -6946,8 +6946,8 @@ export default function SetupView({
                         </div>
                         {isCurrent && (
                           <span style={{
-                            background: '#ECFDF5',
-                            color: '#064E3B',
+                            background: '#EAF4EE',
+                            color: '#167A55',
                             border: '1px solid #A7F3D0',
                             padding: '3px 8px',
                             borderRadius: '12px',
@@ -6960,7 +6960,7 @@ export default function SetupView({
                       </div>
 
                       <div style={{ margin: '6px 0 12px' }}>
-                        <span style={{ fontSize: '1.40rem', fontWeight: 900, color: '#064E3B' }}>₹{p.price}</span>
+                        <span style={{ fontSize: '1.40rem', fontWeight: 900, color: '#167A55' }}>₹{p.price}</span>
                         <span style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}> / month</span>
                       </div>
 
@@ -6988,8 +6988,8 @@ export default function SetupView({
                           height: '40px',
                           borderRadius: '10px',
                           border: '1px solid #A7F3D0',
-                          background: '#ECFDF5',
-                          color: '#064E3B',
+                          background: '#EAF4EE',
+                          color: '#167A55',
                           fontWeight: 800,
                           fontSize: '0.82rem',
                           cursor: 'default'
@@ -7006,7 +7006,7 @@ export default function SetupView({
                           height: '40px',
                           borderRadius: '10px',
                           border: 'none',
-                          background: '#064E3B',
+                          background: '#167A55',
                           color: '#FFFFFF',
                           fontWeight: 800,
                           fontSize: '0.82rem',
@@ -7032,7 +7032,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '14px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '12px 14px',
               display: 'flex',
               justifyContent: 'space-between',
@@ -7044,8 +7044,8 @@ export default function SetupView({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                background: '#FAF8F5',
-                border: '1px solid #EAE5DF',
+                background: '#F6F7F8',
+                border: '1px solid #E6E8EB',
                 borderRadius: '10px',
                 padding: '0 12px',
                 height: '38px',
@@ -7100,8 +7100,8 @@ export default function SetupView({
                     padding: '0 12px',
                     borderRadius: '10px',
                     border: '1px solid #CBD5E1',
-                    background: '#FAF8F5',
-                    color: '#064E3B',
+                    background: '#F6F7F8',
+                    color: '#167A55',
                     fontWeight: 800,
                     fontSize: '0.78rem',
                     cursor: 'pointer',
@@ -7120,14 +7120,14 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               overflow: 'hidden',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)'
             }}>
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.80rem' }}>
                   <thead>
-                    <tr style={{ background: '#FAF8F5', borderBottom: '1px solid #EAE5DF', color: '#64748B', fontWeight: 800, fontSize: '0.70rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    <tr style={{ background: '#F6F7F8', borderBottom: '1px solid #E6E8EB', color: '#64748B', fontWeight: 800, fontSize: '0.70rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                       <th style={{ padding: '12px 16px' }}>Date</th>
                       <th style={{ padding: '12px 16px' }}>Invoice ID</th>
                       <th style={{ padding: '12px 16px' }}>Amount</th>
@@ -7164,7 +7164,7 @@ export default function SetupView({
                               borderRadius: '10px',
                               fontSize: '0.70rem',
                               fontWeight: 800,
-                              background: '#ECFDF5',
+                              background: '#EAF4EE',
                               color: '#059669',
                               border: '1px solid #A7F3D0'
                             }}>
@@ -7180,7 +7180,7 @@ export default function SetupView({
                                 borderRadius: '8px',
                                 border: '1px solid #CBD5E1',
                                 background: '#FFFFFF',
-                                color: '#064E3B',
+                                color: '#167A55',
                                 fontSize: '0.74rem',
                                 fontWeight: 800,
                                 cursor: 'pointer',
@@ -7206,8 +7206,8 @@ export default function SetupView({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '12px 16px',
-                borderTop: '1px solid #EAE5DF',
-                background: '#FAF8F5',
+                borderTop: '1px solid #E6E8EB',
+                background: '#F6F7F8',
                 fontSize: '0.76rem',
                 color: '#64748B'
               }}>
@@ -7289,7 +7289,7 @@ export default function SetupView({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: '#ECFDF5',
+            background: '#EAF4EE',
             color: '#059669',
             border: '1px solid #A7F3D0'
           }}>
@@ -7311,7 +7311,7 @@ export default function SetupView({
           justifyContent: 'space-between',
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '16px 20px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           boxSizing: 'border-box',
@@ -7356,7 +7356,7 @@ export default function SetupView({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            background: '#ECFDF5',
+            background: '#EAF4EE',
             color: '#059669',
             border: '1px solid #A7F3D0',
             padding: '5px 12px',
@@ -7380,7 +7380,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -7504,7 +7504,7 @@ export default function SetupView({
                     padding: '0 16px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: '#064E3B',
+                    background: '#167A55',
                     color: '#FFFFFF',
                     fontWeight: 800,
                     fontSize: '0.82rem',
@@ -7556,9 +7556,9 @@ export default function SetupView({
                 alignItems: 'center',
                 gap: '6px',
                 padding: '8px 12px',
-                background: '#FAF8F5',
+                background: '#F6F7F8',
                 borderRadius: '8px',
-                border: '1px solid #EAE5DF',
+                border: '1px solid #E6E8EB',
                 fontSize: '0.74rem',
                 color: '#059669',
                 fontWeight: 700
@@ -7598,7 +7598,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -7633,7 +7633,7 @@ export default function SetupView({
                   <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                     Geofence Radius
                   </label>
-                  <span style={{ fontSize: '0.80rem', fontWeight: 900, color: '#064E3B' }}>
+                  <span style={{ fontSize: '0.80rem', fontWeight: 900, color: '#167A55' }}>
                     {currentRadius} meters
                   </span>
                 </div>
@@ -7658,8 +7658,8 @@ export default function SetupView({
                         style={{
                           height: '38px',
                           borderRadius: '10px',
-                          border: isSelected ? '2px solid #064E3B' : '1px solid #EAE5DF',
-                          background: isSelected ? '#064E3B' : '#FAF8F5',
+                          border: isSelected ? '2px solid #167A55' : '1px solid #E6E8EB',
+                          background: isSelected ? '#167A55' : '#F6F7F8',
                           color: isSelected ? '#FFFFFF' : '#334155',
                           fontSize: '0.80rem',
                           fontWeight: isSelected ? 800 : 600,
@@ -7675,7 +7675,7 @@ export default function SetupView({
                 </div>
 
                 {/* Custom Radius Slider & Input */}
-                <div style={{ background: '#FAF8F5', padding: '12px 14px', borderRadius: '12px', border: '1px solid #EAE5DF', display: 'flex', alignItems: 'center', gap: '14px' }}>
+                <div style={{ background: '#F6F7F8', padding: '12px 14px', borderRadius: '12px', border: '1px solid #E6E8EB', display: 'flex', alignItems: 'center', gap: '14px' }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', fontWeight: 700, color: '#64748B', marginBottom: '4px' }}>
                       <span>Custom Radius</span>
@@ -7691,7 +7691,7 @@ export default function SetupView({
                         setSettingsForm(prev => ({ ...prev, max_distance_meters: parseInt(e.target.value) || 500 }));
                         setHasUnsavedLocation(true);
                       }}
-                      style={{ width: '100%', accentColor: '#064E3B', cursor: 'pointer' }}
+                      style={{ width: '100%', accentColor: '#167A55', cursor: 'pointer' }}
                     />
                   </div>
                   <div style={{ width: '90px' }}>
@@ -7725,7 +7725,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -7748,9 +7748,9 @@ export default function SetupView({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   padding: '12px 14px',
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   borderRadius: '12px',
-                  border: '1px solid #EAE5DF',
+                  border: '1px solid #E6E8EB',
                   gap: '12px'
                 }}>
                   <div>
@@ -7776,9 +7776,9 @@ export default function SetupView({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   padding: '12px 14px',
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   borderRadius: '12px',
-                  border: '1px solid #EAE5DF',
+                  border: '1px solid #E6E8EB',
                   gap: '12px'
                 }}>
                   <div>
@@ -7804,9 +7804,9 @@ export default function SetupView({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   padding: '12px 14px',
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   borderRadius: '12px',
-                  border: '1px solid #EAE5DF',
+                  border: '1px solid #E6E8EB',
                   gap: '12px'
                 }}>
                   <div>
@@ -7836,9 +7836,9 @@ export default function SetupView({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   padding: '12px 14px',
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   borderRadius: '12px',
-                  border: '1px solid #EAE5DF',
+                  border: '1px solid #E6E8EB',
                   gap: '12px'
                 }}>
                   <div>
@@ -7861,9 +7861,9 @@ export default function SetupView({
                 {/* Setting 5: Table Verification Mode & Staff Approval Timeout */}
                 <div style={{
                   padding: '12px 14px',
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   borderRadius: '12px',
-                  border: '1px solid #EAE5DF',
+                  border: '1px solid #E6E8EB',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '10px'
@@ -7956,7 +7956,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -7973,10 +7973,10 @@ export default function SetupView({
               </div>
 
               {/* Inside Geofence Box */}
-              <div style={{ background: '#ECFDF5', borderRadius: '12px', border: '1px solid #A7F3D0', padding: '12px 14px' }}>
+              <div style={{ background: '#EAF4EE', borderRadius: '12px', border: '1px solid #A7F3D0', padding: '12px 14px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
                   <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#059669' }} />
-                  <strong style={{ fontSize: '0.82rem', color: '#064E3B' }}>Inside Geofence</strong>
+                  <strong style={{ fontSize: '0.82rem', color: '#167A55' }}>Inside Geofence</strong>
                 </div>
                 <span style={{ fontSize: '0.72rem', color: '#047857' }}>
                   Allow instant QR ordering and automatic customer presence verification.
@@ -8009,8 +8009,8 @@ export default function SetupView({
                         style={{
                           padding: '10px 12px',
                           borderRadius: '10px',
-                          border: isSelected ? '1.5px solid #064E3B' : '1px solid #EAE5DF',
-                          background: isSelected ? '#FAF8F5' : '#FFFFFF',
+                          border: isSelected ? '1.5px solid #167A55' : '1px solid #E6E8EB',
+                          background: isSelected ? '#F6F7F8' : '#FFFFFF',
                           cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'center',
@@ -8030,7 +8030,7 @@ export default function SetupView({
                             }));
                             setHasUnsavedLocation(true);
                           }}
-                          style={{ accentColor: '#064E3B', cursor: 'pointer' }}
+                          style={{ accentColor: '#167A55', cursor: 'pointer' }}
                         />
                         <div>
                           <strong style={{ fontSize: '0.80rem', color: '#0F172A', display: 'block' }}>{opt.label}</strong>
@@ -8045,7 +8045,7 @@ export default function SetupView({
               {/* Status footer */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '6px', borderTop: '1px solid #F1F5F9', fontSize: '0.74rem' }}>
                 <span style={{ color: '#64748B', fontWeight: 600 }}>Geofence Radius: <strong>{currentRadius} m</strong></span>
-                <span style={{ color: isGpsConfigured ? '#059669' : '#D97706', fontWeight: 800, background: isGpsConfigured ? '#ECFDF5' : '#FEF3C7', padding: '2px 8px', borderRadius: '10px', border: `1px solid ${isGpsConfigured ? '#A7F3D0' : '#FDE68A'}` }}>
+                <span style={{ color: isGpsConfigured ? '#059669' : '#D97706', fontWeight: 800, background: isGpsConfigured ? '#EAF4EE' : '#FEF3C7', padding: '2px 8px', borderRadius: '10px', border: `1px solid ${isGpsConfigured ? '#A7F3D0' : '#FDE68A'}` }}>
                   {isGpsConfigured ? '● Active' : '○ Setup Required'}
                 </span>
               </div>
@@ -8055,7 +8055,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -8072,7 +8072,7 @@ export default function SetupView({
               </div>
 
               {/* Status Row 1: Device Permission */}
-              <div style={{ background: '#FAF8F5', padding: '10px 12px', borderRadius: '10px', border: '1px solid #EAE5DF' }}>
+              <div style={{ background: '#F6F7F8', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E6E8EB' }}>
                 <span style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700, display: 'block' }}>Current Device Location</span>
                 <strong style={{ fontSize: '0.82rem', color: testLocationState.permission === 'denied' ? '#DC2626' : '#0F172A', fontWeight: 800 }}>
                   Location permission: {testLocationState.permission === 'granted' ? 'Granted' : testLocationState.permission === 'denied' ? 'Denied' : 'Ready to Test'}
@@ -8080,9 +8080,9 @@ export default function SetupView({
               </div>
 
               {/* Status Row 2: Distance */}
-              <div style={{ background: '#FAF8F5', padding: '10px 12px', borderRadius: '10px', border: '1px solid #EAE5DF' }}>
+              <div style={{ background: '#F6F7F8', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E6E8EB' }}>
                 <span style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700, display: 'block' }}>Distance from Location</span>
-                <strong style={{ fontSize: '0.88rem', color: testLocationState.tested && !testLocationState.error ? '#064E3B' : '#475569', fontWeight: 900 }}>
+                <strong style={{ fontSize: '0.88rem', color: testLocationState.tested && !testLocationState.error ? '#167A55' : '#475569', fontWeight: 900 }}>
                   {testLocationState.tested
                     ? (testLocationState.error ? 'Location unavailable' : `${testLocationState.distance} m`)
                     : 'Not tested yet'}
@@ -8098,7 +8098,7 @@ export default function SetupView({
                   : testLocationState.error
                     ? '#FEF2F2'
                     : testLocationState.inside
-                      ? '#ECFDF5'
+                      ? '#EAF4EE'
                       : '#FFFBEB',
                 border: !testLocationState.tested
                   ? '1px solid #E2E8F0'
@@ -8174,7 +8174,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '18px 20px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -8217,7 +8217,7 @@ export default function SetupView({
             width: '100%',
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '12px 16px',
             boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
             display: 'flex',
@@ -8259,7 +8259,7 @@ export default function SetupView({
                   padding: '0 18px',
                   borderRadius: '10px',
                   border: 'none',
-                  background: '#064E3B',
+                  background: '#167A55',
                   color: '#FFFFFF',
                   fontWeight: 900,
                   fontSize: '0.82rem',
@@ -8488,7 +8488,7 @@ export default function SetupView({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: '#ECFDF5',
+            background: '#EAF4EE',
             color: '#059669',
             border: '1px solid #A7F3D0'
           }}>
@@ -8510,7 +8510,7 @@ export default function SetupView({
           justifyContent: 'space-between',
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '16px 20px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           boxSizing: 'border-box',
@@ -8556,7 +8556,7 @@ export default function SetupView({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              background: '#ECFDF5',
+              background: '#EAF4EE',
               color: '#059669',
               border: '1px solid #A7F3D0',
               padding: '5px 12px',
@@ -8581,7 +8581,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -8604,9 +8604,9 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 flexWrap: 'wrap',
                 padding: '12px 14px',
-                background: '#FAF8F5',
+                background: '#F6F7F8',
                 borderRadius: '12px',
-                border: '1px solid #EAE5DF',
+                border: '1px solid #E6E8EB',
                 gap: '12px'
               }}>
                 <div>
@@ -8654,9 +8654,9 @@ export default function SetupView({
                 justifyContent: 'space-between',
                 flexWrap: 'wrap',
                 padding: '12px 14px',
-                background: '#FAF8F5',
+                background: '#F6F7F8',
                 borderRadius: '12px',
-                border: '1px solid #EAE5DF',
+                border: '1px solid #E6E8EB',
                 gap: '12px'
               }}>
                 <div>
@@ -8680,7 +8680,7 @@ export default function SetupView({
                     padding: '8px 14px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: '#064E3B',
+                    background: '#167A55',
                     color: '#FFFFFF',
                     fontSize: '0.78rem',
                     fontWeight: 800,
@@ -8719,7 +8719,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -8742,9 +8742,9 @@ export default function SetupView({
                   justifyContent: 'space-between',
                   flexWrap: 'wrap',
                   padding: '12px 14px',
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   borderRadius: '12px',
-                  border: '1px solid #EAE5DF',
+                  border: '1px solid #E6E8EB',
                   gap: '12px'
                 }}>
                   <div>
@@ -8831,7 +8831,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -8846,7 +8846,7 @@ export default function SetupView({
                   fontSize: '0.68rem',
                   fontWeight: 800,
                   color: isKdsConfigured || !isKdsPlanAllowed ? '#059669' : '#B45309',
-                  background: isKdsConfigured || !isKdsPlanAllowed ? '#ECFDF5' : '#FEF3C7',
+                  background: isKdsConfigured || !isKdsPlanAllowed ? '#EAF4EE' : '#FEF3C7',
                   padding: '3px 9px',
                   borderRadius: '10px',
                   border: `1px solid ${isKdsConfigured || !isKdsPlanAllowed ? '#A7F3D0' : '#FDE68A'}`
@@ -8909,7 +8909,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -8920,7 +8920,7 @@ export default function SetupView({
                 <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: '#0F172A' }}>
                   Active Session &amp; Device
                 </h3>
-                <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', padding: '2px 8px', borderRadius: '8px', border: '1px solid #A7F3D0' }}>
+                <span style={{ fontSize: '0.66rem', fontWeight: 800, color: '#059669', background: '#EAF4EE', padding: '2px 8px', borderRadius: '8px', border: '1px solid #A7F3D0' }}>
                   ● Current Device
                 </span>
               </div>
@@ -8928,8 +8928,8 @@ export default function SetupView({
               <div style={{
                 padding: '10px 12px',
                 borderRadius: '10px',
-                background: '#FAF8F5',
-                border: '1px solid #EAE5DF',
+                background: '#F6F7F8',
+                border: '1px solid #E6E8EB',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -9062,7 +9062,7 @@ export default function SetupView({
                   <button
                     type="submit"
                     disabled={secSaving}
-                    style={{ flex: 1, height: '38px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
+                    style={{ flex: 1, height: '38px', borderRadius: '10px', border: 'none', background: '#167A55', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
                   >
                     {secSaving ? 'Updating...' : 'Save Username'}
                   </button>
@@ -9219,7 +9219,7 @@ export default function SetupView({
                   <button
                     type="submit"
                     disabled={secSaving}
-                    style={{ flex: 1, height: '38px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
+                    style={{ flex: 1, height: '38px', borderRadius: '10px', border: 'none', background: '#167A55', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
                   >
                     {secSaving ? 'Updating...' : 'Update Password'}
                   </button>
@@ -9359,7 +9359,7 @@ export default function SetupView({
                   <button
                     type="submit"
                     disabled={secSaving}
-                    style={{ flex: 1, minWidth: '110px', height: '38px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: secSaving ? 'not-allowed' : 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
+                    style={{ flex: 1, minWidth: '110px', height: '38px', borderRadius: '10px', border: 'none', background: '#167A55', color: '#FFFFFF', fontWeight: 900, fontSize: '0.82rem', cursor: secSaving ? 'not-allowed' : 'pointer', boxShadow: '0 2px 6px rgba(6, 78, 59, 0.25)' }}
                   >
                     {secSaving ? 'Saving...' : 'Save KDS PIN'}
                   </button>
@@ -9545,7 +9545,7 @@ export default function SetupView({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: '#ECFDF5',
+            background: '#EAF4EE',
             color: '#059669',
             border: '1px solid #A7F3D0'
           }}>
@@ -9591,7 +9591,7 @@ export default function SetupView({
           justifyContent: 'space-between',
           background: '#FFFFFF',
           borderRadius: '16px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '16px 20px',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           boxSizing: 'border-box',
@@ -9624,7 +9624,7 @@ export default function SetupView({
             </button>
             <div>
               <h2 style={{ fontSize: '1.20rem', fontWeight: 900, color: '#0F172A', margin: 0, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Database size={18} color="#064E3B" />
+                <Database size={18} color="#167A55" />
                 <span>Database Tools & Maintenance</span>
               </h2>
               <p style={{ fontSize: '0.74rem', color: '#64748B', margin: 0 }}>
@@ -9637,7 +9637,7 @@ export default function SetupView({
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            background: '#ECFDF5',
+            background: '#EAF4EE',
             color: '#059669',
             border: '1px solid #A7F3D0',
             padding: '5px 12px',
@@ -9653,8 +9653,8 @@ export default function SetupView({
 
         {/* Compact Informational Notice */}
         <div style={{
-          background: '#FAF8F5',
-          border: '1px solid #EAE5DF',
+          background: '#F6F7F8',
+          border: '1px solid #E6E8EB',
           borderRadius: '12px',
           padding: '10px 14px',
           fontSize: '0.76rem',
@@ -9679,7 +9679,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -9690,35 +9690,35 @@ export default function SetupView({
                 <strong style={{ fontSize: '0.94rem', fontWeight: 900, color: '#0F172A' }}>
                   Database Health & Connection
                 </strong>
-                <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', padding: '2px 8px', borderRadius: '10px', border: '1px solid #A7F3D0' }}>
+                <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#059669', background: '#EAF4EE', padding: '2px 8px', borderRadius: '10px', border: '1px solid #A7F3D0' }}>
                   ● Healthy
                 </span>
               </div>
 
               {/* 4 Metric Blocks Grid */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '10px' }}>
-                <div style={{ padding: '12px', borderRadius: '12px', background: '#FAF8F5', border: '1px solid #EAE5DF' }}>
+                <div style={{ padding: '12px', borderRadius: '12px', background: '#F6F7F8', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', display: 'block', marginBottom: '2px' }}>
                     Database Status
                   </span>
                   <strong style={{ fontSize: '0.96rem', color: '#059669', fontWeight: 900 }}>Healthy</strong>
                 </div>
 
-                <div style={{ padding: '12px', borderRadius: '12px', background: '#FAF8F5', border: '1px solid #EAE5DF' }}>
+                <div style={{ padding: '12px', borderRadius: '12px', background: '#F6F7F8', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', display: 'block', marginBottom: '2px' }}>
                     Storage
                   </span>
                   <strong style={{ fontSize: '0.96rem', color: '#0F172A', fontWeight: 900 }}>Optimized</strong>
                 </div>
 
-                <div style={{ padding: '12px', borderRadius: '12px', background: '#FAF8F5', border: '1px solid #EAE5DF' }}>
+                <div style={{ padding: '12px', borderRadius: '12px', background: '#F6F7F8', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', display: 'block', marginBottom: '2px' }}>
                     Temporary Data
                   </span>
                   <strong style={{ fontSize: '0.96rem', color: '#059669', fontWeight: 900 }}>Low</strong>
                 </div>
 
-                <div style={{ padding: '12px', borderRadius: '12px', background: '#FAF8F5', border: '1px solid #EAE5DF' }}>
+                <div style={{ padding: '12px', borderRadius: '12px', background: '#F6F7F8', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', display: 'block', marginBottom: '2px' }}>
                     Connection
                   </span>
@@ -9731,7 +9731,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -9761,7 +9761,7 @@ export default function SetupView({
                   flexWrap: 'wrap'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#064E3B', color: '#FFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: '#167A55', color: '#FFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                       <Sparkles size={18} />
                     </div>
                     <div>
@@ -9783,7 +9783,7 @@ export default function SetupView({
                       padding: '0 16px',
                       borderRadius: '8px',
                       border: 'none',
-                      background: '#064E3B',
+                      background: '#167A55',
                       color: '#FFFFFF',
                       fontSize: '0.78rem',
                       fontWeight: 800,
@@ -9799,8 +9799,8 @@ export default function SetupView({
                 <div style={{
                   padding: '14px 16px',
                   borderRadius: '12px',
-                  background: '#FAF8F5',
-                  border: '1px solid #EAE5DF',
+                  background: '#F6F7F8',
+                  border: '1px solid #E6E8EB',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -9850,8 +9850,8 @@ export default function SetupView({
                 <div style={{
                   padding: '14px 16px',
                   borderRadius: '12px',
-                  background: '#FAF8F5',
-                  border: '1px solid #EAE5DF',
+                  background: '#F6F7F8',
+                  border: '1px solid #E6E8EB',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -9903,7 +9903,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -9920,28 +9920,28 @@ export default function SetupView({
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
-                <div style={{ padding: '12px', borderRadius: '10px', background: '#FAF8F5', border: '1px solid #EAE5DF' }}>
+                <div style={{ padding: '12px', borderRadius: '10px', background: '#F6F7F8', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.70rem', color: '#64748B', fontWeight: 700, display: 'block' }}>Menu items stored</span>
                   <strong style={{ fontSize: '1.05rem', color: '#0F172A', fontWeight: 900, marginTop: '2px', display: 'block' }}>
                     {settingsForm?.total_dishes || 'Configured'}
                   </strong>
                 </div>
 
-                <div style={{ padding: '12px', borderRadius: '10px', background: '#FAF8F5', border: '1px solid #EAE5DF' }}>
+                <div style={{ padding: '12px', borderRadius: '10px', background: '#F6F7F8', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.70rem', color: '#64748B', fontWeight: 700, display: 'block' }}>Categories configured</span>
                   <strong style={{ fontSize: '1.05rem', color: '#0F172A', fontWeight: 900, marginTop: '2px', display: 'block' }}>
                     {settingsForm?.total_categories || 'Configured'}
                   </strong>
                 </div>
 
-                <div style={{ padding: '12px', borderRadius: '10px', background: '#FAF8F5', border: '1px solid #EAE5DF' }}>
+                <div style={{ padding: '12px', borderRadius: '10px', background: '#F6F7F8', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.70rem', color: '#64748B', fontWeight: 700, display: 'block' }}>QR Spaces configured</span>
                   <strong style={{ fontSize: '1.05rem', color: '#0F172A', fontWeight: 900, marginTop: '2px', display: 'block' }}>
                     {totalSpacesCount > 0 ? totalSpacesCount : 'Configured'}
                   </strong>
                 </div>
 
-                <div style={{ padding: '12px', borderRadius: '10px', background: '#FAF8F5', border: '1px solid #EAE5DF' }}>
+                <div style={{ padding: '12px', borderRadius: '10px', background: '#F6F7F8', border: '1px solid #E6E8EB' }}>
                   <span style={{ fontSize: '0.70rem', color: '#64748B', fontWeight: 700, display: 'block' }}>Business orders recorded</span>
                   <strong style={{ fontSize: '1.05rem', color: '#059669', fontWeight: 900, marginTop: '2px', display: 'block' }}>
                     Active & Indexed
@@ -9997,7 +9997,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -10030,7 +10030,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -10042,7 +10042,7 @@ export default function SetupView({
                   <ShieldCheck size={16} color="#059669" />
                   <span>Data Protection & Backups</span>
                 </strong>
-                <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', padding: '2px 8px', borderRadius: '8px', border: '1px solid #A7F3D0' }}>
+                <span style={{ fontSize: '0.70rem', fontWeight: 800, color: '#059669', background: '#EAF4EE', padding: '2px 8px', borderRadius: '8px', border: '1px solid #A7F3D0' }}>
                   Protected
                 </span>
               </div>
@@ -10061,7 +10061,7 @@ export default function SetupView({
             <div style={{
               background: '#FFFFFF',
               borderRadius: '16px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               padding: '20px 22px',
               boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
               display: 'flex',
@@ -10074,7 +10074,7 @@ export default function SetupView({
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {dbLogs.length === 0 ? (
-                  <div style={{ padding: '16px', textAlign: 'center', color: '#64748B', fontSize: '0.76rem', background: '#FAF8F5', borderRadius: '8px', border: '1px dashed #CBD5E1' }}>
+                  <div style={{ padding: '16px', textAlign: 'center', color: '#64748B', fontSize: '0.76rem', background: '#F6F7F8', borderRadius: '8px', border: '1px dashed #CBD5E1' }}>
                     No maintenance actions recorded in this session.
                   </div>
                 ) : (
@@ -10084,8 +10084,8 @@ export default function SetupView({
                       style={{
                         padding: '8px 10px',
                         borderRadius: '8px',
-                        background: '#FAF8F5',
-                        border: '1px solid #EAE5DF',
+                        background: '#F6F7F8',
+                        border: '1px solid #E6E8EB',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -10096,7 +10096,7 @@ export default function SetupView({
                         <strong style={{ color: '#0F172A', display: 'block' }}>{item.action}</strong>
                         <span style={{ fontSize: '0.68rem', color: '#64748B' }}>{item.time}</span>
                       </div>
-                      <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', padding: '2px 6px', borderRadius: '6px' }}>
+                      <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', background: '#EAF4EE', padding: '2px 6px', borderRadius: '6px' }}>
                         {item.status}
                       </span>
                     </div>
@@ -10185,7 +10185,7 @@ export default function SetupView({
                     height: '38px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: dbConfirmType === 'purge_cache' ? '#DC2626' : '#064E3B',
+                    background: dbConfirmType === 'purge_cache' ? '#DC2626' : '#167A55',
                     color: '#FFFFFF',
                     fontWeight: 900,
                     fontSize: '0.82rem',
@@ -10275,7 +10275,7 @@ export default function SetupView({
         .setup-view-wrapper input:focus,
         .setup-view-wrapper select:focus,
         .setup-view-wrapper textarea:focus {
-          border-color: #064E3B !important;
+          border-color: #167A55 !important;
           box-shadow: 0 0 0 3px rgba(6, 78, 59, 0.10);
           outline: none;
         }
@@ -10345,7 +10345,7 @@ export default function SetupView({
           gap: 14px;
           background: #FFFFFF;
           border-radius: 16px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 16px 20px;
           box-shadow: 0 1px 3px rgba(0,0,0,0.02);
         }
@@ -10381,7 +10381,7 @@ export default function SetupView({
           flex-shrink: 0;
           padding: 8px 14px;
           border-radius: 12px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           background: #FFFFFF;
           color: #475569;
           font-size: 0.78rem;
@@ -10394,16 +10394,16 @@ export default function SetupView({
           transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
         }
         .settings-pill-tab-btn:not(.active):hover {
-          border-color: #064E3B;
-          color: #064E3B;
+          border-color: #167A55;
+          color: #167A55;
           transform: translateY(-1px);
         }
         .settings-pill-tab-btn:active {
           transform: scale(0.97);
         }
         .settings-pill-tab-btn.active {
-          border-color: #064E3B;
-          background: #064E3B;
+          border-color: #167A55;
+          background: #167A55;
           color: #FFFFFF;
           font-weight: 800;
           box-shadow: 0 4px 12px rgba(6, 78, 59, 0.2);
@@ -10417,7 +10417,7 @@ export default function SetupView({
           transition: border-color 0.15s ease, box-shadow 0.15s ease;
         }
         .settings-search-wrap input:focus {
-          border-color: #064E3B !important;
+          border-color: #167A55 !important;
           box-shadow: 0 0 0 3px rgba(6, 78, 59, 0.10);
         }
         @media (max-width: 960px) {
@@ -10464,13 +10464,13 @@ export default function SetupView({
           justify-content: space-between;
           padding: 14px 16px;
           background: #FFFFFF;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           border-radius: 14px;
           transition: all 0.15s ease;
           box-shadow: 0 1px 3px rgba(0,0,0,0.02);
         }
         .quick-action-card-desktop:hover {
-          border-color: #064E3B;
+          border-color: #167A55;
           transform: translateY(-2px);
           box-shadow: 0 6px 16px rgba(6, 78, 59, 0.08);
         }
@@ -10483,7 +10483,7 @@ export default function SetupView({
           text-align: center;
           padding: 14px 10px;
           background: #FFFFFF;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           border-radius: 14px;
           gap: 8px;
           box-shadow: 0 1px 3px rgba(0,0,0,0.02);
@@ -10491,12 +10491,12 @@ export default function SetupView({
         }
         .quick-action-tile-mobile:active {
           transform: scale(0.98);
-          background: #FAF8F5;
+          background: #F6F7F8;
         }
         .restaurant-health-banner {
           background: #FFFFFF;
           border-radius: 16px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 16px 18px;
           display: flex;
           flex-direction: column;
@@ -10518,18 +10518,18 @@ export default function SetupView({
           align-items: center;
           gap: 8px;
           padding: 9px 12px;
-          background: #FAF8F5;
+          background: #F6F7F8;
           border-radius: 10px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
         }
         .health-item-row-mobile {
           display: flex;
           align-items: center;
           gap: 10px;
           padding: 9px 12px;
-          background: #FAF8F5;
+          background: #F6F7F8;
           border-radius: 10px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           font-size: 0.78rem;
           font-weight: 700;
           color: #0F172A;
@@ -10561,20 +10561,20 @@ export default function SetupView({
           justify-content: space-between;
           padding: 12px 14px;
           background: #FFFFFF;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           border-radius: 14px;
           box-shadow: 0 1px 3px rgba(0,0,0,0.02);
           transition: all 0.15s ease;
         }
         .mobile-list-item-row:active {
           background: #F8FAFC;
-          border-color: #064E3B;
+          border-color: #167A55;
         }
         .settings-card-primary {
           cursor: pointer;
           background: #FFFFFF;
           border-radius: 16px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 18px 16px;
           display: flex;
           flex-direction: column;
@@ -10584,7 +10584,7 @@ export default function SetupView({
           transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .settings-card-primary:hover {
-          border-color: #064E3B;
+          border-color: #167A55;
           transform: translateY(-3px);
           box-shadow: 0 10px 22px rgba(6, 78, 59, 0.08);
         }
@@ -10592,7 +10592,7 @@ export default function SetupView({
           cursor: pointer;
           background: #FFFFFF;
           border-radius: 14px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 14px 14px;
           display: flex;
           flex-direction: column;
@@ -10602,7 +10602,7 @@ export default function SetupView({
           transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .settings-card-secondary:hover {
-          border-color: #064E3B;
+          border-color: #167A55;
           transform: translateY(-2px);
           box-shadow: 0 6px 16px rgba(6, 78, 59, 0.08);
         }
@@ -10743,10 +10743,10 @@ export default function SetupView({
                     display: 'flex',
                     alignItems: 'center',
                     gap: '12px',
-                    background: '#FAF8F5',
+                    background: '#F6F7F8',
                     padding: '8px 14px',
                     borderRadius: '12px',
-                    border: '1px solid #EAE5DF',
+                    border: '1px solid #E6E8EB',
                     cursor: 'pointer',
                     userSelect: 'none',
                     transition: 'all 0.2s ease',
@@ -10794,7 +10794,7 @@ export default function SetupView({
                       boxSizing: 'border-box',
                       background: '#FFFFFF',
                       borderRadius: '16px',
-                      border: '1px solid #EAE5DF',
+                      border: '1px solid #E6E8EB',
                       boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)',
                       padding: '16px',
                       zIndex: 100
@@ -11020,7 +11020,7 @@ export default function SetupView({
               ].filter(item => item.title.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q) || item.keys.includes(q));
 
               return (
-                <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #EAE5DF', padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E6E8EB', padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569' }}>
                     {searchableItems.length > 0 ? `Matching settings (${searchableItems.length})` : `No settings found for "${settingsSearch.trim()}"`}
                   </div>
@@ -11037,7 +11037,7 @@ export default function SetupView({
                             <span style={{ fontSize: '0.72rem', color: '#64748B', display: 'block' }}>{item.desc}</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
-                            <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #BBF7D0' }}>
+                            <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px', borderRadius: '6px', background: '#EAF4EE', color: '#167A55', border: '1px solid #BBF7D0' }}>
                               {item.badge}
                             </span>
                             <ChevronRight size={15} color="#94A3B8" />
@@ -11186,7 +11186,7 @@ export default function SetupView({
                       {/* Desktop 4-col Cards */}
                       <div className="frequently-used-grid">
                         <div className="settings-card-primary" onClick={() => setActiveSubPage('profile')}>
-                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <Store size={20} />
                           </div>
                           <div>
@@ -11204,7 +11204,7 @@ export default function SetupView({
                         </div>
 
                         <div className="settings-card-primary" onClick={() => setActiveSubPage('menu-preferences')}>
-                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <Utensils size={20} />
                           </div>
                           <div>
@@ -11258,7 +11258,7 @@ export default function SetupView({
                         </div>
 
                         <div className="settings-card-primary" onClick={() => setActiveSubPage('security')}>
-                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <ShieldCheck size={20} />
                           </div>
                           <div>
@@ -11268,7 +11268,7 @@ export default function SetupView({
                             </span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #A7F3D0' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#EAF4EE', color: '#167A55', border: '1px solid #A7F3D0' }}>
                               Protected
                             </span>
                             <ChevronRight size={16} color="#94A3B8" />
@@ -11298,7 +11298,7 @@ export default function SetupView({
                       <div className="frequently-used-list-mobile">
                         <div className="mobile-list-item-row" onClick={() => setActiveSubPage('profile')}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                               <Store size={18} />
                             </div>
                             <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Business Profile</strong>
@@ -11313,7 +11313,7 @@ export default function SetupView({
 
                         <div className="mobile-list-item-row" onClick={() => setActiveSubPage('menu-preferences')}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                               <Utensils size={18} />
                             </div>
                             <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Menu & Tax</strong>
@@ -11358,13 +11358,13 @@ export default function SetupView({
 
                         <div className="mobile-list-item-row" onClick={() => setActiveSubPage('security')}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                               <ShieldCheck size={18} />
                             </div>
                             <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800 }}>Security & Credentials</strong>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#ECFDF5', color: '#064E3B', border: '1px solid #A7F3D0' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#EAF4EE', color: '#167A55', border: '1px solid #A7F3D0' }}>
                               Protected
                             </span>
                             <ChevronRight size={16} color="#94A3B8" />
@@ -11407,7 +11407,7 @@ export default function SetupView({
                     <div className="tab-content-grid-3col">
                       {/* Card 1: Business Profile & Branding */}
                       <div className="settings-card-primary" onClick={() => setActiveSubPage('profile')}>
-                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <Store size={22} />
                         </div>
                         <div>
@@ -11420,7 +11420,7 @@ export default function SetupView({
                           <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isProfileConfigured ? '#DCFCE7' : '#FEF3C7', color: isProfileConfigured ? '#15803D' : '#D97706', border: isProfileConfigured ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
                             {isProfileConfigured ? 'Configured' : 'Needs Attention'}
                           </span>
-                          <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Edit Profile & Logo →</span>
+                          <span style={{ fontSize: '0.78rem', color: '#167A55', fontWeight: 700 }}>Edit Profile & Logo →</span>
                         </div>
                       </div>
 
@@ -11445,7 +11445,7 @@ export default function SetupView({
 
                       {/* Card 3: Google Reviews Link */}
                       <div className="settings-card-primary" onClick={() => setActiveBpModal('google_review')}>
-                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: settingsForm.google_review_url ? '#ECFDF5' : '#FEF3C7', color: settingsForm.google_review_url ? '#059669' : '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: settingsForm.google_review_url ? '#EAF4EE' : '#FEF3C7', color: settingsForm.google_review_url ? '#059669' : '#D97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <Globe size={22} />
                         </div>
                         <div>
@@ -11455,7 +11455,7 @@ export default function SetupView({
                           </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: settingsForm.google_review_url ? '#ECFDF5' : '#F1F5F9', color: settingsForm.google_review_url ? '#059669' : '#64748B', border: settingsForm.google_review_url ? '1px solid #A7F3D0' : '1px solid #CBD5E1' }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: settingsForm.google_review_url ? '#EAF4EE' : '#F1F5F9', color: settingsForm.google_review_url ? '#059669' : '#64748B', border: settingsForm.google_review_url ? '1px solid #A7F3D0' : '1px solid #CBD5E1' }}>
                             {settingsForm.google_review_url ? 'Connected' : 'Not Set'}
                           </span>
                           <span style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 700 }}>Manage Link →</span>
@@ -11539,7 +11539,7 @@ export default function SetupView({
 
                       {/* Card 4: Customer Payments & PhonePe UPI */}
                       <div className="settings-card-primary" onClick={() => { setActiveSubPage('orders-devices'); setTimeout(() => document.getElementById('ops-payments-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
-                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <CreditCard size={22} />
                         </div>
                         <div>
@@ -11549,10 +11549,10 @@ export default function SetupView({
                           </span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
-                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#ECFDF5' : '#FEF3C7') : '#F1F5F9'), color: ppConfigured ? '#16A34A' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#064E3B' : '#B45309') : '#475569'), border: `1px solid ${ppConfigured ? '#BBF7D0' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#BBF7D0' : '#FDE68A') : '#CBD5E1')}` }}>
+                          <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: ppConfigured ? '#DCFCE7' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#EAF4EE' : '#FEF3C7') : '#F1F5F9'), color: ppConfigured ? '#16A34A' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#167A55' : '#B45309') : '#475569'), border: `1px solid ${ppConfigured ? '#BBF7D0' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? '#BBF7D0' : '#FDE68A') : '#CBD5E1')}` }}>
                             {ppConfigured ? 'PhonePe Connected' : (devicePrintUpiQr ? (String(deviceUpiId || '').trim() ? 'UPI QR Active' : 'UPI ID Missing') : 'Pay at Counter')}
                           </span>
-                          <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Configure Payments →</span>
+                          <span style={{ fontSize: '0.78rem', color: '#167A55', fontWeight: 700 }}>Configure Payments →</span>
                         </div>
                       </div>
 
@@ -11618,7 +11618,7 @@ export default function SetupView({
                     <div className="tab-content-grid-3col">
                       {/* Card 1: Dietary & Menu Preferences */}
                       <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-basics-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
-                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <Utensils size={22} />
                         </div>
                         <div>
@@ -11631,13 +11631,13 @@ export default function SetupView({
                           <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
                             Active
                           </span>
-                          <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Menu Settings →</span>
+                          <span style={{ fontSize: '0.78rem', color: '#167A55', fontWeight: 700 }}>Menu Settings →</span>
                         </div>
                       </div>
 
                       {/* Card 2: GST & Tax Calculation */}
                       <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-gst-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
-                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <FileText size={22} />
                         </div>
                         <div>
@@ -11650,13 +11650,13 @@ export default function SetupView({
                           <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: isMenuTaxGstOn ? '#DCFCE7' : '#F1F5F9', color: isMenuTaxGstOn ? '#15803D' : '#475569', border: isMenuTaxGstOn ? '1px solid #BBF7D0' : '1px solid #CBD5E1' }}>
                             {isMenuTaxGstOn ? `${activeGstRateLabel}% GST Active` : 'GST Off'}
                           </span>
-                          <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Configure Tax →</span>
+                          <span style={{ fontSize: '0.78rem', color: '#167A55', fontWeight: 700 }}>Configure Tax →</span>
                         </div>
                       </div>
 
                       {/* Card 3: Currency & Display Theme */}
                       <div className="settings-card-primary" onClick={() => { setActiveSubPage('menu-preferences'); setTimeout(() => document.getElementById('menu-theme-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>
-                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <Palette size={22} />
                         </div>
                         <div>
@@ -11669,7 +11669,7 @@ export default function SetupView({
                           <span style={{ fontSize: '0.70rem', fontWeight: 800, padding: '3px 8px', borderRadius: '6px', background: '#DCFCE7', color: '#15803D', border: '1px solid #BBF7D0' }}>
                             {settingsForm?.currency_symbol || restaurantInfo?.currency_symbol || '₹'} Active
                           </span>
-                          <span style={{ fontSize: '0.78rem', color: '#064E3B', fontWeight: 700 }}>Customize →</span>
+                          <span style={{ fontSize: '0.78rem', color: '#167A55', fontWeight: 700 }}>Customize →</span>
                         </div>
                       </div>
                     </div>
@@ -11773,7 +11773,7 @@ export default function SetupView({
                 height: '50px',
                 borderRadius: '14px',
                 border: 'none',
-                background: '#064E3B',
+                background: '#167A55',
                 color: '#FFFFFF',
                 fontWeight: 800,
                 fontSize: '0.94rem',
@@ -11815,7 +11815,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             display: 'flex',
             flexDirection: 'column',
@@ -11849,7 +11849,7 @@ export default function SetupView({
                   alignItems: 'center',
                   justifyContent: 'center',
                   textAlign: 'center',
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   cursor: 'pointer',
                   gap: '4px',
                   transition: 'all 0.15s ease'
@@ -11920,7 +11920,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             display: 'flex',
             flexDirection: 'column',
@@ -11939,7 +11939,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             display: 'flex',
             flexDirection: 'column',
@@ -12011,7 +12011,7 @@ export default function SetupView({
                   alignItems: 'center',
                   gap: '4px',
                   padding: '0 12px',
-                  background: '#FAF8F5',
+                  background: '#F6F7F8',
                   border: '1px solid #E2E8F0',
                   borderRadius: '10px',
                   fontSize: '0.84rem',
@@ -12049,7 +12049,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             display: 'flex',
             flexDirection: 'column',
@@ -12095,7 +12095,7 @@ export default function SetupView({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '10px 14px',
-                background: '#FAF8F5',
+                background: '#F6F7F8',
                 borderRadius: '10px',
                 border: '1px solid #E2E8F0'
               }}>
@@ -12193,7 +12193,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             display: 'flex',
             flexDirection: 'column',
@@ -12238,7 +12238,7 @@ export default function SetupView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '16px',
             display: 'flex',
             flexDirection: 'column',
@@ -12259,7 +12259,7 @@ export default function SetupView({
             {/* Complete Simulated Customer Menu Card */}
             <div style={{
               borderRadius: '16px',
-              background: 'linear-gradient(180deg, #064E3B 0%, #022c22 45%, #FFFFFF 45%, #FFFFFF 100%)',
+              background: 'linear-gradient(180deg, #167A55 0%, #022c22 45%, #FFFFFF 45%, #FFFFFF 100%)',
               border: '1px solid #E2E8F0',
               overflow: 'hidden',
               boxShadow: '0 4px 16px rgba(0,0,0,0.06)'
@@ -12343,7 +12343,7 @@ export default function SetupView({
                     height: '42px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: '#064E3B',
+                    background: '#167A55',
                     color: '#FFFFFF',
                     fontSize: '0.82rem',
                     fontWeight: 800,
@@ -13338,7 +13338,7 @@ export default function SetupView({
                       href={`/${encodeURIComponent(restaurantInfo.slug)}/tokens`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #A7F3D0', background: '#ECFDF5', color: '#047857', fontSize: '0.75rem', fontWeight: 800, textDecoration: 'none', whiteSpace: 'nowrap' }}
+                      style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #A7F3D0', background: '#EAF4EE', color: '#047857', fontSize: '0.75rem', fontWeight: 800, textDecoration: 'none', whiteSpace: 'nowrap' }}
                     >
                       📺 Open Token Display Board ↗
                     </a>
@@ -14269,7 +14269,7 @@ export default function SetupView({
               display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
             }}>
             <div onClick={(e) => e.stopPropagation()} style={{
-              background: '#FFFFFF', borderRadius: '18px', border: '1px solid #EAE5DF', maxWidth: '460px', width: '100%',
+              background: '#FFFFFF', borderRadius: '18px', border: '1px solid #E6E8EB', maxWidth: '460px', width: '100%',
               padding: '24px', boxShadow: '0 20px 40px rgba(0,0,0,0.15)', animation: 'fadeIn 0.2s ease-out'
             }}>
               {(() => {
@@ -14284,8 +14284,8 @@ export default function SetupView({
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
                       <div style={{
                         width: '42px', height: '42px', borderRadius: '12px',
-                        background: isUpgrade ? '#ECFDF5' : '#FFFBEB',
-                        color: isUpgrade ? '#064E3B' : '#D97706',
+                        background: isUpgrade ? '#EAF4EE' : '#FFFBEB',
+                        color: isUpgrade ? '#167A55' : '#D97706',
                         border: `1px solid ${isUpgrade ? '#A7F3D0' : '#FDE68A'}`,
                         display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
                       }}>
@@ -14301,7 +14301,7 @@ export default function SetupView({
                       </div>
                     </div>
 
-                    <div style={{ background: '#FAF8F5', padding: '14px', borderRadius: '12px', border: '1px solid #EAE5DF', marginBottom: '14px', fontSize: '0.80rem', color: '#334155', lineHeight: 1.5 }}>
+                    <div style={{ background: '#F6F7F8', padding: '14px', borderRadius: '12px', border: '1px solid #E6E8EB', marginBottom: '14px', fontSize: '0.80rem', color: '#334155', lineHeight: 1.5 }}>
                       {isTrial ? (
                         <div>
                           🚀 <strong>Immediate Trial Switch:</strong> Your trial continues unchanged until <strong>{formattedDate || 'trial end'}</strong>. Your new plan price of ₹{planToChange.price}/month will apply starting on your first billing cycle.
@@ -14354,7 +14354,7 @@ export default function SetupView({
                           padding: '11px',
                           borderRadius: '10px',
                           border: 'none',
-                          background: '#064E3B',
+                          background: '#167A55',
                           color: '#FFFFFF',
                           fontWeight: 900,
                           fontSize: '0.84rem',

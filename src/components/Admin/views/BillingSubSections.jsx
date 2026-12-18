@@ -72,7 +72,7 @@ export function PaymentHistorySection({
   }, [searchInput]);
 
   return (
-    <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #EAE5DF', padding: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+    <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E6E8EB', padding: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
       <style>{`
         .tx-mobile-cards { display: none; }
         @media (max-width: 768px) {
@@ -91,7 +91,7 @@ export function PaymentHistorySection({
             disabled={exporting}
             onClick={onExportCsv}
             style={{
-              background: '#ECFDF5',
+              background: '#EAF4EE',
               border: '1px solid #10B981',
               color: '#065F46',
               borderRadius: '8px',
@@ -136,7 +136,7 @@ export function PaymentHistorySection({
       </div>
 
       {payments.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '32px 16px', background: '#FAF8F5', borderRadius: '12px', border: '1px dashed #CBD5E1', color: '#64748B', fontSize: '0.84rem' }}>
+        <div style={{ textAlign: 'center', padding: '32px 16px', background: '#F6F7F8', borderRadius: '12px', border: '1px dashed #CBD5E1', color: '#64748B', fontSize: '0.84rem' }}>
           No transactions match your selected filters.
         </div>
       ) : (
@@ -144,7 +144,7 @@ export function PaymentHistorySection({
           <div className="tx-desktop-table" style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
               <thead>
-                <tr style={{ borderBottom: '1.5px solid #EAE5DF', color: '#64748B', fontSize: '0.70rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                <tr style={{ borderBottom: '1.5px solid #E6E8EB', color: '#64748B', fontSize: '0.70rem', fontWeight: 800, textTransform: 'uppercase' }}>
                   <th style={{ padding: '10px 8px' }}>Date</th>
                   <th style={{ padding: '10px 8px' }}>Plan &amp; Details</th>
                   <th style={{ padding: '10px 8px' }}>Transaction &amp; Method</th>
@@ -178,14 +178,14 @@ export function PaymentHistorySection({
                         </div>
                         <div style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '2px' }}>{pay.payment_method || 'Cashfree'}</div>
                       </td>
-                      <td style={{ padding: '12px 8px', fontWeight: 900, color: '#064E3B', whiteSpace: 'nowrap' }}>{sym}{formatPriceNumber(pay.amount)}</td>
+                      <td style={{ padding: '12px 8px', fontWeight: 900, color: '#167A55', whiteSpace: 'nowrap' }}>{sym}{formatPriceNumber(pay.amount)}</td>
                       <td style={{ padding: '12px 8px' }}>
                         <span style={{
                           padding: '3px 9px',
                           borderRadius: '999px',
                           fontSize: '0.68rem',
                           fontWeight: 800,
-                          background: isRefunded ? '#EFF6FF' : (isSuccess ? '#ECFDF5' : (isFailed ? '#FEF2F2' : '#FEF3C7')),
+                          background: isRefunded ? '#EFF6FF' : (isSuccess ? '#EAF4EE' : (isFailed ? '#FEF2F2' : '#FEF3C7')),
                           color: isRefunded ? '#1D4ED8' : (isSuccess ? '#059669' : (isFailed ? '#DC2626' : '#B45309'))
                         }}>
                           {badgeLabel}
@@ -196,7 +196,7 @@ export function PaymentHistorySection({
                           <button
                             type="button"
                             onClick={() => onDownloadReceipt(pay)}
-                            style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid #064E3B', background: '#ECFDF5', color: '#064E3B', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                            style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid #167A55', background: '#EAF4EE', color: '#167A55', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                           >
                             <Download size={12} /> Receipt
                           </button>
@@ -221,10 +221,10 @@ export function PaymentHistorySection({
               const descText = pay.description || (pay.payment_type === 'authorization' ? 'AutoPay Mandate Verification' : (String(pay.gateway_payment_id || '').startsWith('ren_') ? 'Instant Plan Renewal' : 'Subscription Payment'));
               const badgeLabel = isRefunded ? 'REFUNDED' : (isSuccess ? 'PAID' : st);
               return (
-                <div key={pay.id} style={{ background: '#FAF8F5', border: '1px solid #EAE5DF', borderRadius: '12px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div key={pay.id} style={{ background: '#F6F7F8', border: '1px solid #E6E8EB', borderRadius: '12px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                     <strong style={{ fontSize: '0.84rem', color: '#0F172A' }}>{pay.plan_name || (pay.plan_key ? String(pay.plan_key).toUpperCase() : 'Subscription')}</strong>
-                    <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#064E3B' }}>{sym}{formatPriceNumber(pay.amount)}</span>
+                    <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#167A55' }}>{sym}{formatPriceNumber(pay.amount)}</span>
                   </div>
                   <div style={{ fontSize: '0.74rem', color: '#475569' }}>{descText}</div>
                   <div style={{ fontSize: '0.70rem', color: '#64748B', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', wordBreak: 'break-all' }}>
@@ -237,7 +237,7 @@ export function PaymentHistorySection({
                         borderRadius: '999px',
                         fontSize: '0.68rem',
                         fontWeight: 800,
-                        background: isRefunded ? '#EFF6FF' : (isSuccess ? '#ECFDF5' : (isFailed ? '#FEF2F2' : '#FEF3C7')),
+                        background: isRefunded ? '#EFF6FF' : (isSuccess ? '#EAF4EE' : (isFailed ? '#FEF2F2' : '#FEF3C7')),
                         color: isRefunded ? '#1D4ED8' : (isSuccess ? '#059669' : (isFailed ? '#DC2626' : '#B45309'))
                       }}>
                         {badgeLabel}
@@ -250,7 +250,7 @@ export function PaymentHistorySection({
                       <button
                         type="button"
                         onClick={() => onDownloadReceipt(pay)}
-                        style={{ padding: '4px 10px', borderRadius: '8px', border: '1px solid #064E3B', background: '#ECFDF5', color: '#064E3B', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        style={{ padding: '4px 10px', borderRadius: '8px', border: '1px solid #167A55', background: '#EAF4EE', color: '#167A55', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                       >
                         <Download size={12} /> Receipt
                       </button>
@@ -304,10 +304,10 @@ export function PaymentMethodsSection({
 }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #EAE5DF', padding: '22px' }}>
+      <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E6E8EB', padding: '22px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <CreditCard size={20} />
             </div>
             <div>
@@ -320,14 +320,14 @@ export function PaymentMethodsSection({
             borderRadius: '999px',
             fontSize: '0.74rem',
             fontWeight: 800,
-            background: isComplimentary ? '#F3E8FF' : (autoRenewEnabled ? '#ECFDF5' : '#FEF3C7'),
+            background: isComplimentary ? '#F3E8FF' : (autoRenewEnabled ? '#EAF4EE' : '#FEF3C7'),
             color: isComplimentary ? '#7E22CE' : (autoRenewEnabled ? '#059669' : '#B45309')
           }}>
             {isComplimentary ? 'Sponsored VIP' : (autoRenewEnabled ? 'AutoPay Active' : (isMandateActive ? 'Auto-Renew Cancelled' : 'Mandate Pending'))}
           </span>
         </div>
 
-        <div style={{ background: '#FAF8F5', border: '1px solid #EAE5DF', borderRadius: '12px', padding: '14px 16px', fontSize: '0.80rem', color: '#334155', marginBottom: '16px' }}>
+        <div style={{ background: '#F6F7F8', border: '1px solid #E6E8EB', borderRadius: '12px', padding: '14px 16px', fontSize: '0.80rem', color: '#334155', marginBottom: '16px' }}>
           <div><strong>Provider:</strong> Cashfree Subscriptions &amp; Instant Checkout</div>
           <div style={{ marginTop: '4px' }}><strong>Mandate Reference:</strong> {subData?.mandate_id || subData?.gateway_subscription_id || 'Not linked yet'}</div>
           <div style={{ marginTop: '4px', color: '#64748B', fontSize: '0.74rem' }}>
@@ -342,7 +342,7 @@ export function PaymentMethodsSection({
               <button
                 type="button"
                 onClick={() => onAuthorizeAutoPay(currentPlanTier)}
-                style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontSize: '0.80rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: '#167A55', color: '#FFFFFF', fontSize: '0.80rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
               >
                 <CreditCard size={15} /> Authorize Cashfree AutoPay
               </button>
@@ -429,9 +429,9 @@ export function BillingDetailsSection({ initialDetails, onSave }) {
   };
 
   return (
-    <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #EAE5DF', padding: '22px' }}>
+    <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E6E8EB', padding: '22px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
-        <Building2 size={20} color="#064E3B" />
+        <Building2 size={20} color="#167A55" />
         <div>
           <h2 style={{ fontSize: '1rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>Billing &amp; Tax Details</h2>
           <span style={{ fontSize: '0.74rem', color: '#64748B' }}>Used on your TouchQR invoices, receipts, and GST place-of-supply</span>
@@ -444,7 +444,7 @@ export function BillingDetailsSection({ initialDetails, onSave }) {
         </div>
       )}
       {okMsg && (
-        <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', color: '#065F46', padding: '10px 12px', borderRadius: '10px', fontSize: '0.80rem', fontWeight: 700, marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ background: '#EAF4EE', border: '1px solid #A7F3D0', color: '#065F46', padding: '10px 12px', borderRadius: '10px', fontSize: '0.80rem', fontWeight: 700, marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
           <CheckCircle2 size={15} /> {okMsg}
         </div>
       )}
@@ -497,13 +497,13 @@ export function BillingDetailsSection({ initialDetails, onSave }) {
           </div>
         </div>
 
-        <div style={{ background: '#FAF8F5', border: '1px solid #EAE5DF', borderRadius: '12px', padding: '14px' }}>
+        <div style={{ background: '#F6F7F8', border: '1px solid #E6E8EB', borderRadius: '12px', padding: '14px' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 800, color: '#0F172A' }}>
             <input
               type="checkbox"
               checked={form.gst_registered}
               onChange={(e) => setForm({ ...form, gst_registered: e.target.checked })}
-              style={{ width: '18px', height: '18px', accentColor: '#064E3B' }}
+              style={{ width: '18px', height: '18px', accentColor: '#167A55' }}
             />
             <span>Business is GST Registered (Optional)</span>
           </label>
@@ -525,7 +525,7 @@ export function BillingDetailsSection({ initialDetails, onSave }) {
         <button
           type="submit"
           disabled={saving}
-          style={{ alignSelf: 'flex-start', padding: '11px 22px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontSize: '0.84rem', fontWeight: 800, cursor: saving ? 'not-allowed' : 'pointer' }}
+          style={{ alignSelf: 'flex-start', padding: '11px 22px', borderRadius: '10px', border: 'none', background: '#167A55', color: '#FFFFFF', fontSize: '0.84rem', fontWeight: 800, cursor: saving ? 'not-allowed' : 'pointer' }}
         >
           {saving ? 'Saving Billing Details...' : 'Save Billing Details'}
         </button>
@@ -542,9 +542,9 @@ export function BillingReportsSection({
   exporting
 }) {
   return (
-    <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #EAE5DF', padding: '22px' }}>
+    <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E6E8EB', padding: '22px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
-        <FileText size={20} color="#064E3B" />
+        <FileText size={20} color="#167A55" />
         <div>
           <h2 style={{ fontSize: '1rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>Billing Reports &amp; Exports</h2>
           <span style={{ fontSize: '0.74rem', color: '#64748B' }}>Download accounting-ready CSV exports and monthly A4 PDF reports</span>
@@ -577,7 +577,7 @@ export function BillingReportsSection({
           type="button"
           disabled={exporting}
           onClick={() => onExportCsv('invoices')}
-          style={{ padding: '11px 18px', borderRadius: '10px', border: '1px solid #064E3B', background: '#ECFDF5', color: '#064E3B', fontSize: '0.80rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          style={{ padding: '11px 18px', borderRadius: '10px', border: '1px solid #167A55', background: '#EAF4EE', color: '#167A55', fontSize: '0.80rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
         >
           <Download size={15} /> Export Invoices CSV
         </button>
@@ -593,7 +593,7 @@ export function BillingReportsSection({
           type="button"
           disabled={exporting}
           onClick={onDownloadMonthlyPdf}
-          style={{ padding: '11px 18px', borderRadius: '10px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontSize: '0.80rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          style={{ padding: '11px 18px', borderRadius: '10px', border: 'none', background: '#167A55', color: '#FFFFFF', fontSize: '0.80rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
         >
           <Printer size={15} /> Monthly Billing Report (PDF)
         </button>

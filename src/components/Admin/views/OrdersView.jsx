@@ -1207,7 +1207,7 @@ const OrdersView = React.memo(function OrdersView({
     if (isPrepared) {
       return isTakeawayOrToken
         ? { label: 'READY FOR PICKUP', bg: '#DCFCE7', color: '#16A34A', border: '#BBF7D0' }
-        : { label: '🔔 KITCHEN READY', bg: '#ECFDF5', color: '#047857', border: '#6EE7B7' };
+        : { label: '🔔 KITCHEN READY', bg: '#EAF4EE', color: '#047857', border: '#6EE7B7' };
     }
     switch (status?.toLowerCase()) {
       case 'pending':
@@ -1724,7 +1724,7 @@ const OrdersView = React.memo(function OrdersView({
                 padding: '8px 14px',
                 borderRadius: '10px',
                 border: '1.5px solid #059669',
-                background: '#ECFDF5',
+                background: '#EAF4EE',
                 color: '#047857',
                 fontSize: '0.78rem',
                 fontWeight: 800,
@@ -1774,9 +1774,9 @@ const OrdersView = React.memo(function OrdersView({
               style={{
                 padding: '8px 14px',
                 borderRadius: '10px',
-                border: '1.5px solid #064E3B',
+                border: '1.5px solid #167A55',
                 background: '#F0FDF4',
-                color: '#064E3B',
+                color: '#167A55',
                 fontSize: '0.78rem',
                 fontWeight: 800,
                 cursor: 'pointer',
@@ -3558,7 +3558,7 @@ const OrdersView = React.memo(function OrdersView({
                   badgeBg = '#DCFCE7';
                   badgeColor = '#15803D';
                 } else if (isReady) {
-                  cardBg = '#ECFDF5';
+                  cardBg = '#EAF4EE';
                   borderColor = '#6EE7B7';
                   badgeText = '🍳 READY';
                   badgeBg = '#D1FAE5';

@@ -658,7 +658,7 @@ export default function CinemaRunnerDispatch({
                   borderRadius: '8px',
                   border: 'none',
                   background: '#10B981',
-                  color: '#064E3B',
+                  color: '#167A55',
                   fontSize: '0.76rem',
                   fontWeight: 900,
                   cursor: creatingRunner ? 'wait' : 'pointer',
@@ -791,7 +791,7 @@ export default function CinemaRunnerDispatch({
                             type="button"
                             disabled={runnerActionId === `edit_${r.id}`}
                             onClick={() => handleSaveRunnerEdit(r.id)}
-                            style={{ padding: '5px 12px', borderRadius: '7px', border: 'none', background: '#10B981', color: '#064E3B', fontSize: '0.74rem', fontWeight: 900, cursor: 'pointer' }}
+                            style={{ padding: '5px 12px', borderRadius: '7px', border: 'none', background: '#10B981', color: '#167A55', fontSize: '0.74rem', fontWeight: 900, cursor: 'pointer' }}
                           >
                             {runnerActionId === `edit_${r.id}` ? 'Saving...' : 'Save Changes'}
                           </button>

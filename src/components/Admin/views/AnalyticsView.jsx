@@ -2118,7 +2118,7 @@ export default function AnalyticsView({
                           width: '18px',
                           height: '18px',
                           borderRadius: '50%',
-                          background: item.rank === 1 ? '#DCFCE7' : item.rank === 2 ? '#ECFDF5' : '#F1F5F9',
+                          background: item.rank === 1 ? '#DCFCE7' : item.rank === 2 ? '#EAF4EE' : '#F1F5F9',
                           color: item.rank === 1 ? '#16A34A' : item.rank === 2 ? '#059669' : '#64748B',
                           fontSize: '0.64rem',
                           fontWeight: 800,

@@ -1649,7 +1649,7 @@ export default function QrGeneratorView({
                         padding: '6px 14px',
                         borderRadius: '8px',
                         border: 'none',
-                        background: currentTablesCount >= maxTables ? '#94A3B8' : '#064E3B',
+                        background: currentTablesCount >= maxTables ? '#94A3B8' : '#167A55',
                         color: '#FFFFFF',
                         fontSize: '0.78rem',
                         fontWeight: 800,
@@ -1724,7 +1724,7 @@ export default function QrGeneratorView({
                         padding: '6px 14px',
                         borderRadius: '8px',
                         border: 'none',
-                        background: currentRoomsCount >= maxRooms ? '#94A3B8' : '#064E3B',
+                        background: currentRoomsCount >= maxRooms ? '#94A3B8' : '#167A55',
                         color: '#FFFFFF',
                         fontSize: '0.78rem',
                         fontWeight: 800,
@@ -1984,7 +1984,7 @@ export default function QrGeneratorView({
           <div className="standee-spaces-list">
             {configuredSpaces.length === 0 ? (
               <div style={{ padding: '32px 20px', textAlign: 'center', background: '#F8FAFC', borderRadius: '16px', border: '1px solid #E2E8F0' }}>
-                <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: '#ECFDF5', color: '#065F46', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px auto', fontSize: '1.4rem' }}>
+                <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: '#EAF4EE', color: '#065F46', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px auto', fontSize: '1.4rem' }}>
                   {isHotel ? '🏨' : isCinema ? '🎬' : '🍽️'}
                 </div>
                 <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0F172A', margin: '0 0 6px 0' }}>
@@ -2032,7 +2032,7 @@ export default function QrGeneratorView({
                           padding: '8px 16px',
                           borderRadius: '8px',
                           border: 'none',
-                          background: '#064E3B',
+                          background: '#167A55',
                           color: '#FFFFFF',
                           fontWeight: 800,
                           fontSize: '0.84rem',
@@ -2202,7 +2202,7 @@ export default function QrGeneratorView({
                             fontSize: '0.68rem',
                             fontWeight: 800,
                             border: isSpaceInactive ? '1px solid #FCD34D' : '1px solid #BBF7D0',
-                            background: isSpaceInactive ? '#FFFBEB' : '#ECFDF5',
+                            background: isSpaceInactive ? '#FFFBEB' : '#EAF4EE',
                             color: isSpaceInactive ? '#B45309' : '#059669',
                             cursor: 'pointer',
                             whiteSpace: 'nowrap'
@@ -2360,7 +2360,7 @@ export default function QrGeneratorView({
                 width: '64px',
                 height: '64px',
                 borderRadius: '16px',
-                background: '#ECFDF5',
+                background: '#EAF4EE',
                 color: '#065F46',
                 display: 'flex',
                 alignItems: 'center',
@@ -3346,7 +3346,7 @@ export default function QrGeneratorView({
                   { id: '#000000', label: 'Black' },
                   { id: '#0F172A', label: 'Slate' },
                   { id: '#92400E', label: 'Gold' },
-                  { id: '#064E3B', label: 'Emerald' }
+                  { id: '#167A55', label: 'Emerald' }
                 ].map(c => (
                   <button
                     key={c.id}

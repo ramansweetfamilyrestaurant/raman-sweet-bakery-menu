@@ -582,7 +582,7 @@ export default function OffersView({
           gap: '4px',
           padding: '2px 8px',
           borderRadius: '6px',
-          background: '#ECFDF5',
+          background: '#EAF4EE',
           color: '#059669',
           fontSize: '0.68rem',
           fontWeight: 900,
@@ -673,7 +673,7 @@ export default function OffersView({
         .offers-metric-card {
           background: #FFFFFF;
           border-radius: 14px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 12px 14px;
           display: flex;
           align-items: center;
@@ -692,7 +692,7 @@ export default function OffersView({
           font-size: 0.74rem;
           font-weight: 700;
           cursor: pointer;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           background: #FFFFFF;
           color: #64748B;
           transition: all 0.15s ease;
@@ -703,20 +703,20 @@ export default function OffersView({
           justify-content: center;
         }
         .offer-filter-chip:hover {
-          background: #FAF8F5;
+          background: #F6F7F8;
           color: #0F172A;
           border-color: #CBD5E1;
         }
         .offer-filter-chip.active {
-          background: #064E3B;
+          background: #167A55;
           color: #FFFFFF;
-          border-color: #064E3B;
+          border-color: #167A55;
           box-shadow: 0 1px 4px rgba(6, 78, 59, 0.20);
         }
         .offer-row-card {
           background: #FFFFFF;
           border-radius: 14px;
-          border: 1px solid #EAE5DF;
+          border: 1px solid #E6E8EB;
           padding: 12px 16px;
           display: flex;
           align-items: center;
@@ -851,7 +851,7 @@ export default function OffersView({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          background: '#ECFDF5',
+          background: '#EAF4EE',
           color: '#059669',
           border: '1px solid #A7F3D0'
         }}>
@@ -875,7 +875,7 @@ export default function OffersView({
         justifyContent: 'space-between',
         background: '#FFFFFF',
         borderRadius: '14px',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         padding: '14px 18px',
         boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
         boxSizing: 'border-box',
@@ -888,8 +888,8 @@ export default function OffersView({
             width: '34px',
             height: '34px',
             borderRadius: '8px',
-            background: '#ECFDF5',
-            color: '#064E3B',
+            background: '#EAF4EE',
+            color: '#167A55',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -916,7 +916,7 @@ export default function OffersView({
               padding: '0 14px',
               borderRadius: '8px',
               border: 'none',
-              background: '#064E3B',
+              background: '#167A55',
               color: '#FFFFFF',
               fontSize: '0.78rem',
               fontWeight: 800,
@@ -950,7 +950,7 @@ export default function OffersView({
               Live on menu
             </span>
           </div>
-          <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#EAF4EE', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <Flame size={16} />
           </div>
         </div>
@@ -994,14 +994,14 @@ export default function OffersView({
             <span style={{ fontSize: '0.65rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block' }}>
               Items on Promotion
             </span>
-            <div style={{ fontSize: '1.30rem', fontWeight: 900, color: '#064E3B', marginTop: '1px', lineHeight: 1.15 }}>
+            <div style={{ fontSize: '1.30rem', fontWeight: 900, color: '#167A55', marginTop: '1px', lineHeight: 1.15 }}>
               {totalDiscountedItemsCount}
             </div>
             <span style={{ fontSize: '0.66rem', color: '#64748B', fontWeight: 700 }}>
               {terminology.dishPlural || 'Menu items'} & combos
             </span>
           </div>
-          <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#FAF8F5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#F6F7F8', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <Utensils size={16} />
           </div>
         </div>
@@ -1013,7 +1013,7 @@ export default function OffersView({
       <div style={{
         background: '#FFFFFF',
         borderRadius: '14px',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         padding: '10px 14px',
         boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
         display: 'flex',
@@ -1039,7 +1039,7 @@ export default function OffersView({
               padding: '0 10px 0 32px',
               fontSize: '0.78rem',
               color: '#0F172A',
-              background: '#FAF8F5',
+              background: '#F6F7F8',
               outline: 'none',
               boxSizing: 'border-box'
             }}
@@ -1080,7 +1080,7 @@ export default function OffersView({
           <div style={{
             background: '#FFFFFF',
             borderRadius: '14px',
-            border: '1px solid #EAE5DF',
+            border: '1px solid #E6E8EB',
             padding: '36px 20px',
             textAlign: 'center',
             display: 'flex',
@@ -1088,7 +1088,7 @@ export default function OffersView({
             alignItems: 'center',
             gap: '10px'
           }}>
-            <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: '#FAF8F5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: '#F6F7F8', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Tag size={20} />
             </div>
             <div>
@@ -1107,7 +1107,7 @@ export default function OffersView({
                 padding: '0 14px',
                 borderRadius: '8px',
                 border: 'none',
-                background: '#064E3B',
+                background: '#167A55',
                 color: '#FFFFFF',
                 fontSize: '0.76rem',
                 fontWeight: 800,
@@ -1138,8 +1138,8 @@ export default function OffersView({
                     width: '36px',
                     height: '36px',
                     borderRadius: '10px',
-                    background: '#FAF8F5',
-                    color: '#064E3B',
+                    background: '#F6F7F8',
+                    color: '#167A55',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1270,7 +1270,7 @@ export default function OffersView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '14px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '16px 18px',
           boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
           display: 'flex',
@@ -1281,7 +1281,7 @@ export default function OffersView({
         }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
-              <TrendingUp size={16} color="#064E3B" />
+              <TrendingUp size={16} color="#167A55" />
               <h3 style={{ fontSize: '0.90rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
                 Promotion Insights
               </h3>
@@ -1292,11 +1292,11 @@ export default function OffersView({
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-            <div style={{ background: '#FAF8F5', borderRadius: '8px', padding: '10px 12px', border: '1px solid #EAE5DF' }}>
+            <div style={{ background: '#F6F7F8', borderRadius: '8px', padding: '10px 12px', border: '1px solid #E6E8EB' }}>
               <span style={{ fontSize: '0.64rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', display: 'block' }}>
                 Promoted Items
               </span>
-              <strong style={{ fontSize: '1.15rem', fontWeight: 900, color: '#064E3B', marginTop: '1px', display: 'block' }}>
+              <strong style={{ fontSize: '1.15rem', fontWeight: 900, color: '#167A55', marginTop: '1px', display: 'block' }}>
                 {totalDiscountedItemsCount}
               </strong>
               <span style={{ fontSize: '0.65rem', color: '#64748B' }}>
@@ -1304,7 +1304,7 @@ export default function OffersView({
               </span>
             </div>
 
-            <div style={{ background: '#FAF8F5', borderRadius: '8px', padding: '10px 12px', border: '1px solid #EAE5DF' }}>
+            <div style={{ background: '#F6F7F8', borderRadius: '8px', padding: '10px 12px', border: '1px solid #E6E8EB' }}>
               <span style={{ fontSize: '0.64rem', fontWeight: 800, color: '#64748B', textTransform: 'uppercase', display: 'block' }}>
                 Catalog Coverage
               </span>
@@ -1321,19 +1321,19 @@ export default function OffersView({
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.70rem', color: '#64748B', marginBottom: '3px' }}>
               <span>Menu Items with Active Deals</span>
-              <span style={{ fontWeight: 800, color: '#064E3B' }}>{totalDiscountedItemsCount} items</span>
+              <span style={{ fontWeight: 800, color: '#167A55' }}>{totalDiscountedItemsCount} items</span>
             </div>
             <div style={{ width: '100%', height: '5px', background: '#F1F5F9', borderRadius: '3px', overflow: 'hidden' }}>
               <div style={{
                 width: `${((dishes?.length || 0) + (combos?.length || 0)) > 0 ? Math.min(100, Math.round((totalDiscountedItemsCount / ((dishes?.length || 0) + (combos?.length || 0))) * 100)) : 0}%`,
                 height: '100%',
-                background: '#064E3B',
+                background: '#167A55',
                 borderRadius: '3px'
               }} />
             </div>
           </div>
 
-          <div style={{ fontSize: '0.68rem', color: '#64748B', background: '#FAF8F5', padding: '6px 8px', borderRadius: '6px', border: '1px solid #EAE5DF', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ fontSize: '0.68rem', color: '#64748B', background: '#F6F7F8', padding: '6px 8px', borderRadius: '6px', border: '1px solid #E6E8EB', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Sparkles size={13} color="#D97706" />
             <span>Active promotions automatically display strike-through prices and discount badges on digital QR menus.</span>
           </div>
@@ -1343,7 +1343,7 @@ export default function OffersView({
         <div style={{
           background: '#FFFFFF',
           borderRadius: '14px',
-          border: '1px solid #EAE5DF',
+          border: '1px solid #E6E8EB',
           padding: '16px 18px',
           boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
           display: 'flex',
@@ -1366,7 +1366,7 @@ export default function OffersView({
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-              <div style={{ width: '20px', height: '20px', borderRadius: '5px', background: '#ECFDF5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 900, flexShrink: 0 }}>
+              <div style={{ width: '20px', height: '20px', borderRadius: '5px', background: '#EAF4EE', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 900, flexShrink: 0 }}>
                 01
               </div>
               <div style={{ minWidth: 0 }}>
@@ -1402,7 +1402,7 @@ export default function OffersView({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-              <div style={{ width: '20px', height: '20px', borderRadius: '5px', background: '#FAF8F5', color: '#064E3B', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 900, flexShrink: 0 }}>
+              <div style={{ width: '20px', height: '20px', borderRadius: '5px', background: '#F6F7F8', color: '#167A55', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 900, flexShrink: 0 }}>
                 04
               </div>
               <div style={{ minWidth: 0 }}>
@@ -1420,9 +1420,9 @@ export default function OffersView({
           6. PROMOTIONAL GUIDANCE / TIPS BANNER (FULL WIDTH)
          ========================================================================= */}
       <div style={{
-        background: 'linear-gradient(135deg, #FAF8F5 0%, #F4EFE6 100%)',
+        background: 'linear-gradient(135deg, #F6F7F8 0%, #F4EFE6 100%)',
         borderRadius: '14px',
-        border: '1px solid #EAE5DF',
+        border: '1px solid #E6E8EB',
         padding: '14px 18px',
         boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
         display: 'flex',
@@ -1432,15 +1432,15 @@ export default function OffersView({
         width: '100%'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <CheckCircle2 size={16} color="#064E3B" />
+          <CheckCircle2 size={16} color="#167A55" />
           <h3 style={{ fontSize: '0.90rem', fontWeight: 900, color: '#0F172A', margin: 0 }}>
             Tips to Run Effective Promotions
           </h3>
         </div>
 
         <div className="offers-tips-grid">
-          <div style={{ background: '#FFFFFF', borderRadius: '10px', padding: '10px 12px', border: '1px solid #EAE5DF' }}>
-            <strong style={{ fontSize: '0.78rem', color: '#064E3B', display: 'block', marginBottom: '2px' }}>
+          <div style={{ background: '#FFFFFF', borderRadius: '10px', padding: '10px 12px', border: '1px solid #E6E8EB' }}>
+            <strong style={{ fontSize: '0.78rem', color: '#167A55', display: 'block', marginBottom: '2px' }}>
               🎯 Keep It Simple
             </strong>
             <span style={{ fontSize: '0.70rem', color: '#475569', lineHeight: 1.35, display: 'block' }}>
@@ -1448,7 +1448,7 @@ export default function OffersView({
             </span>
           </div>
 
-          <div style={{ background: '#FFFFFF', borderRadius: '10px', padding: '10px 12px', border: '1px solid #EAE5DF' }}>
+          <div style={{ background: '#FFFFFF', borderRadius: '10px', padding: '10px 12px', border: '1px solid #E6E8EB' }}>
             <strong style={{ fontSize: '0.78rem', color: '#D97706', display: 'block', marginBottom: '2px' }}>
               ⭐ Promote Bestsellers
             </strong>
@@ -1457,7 +1457,7 @@ export default function OffersView({
             </span>
           </div>
 
-          <div style={{ background: '#FFFFFF', borderRadius: '10px', padding: '10px 12px', border: '1px solid #EAE5DF' }}>
+          <div style={{ background: '#FFFFFF', borderRadius: '10px', padding: '10px 12px', border: '1px solid #E6E8EB' }}>
             <strong style={{ fontSize: '0.78rem', color: '#0F172A', display: 'block', marginBottom: '2px' }}>
               ⏳ Create Urgency
             </strong>
@@ -1507,7 +1507,7 @@ export default function OffersView({
             {/* Modal Header */}
             <div style={{
               padding: '18px 20px',
-              borderBottom: '1px solid #EAE5DF',
+              borderBottom: '1px solid #E6E8EB',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center'
@@ -1586,7 +1586,7 @@ export default function OffersView({
                         padding: '0 12px',
                         fontSize: '0.84rem',
                         color: '#0F172A',
-                        background: '#FAF8F5',
+                        background: '#F6F7F8',
                         outline: 'none',
                         boxSizing: 'border-box'
                       }}
@@ -1613,15 +1613,15 @@ export default function OffersView({
                             style={{
                               padding: '10px',
                               borderRadius: '10px',
-                              border: isSel ? '2px solid #064E3B' : '1px solid #EAE5DF',
-                              background: isSel ? '#ECFDF5' : '#FAF8F5',
+                              border: isSel ? '2px solid #167A55' : '1px solid #E6E8EB',
+                              background: isSel ? '#EAF4EE' : '#F6F7F8',
                               cursor: 'pointer',
                               textAlign: 'center',
                               boxSizing: 'border-box',
                               width: '100%'
                             }}
                           >
-                            <strong style={{ fontSize: '0.80rem', color: isSel ? '#064E3B' : '#0F172A', display: 'block' }}>
+                            <strong style={{ fontSize: '0.80rem', color: isSel ? '#167A55' : '#0F172A', display: 'block' }}>
                               {t.label}
                             </strong>
                             <span style={{ fontSize: '0.64rem', color: '#64748B' }}>
@@ -1665,7 +1665,7 @@ export default function OffersView({
                           }
                         }
                       }}
-                      style={{ background: 'none', border: 'none', color: '#064E3B', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
+                      style={{ background: 'none', border: 'none', color: '#167A55', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
                     >
                       {modalItemTypeTab === 'combos'
                         ? (filteredCombosForSelection.length > 0 && filteredCombosForSelection.every(c => selectedComboIds.some(id => Number(id) === Number(c.id))) ? 'Deselect Visible Combos' : 'Select Visible Combos')
@@ -1674,7 +1674,7 @@ export default function OffersView({
                   </div>
 
                   {/* Dishes vs Combos Switcher */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', background: '#FAF8F5', padding: '4px', borderRadius: '10px', border: '1px solid #EAE5DF' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', background: '#F6F7F8', padding: '4px', borderRadius: '10px', border: '1px solid #E6E8EB' }}>
                     <button
                       type="button"
                       onClick={() => setModalItemTypeTab('dishes')}
@@ -1682,7 +1682,7 @@ export default function OffersView({
                         height: '32px',
                         borderRadius: '7px',
                         border: 'none',
-                        background: modalItemTypeTab === 'dishes' ? '#064E3B' : 'transparent',
+                        background: modalItemTypeTab === 'dishes' ? '#167A55' : 'transparent',
                         color: modalItemTypeTab === 'dishes' ? '#FFFFFF' : '#475569',
                         fontSize: '0.74rem',
                         fontWeight: 800,
@@ -1698,7 +1698,7 @@ export default function OffersView({
                         height: '32px',
                         borderRadius: '7px',
                         border: 'none',
-                        background: modalItemTypeTab === 'combos' ? '#064E3B' : 'transparent',
+                        background: modalItemTypeTab === 'combos' ? '#167A55' : 'transparent',
                         color: modalItemTypeTab === 'combos' ? '#FFFFFF' : '#475569',
                         fontSize: '0.74rem',
                         fontWeight: 800,
@@ -1725,7 +1725,7 @@ export default function OffersView({
                         border: '1px solid #CBD5E1',
                         padding: '0 10px',
                         fontSize: '0.78rem',
-                        background: '#FAF8F5',
+                        background: '#F6F7F8',
                         outline: 'none',
                         boxSizing: 'border-box'
                       }}
@@ -1742,7 +1742,7 @@ export default function OffersView({
                           border: '1px solid #CBD5E1',
                           padding: '0 8px',
                           fontSize: '0.76rem',
-                          background: '#FAF8F5',
+                          background: '#F6F7F8',
                           outline: 'none',
                           boxSizing: 'border-box'
                         }}
@@ -1756,7 +1756,7 @@ export default function OffersView({
                   </div>
 
                   {/* Items Checkbox Feed */}
-                  <div style={{ maxHeight: '220px', overflowY: 'auto', border: '1px solid #EAE5DF', borderRadius: '10px', padding: '6px' }}>
+                  <div style={{ maxHeight: '220px', overflowY: 'auto', border: '1px solid #E6E8EB', borderRadius: '10px', padding: '6px' }}>
                     {modalItemTypeTab === 'dishes' ? (
                       filteredDishesForSelection.length === 0 ? (
                         <div style={{ padding: '16px', textAlign: 'center', fontSize: '0.76rem', color: '#64748B' }}>
@@ -1775,7 +1775,7 @@ export default function OffersView({
                               style={{
                                 padding: '8px 10px',
                                 borderRadius: '8px',
-                                background: isChecked ? '#ECFDF5' : 'transparent',
+                                background: isChecked ? '#EAF4EE' : 'transparent',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
@@ -1789,7 +1789,7 @@ export default function OffersView({
                                   type="checkbox"
                                   checked={isChecked}
                                   onChange={() => toggleDishSelection(d.id)}
-                                  style={{ width: '16px', height: '16px', accentColor: '#064E3B', cursor: 'pointer', flexShrink: 0 }}
+                                  style={{ width: '16px', height: '16px', accentColor: '#167A55', cursor: 'pointer', flexShrink: 0 }}
                                 />
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
                                   <span style={{ fontSize: '0.80rem', fontWeight: 800, color: '#0F172A' }}>
@@ -1812,7 +1812,7 @@ export default function OffersView({
                                   )}
                                 </div>
                               </div>
-                              <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#064E3B', flexShrink: 0 }}>
+                              <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#167A55', flexShrink: 0 }}>
                                 {currencySym}{formatPriceNumber(d.price)}
                               </span>
                             </label>
@@ -1836,7 +1836,7 @@ export default function OffersView({
                               style={{
                                 padding: '8px 10px',
                                 borderRadius: '8px',
-                                background: isChecked ? '#ECFDF5' : 'transparent',
+                                background: isChecked ? '#EAF4EE' : 'transparent',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
@@ -1850,7 +1850,7 @@ export default function OffersView({
                                   type="checkbox"
                                   checked={isChecked}
                                   onChange={() => toggleComboSelection(c.id)}
-                                  style={{ width: '16px', height: '16px', accentColor: '#064E3B', cursor: 'pointer', flexShrink: 0 }}
+                                  style={{ width: '16px', height: '16px', accentColor: '#167A55', cursor: 'pointer', flexShrink: 0 }}
                                 />
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
                                   <span style={{ fontSize: '0.80rem', fontWeight: 800, color: '#0F172A' }}>
@@ -1868,7 +1868,7 @@ export default function OffersView({
                                   )}
                                 </div>
                               </div>
-                              <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#064E3B', flexShrink: 0 }}>
+                              <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#167A55', flexShrink: 0 }}>
                                 {currencySym}{formatPriceNumber(c.price)}
                               </span>
                             </label>
@@ -1903,7 +1903,7 @@ export default function OffersView({
                         padding: '0 12px',
                         fontSize: '0.84rem',
                         color: '#0F172A',
-                        background: '#FAF8F5',
+                        background: '#F6F7F8',
                         outline: 'none',
                         boxSizing: 'border-box'
                       }}
@@ -1911,13 +1911,13 @@ export default function OffersView({
                   </div>
 
                   {/* Scheduling */}
-                  <div style={{ padding: '12px', borderRadius: '10px', background: '#FAF8F5', border: '1px solid #EAE5DF', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ padding: '12px', borderRadius: '10px', background: '#F6F7F8', border: '1px solid #E6E8EB', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                       <input
                         type="checkbox"
                         checked={formAlwaysActive}
                         onChange={(e) => setFormAlwaysActive(e.target.checked)}
-                        style={{ width: '16px', height: '16px', accentColor: '#064E3B', cursor: 'pointer' }}
+                        style={{ width: '16px', height: '16px', accentColor: '#167A55', cursor: 'pointer' }}
                       />
                       <strong style={{ fontSize: '0.78rem', color: '#0F172A' }}>Always Active (No expiration date)</strong>
                     </label>
@@ -1928,7 +1928,7 @@ export default function OffersView({
                           type="checkbox"
                           checked={formActive}
                           onChange={(e) => setFormActive(e.target.checked)}
-                          style={{ width: '16px', height: '16px', accentColor: '#064E3B', cursor: 'pointer' }}
+                          style={{ width: '16px', height: '16px', accentColor: '#167A55', cursor: 'pointer' }}
                         />
                         <strong style={{ fontSize: '0.78rem', color: '#0F172A' }}>
                           Offer Status: {formActive ? 'Active (Published)' : 'Paused (Hidden from menu)'}
@@ -1973,14 +1973,14 @@ export default function OffersView({
               {/* STEP 4: REVIEW & LIVE PREVIEW */}
               {currentStep === 4 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div style={{ padding: '14px', borderRadius: '12px', background: '#FAF8F5', border: '1px solid #EAE5DF', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ padding: '14px', borderRadius: '12px', background: '#F6F7F8', border: '1px solid #E6E8EB', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontSize: '0.74rem', color: '#64748B' }}>Offer Name:</span>
                       <strong style={{ fontSize: '0.76rem', color: '#0F172A' }}>{formName}</strong>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontSize: '0.74rem', color: '#64748B' }}>Selected Items:</span>
-                      <strong style={{ fontSize: '0.76rem', color: '#064E3B' }}>
+                      <strong style={{ fontSize: '0.76rem', color: '#167A55' }}>
                         {selectedDishIds.length} {(selectedDishIds.length === 1 ? (terminology.dishSingular || 'item') : (terminology.dishPlural || 'items')).toLowerCase()}{selectedComboIds.length > 0 ? ` + ${selectedComboIds.length} combo${selectedComboIds.length === 1 ? '' : 's'}` : ''}
                       </strong>
                     </div>
@@ -2021,7 +2021,7 @@ export default function OffersView({
                       return (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                           {previewEntries.length > 1 && (
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.70rem', fontWeight: 800, color: '#475569', background: '#FAF8F5', padding: '6px 10px', borderRadius: '8px', border: '1px solid #EAE5DF' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.70rem', fontWeight: 800, color: '#475569', background: '#F6F7F8', padding: '6px 10px', borderRadius: '8px', border: '1px solid #E6E8EB' }}>
                               <span>✓ {eligibleCount} item{eligibleCount === 1 ? '' : 's'} eligible for discount</span>
                               {skippedCount > 0 && (
                                 <span style={{ color: '#B45309' }}>⚠ {skippedCount} at regular price</span>
@@ -2059,7 +2059,7 @@ export default function OffersView({
                               </div>
 
                               <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                                <div style={{ fontSize: '0.94rem', fontWeight: 900, color: '#064E3B' }}>
+                                <div style={{ fontSize: '0.94rem', fontWeight: 900, color: '#167A55' }}>
                                   {currencySym}{formatPriceNumber(calc.discounted)}
                                 </div>
                                 {calc.eligible && calc.saved > 0 && (
@@ -2086,11 +2086,11 @@ export default function OffersView({
             {/* Modal Footer Controls */}
             <div style={{
               padding: '14px 20px',
-              borderTop: '1px solid #EAE5DF',
+              borderTop: '1px solid #E6E8EB',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              background: '#FAF8F5'
+              background: '#F6F7F8'
             }}>
               {currentStep > 1 ? (
                 <button
@@ -2129,7 +2129,7 @@ export default function OffersView({
                     setModalError('');
                     setCurrentStep(prev => prev + 1);
                   }}
-                  style={{ height: '36px', padding: '0 16px', borderRadius: '8px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 900, cursor: 'pointer' }}
+                  style={{ height: '36px', padding: '0 16px', borderRadius: '8px', border: 'none', background: '#167A55', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 900, cursor: 'pointer' }}
                 >
                   Next Step →
                 </button>
@@ -2138,7 +2138,7 @@ export default function OffersView({
                   type="button"
                   onClick={handleSaveOffer}
                   disabled={submitting}
-                  style={{ height: '36px', padding: '0 18px', borderRadius: '8px', border: 'none', background: '#064E3B', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 900, cursor: submitting ? 'default' : 'pointer' }}
+                  style={{ height: '36px', padding: '0 18px', borderRadius: '8px', border: 'none', background: '#167A55', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 900, cursor: submitting ? 'default' : 'pointer' }}
                 >
                   {submitting ? 'Publishing...' : 'Publish Offer'}
                 </button>
