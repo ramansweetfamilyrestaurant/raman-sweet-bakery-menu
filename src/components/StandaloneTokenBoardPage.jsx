@@ -61,7 +61,7 @@ export default function StandaloneTokenBoardPage({ slug = '' }) {
   }, [loadTokens]);
 
   return (
-    <div style={{ minHeight: '100dvh', background: '#07120C', color: '#F8FAFC', fontFamily: 'system-ui, sans-serif', padding: '16px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <div style={{ minHeight: '100dvh', background: '#07120C', color: '#F8FAFC', fontFamily: "'Inter', system-ui, sans-serif", padding: '16px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', background: '#0D2116', border: '1px solid #1E3A2B', borderRadius: '16px', padding: '12px 18px' }}>
         <div>
           <div style={{ fontSize: 'clamp(1.1rem, 3vw, 1.6rem)', fontWeight: 900, letterSpacing: '-0.01em' }}>

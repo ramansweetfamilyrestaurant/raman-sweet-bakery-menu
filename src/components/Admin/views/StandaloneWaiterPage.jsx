@@ -281,7 +281,7 @@ export default function StandaloneWaiterPage({ slug = '' }) {
 
   if (lockedMsg) {
     return (
-      <div style={{ minHeight: '100dvh', background: '#020617', color: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', textAlign: 'center' }}>
+      <div style={{ minHeight: '100dvh', background: '#020617', color: '#F8FAFC', fontFamily: "'Inter', system-ui, sans-serif", display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', textAlign: 'center' }}>
         <div style={{ maxWidth: '380px', padding: '24px', borderRadius: '18px', background: '#0F172A', border: '1px solid #334155' }}>
           <div style={{ fontSize: '2.2rem', marginBottom: '10px' }}>🔒</div>
           <h2 style={{ margin: '0 0 8px', fontSize: '1.15rem', fontWeight: 900 }}>Waiter App Locked</h2>
@@ -293,8 +293,8 @@ export default function StandaloneWaiterPage({ slug = '' }) {
 
   if (!token) {
     return (
-      <div style={{ minHeight: '100dvh', background: 'linear-gradient(180deg, #167A55 0%, #020617 65%)', color: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-        <form onSubmit={handleLogin} style={{ width: '100%', maxWidth: '380px', background: '#0F172A', border: '1px solid #1E293B', borderRadius: '20px', padding: '24px 20px', boxShadow: '0 20px 50px rgba(0,0,0,0.45)' }}>
+      <div style={{ minHeight: '100dvh', background: '#0B1120', color: '#F8FAFC', fontFamily: "'Inter', system-ui, sans-serif", display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+        <form onSubmit={handleLogin} style={{ width: '100%', maxWidth: '380px', background: '#0F172A', border: '1px solid #1E293B', borderRadius: '16px', padding: '24px 20px' }}>
           <div style={{ textAlign: 'center', marginBottom: '18px' }}>
             <div style={{ fontSize: '2rem' }}>🧑‍🍳</div>
             <h1 style={{ margin: '6px 0 2px', fontSize: '1.25rem', fontWeight: 900 }}>Waiter Login</h1>
@@ -333,7 +333,7 @@ export default function StandaloneWaiterPage({ slug = '' }) {
           <button
             type="submit"
             disabled={loading || roster.length === 0}
-            style={{ width: '100%', padding: '13px', borderRadius: '12px', border: 'none', background: '#059669', color: '#FFFFFF', fontSize: '0.96rem', fontWeight: 800, cursor: loading ? 'wait' : 'pointer' }}
+            style={{ width: '100%', padding: '13px', borderRadius: '12px', border: 'none', background: '#167A55', color: '#FFFFFF', fontSize: '0.96rem', fontWeight: 800, cursor: loading ? 'wait' : 'pointer' }}
           >
             {loading ? 'Signing in...' : 'Start Shift →'}
           </button>
@@ -343,7 +343,7 @@ export default function StandaloneWaiterPage({ slug = '' }) {
   }
 
   return (
-    <div style={{ minHeight: '100dvh', background: '#020617', color: '#F8FAFC', paddingBottom: '78px' }}>
+    <div style={{ minHeight: '100dvh', background: '#0B1120', color: '#F8FAFC', fontFamily: "'Inter', system-ui, sans-serif", paddingBottom: '78px' }}>
       {/* Top Bar */}
       <header style={{ position: 'sticky', top: 0, zIndex: 20, background: '#0F172A', borderBottom: '1px solid #1E293B', padding: '12px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
         <div style={{ minWidth: 0 }}>
@@ -399,7 +399,7 @@ export default function StandaloneWaiterPage({ slug = '' }) {
                     type="button"
                     disabled={busyId === `r:${sr.id}`}
                     onClick={() => handleDoneRequest(sr.id)}
-                    style={{ padding: '10px 14px', borderRadius: '10px', border: 'none', background: '#059669', color: '#FFFFFF', fontSize: '0.82rem', fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}
+                    style={{ padding: '10px 14px', borderRadius: '10px', border: 'none', background: '#167A55', color: '#FFFFFF', fontSize: '0.82rem', fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}
                   >
                     {busyId === `r:${sr.id}` ? '...' : 'Done ✓'}
                   </button>
@@ -431,7 +431,7 @@ export default function StandaloneWaiterPage({ slug = '' }) {
                     type="button"
                     disabled={busyId === `o:${o.id}`}
                     onClick={() => handleServeOrder(o.id)}
-                    style={{ padding: '8px 14px', borderRadius: '10px', border: 'none', background: '#059669', color: '#FFFFFF', fontSize: '0.82rem', fontWeight: 800, cursor: 'pointer' }}
+                    style={{ padding: '8px 14px', borderRadius: '10px', border: 'none', background: '#167A55', color: '#FFFFFF', fontSize: '0.82rem', fontWeight: 800, cursor: 'pointer' }}
                   >
                     {busyId === `o:${o.id}` ? '...' : 'Mark Served ✓'}
                   </button>

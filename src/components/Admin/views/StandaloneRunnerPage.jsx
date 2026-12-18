@@ -390,9 +390,12 @@ export default function StandaloneRunnerPage({ slug = '' }) {
     }
   };
 
+  const readyCount = useMemo(() => orders.filter(isOrderPrepared).length, [orders]);
+  const mineCount = useMemo(() => orders.filter((o) => String(o.runner_name || '').trim().toLowerCase() === runnerName.trim().toLowerCase()).length, [orders, runnerName]);
+
   if (!runnerToken) {
     return (
-      <div style={{ minHeight: '100dvh', background: '#0B1120', color: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', fontFamily: 'system-ui, sans-serif' }}>
+      <div style={{ minHeight: '100dvh', background: '#0B1120', color: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', fontFamily: "'Inter', system-ui, sans-serif" }}>
         <form onSubmit={handleLogin} style={{ width: '100%', maxWidth: '380px', background: '#111827', border: '1px solid #1E293B', borderRadius: '20px', padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: '2rem' }}>🏃</div>
@@ -461,7 +464,7 @@ export default function StandaloneRunnerPage({ slug = '' }) {
           <button
             type="submit"
             disabled={authLoading}
-            style={{ width: '100%', padding: '12px', borderRadius: '12px', border: 'none', background: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)', color: '#090B10', fontSize: '0.92rem', fontWeight: 900, cursor: authLoading ? 'wait' : 'pointer' }}
+            style={{ width: '100%', padding: '12px', borderRadius: '12px', border: 'none', background: '#167A55', color: '#FFFFFF', fontSize: '0.92rem', fontWeight: 800, cursor: authLoading ? 'wait' : 'pointer' }}
           >
             {authLoading ? 'Signing in...' : 'Open Runner App →'}
           </button>
@@ -479,11 +482,8 @@ export default function StandaloneRunnerPage({ slug = '' }) {
     );
   }
 
-  const readyCount = useMemo(() => orders.filter(isOrderPrepared).length, [orders]);
-  const mineCount = useMemo(() => orders.filter((o) => String(o.runner_name || '').trim().toLowerCase() === runnerName.trim().toLowerCase()).length, [orders, runnerName]);
-
   return (
-    <div style={{ minHeight: '100dvh', background: '#0B1120', color: '#F8FAFC', padding: '14px', fontFamily: 'system-ui, sans-serif', boxSizing: 'border-box' }}>
+    <div style={{ minHeight: '100dvh', background: '#0B1120', color: '#F8FAFC', padding: '14px', fontFamily: "'Inter', system-ui, sans-serif", boxSizing: 'border-box' }}>
       <div style={{ maxWidth: '680px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div style={{ position: 'sticky', top: '8px', zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', background: 'rgba(17, 24, 39, 0.96)', backdropFilter: 'blur(8px)', border: '1px solid #1E293B', borderRadius: '14px', padding: '12px 14px', boxShadow: '0 8px 24px rgba(0,0,0,0.35)' }}>
           <div>

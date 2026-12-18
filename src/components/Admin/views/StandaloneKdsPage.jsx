@@ -1500,8 +1500,8 @@ export default function StandaloneKdsPage({ slug = '' }) {
       <div style={{
         minHeight: '100dvh', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center', padding: '32px 20px',
-        background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
-        color: '#FFFFFF', textAlign: 'center', fontFamily: 'system-ui, sans-serif'
+        background: '#0F172A',
+        color: '#FFFFFF', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif"
       }}>
         <Flame size={48} color="#38BDF8" style={{ marginBottom: '16px' }} />
         <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#F8FAFC', margin: '0 0 8px 0' }}>
@@ -1616,8 +1616,8 @@ export default function StandaloneKdsPage({ slug = '' }) {
       <div style={{
         minHeight: '100dvh', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center', padding: '32px 20px',
-        background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
-        color: '#FFFFFF', textAlign: 'center', fontFamily: 'system-ui, sans-serif'
+        background: '#0F172A',
+        color: '#FFFFFF', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif"
       }}>
         <div style={{
           fontSize: '4.5rem', marginBottom: '16px', filter: 'drop-shadow(0 4px 16px rgba(239,68,68,0.3))'
@@ -1632,9 +1632,8 @@ export default function StandaloneKdsPage({ slug = '' }) {
           onClick={() => { window.location.href = '/'; }}
           style={{
             padding: '13px 30px', borderRadius: '9999px', border: 'none',
-            background: 'linear-gradient(135deg, #FFD700 0%, #D4AF37 100%)',
-            color: '#0A0A0A', fontWeight: 900, fontSize: '0.92rem', cursor: 'pointer',
-            boxShadow: '0 4px 16px rgba(255,215,0,0.3)'
+            background: '#167A55',
+            color: '#FFFFFF', fontWeight: 800, fontSize: '0.92rem', cursor: 'pointer'
           }}
         >
           🏠 Go to TouchQR Homepage
@@ -1649,8 +1648,8 @@ export default function StandaloneKdsPage({ slug = '' }) {
       <div style={{
         minHeight: '100dvh', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center', padding: '32px 20px',
-        background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
-        color: '#FFFFFF', textAlign: 'center', fontFamily: 'system-ui, sans-serif'
+        background: '#0F172A',
+        color: '#FFFFFF', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif"
       }}>
         <div style={{
           width: '72px', height: '72px', borderRadius: '50%', background: '#FEF3C7', color: '#B45309',
@@ -1668,9 +1667,8 @@ export default function StandaloneKdsPage({ slug = '' }) {
           onClick={() => { window.location.href = '/'; }}
           style={{
             padding: '13px 30px', borderRadius: '9999px', border: 'none',
-            background: 'linear-gradient(135deg, #FFD700 0%, #D4AF37 100%)',
-            color: '#0A0A0A', fontWeight: 900, fontSize: '0.92rem', cursor: 'pointer',
-            boxShadow: '0 4px 16px rgba(255,215,0,0.3)'
+            background: '#167A55',
+            color: '#FFFFFF', fontWeight: 800, fontSize: '0.92rem', cursor: 'pointer'
           }}
         >
           🏠 Return to Homepage
@@ -1685,8 +1683,8 @@ export default function StandaloneKdsPage({ slug = '' }) {
       <div style={{
         minHeight: '100dvh', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center', padding: '32px 20px',
-        background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
-        color: '#FFFFFF', textAlign: 'center', fontFamily: 'system-ui, sans-serif'
+        background: '#0F172A',
+        color: '#FFFFFF', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif"
       }}>
         <div style={{
           width: '72px', height: '72px', borderRadius: '50%', background: '#FEE2E2', color: '#DC2626',
@@ -1721,8 +1719,8 @@ export default function StandaloneKdsPage({ slug = '' }) {
       <div style={{
         minHeight: '100dvh', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
         alignItems: 'center', padding: '24px 16px', overflowY: 'auto',
-        background: 'linear-gradient(135deg, #090D16 0%, #111827 100%)',
-        color: '#FFFFFF', fontFamily: 'system-ui, sans-serif'
+        background: '#0F172A',
+        color: '#FFFFFF', fontFamily: "'Inter', system-ui, sans-serif"
       }}>
         <div style={{
           margin: 'auto',
