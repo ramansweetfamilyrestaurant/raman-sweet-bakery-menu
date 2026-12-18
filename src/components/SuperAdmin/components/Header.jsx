@@ -161,8 +161,8 @@ export default function Header({
               width: '40px',
               height: '40px',
               borderRadius: '50%',
-              border: isNotifOpen ? '1.5px solid #D4AF37' : '1px solid var(--sa-border, #E2E8F0)',
-              background: isNotifOpen ? 'rgba(212, 175, 55, 0.14)' : 'var(--sa-surface-subtle, #F8FAFC)',
+              border: isNotifOpen ? '1px solid #167A55' : '1px solid var(--sa-border, #E6E8EB)',
+              background: isNotifOpen ? '#EAF4EE' : 'var(--sa-surface-subtle, #F6F7F8)',
               color: totalAlerts > 0 ? '#1E293B' : 'var(--sa-text-muted, #64748B)',
               cursor: 'pointer',
               transition: 'all 0.18s cubic-bezier(0.16, 1, 0.3, 1)',
@@ -210,7 +210,7 @@ export default function Header({
                 {/* Dropdown Header */}
                 <div style={{
                   padding: '12px 14px',
-                  background: 'linear-gradient(135deg, #0A2315 0%, #164E2A 100%)',
+                  background: '#167A55',
                   color: '#FFFFFF',
                   display: 'flex',
                   alignItems: 'center',
@@ -520,7 +520,7 @@ export default function Header({
                   <button
                     type="button"
                     onClick={() => { setIsNotifOpen(false); onNavigate('overview'); }}
-                    style={{ background: 'none', border: 'none', fontSize: '0.74rem', color: '#0A2315', fontWeight: 800, cursor: 'pointer', padding: '4px 0' }}
+                    style={{ background: 'none', border: 'none', fontSize: '0.74rem', color: '#167A55', fontWeight: 700, cursor: 'pointer', padding: '4px 0' }}
                   >
                     Overview Hub ➔
                   </button>

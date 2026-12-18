@@ -39,7 +39,7 @@ export default function BottomNavigation({ activeView, setActiveView, onOpenMore
             <span style={{
               position: 'absolute', top: '-2px', right: '-4px',
               width: '8px', height: '8px', borderRadius: '50%',
-              background: '#EF4444', border: '1.5px solid #0A2315'
+              background: '#EF4444', border: '1.5px solid #FFFFFF'
             }} />
           )}
         </div>
