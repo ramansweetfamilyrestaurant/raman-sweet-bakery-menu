@@ -1117,9 +1117,13 @@ export default function CustomerReviewModal({ info, lang = 'en', orderedItems = 
                         {isHi ? 'धन्यवाद! आपका फीडबैक मिल गया है' : 'Thank you! Feedback sent privately'}
                       </div>
                       <div style={{ fontSize: '0.74rem', fontWeight: 500, color: '#047857' }}>
-                        {isHi
-                          ? 'आपकी पहचान पूरी तरह गोपनीय है। मैनेजमेंट इस पर ध्यान देगा।'
-                          : 'Your identity stays completely private. Management will review this.'}
+                        {(customerName.trim() || customerPhone.trim())
+                          ? (isHi
+                            ? 'मैनेजमेंट आपकी प्रतिक्रिया पर ध्यान देगा और ज़रूरत पड़ने पर संपर्क करेगा।'
+                            : 'Management has received your feedback and will follow up if needed.')
+                          : (isHi
+                            ? 'आपकी पहचान पूरी तरह गोपनीय है। मैनेजमेंट इस पर ध्यान देगा।'
+                            : 'Your identity stays completely private. Management will review this.')}
                       </div>
                     </div>
 
@@ -1130,7 +1134,7 @@ export default function CustomerReviewModal({ info, lang = 'en', orderedItems = 
                         width: '100%',
                         minHeight: '44px',
                         padding: '10px 14px',
-                        background: 'var(--theme-btn-gradient, #0F172A)',
+                        background: 'var(--theme-btn-gradient, #167A55)',
                         color: 'var(--theme-btn-text, #FFFFFF)',
                         border: 'none',
                         borderRadius: '12px',
@@ -1140,28 +1144,6 @@ export default function CustomerReviewModal({ info, lang = 'en', orderedItems = 
                       }}
                     >
                       {isHi ? 'ठीक है' : 'Done'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleCopyAndPost}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: 'var(--text-muted, #64748B)',
-                        fontSize: '0.74rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        padding: '4px 0',
-                        textDecoration: 'underline',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      <span>{isHi ? 'या गूगल पर रिव्यू जारी रखें' : 'or Continue to Google Reviews'}</span>
-                      <ArrowRight size={13} />
                     </button>
                   </div>
                 ) : (
