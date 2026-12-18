@@ -1559,7 +1559,7 @@ export default function BillingView({
                       ? (dishesCount > 0 ? `${Math.min(30, Math.max(8, Math.round(dishesCount * 0.5)))}%` : '0%')
                       : `${Math.min(100, Math.round((dishesCount / maxDishes) * 100))}%`,
                     height: '100%',
-                    background: maxDishes >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#167A55',
+                    background: '#167A55',
                     borderRadius: '3px'
                   }} />
                 </div>
@@ -1568,7 +1568,7 @@ export default function BillingView({
               {/* Categories */}
               <div style={{ background: '#F6F7F8', borderRadius: '12px', padding: '14px 16px', border: '1px solid #E6E8EB' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '6px' }}>
-                  <span style={{ fontWeight: 700, color: '#0F172A' }}>📂 Categories</span>
+                  <span style={{ fontWeight: 700, color: '#171A1F' }}>📂 Categories</span>
                   <strong style={{ color: '#167A55' }}>{categoriesCount} / {maxCategories >= 9999 ? 'Unlimited' : maxCategories}</strong>
                 </div>
                 <div style={{ width: '100%', height: '6px', background: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
@@ -1577,7 +1577,7 @@ export default function BillingView({
                       ? (categoriesCount > 0 ? `${Math.min(30, Math.max(8, Math.round(categoriesCount * 0.8)))}%` : '0%')
                       : `${Math.min(100, Math.round((categoriesCount / maxCategories) * 100))}%`,
                     height: '100%',
-                    background: maxCategories >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#167A55',
+                    background: '#167A55',
                     borderRadius: '3px'
                   }} />
                 </div>
@@ -1586,7 +1586,7 @@ export default function BillingView({
               {/* Combos */}
               <div style={{ background: '#F6F7F8', borderRadius: '12px', padding: '14px 16px', border: '1px solid #E6E8EB' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '6px' }}>
-                  <span style={{ fontWeight: 700, color: '#0F172A' }}>🍱 Combos & Deals</span>
+                  <span style={{ fontWeight: 700, color: '#171A1F' }}>🍱 Combos & Deals</span>
                   <strong style={{ color: combosCount >= maxCombos && maxCombos < 9999 ? '#DC2626' : '#167A55' }}>
                     {combosCount} / {maxCombos >= 9999 ? 'Unlimited' : maxCombos}
                   </strong>
@@ -1597,7 +1597,7 @@ export default function BillingView({
                       ? (combosCount > 0 ? `${Math.min(30, Math.max(8, Math.round(combosCount * 4)))}%` : '0%')
                       : `${Math.min(100, Math.round((combosCount / maxCombos) * 100))}%`,
                     height: '100%',
-                    background: combosCount >= maxCombos && maxCombos < 9999 ? '#DC2626' : (maxCombos >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#167A55'),
+                    background: combosCount >= maxCombos && maxCombos < 9999 ? '#DC2626' : '#167A55',
                     borderRadius: '3px'
                   }} />
                 </div>
@@ -1607,7 +1607,7 @@ export default function BillingView({
               {isCinema && (
                 <div style={{ background: '#F6F7F8', borderRadius: '12px', padding: '14px 16px', border: '1px solid #E6E8EB' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '6px' }}>
-                    <span style={{ fontWeight: 700, color: '#0F172A' }}>🎬 Audi Screens</span>
+                    <span style={{ fontWeight: 700, color: '#171A1F' }}>🎬 Audi Screens</span>
                     <strong style={{ color: '#167A55' }}>{screensCount} / {maxScreens >= 9999 ? 'Unlimited' : maxScreens}</strong>
                   </div>
                   <div style={{ width: '100%', height: '6px', background: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
@@ -1616,7 +1616,7 @@ export default function BillingView({
                         ? (screensCount > 0 ? `${Math.min(30, Math.max(12, Math.round(screensCount * 5)))}%` : '0%')
                         : `${Math.min(100, Math.round((screensCount / Math.max(1, maxScreens)) * 100))}%`,
                       height: '100%',
-                      background: maxScreens >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#167A55',
+                      background: '#167A55',
                       borderRadius: '3px'
                     }} />
                   </div>
@@ -1624,7 +1624,7 @@ export default function BillingView({
               )}
               <div style={{ background: '#F6F7F8', borderRadius: '12px', padding: '14px 16px', border: '1px solid #E6E8EB' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '6px' }}>
-                  <span style={{ fontWeight: 700, color: '#0F172A' }}>{primarySpaceIcon} {primarySpaceLabel}</span>
+                  <span style={{ fontWeight: 700, color: '#171A1F' }}>{primarySpaceIcon} {primarySpaceLabel}</span>
                   <strong style={{ color: '#167A55' }}>{primarySpaceCount} / {primarySpaceMax >= 9999 ? 'Unlimited' : primarySpaceMax}</strong>
                 </div>
                 <div style={{ width: '100%', height: '6px', background: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
@@ -1633,7 +1633,7 @@ export default function BillingView({
                       ? (primarySpaceCount > 0 ? `${Math.min(30, Math.max(8, Math.round(primarySpaceCount * 1.5)))}%` : '0%')
                       : `${Math.min(100, Math.round((primarySpaceCount / primarySpaceMax) * 100))}%`,
                     height: '100%',
-                    background: primarySpaceMax >= 9999 ? 'linear-gradient(90deg, #10B981, #059669)' : '#167A55',
+                    background: '#167A55',
                     borderRadius: '3px'
                   }} />
                 </div>

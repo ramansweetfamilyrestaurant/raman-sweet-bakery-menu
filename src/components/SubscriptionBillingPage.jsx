@@ -605,14 +605,14 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
       minHeight: '100dvh',
       boxSizing: 'border-box',
       overflowX: 'hidden',
-      background: 'radial-gradient(circle at top right, #0A2315 0%, #05140B 60%, #020904 100%)',
+      background: '#0B1120',
       color: '#FFFFFF',
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
       padding: '20px 14px calc(28px + env(safe-area-inset-bottom, 0px))',
-      fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif"
+      fontFamily: "'Inter', system-ui, sans-serif"
     }}>
       {/* Top Header Bar */}
       <div style={{
@@ -860,13 +860,12 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
 
         {/* Selected Plan Details Box */}
         <div style={{
-          background: 'linear-gradient(135deg, #164E2A 0%, #0A2315 100%)',
-          borderRadius: '18px',
+          background: '#0F172A',
+          borderRadius: '16px',
           padding: '16px 14px',
           border: `1.5px solid ${currentPlan.color}`,
           marginBottom: '16px',
-          textAlign: 'left',
-          boxShadow: '0 8px 20px rgba(0,0,0,0.4)'
+          textAlign: 'left'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
             <div>
@@ -1169,18 +1168,17 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               style={{
                 width: '100%',
                 padding: '14px',
-                borderRadius: '50px',
+                borderRadius: '12px',
                 border: 'none',
-                background: 'linear-gradient(135deg, #3B82F6 0%, #2563EB 100%)',
+                background: '#167A55',
                 color: '#FFFFFF',
                 fontSize: '0.95rem',
-                fontWeight: 900,
+                fontWeight: 800,
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 16px rgba(59,130,246,0.4)'
+                gap: '8px'
               }}
             >
               <span>Go to Admin Dashboard</span>
@@ -1190,12 +1188,12 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         ) : mandateActive ? (
           <div>
             <div style={{
-              background: 'rgba(34,197,94,0.2)',
-              border: '1.5px solid #22C55E',
+              background: 'rgba(22,122,85,0.2)',
+              border: '1.5px solid #167A55',
               color: '#86EFAC',
               padding: '12px',
-              borderRadius: '14px',
-              fontWeight: 800,
+              borderRadius: '12px',
+              fontWeight: 700,
               fontSize: '0.86rem',
               marginBottom: '14px'
             }}>
@@ -1207,18 +1205,17 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               style={{
                 width: '100%',
                 padding: '14px',
-                borderRadius: '50px',
+                borderRadius: '12px',
                 border: 'none',
-                background: 'linear-gradient(135deg, #22C55E 0%, #16A34A 100%)',
+                background: '#167A55',
                 color: '#FFFFFF',
                 fontSize: '0.95rem',
-                fontWeight: 900,
+                fontWeight: 800,
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 16px rgba(34,197,94,0.4)'
+                gap: '8px'
               }}
             >
               <span>Go to Admin Dashboard</span>
@@ -1233,18 +1230,17 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               style={{
                 width: '100%',
                 padding: '15px',
-                borderRadius: '50px',
+                borderRadius: '12px',
                 border: 'none',
-                background: 'linear-gradient(135deg, #DFBA67 0%, #C59B3F 100%)',
-                color: '#0A2315',
+                background: '#167A55',
+                color: '#FFFFFF',
                 fontSize: '0.95rem',
-                fontWeight: 900,
+                fontWeight: 800,
                 cursor: authorizing ? 'wait' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px',
-                boxShadow: '0 6px 20px rgba(223,186,103,0.4)',
                 marginBottom: '10px'
               }}
             >
