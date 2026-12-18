@@ -90,7 +90,7 @@ export default function CommunicationView({ announcementsList = [], onSendAnnoun
     success: {
       bg: 'linear-gradient(135deg, rgba(6, 78, 59, 0.96) 0%, rgba(6, 95, 70, 0.96) 100%)',
       border: 'rgba(16, 185, 129, 0.45)',
-      text: '#ECFDF5',
+      text: '#EAF4EE',
       icon: '#6EE7B7',
       badge: 'NEW FEATURE RELEASE',
       badgeBg: 'rgba(16, 185, 129, 0.22)',

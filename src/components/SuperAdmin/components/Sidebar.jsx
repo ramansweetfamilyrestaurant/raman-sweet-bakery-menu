@@ -53,17 +53,17 @@ export default function Sidebar({ activeView, setActiveView, collapsed, setColla
             )}
             {!collapsed && (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: '0.95rem', fontWeight: 900, letterSpacing: '-0.3px' }}>
-                  <TouchQrWordmark darkBg={true} />
+                <span style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '-0.3px' }}>
+                  <TouchQrWordmark darkBg={false} />
                 </span>
-                <span style={{ fontSize: '0.65rem', color: '#D4AF37', fontWeight: 800 }}>SUPER ADMIN</span>
+                <span style={{ fontSize: '0.62rem', color: '#167A55', fontWeight: 700, letterSpacing: '0.04em' }}>SUPER ADMIN</span>
               </div>
             )}
           </div>
           <button
             onClick={() => setCollapsed(!collapsed)}
             style={{
-              background: 'rgba(255,255,255,0.06)', border: 'none', color: '#94A3B8',
+              background: '#F6F7F8', border: '1px solid #E6E8EB', color: '#667085',
               borderRadius: '6px', padding: '4px', cursor: 'pointer', display: 'flex'
             }}
             title={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
@@ -94,7 +94,7 @@ export default function Sidebar({ activeView, setActiveView, collapsed, setColla
                       style={{
                         position: 'absolute', top: '-3px', right: '-3px',
                         width: '7px', height: '7px', borderRadius: '50%',
-                        background: '#EF4444', border: '1.5px solid #0A2315'
+                        background: '#EF4444', border: '1.5px solid #FFFFFF'
                       }}
                     />
                   )}
@@ -126,7 +126,7 @@ export default function Sidebar({ activeView, setActiveView, collapsed, setColla
           <button
             onClick={onOpenBroadcast}
             className="sa-nav-item"
-            style={{ color: '#DFBA67' }}
+            style={{ color: '#171A1F' }}
             title={collapsed ? 'Broadcast Notice' : undefined}
           >
             <Megaphone size={17} className="sa-nav-icon" />
@@ -137,7 +137,7 @@ export default function Sidebar({ activeView, setActiveView, collapsed, setColla
           <button
             onClick={onOpenSupport}
             className="sa-nav-item"
-            style={{ color: '#4ADE80' }}
+            style={{ color: '#167A55' }}
             title={collapsed ? 'WhatsApp Support' : undefined}
           >
             <MessageSquare size={17} className="sa-nav-icon" />
@@ -147,7 +147,7 @@ export default function Sidebar({ activeView, setActiveView, collapsed, setColla
         <button
           onClick={onLogout}
           className="sa-nav-item"
-          style={{ color: '#F87171' }}
+          style={{ color: '#B42318' }}
           title={collapsed ? 'Logout' : undefined}
         >
           <LogOut size={17} className="sa-nav-icon" />

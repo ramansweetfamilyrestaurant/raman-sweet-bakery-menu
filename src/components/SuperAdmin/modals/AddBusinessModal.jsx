@@ -712,7 +712,7 @@ Need assistance? Reply directly to this message.`;
           {createdSuccessData && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{
-                background: 'linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%)',
+                background: 'linear-gradient(135deg, #EAF4EE 0%, #D1FAE5 100%)',
                 border: '2px solid #10B981',
                 borderRadius: '16px',
                 padding: '20px',
@@ -726,7 +726,7 @@ Need assistance? Reply directly to this message.`;
                   <CheckCircle size={32} color="#059669" />
                 </div>
                 <div>
-                  <h4 style={{ fontSize: '1.18rem', fontWeight: 900, color: '#064E3B', margin: '0 0 4px' }}>
+                  <h4 style={{ fontSize: '1.18rem', fontWeight: 900, color: '#167A55', margin: '0 0 4px' }}>
                     🎉 {createdSuccessData.name} is Provisioned!
                   </h4>
                   <p style={{ fontSize: '0.82rem', color: '#047857', margin: 0 }}>
@@ -1424,7 +1424,7 @@ Need assistance? Reply directly to this message.`;
                       padding: '12px 10px',
                       borderRadius: '12px',
                       border: (formData.onboarding_mode === 'cashfree_paid' || formData.onboarding_mode === 'active') ? '2.5px solid #10B981' : '1.5px solid #CBD5E1',
-                      background: (formData.onboarding_mode === 'cashfree_paid' || formData.onboarding_mode === 'active') ? '#ECFDF5' : '#FFFFFF',
+                      background: (formData.onboarding_mode === 'cashfree_paid' || formData.onboarding_mode === 'active') ? '#EAF4EE' : '#FFFFFF',
                       cursor: 'pointer',
                       textAlign: 'left',
                       width: '100%'

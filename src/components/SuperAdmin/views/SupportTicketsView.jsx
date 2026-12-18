@@ -291,7 +291,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
     open: { label: 'Open', bg: '#EFF6FF', color: '#2563EB', border: '#BFDBFE' },
     in_progress: { label: 'In Progress', bg: '#FEF3C7', color: '#D97706', border: '#FDE68A' },
     waiting_on_tenant: { label: 'Waiting on Tenant', bg: '#F3E8FF', color: '#7E22CE', border: '#DDD6FE' },
-    resolved: { label: 'Resolved', bg: '#ECFDF5', color: '#059669', border: '#A7F3D0' },
+    resolved: { label: 'Resolved', bg: '#EAF4EE', color: '#059669', border: '#A7F3D0' },
     closed: { label: 'Closed', bg: '#F1F5F9', color: '#64748B', border: '#CBD5E1' }
   };
 
@@ -335,7 +335,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
             <span style={{ fontSize: '0.76rem', color: 'var(--sa-text-muted)', fontWeight: 600 }}>
               Triaging tenant inquiries, hardware setups, billing escalations, and official operator replies.
             </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.68rem', fontWeight: 700, color: '#059669', background: '#ECFDF5', padding: '2px 8px', borderRadius: '12px', border: '1px solid #A7F3D0', flexShrink: 0, whiteSpace: 'nowrap' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.68rem', fontWeight: 700, color: '#059669', background: '#EAF4EE', padding: '2px 8px', borderRadius: '12px', border: '1px solid #A7F3D0', flexShrink: 0, whiteSpace: 'nowrap' }}>
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#059669' }} />
               Auto-Sync Active (35s)
             </span>
@@ -800,7 +800,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                       transition: 'background 0.15s ease',
                       background: isUrgent && t.status !== 'resolved' && t.status !== 'closed' ? '#FFF5F5' : 'transparent'
                     }}
-                    onMouseEnter={(e) => e.currentTarget.style.background = '#FAF8F5'}
+                    onMouseEnter={(e) => e.currentTarget.style.background = '#F6F7F8'}
                     onMouseLeave={(e) => e.currentTarget.style.background = isUrgent && t.status !== 'resolved' && t.status !== 'closed' ? '#FFF5F5' : 'transparent'}
                   >
                     {/* Ticket Ref */}
@@ -952,7 +952,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
 
             {/* Action Feedback */}
             {actionSuccess && (
-              <div style={{ background: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0', padding: '10px 14px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 800 }}>
+              <div style={{ background: '#EAF4EE', color: '#047857', border: '1px solid #A7F3D0', padding: '10px 14px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 800 }}>
                 {actionSuccess}
               </div>
             )}
@@ -964,10 +964,10 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
 
             {/* Tenant Identity & Quick WhatsApp Outreach Strip */}
             <div style={{
-              background: '#FAF8F5',
+              background: '#F6F7F8',
               padding: '14px 16px',
               borderRadius: '14px',
-              border: '1px solid #EAE5DF',
+              border: '1px solid #E6E8EB',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
@@ -1110,7 +1110,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                     padding: '0 8px',
                     fontSize: '1rem',
                     fontWeight: 800,
-                    background: '#FAF8F5'
+                    background: '#F6F7F8'
                   }}
                 >
                   <option value="open">Open</option>
@@ -1142,7 +1142,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                     padding: '0 8px',
                     fontSize: '1rem',
                     fontWeight: 800,
-                    background: '#FAF8F5'
+                    background: '#F6F7F8'
                   }}
                 >
                   <option value="low">Low</option>
@@ -1173,7 +1173,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                     padding: '0 8px',
                     fontSize: '1rem',
                     fontWeight: 800,
-                    background: '#FAF8F5'
+                    background: '#F6F7F8'
                   }}
                 >
                   <option value="">Unassigned</option>
@@ -1210,7 +1210,7 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                     style={{
                       padding: '4px 10px',
                       borderRadius: '6px',
-                      background: '#ECFDF5',
+                      background: '#EAF4EE',
                       border: '1px solid #A7F3D0',
                       color: '#059669',
                       fontSize: '0.72rem',
@@ -1306,9 +1306,9 @@ export default function SupportTicketsView({ token, setSelectedTenant360, onImpe
                 flexDirection: 'column',
                 gap: '12px',
                 padding: '14px',
-                background: '#FAF8F5',
+                background: '#F6F7F8',
                 borderRadius: '14px',
-                border: '1px solid #EAE5DF'
+                border: '1px solid #E6E8EB'
               }}>
                 {activeTicketData.messages?.map(msg => {
                   const isTenant = msg.sender_type === 'tenant';

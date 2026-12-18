@@ -1573,7 +1573,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                         <span>📲 {r.scan_count || 0}</span>
                         {Number(r.today_scans || 0) > 0 && (
                           <span style={{
-                            background: '#ECFDF5',
+                            background: '#EAF4EE',
                             color: '#065F46',
                             padding: '1px 5px',
                             borderRadius: '4px',
@@ -3068,7 +3068,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                                     className="sa-btn sa-btn-sm"
                                     style={{
                                       padding: '4px 8px', fontSize: '0.70rem', fontWeight: 800,
-                                      background: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0',
+                                      background: '#EAF4EE', color: '#047857', border: '1px solid #A7F3D0',
                                       display: 'flex', alignItems: 'center', gap: '4px'
                                     }}
                                     title="Send WhatsApp Billing / Renewal Reminder"
@@ -3293,7 +3293,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                 <div className="sa-settings-main-card">
                   {/* Alerts */}
                   {securityError && <div style={{ background: '#FEE2E2', color: '#B91C1C', padding: '10px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800 }}>⚠️ {securityError}</div>}
-                  {securitySuccess && <div style={{ background: '#ECFDF5', color: '#047857', padding: '10px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800 }}>{securitySuccess}</div>}
+                  {securitySuccess && <div style={{ background: '#EAF4EE', color: '#047857', padding: '10px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800 }}>{securitySuccess}</div>}
                   {keysMsg && (
                     <div
                       role="status"
@@ -4073,8 +4073,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
             <div style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid var(--sa-border)', overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.03)' }}>
               {[
                 { id: 'overview', label: 'Overview & KPIs', desc: 'Real-time telemetry & stats', icon: LayoutGrid, count: null, color: '#2563EB', bg: '#EFF6FF' },
-                { id: 'tenants', label: 'Shops Directory', desc: 'Manage client accounts & access', icon: Store, count: restaurants.length, color: '#059669', bg: '#ECFDF5' },
-                { id: 'tickets', label: 'Support Tickets Desk', desc: 'Manage tenant tickets & replies', icon: MessageSquare, count: openTicketsCount > 0 ? openTicketsCount : null, color: '#059669', bg: '#ECFDF5' },
+                { id: 'tenants', label: 'Shops Directory', desc: 'Manage client accounts & access', icon: Store, count: restaurants.length, color: '#059669', bg: '#EAF4EE' },
+                { id: 'tickets', label: 'Support Tickets Desk', desc: 'Manage tenant tickets & replies', icon: MessageSquare, count: openTicketsCount > 0 ? openTicketsCount : null, color: '#059669', bg: '#EAF4EE' },
                 { id: 'billing', label: 'Billing & Subscriptions', desc: 'Cashfree mandates & renewals', icon: CreditCard, count: restaurants.filter(r => getTenantStatus(r) === 'active').length, color: '#7C3AED', bg: '#F5F3FF' },
               ].map((item, idx, arr) => {
                 const isActive = activeView === item.id;
@@ -4538,7 +4538,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
             padding: 'clamp(20px, 4vw, 28px) clamp(16px, 4vw, 24px)', boxShadow: '0 25px 60px rgba(0,0,0,0.45)', border: '2px solid #10B981',
             textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px'
           }}>
-            <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#ECFDF5', border: '2px solid #10B981', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#EAF4EE', border: '2px solid #10B981', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <CheckCircle size={32} color="#059669" />
             </div>
 
@@ -5259,7 +5259,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
               {announceMsg.trim() && (() => {
                 const previewThemes = {
                   warning: { bg: 'linear-gradient(135deg, #78350F 0%, #92400E 100%)', border: '#F59E0B', text: '#FEF3C7', icon: '#FDE68A', badge: 'MAINTENANCE ALERT', badgeBg: 'rgba(245,158,11,0.25)', badgeBorder: 'rgba(245,158,11,0.45)', badgeText: '#FDE68A' },
-                  success: { bg: 'linear-gradient(135deg, #064E3B 0%, #065F46 100%)', border: '#10B981', text: '#ECFDF5', icon: '#6EE7B7', badge: 'NEW FEATURE RELEASE', badgeBg: 'rgba(16,185,129,0.25)', badgeBorder: 'rgba(16,185,129,0.45)', badgeText: '#A7F3D0' },
+                  success: { bg: 'linear-gradient(135deg, #167A55 0%, #065F46 100%)', border: '#10B981', text: '#EAF4EE', icon: '#6EE7B7', badge: 'NEW FEATURE RELEASE', badgeBg: 'rgba(16,185,129,0.25)', badgeBorder: 'rgba(16,185,129,0.45)', badgeText: '#A7F3D0' },
                   error: { bg: 'linear-gradient(135deg, #7F1D1D 0%, #991B1B 100%)', border: '#EF4444', text: '#FEF2F2', icon: '#FCA5A5', badge: 'CRITICAL SYSTEM ALERT', badgeBg: 'rgba(239,68,68,0.25)', badgeBorder: 'rgba(239,68,68,0.45)', badgeText: '#FECACA' },
                   info: { bg: 'linear-gradient(135deg, #1E1B4B 0%, #312E81 100%)', border: '#6366F1', text: '#EEF2FF', icon: '#FBBF24', badge: 'PLATFORM ANNOUNCEMENT', badgeBg: 'rgba(99,102,241,0.25)', badgeBorder: 'rgba(99,102,241,0.45)', badgeText: '#C7D2FE' }
                 };

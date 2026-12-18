@@ -692,8 +692,8 @@ export default function TenantDetailsView({
                     style={{
                       padding: '10px 12px',
                       borderRadius: '10px',
-                      background: '#FAF8F5',
-                      border: '1px solid #EAE5DF',
+                      background: '#F6F7F8',
+                      border: '1px solid #E6E8EB',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
@@ -716,7 +716,7 @@ export default function TenantDetailsView({
                       padding: '2px 6px',
                       borderRadius: '6px',
                       flexShrink: 0,
-                      background: t.status === 'resolved' ? '#ECFDF5' : (t.status === 'closed' ? '#F1F5F9' : '#FEF3C7'),
+                      background: t.status === 'resolved' ? '#EAF4EE' : (t.status === 'closed' ? '#F1F5F9' : '#FEF3C7'),
                       color: t.status === 'resolved' ? '#059669' : (t.status === 'closed' ? '#64748B' : '#D97706')
                     }}>
                       {(t.status || 'OPEN').toUpperCase()}
@@ -725,7 +725,7 @@ export default function TenantDetailsView({
                 ))}
               </div>
             ) : (
-              <div style={{ fontSize: '0.78rem', color: '#64748B', background: '#FAF8F5', padding: '10px 12px', borderRadius: '10px' }}>
+              <div style={{ fontSize: '0.78rem', color: '#64748B', background: '#F6F7F8', padding: '10px 12px', borderRadius: '10px' }}>
                 {support.notes || 'No active support tickets reported for this restaurant.'}
               </div>
             )}
@@ -856,7 +856,7 @@ export default function TenantDetailsView({
 
           {/* Summary Metric Cards */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '10px' }}>
-            <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '12px', borderRadius: '14px' }}>
+            <div style={{ background: '#EAF4EE', border: '1px solid #A7F3D0', padding: '12px', borderRadius: '14px' }}>
               <span style={{ fontSize: '0.68rem', color: '#065F46', fontWeight: 800, textTransform: 'uppercase' }}>SUCCESSFUL REVENUE</span>
               <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#047857', marginTop: '2px' }}>
                 ₹{billing.total_successful_amount} ({billing.total_successful_payments} tx)

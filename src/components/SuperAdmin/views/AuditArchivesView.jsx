@@ -302,7 +302,7 @@ export default function AuditArchivesView({
                   <td style={{ padding: '12px 16px' }}>
                     <span style={{
                       padding: '3px 8px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 900,
-                      background: a.status === 'COMPLETED' ? '#ECFDF5' : a.status === 'VERIFIED' ? '#EFF6FF' : '#FFFBEB',
+                      background: a.status === 'COMPLETED' ? '#EAF4EE' : a.status === 'VERIFIED' ? '#EFF6FF' : '#FFFBEB',
                       color: a.status === 'COMPLETED' ? '#065F46' : a.status === 'VERIFIED' ? '#1E40AF' : '#92400E',
                       border: `1px solid ${a.status === 'COMPLETED' ? '#A7F3D0' : '#BFDBFE'}`
                     }}>
@@ -459,7 +459,7 @@ export default function AuditArchivesView({
 
               {restoreMessage && (
                 <div style={{
-                  padding: '10px 14px', borderRadius: '8px', background: '#ECFDF5',
+                  padding: '10px 14px', borderRadius: '8px', background: '#EAF4EE',
                   border: '1px solid #A7F3D0', color: '#065F46', marginBottom: '16px', fontSize: '0.78rem'
                 }}>
                   ✅ {restoreMessage}

@@ -550,7 +550,7 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
       {optimizeMsg && (
         <div style={{
           padding: '12px 16px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800,
-          background: optimizeMsg.startsWith('✅') ? '#ECFDF5' : '#FEF3C7',
+          background: optimizeMsg.startsWith('✅') ? '#EAF4EE' : '#FEF3C7',
           color: optimizeMsg.startsWith('✅') ? '#065F46' : '#92400E',
           border: optimizeMsg.startsWith('✅') ? '1px solid #A7F3D0' : '1px solid #FCD34D'
         }}>
@@ -923,7 +923,7 @@ export default function OperationsView({ token, paymentKeys = {}, setPaymentKeys
             </div>
 
             {/* Support WhatsApp Setting */}
-            <div style={{ background: '#ECFDF5', padding: '14px', borderRadius: '12px', border: '1px solid #A7F3D0' }}>
+            <div style={{ background: '#EAF4EE', padding: '14px', borderRadius: '12px', border: '1px solid #A7F3D0' }}>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 800, color: '#065F46', marginBottom: '6px' }}>
                 💬 MASTER PLATFORM SUPPORT WHATSAPP:
               </label>

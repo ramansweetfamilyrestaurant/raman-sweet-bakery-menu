@@ -563,7 +563,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
       ? { label: '🏨 Hotel & Resort', color: '#1E40AF', bg: '#EFF6FF', border: '#BFDBFE' }
       : ind === 'cinema'
         ? { label: '🎬 Cinema', color: '#7E22CE', bg: '#F5F3FF', border: '#E9D5FF' }
-        : { label: '🍽️ Restaurant', color: '#047857', bg: '#ECFDF5', border: '#A7F3D0' };
+        : { label: '🍽️ Restaurant', color: '#047857', bg: '#EAF4EE', border: '#A7F3D0' };
 
     return (
       <div
@@ -948,7 +948,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         </span>
 
         {[
-          { id: 'restaurant', label: '🍽️ Restaurant / Cafe', icon: Utensils, count: restaurantPlans.length, color: '#047857', bg: '#ECFDF5' },
+          { id: 'restaurant', label: '🍽️ Restaurant / Cafe', icon: Utensils, count: restaurantPlans.length, color: '#047857', bg: '#EAF4EE' },
           { id: 'hotel', label: '🏨 Hotel & Resort', icon: Building2, count: hotelPlans.length, color: '#1E40AF', bg: '#EFF6FF' },
           { id: 'cinema', label: '🎬 Cinema & Multiplex', icon: Film, count: cinemaPlans.length, color: '#7E22CE', bg: '#F5F3FF' },
           { id: 'all', label: '🌐 All Plans (Unified)', icon: Layers, count: plans.length, color: '#0F172A', bg: '#F1F5F9' }
@@ -1020,7 +1020,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
             <div style={{ background: '#FFFFFF', border: '1.5px solid #A7F3D0', borderRadius: '16px', padding: '20px', boxShadow: '0 2px 10px rgba(4, 120, 87, 0.04)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#ECFDF5', color: '#047857', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #A7F3D0', flexShrink: 0 }}>
+                  <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: '#EAF4EE', color: '#047857', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #A7F3D0', flexShrink: 0 }}>
                     <Utensils size={18} />
                   </div>
                   <div style={{ minWidth: 0 }}>
@@ -1142,7 +1142,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                   ? { label: '🏨 Hotel & Resort', color: '#1E40AF', bg: '#EFF6FF', border: '#BFDBFE' }
                   : ind === 'cinema' 
                     ? { label: '🎬 Cinema', color: '#7E22CE', bg: '#F5F3FF', border: '#E9D5FF' }
-                    : { label: '🍽️ Restaurant', color: '#047857', bg: '#ECFDF5', border: '#A7F3D0' };
+                    : { label: '🍽️ Restaurant', color: '#047857', bg: '#EAF4EE', border: '#A7F3D0' };
 
                 return (
                   <tr key={p.key} className="hover:bg-slate-50 transition-colors">
@@ -1191,7 +1191,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                     <td>
                       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                         {p.counter_ordering_enabled ? (
-                          <span style={{ fontSize: '0.66rem', fontWeight: 800, background: '#ECFDF5', color: '#047857', padding: '2px 6px', borderRadius: '4px', border: '1px solid #A7F3D0' }}>
+                          <span style={{ fontSize: '0.66rem', fontWeight: 800, background: '#EAF4EE', color: '#047857', padding: '2px 6px', borderRadius: '4px', border: '1px solid #A7F3D0' }}>
                             ⚡ Quick POS
                           </span>
                         ) : (
@@ -1200,7 +1200,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                           </span>
                         )}
                         {p.direct_ordering_enabled ? (
-                          <span style={{ fontSize: '0.66rem', fontWeight: 800, background: '#ECFDF5', color: '#047857', padding: '2px 6px', borderRadius: '4px', border: '1px solid #A7F3D0' }}>
+                          <span style={{ fontSize: '0.66rem', fontWeight: 800, background: '#EAF4EE', color: '#047857', padding: '2px 6px', borderRadius: '4px', border: '1px solid #A7F3D0' }}>
                             ⚡ Direct QR
                           </span>
                         ) : null}
@@ -1329,7 +1329,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                   return (
                     <th key={p.key} style={{ color: 'var(--sa-primary)', fontWeight: 900, textAlign: 'center' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
-                        <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: ind === 'hotel' ? '#EFF6FF' : ind === 'cinema' ? '#F5F3FF' : '#ECFDF5', color: ind === 'hotel' ? '#1E40AF' : ind === 'cinema' ? '#7E22CE' : '#047857' }}>
+                        <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: ind === 'hotel' ? '#EFF6FF' : ind === 'cinema' ? '#F5F3FF' : '#EAF4EE', color: ind === 'hotel' ? '#1E40AF' : ind === 'cinema' ? '#7E22CE' : '#047857' }}>
                           {ind.toUpperCase()}
                         </span>
                         <span>{getPlanDisplayLabel(p)}</span>

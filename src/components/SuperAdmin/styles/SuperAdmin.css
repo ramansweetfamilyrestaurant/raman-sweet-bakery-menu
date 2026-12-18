@@ -13,27 +13,27 @@
    ========================================================================== */
 
 :root {
-  /* Brand Identity (Obsidian Emerald & Luxury Gold) */
-  --sa-primary: #0A2315;
-  --sa-primary-hover: #123822;
-  --sa-primary-light: rgba(10, 35, 21, 0.05);
-  --sa-accent: #D4AF37;
-  --sa-accent-hover: #B48F27;
-  --sa-accent-light: rgba(212, 175, 55, 0.12);
+  /* Brand Identity (Premium Minimal SaaS) */
+  --sa-primary: #167A55;
+  --sa-primary-hover: #126647;
+  --sa-primary-light: #EAF4EE;
+  --sa-accent: #167A55;
+  --sa-accent-hover: #126647;
+  --sa-accent-light: #EAF4EE;
 
   /* Neutral Surfaces */
-  --sa-bg: #F8FAFC;
+  --sa-bg: #F6F7F8;
   --sa-surface: #FFFFFF;
-  --sa-surface-subtle: #F1F5F9;
-  --sa-surface-muted: #F8FAFC;
-  --sa-border: #E2E8F0;
-  --sa-border-strong: #CBD5E1;
+  --sa-surface-subtle: #F6F7F8;
+  --sa-surface-muted: #F6F7F8;
+  --sa-border: #E6E8EB;
+  --sa-border-strong: #D0D5DD;
 
   /* Typography Contrast */
-  --sa-text: #0F172A;
-  --sa-text-main: #0F172A;
-  --sa-text-muted: #64748B;
-  --sa-text-subtle: #94A3B8;
+  --sa-text: #171A1F;
+  --sa-text-main: #171A1F;
+  --sa-text-muted: #667085;
+  --sa-text-subtle: #98A2B3;
   --sa-text-inverse: #FFFFFF;
 
   /* Semantic Status Tokens */
@@ -96,7 +96,7 @@
   /* Transitions & Ergonomics */
   --sa-transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   --sa-touch-target: 44px;
-  --sa-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+  --sa-font: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 /* Base Reset for Super Admin Portal (Locked Desktop/Tablet Viewport with Pinned Header) */
@@ -118,12 +118,12 @@
 /* Sidebar Styles */
 .sa-sidebar {
   width: 240px;
-  background-color: var(--sa-primary);
-  color: #94A3B8;
+  background-color: #FFFFFF;
+  color: #667085;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  border-right: 1px solid #E6E8EB;
   transition: var(--sa-transition);
   height: 100dvh;
   z-index: 100;
@@ -140,7 +140,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid #E6E8EB;
   box-sizing: border-box;
 }
 
@@ -148,17 +148,17 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #FFFFFF;
-  font-weight: 900;
+  color: #171A1F;
+  font-weight: 700;
   font-size: 1.05rem;
   text-decoration: none;
 }
 
 .sa-brand-badge {
-  background: var(--sa-accent);
-  color: var(--sa-primary);
+  background: #EAF4EE;
+  color: #167A55;
   font-size: 0.65rem;
-  font-weight: 900;
+  font-weight: 700;
   padding: 2px 6px;
   border-radius: var(--sa-radius-sm);
   text-transform: uppercase;
@@ -179,11 +179,11 @@
   gap: 12px;
   padding: 10px 14px;
   border-radius: var(--sa-radius-md);
-  color: #94A3B8;
-  font-weight: 700;
+  color: #667085;
+  font-weight: 500;
   font-size: 0.84rem;
   cursor: pointer;
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   width: 100%;
   text-align: left;
@@ -191,16 +191,17 @@
   min-height: var(--sa-touch-target);
 }
 
-.sa-nav-item:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #FFFFFF;
+.sa-nav-item:not(.active):hover {
+  background: #F6F7F8;
+  color: #171A1F;
 }
 
 .sa-nav-item.active {
-  background: var(--sa-accent);
-  color: var(--sa-primary);
-  font-weight: 900;
-  box-shadow: 0 4px 12px rgba(212, 175, 55, 0.25);
+  background: #EAF4EE;
+  color: #167A55;
+  border: 1px solid #B7DEC8;
+  font-weight: 600;
+  box-shadow: none;
 }
 
 .sa-nav-item .sa-nav-icon {
@@ -209,7 +210,7 @@
 
 .sa-sidebar-footer {
   padding: 14px 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid #E6E8EB;
 }
 
 /* Main Content Area (Independent Smooth Scroll Container on Desktop/Tablet) */
