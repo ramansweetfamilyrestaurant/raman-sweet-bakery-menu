@@ -81,7 +81,7 @@ export default function AdminSidebar({
         .sidebar-nav-item {
           transition: background-color 0.15s ease, color 0.15s ease;
         }
-        .sidebar-nav-item:hover {
+        .sidebar-nav-item:not(.active):hover {
           background-color: #F6F7F8 !important;
           color: #171A1F !important;
         }
@@ -191,9 +191,9 @@ export default function AdminSidebar({
                         gap: '4px',
                         padding: '1px 6px',
                         borderRadius: '999px',
-                        border: acceptingOrders ? '1px solid rgba(34,197,94,0.35)' : '1px solid rgba(245,158,11,0.45)',
-                        background: acceptingOrders ? 'rgba(34,197,94,0.12)' : 'rgba(245,158,11,0.15)',
-                        color: acceptingOrders ? '#4ADE80' : '#FBBF24',
+                        border: acceptingOrders ? '1px solid #B7DEC8' : '1px solid #FEDF89',
+                        background: acceptingOrders ? '#EAF4EE' : '#FFFAEB',
+                        color: acceptingOrders ? '#167A55' : '#B54708',
                         fontSize: '0.66rem',
                         fontWeight: 800,
                         cursor: storeStatusSaving ? 'wait' : 'pointer',
@@ -236,10 +236,10 @@ export default function AdminSidebar({
                     </span>
                   </>
                 )}
-                <span style={{ fontSize: '0.65rem', color: '#475569' }}>•</span>
+                <span style={{ fontSize: '0.65rem', color: '#98A2B3' }}>•</span>
                 <span style={{
                   fontSize: '0.68rem',
-                  color: '#94A3B8',
+                  color: '#667085',
                   fontWeight: 600,
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
@@ -259,9 +259,9 @@ export default function AdminSidebar({
               aria-label="Collapse sidebar"
               className="sidebar-nav-item"
               style={{
-                background: 'rgba(255,255,255,0.04)',
-                border: '1px solid rgba(255,255,255,0.08)',
-                color: '#94A3B8',
+                background: '#F6F7F8',
+                border: '1px solid #E6E8EB',
+                color: '#667085',
                 borderRadius: '8px',
                 width: '28px',
                 height: '28px',
@@ -286,9 +286,9 @@ export default function AdminSidebar({
             aria-label="Expand sidebar"
             className="sidebar-nav-item"
             style={{
-              background: 'rgba(255,255,255,0.04)',
-              border: '1px solid rgba(255,255,255,0.08)',
-              color: '#94A3B8',
+              background: '#F6F7F8',
+              border: '1px solid #E6E8EB',
+              color: '#667085',
               borderRadius: '8px',
               width: '100%',
               height: '30px',
