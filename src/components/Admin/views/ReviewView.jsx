@@ -6,18 +6,22 @@ export default function ReviewView({
   setSettingsForm,
   handleSaveSettings,
   token,
+  capabilities = {},
+  onUpgrade,
   onBackToSetup,
   refreshTrigger = 0,
   onFeedbackUpdated
 }) {
   const [privateFeedback, setPrivateFeedback] = useState([]);
   const [loadingFeedback, setLoadingFeedback] = useState(false);
+  const [feedbackError, setFeedbackError] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'new' | 'resolved'
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [googleUrlInput, setGoogleUrlInput] = useState(settingsForm?.google_review_url || '');
   const [savingUrl, setSavingUrl] = useState(false);
   const [urlError, setUrlError] = useState('');
   const [toastMsg, setToastMsg] = useState('');
+  const reviewsLocked = capabilities?.google_reviews_enabled === false;
 
   useEffect(() => {
     setGoogleUrlInput(settingsForm?.google_review_url || '');
@@ -29,16 +33,21 @@ export default function ReviewView({
   const fetchPrivateFeedback = async () => {
     if (!token) return;
     setLoadingFeedback(true);
+    setFeedbackError('');
     try {
       const res = await fetch('/api/admin/private-feedback', {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && Array.isArray(data.items)) {
+      if (!res.ok) {
+        setFeedbackError(data?.message || 'Could not load private feedback.');
+        return;
+      }
+      if (Array.isArray(data.items)) {
         setPrivateFeedback(data.items);
       }
     } catch {
-      // ignore transient errors
+      setFeedbackError('Network error while loading private feedback.');
     } finally {
       setLoadingFeedback(false);
     }
@@ -51,6 +60,7 @@ export default function ReviewView({
   const handleToggleStatus = async (item) => {
     if (!token || !item?.id) return;
     const nextStatus = item.status === 'resolved' ? 'new' : 'resolved';
+    setFeedbackError('');
     try {
       const res = await fetch(`/api/admin/private-feedback/${item.id}`, {
         method: 'PATCH',
@@ -60,14 +70,17 @@ export default function ReviewView({
         },
         body: JSON.stringify({ status: nextStatus })
       });
-      if (res.ok) {
-        setPrivateFeedback((prev) =>
-          prev.map((f) => (f.id === item.id ? { ...f, status: nextStatus } : f))
-        );
-        if (onFeedbackUpdated) onFeedbackUpdated();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedbackError(data?.message || 'Could not update feedback status.');
+        return;
       }
+      setPrivateFeedback((prev) =>
+        prev.map((f) => (f.id === item.id ? { ...f, status: nextStatus } : f))
+      );
+      if (onFeedbackUpdated) onFeedbackUpdated();
     } catch {
-      // ignore transient errors
+      setFeedbackError('Network error while updating feedback status.');
     }
   };
 
@@ -181,10 +194,10 @@ export default function ReviewView({
             </button>
           )}
           <div>
-            <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: '#0F172A' }}>
+            <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: '#171A1F' }}>
               Reviews & Private Feedback
             </h2>
-            <p style={{ margin: '2px 0 0 0', fontSize: '0.78rem', color: '#64748B' }}>
+            <p style={{ margin: '2px 0 0 0', fontSize: '0.78rem', color: '#667085' }}>
               Anonymous 1-3 star customer feedback and your Google Reviews link.
             </p>
           </div>
@@ -197,8 +210,8 @@ export default function ReviewView({
             padding: '5px 10px',
             borderRadius: '999px',
             background: isGoogleConnected ? '#EAF4EE' : '#FEF3C7',
-            color: isGoogleConnected ? '#059669' : '#B45309',
-            border: isGoogleConnected ? '1px solid #A7F3D0' : '1px solid #FDE68A'
+            color: isGoogleConnected ? '#167A55' : '#B45309',
+            border: isGoogleConnected ? '1px solid #C6E3D5' : '1px solid #FDE68A'
           }}>
             {isGoogleConnected ? 'Connected' : 'Not Connected'}
           </span>
@@ -207,7 +220,7 @@ export default function ReviewView({
               type="button"
               onClick={() => openSafeExternalUrl(safeGoogleUrl)}
               style={{
-                background: '#0F172A',
+                background: '#167A55',
                 color: '#FFFFFF',
                 border: 'none',
                 borderRadius: '8px',
@@ -223,11 +236,62 @@ export default function ReviewView({
         </div>
       </div>
 
+      {reviewsLocked && (
+        <div style={{
+          background: '#FFFFFF',
+          border: '1px solid #E6E8EB',
+          borderRadius: '12px',
+          padding: '14px 18px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap'
+        }}>
+          <div style={{ fontSize: '0.82rem', color: '#171A1F', fontWeight: 600 }}>
+            Google Reviews &amp; AI Review Booster are available on <strong>Pro</strong> and <strong>Enterprise</strong> plans.
+          </div>
+          {onUpgrade && (
+            <button
+              type="button"
+              onClick={onUpgrade}
+              style={{
+                background: '#167A55',
+                color: '#FFFFFF',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '7px 14px',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                flexShrink: 0
+              }}
+            >
+              Upgrade Plan
+            </button>
+          )}
+        </div>
+      )}
+
+      {feedbackError && (
+        <div style={{
+          background: '#FEF2F2',
+          border: '1px solid #FECACA',
+          color: '#B91C1C',
+          padding: '10px 14px',
+          borderRadius: '10px',
+          fontSize: '0.80rem',
+          fontWeight: 700
+        }}>
+          {feedbackError}
+        </div>
+      )}
+
       {toastMsg && (
         <div style={{
           background: '#EAF4EE',
-          border: '1px solid #A7F3D0',
-          color: '#065F46',
+          border: '1px solid #C6E3D5',
+          color: '#167A55',
           padding: '10px 14px',
           borderRadius: '10px',
           fontSize: '0.80rem',
@@ -259,10 +323,10 @@ export default function ReviewView({
           borderRadius: '12px',
           padding: '16px 18px'
         }}>
-          <span style={{ fontSize: '0.70rem', fontWeight: 700, color: '#059669', textTransform: 'uppercase' }}>
+          <span style={{ fontSize: '0.70rem', fontWeight: 700, color: '#167A55', textTransform: 'uppercase' }}>
             Resolved
           </span>
-          <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#0F172A', marginTop: '4px' }}>
+          <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#171A1F', marginTop: '4px' }}>
             {resolvedCount}
           </div>
         </div>
@@ -295,20 +359,21 @@ export default function ReviewView({
           </div>
           <button
             type="button"
-            onClick={() => setShowConnectModal(true)}
+            disabled={reviewsLocked}
+            onClick={() => { if (!reviewsLocked) setShowConnectModal(true); }}
             style={{
-              background: '#F8FAFC',
-              border: '1px solid #CBD5E1',
+              background: reviewsLocked ? '#F1F5F9' : '#F6F7F8',
+              border: '1px solid #E6E8EB',
               borderRadius: '8px',
               padding: '6px 12px',
               fontSize: '0.74rem',
               fontWeight: 700,
-              color: '#0F172A',
-              cursor: 'pointer',
+              color: reviewsLocked ? '#94A3B8' : '#171A1F',
+              cursor: reviewsLocked ? 'not-allowed' : 'pointer',
               flexShrink: 0
             }}
           >
-            {isGoogleConnected ? 'Edit' : 'Connect'}
+            {reviewsLocked ? 'Locked' : (isGoogleConnected ? 'Edit' : 'Connect')}
           </button>
         </div>
       </div>
@@ -347,8 +412,8 @@ export default function ReviewView({
                       fontSize: '0.72rem',
                       fontWeight: 700,
                       cursor: 'pointer',
-                      background: active ? '#0F172A' : 'transparent',
-                      color: active ? '#FFFFFF' : '#64748B'
+                      background: active ? '#167A55' : 'transparent',
+                      color: active ? '#FFFFFF' : '#667085'
                     }}
                   >
                     {tab.label}
@@ -443,8 +508,8 @@ export default function ReviewView({
                       onClick={() => handleToggleStatus(fb)}
                       style={{
                         background: isResolved ? '#EAF4EE' : '#FFFFFF',
-                        border: isResolved ? '1px solid #A7F3D0' : '1px solid #CBD5E1',
-                        color: isResolved ? '#059669' : '#334155',
+                        border: isResolved ? '1px solid #C6E3D5' : '1px solid #E6E8EB',
+                        color: isResolved ? '#167A55' : '#171A1F',
                         borderRadius: '999px',
                         padding: '4px 12px',
                         fontSize: '0.72rem',
@@ -578,7 +643,7 @@ export default function ReviewView({
                 type="submit"
                 disabled={savingUrl}
                 style={{
-                  background: '#0F172A',
+                  background: '#167A55',
                   color: '#FFFFFF',
                   border: 'none',
                   borderRadius: '8px',
