@@ -160,10 +160,12 @@ export async function toggleTenantRestaurantActive(id, active, token) {
   return handleResponse(res, 'Failed to update business status');
 }
 
-export async function impersonateTenantRestaurant(id, token) {
+export async function impersonateTenantRestaurant(id, reason, token) {
+  const cleanReason = String(reason || '').trim();
   const res = await fetch(`${API_BASE}/superadmin/restaurants/${encodeURIComponent(id)}/impersonate`, {
     method: 'POST',
-    headers: buildAuthHeaders(getSuperAdminToken(token)),
+    headers: buildAuthHeaders(getSuperAdminToken(token), { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ reason: cleanReason }),
   });
   return handleResponse(res, 'Failed to log in as tenant owner');
 }

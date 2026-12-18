@@ -10,6 +10,40 @@ const SUB_CACHE_TTL_MS = 15000;
 const MAX_SUB_CACHE_ENTRIES = 2000;
 let publicCacheInvalidator = null;
 
+// Bounded In-Memory Registry for Revoked Support Impersonation Sessions (2h max TTL)
+const revokedImpersonationJtis = new Map();
+const IMPERSONATION_REVOKE_TTL_MS = 2 * 60 * 60 * 1000;
+const MAX_REVOKED_IMPERSONATIONS = 2000;
+
+export function revokeImpersonationSession(jti) {
+  const cleanJti = String(jti || '').trim();
+  if (!cleanJti) return false;
+  const now = Date.now();
+  if (revokedImpersonationJtis.size >= MAX_REVOKED_IMPERSONATIONS) {
+    for (const [k, exp] of revokedImpersonationJtis.entries()) {
+      if (exp <= now) revokedImpersonationJtis.delete(k);
+    }
+    if (revokedImpersonationJtis.size >= MAX_REVOKED_IMPERSONATIONS) {
+      const oldest = revokedImpersonationJtis.keys().next().value;
+      if (oldest !== undefined) revokedImpersonationJtis.delete(oldest);
+    }
+  }
+  revokedImpersonationJtis.set(cleanJti, now + IMPERSONATION_REVOKE_TTL_MS);
+  return true;
+}
+
+export function isImpersonationRevoked(jti) {
+  const cleanJti = String(jti || '').trim();
+  if (!cleanJti) return false;
+  const exp = revokedImpersonationJtis.get(cleanJti);
+  if (!exp) return false;
+  if (exp <= Date.now()) {
+    revokedImpersonationJtis.delete(cleanJti);
+    return false;
+  }
+  return true;
+}
+
 function setSubStatusCacheEntry(restaurantId, payload) {
   if (subStatusCache.size >= MAX_SUB_CACHE_ENTRIES) {
     const oldestKey = subStatusCache.keys().next().value;
@@ -111,6 +145,13 @@ export function authenticateToken(req, res, next) {
       return res.status(403).json({ error: 'Invalid or expired token.' });
     }
     try {
+      if (user && user.is_impersonated && user.impersonation_jti && isImpersonationRevoked(user.impersonation_jti)) {
+        return res.status(401).json({
+          error: 'IMPERSONATION_REVOKED',
+          message: 'Support impersonation session has been ended. Please start a new session if needed.'
+        });
+      }
+
       req.user = user;
 
       // Enforce token_version invalidation when admin password changes
@@ -185,5 +226,15 @@ export function requireSuperAdmin(req, res, next) {
     return next();
   }
   return res.status(403).json({ error: 'Access denied. Superadmin role required.' });
+}
+
+export function requireNonImpersonatedAdmin(req, res, next) {
+  if (req.user && req.user.is_impersonated) {
+    return res.status(403).json({
+      error: 'IMPERSONATION_RESTRICTED',
+      message: 'This sensitive account or billing action is blocked during a support impersonation session.'
+    });
+  }
+  return next();
 }
 

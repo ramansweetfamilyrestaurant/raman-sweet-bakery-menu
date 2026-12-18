@@ -5,7 +5,7 @@ import fs from 'fs';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { query, runAutoDataSummarization, logAudit, saveR2ImageToDb, saveImageToDb, purgeLocalR2DiskCache, withTransaction, getDbType, ensureSaasCouponsTable } from '../db.js';
-import { authenticateToken, clearSubStatusCache } from '../middleware/auth.js';
+import { authenticateToken, clearSubStatusCache, revokeImpersonationSession } from '../middleware/auth.js';
 import { clearRestoResolveCache, clearMenuBundleCache } from './api.js';
 import { fetchBoundedExternalImageBuffer } from './admin.js';
 import { isR2Active, uploadImageToR2, deleteImageFromR2 } from '../services/r2ImageService.js';
@@ -1082,40 +1082,58 @@ router.patch('/restaurants/:id/toggle', authenticateToken, requireSuperAdmin, ha
 router.post('/restaurants/:id/toggle', authenticateToken, requireSuperAdmin, handleToggleRestaurantActive);
 router.post('/restaurants/:id/toggle-active', authenticateToken, requireSuperAdmin, handleToggleRestaurantActive);
 
-// POST Impersonate Tenant (Super Admin logs in as Tenant Owner in 1 Click)
+// POST Impersonate Tenant (Restricted Support Impersonation with Mandatory Reason & 2h Expiry)
 router.post('/restaurants/:id/impersonate', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
     const id = parsePositiveInt(req.params.id);
     if (!id) {
       return res.status(400).json({ error: 'Invalid tenant ID' });
     }
+    const cleanReason = String(req.body?.reason || '').trim().slice(0, 300);
+    if (cleanReason.length < 5) {
+      return res.status(400).json({
+        error: 'IMPERSONATION_REASON_REQUIRED',
+        message: 'A valid impersonation reason (at least 5 characters) is required for audit compliance.'
+      });
+    }
+
     const restos = await query('SELECT * FROM restaurants WHERE id = $1', [id]);
     if (!restos || restos.length === 0) {
       return res.status(404).json({ error: 'Restaurant tenant not found' });
     }
 
     const resto = restos[0];
-    const admins = await query('SELECT id, username FROM admins WHERE restaurant_id = $1 ORDER BY id ASC LIMIT 1', [id]);
+    const admins = await query('SELECT * FROM admins WHERE restaurant_id = $1 ORDER BY id ASC LIMIT 1', [id]);
     if (!admins || admins.length === 0) {
       return res.status(404).json({ error: 'No admin account configured for this restaurant tenant.' });
     }
     const ownerAdmin = admins[0];
+    const impersonationJti = crypto.randomUUID();
 
-    // Generate JWT token scoping to this tenant restaurant with explicit impersonation claim
+    // Generate restricted JWT token scoped to this tenant with max 2-hour expiry
     const token = jwt.sign(
       {
         id: ownerAdmin.id,
         username: ownerAdmin.username,
         role: 'restaurant_admin',
         restaurant_id: resto.id,
+        token_version: Number(ownerAdmin.token_version ?? 1),
         is_impersonated: true,
+        impersonation_scope: 'support_restricted',
+        impersonation_jti: impersonationJti,
+        impersonation_reason: cleanReason,
         superadmin_username: req.user.username
       },
       JWT_SECRET,
-      { expiresIn: '1d' }
+      { expiresIn: '2h' }
     );
 
-    await logAudit(resto.id, 'superadmin', 'IMPERSONATION_STARTED', `Super Admin '${req.user.username}' started impersonating tenant '${resto.name}'`);
+    await logAudit(
+      resto.id,
+      'superadmin',
+      'IMPERSONATION_STARTED',
+      `Super Admin '${req.user.username}' started restricted impersonation for tenant '${resto.name}' (JTI: ${impersonationJti}). Reason: ${cleanReason}`
+    );
 
     const { password_hash: _ph, qr_secret: _qs, previous_qr_secret: _pqs, qr_secret_rotated_at: _qsr, kds_pin_hash: _kph, ...safeResto } = resto;
     res.json({
@@ -1123,7 +1141,11 @@ router.post('/restaurants/:id/impersonate', authenticateToken, requireSuperAdmin
       token,
       username: ownerAdmin.username,
       restaurant: safeResto,
-      is_impersonated: true
+      is_impersonated: true,
+      impersonation_scope: 'support_restricted',
+      impersonation_jti: impersonationJti,
+      impersonation_reason: cleanReason,
+      expires_in_seconds: 7200
     });
   } catch (err) {
     console.error('Impersonate tenant error:', err);
@@ -1131,19 +1153,29 @@ router.post('/restaurants/:id/impersonate', authenticateToken, requireSuperAdmin
   }
 });
 
-// POST Exit Impersonation (Audit Log IMPERSONATION_ENDED)
+// POST Exit Impersonation (Revokes session JTI & logs IMPERSONATION_ENDED)
 router.post('/restaurants/:id/exit-impersonation', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
     const id = parsePositiveInt(req.params.id);
     if (!id) {
       return res.status(400).json({ error: 'Invalid tenant ID' });
     }
+    const targetJti = String(req.body?.impersonation_jti || '').trim();
+    if (targetJti) {
+      revokeImpersonationSession(targetJti);
+    }
+
     const restos = await query('SELECT id, name FROM restaurants WHERE id = $1', [id]);
     const restoName = (restos && restos.length > 0) ? restos[0].name : `Tenant ${id}`;
 
-    await logAudit(id, 'superadmin', 'IMPERSONATION_ENDED', `Super Admin '${req.user.username}' ended impersonation for tenant '${restoName}'`);
+    await logAudit(
+      id,
+      'superadmin',
+      'IMPERSONATION_ENDED',
+      `Super Admin '${req.user.username}' ended impersonation for tenant '${restoName}'${targetJti ? ` (JTI: ${targetJti})` : ''}`
+    );
 
-    res.json({ success: true, message: 'Impersonation ended successfully' });
+    res.json({ success: true, message: 'Impersonation ended and session invalidated successfully' });
   } catch (err) {
     console.error('Exit impersonation error:', err);
     res.status(500).json({ error: 'Failed to record exit impersonation' });

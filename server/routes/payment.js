@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { query, withTransaction, getDbType, ensureSaasCouponsTable } from '../db.js';
-import { authenticateToken, requireAdminRole, clearSubStatusCache } from '../middleware/auth.js';
+import { authenticateToken, requireAdminRole, clearSubStatusCache, requireNonImpersonatedAdmin } from '../middleware/auth.js';
 import { createCashfreeSubscriptionSession, fetchCashfreeSubscriptionStatus, createCashfreeOrderSession, fetchCashfreeOrderStatus, getCashfreeConfig, getCashfreeConfigAsync, verifyCashfreeWebhookSignature, verifyCashfreeWebhookSignatureAsync } from '../services/cashfree.js';
 import { getPhonePeConfigForRestaurant, createPhonePePayment, fetchPhonePeOrderStatus, verifyPhonePeWebhookAuth } from '../services/phonepe.js';
 import { createOneTimeAuthCode } from '../services/authCodeService.js';
@@ -2812,7 +2812,7 @@ router.get('/reports/monthly', authenticateToken, requireAdminRole, async (req, 
 // ==========================================
 // 5. CANCEL MANDATE / SUBSCRIPTION
 // ==========================================
-router.post('/cancel-mandate', authenticateToken, requireAdminRole, async (req, res) => {
+router.post('/cancel-mandate', authenticateToken, requireAdminRole, requireNonImpersonatedAdmin, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) {
@@ -2964,7 +2964,7 @@ router.post('/cancel-mandate', authenticateToken, requireAdminRole, async (req, 
 // ==========================================
 // 5B. REACTIVATE SCHEDULED CANCELLATION
 // ==========================================
-router.post('/reactivate', authenticateToken, requireAdminRole, async (req, res) => {
+router.post('/reactivate', authenticateToken, requireAdminRole, requireNonImpersonatedAdmin, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) {
@@ -3062,7 +3062,7 @@ router.post('/reactivate', authenticateToken, requireAdminRole, async (req, res)
 // ==========================================
 // 6. CHANGE PLAN
 // ==========================================
-router.post('/change-plan', authenticateToken, requireAdminRole, async (req, res) => {
+router.post('/change-plan', authenticateToken, requireAdminRole, requireNonImpersonatedAdmin, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) {

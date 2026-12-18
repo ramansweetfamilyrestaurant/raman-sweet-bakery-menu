@@ -28,7 +28,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { query, runAutoDataSummarization, saveImageToDb, saveR2ImageToDb, getImageRecordFromDb, deleteImageRecordFromDb, withTransaction, logAudit, getDbType } from '../db.js';
 import { isR2Active, uploadImageToR2, deleteImageFromR2, getR2Diagnostics, purgeOrphanedR2Objects } from '../services/r2ImageService.js';
 import { ensurePhonePeColumns, encryptPhonePeSecret, getPhonePeConfigForRestaurant, initiatePhonePeRefund } from '../services/phonepe.js';
-import { authenticateToken, requireAdminRole, requireActiveSubscription, checkSubscriptionStatus, clearSubStatusCache } from '../middleware/auth.js';
+import { authenticateToken, requireAdminRole, requireActiveSubscription, checkSubscriptionStatus, clearSubStatusCache, requireNonImpersonatedAdmin, revokeImpersonationSession } from '../middleware/auth.js';
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate, fetchSaasPlanForResto } from '../services/subscriptionState.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { adminLoginRateLimiter, supportTicketCreateRateLimiter, supportTicketReplyRateLimiter, aiReviewReplyRateLimiter } from '../middleware/rateLimiters.js';
@@ -2747,7 +2747,29 @@ const handleChangeCredentials = async (req, res) => {
   }
 };
 router.post('/change-password', authenticateToken, handleChangeCredentials);
-router.put('/change-credentials', authenticateToken, handleChangeCredentials);
+router.put('/change-credentials', authenticateToken, requireNonImpersonatedAdmin, handleChangeCredentials);
+
+router.post('/exit-impersonation', authenticateToken, async (req, res) => {
+  try {
+    if (!req.user?.is_impersonated) {
+      return res.status(400).json({ error: 'NOT_IMPERSONATED', message: 'Current session is not an impersonation session.' });
+    }
+    if (req.user.impersonation_jti) {
+      revokeImpersonationSession(req.user.impersonation_jti);
+    }
+    if (req.user.restaurant_id) {
+      await logAudit(
+        req.user.restaurant_id,
+        'superadmin',
+        'IMPERSONATION_ENDED',
+        `Support impersonation session ended by '${req.user.superadmin_username || req.user.username}'${req.user.impersonation_jti ? ` (JTI: ${req.user.impersonation_jti})` : ''}`
+      );
+    }
+    return res.json({ success: true, message: 'Impersonation session invalidated.' });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to end impersonation session.' });
+  }
+});
 
 const posIdempLocks = new Map();
 
