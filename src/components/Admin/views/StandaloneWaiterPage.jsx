@@ -255,12 +255,25 @@ export default function StandaloneWaiterPage({ slug = '' }) {
 
   const handleServeOrder = async (orderId) => {
     setBusyId(`o:${orderId}`);
+    setQueueError('');
     try {
       const res = await fetch(`/api/waiter/orders/${orderId}/serve?slug=${encodeURIComponent(cleanSlug)}`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` }
       });
-      if (res.ok) await fetchQueue();
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        resetSessionState();
+        setAuthError(data?.message || 'Session expired. Please sign in again.');
+        return;
+      }
+      if (!res.ok) {
+        setQueueError(data?.message || 'Could not mark order as served.');
+        return;
+      }
+      await fetchQueue();
+    } catch {
+      setQueueError('Network error while marking order served.');
     } finally {
       setBusyId(null);
     }
@@ -268,12 +281,25 @@ export default function StandaloneWaiterPage({ slug = '' }) {
 
   const handleDoneRequest = async (reqId) => {
     setBusyId(`r:${reqId}`);
+    setQueueError('');
     try {
       const res = await fetch(`/api/waiter/requests/${reqId}/done?slug=${encodeURIComponent(cleanSlug)}`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` }
       });
-      if (res.ok) await fetchQueue();
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        resetSessionState();
+        setAuthError(data?.message || 'Session expired. Please sign in again.');
+        return;
+      }
+      if (!res.ok) {
+        setQueueError(data?.message || 'Could not mark request as done.');
+        return;
+      }
+      await fetchQueue();
+    } catch {
+      setQueueError('Network error while completing request.');
     } finally {
       setBusyId(null);
     }

@@ -499,7 +499,7 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
                           </button>
                         )
                       )}
-                      <button type="button" disabled={busyKey === `od_${ord.id}` || claimedByOther} onClick={() => runApi(`od_${ord.id}`, `/hotel-staff/orders/${ord.id}/deliver`)} style={{ padding: '8px 14px', borderRadius: '10px', border: 'none', background: claimedByOther ? '#334155' : '#16A34A', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 900, cursor: claimedByOther ? 'not-allowed' : 'pointer' }}>
+                      <button type="button" disabled={busyKey === `od_${ord.id}` || claimedByOther} onClick={() => runApi(`od_${ord.id}`, `/hotel-staff/orders/${ord.id}/deliver`)} style={{ padding: '8px 14px', borderRadius: '10px', border: 'none', background: claimedByOther ? '#334155' : '#167A55', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 800, cursor: claimedByOther ? 'not-allowed' : 'pointer' }}>
                         ✓ Mark Delivered
                       </button>
                     </div>
@@ -579,7 +579,7 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
                         </button>
                       )
                     )}
-                    <button type="button" disabled={busyKey === `rd_${req.id}` || claimedByOther} onClick={() => runApi(`rd_${req.id}`, `/hotel-staff/requests/${req.id}/done`)} style={{ padding: '7px 14px', borderRadius: '9px', border: 'none', background: claimedByOther ? '#334155' : '#059669', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 900, cursor: claimedByOther ? 'not-allowed' : 'pointer' }}>
+                    <button type="button" disabled={busyKey === `rd_${req.id}` || claimedByOther} onClick={() => runApi(`rd_${req.id}`, `/hotel-staff/requests/${req.id}/done`)} style={{ padding: '7px 14px', borderRadius: '9px', border: 'none', background: claimedByOther ? '#334155' : '#167A55', color: '#FFFFFF', fontSize: '0.78rem', fontWeight: 800, cursor: claimedByOther ? 'not-allowed' : 'pointer' }}>
                       ✓ Mark Done
                     </button>
                   </div>

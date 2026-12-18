@@ -1529,8 +1529,8 @@ export default function StandaloneKdsPage({ slug = '' }) {
         style={{
           minHeight: '100dvh', boxSizing: 'border-box', display: 'flex', flexDirection: 'column',
           alignItems: 'center', justifyContent: 'center', padding: '32px 20px', overflowY: 'auto',
-          background: 'linear-gradient(135deg, #090D16 0%, #0F172A 100%)',
-          color: '#FFFFFF', textAlign: 'center', fontFamily: 'system-ui, sans-serif'
+          background: '#0F172A',
+          color: '#FFFFFF', textAlign: 'center', fontFamily: "'Inter', system-ui, sans-serif"
         }}
       >
         <div style={{
