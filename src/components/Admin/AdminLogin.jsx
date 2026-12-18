@@ -262,8 +262,8 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                   transition: 'border-color 0.15s ease, box-shadow 0.15s ease'
                 }}
                 onFocus={(e) => {
-                  e.target.style.borderColor = '#D4AF37';
-                  e.target.style.boxShadow = '0 0 0 3px rgba(212, 175, 55, 0.2)';
+                  e.target.style.borderColor = '#167A55';
+                  e.target.style.boxShadow = '0 0 0 3px rgba(22, 122, 85, 0.14)';
                 }}
                 onBlur={(e) => {
                   e.target.style.borderColor = '#CBD5E1';
@@ -286,7 +286,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                     placeholder="Minimum 6 characters"
                     required
                     style={{ width: '100%', height: '46px', padding: '10px 42px 10px 14px', borderRadius: '12px', border: '1.5px solid #CBD5E1', fontSize: '1rem', fontWeight: 600, boxSizing: 'border-box', outline: 'none', transition: 'border-color 0.15s ease, box-shadow 0.15s ease' }}
-                    onFocus={(e) => { e.target.style.borderColor = '#D4AF37'; e.target.style.boxShadow = '0 0 0 3px rgba(212, 175, 55, 0.2)'; }}
+                    onFocus={(e) => { e.target.style.borderColor = '#167A55'; e.target.style.boxShadow = '0 0 0 3px rgba(22, 122, 85, 0.14)'; }}
                     onBlur={(e) => { e.target.style.borderColor = '#CBD5E1'; e.target.style.boxShadow = 'none'; }}
                   />
                   <button
@@ -313,7 +313,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 />
               </div>
               {confirmPassword && (
-                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: newPassword === confirmPassword ? '#065F46' : '#DC2626' }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: newPassword === confirmPassword ? '#167A55' : '#DC2626' }}>
                   {newPassword === confirmPassword ? '✓ Passwords match' : '⚠️ Passwords do not match'}
                 </div>
               )}
@@ -530,10 +530,10 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 <ArrowLeft size={15} /> {restaurantName || targetSlug ? 'Return to Menu' : 'Back to Home'}
               </button>
               {!restaurantName && !targetSlug && mode === 'login' && (
-                <div style={{ textAlign: 'center', paddingTop: '10px', borderTop: '1px solid #E2E8F0', fontSize: '0.8rem', color: '#64748B', fontWeight: 600 }}>
+                <div style={{ textAlign: 'center', paddingTop: '10px', borderTop: '1px solid #E6E8EB', fontSize: '0.8rem', color: '#667085', fontWeight: 600 }}>
                   New to TouchQR?{' '}
-                  <a href="/register" style={{ color: '#065F46', fontWeight: 800, textDecoration: 'none' }}>
-                    Start 7-day free trial →
+                  <a href="/register" style={{ color: '#167A55', fontWeight: 700, textDecoration: 'none' }}>
+                    Start 16-day free trial →
                   </a>
                 </div>
               )}
