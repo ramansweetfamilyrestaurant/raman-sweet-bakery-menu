@@ -622,30 +622,31 @@ export default function SupportView({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={handleOpenWhatsApp}
-            style={{
-              height: '34px',
-              padding: '0 12px',
-              borderRadius: '8px',
-              border: 'none',
-              background: '#16A34A',
-              color: '#FFFFFF',
-              fontSize: '0.75rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              boxShadow: '0 2px 6px rgba(22, 163, 74, 0.22)',
-              whiteSpace: 'nowrap'
-            }}
-          >
-            <MessageCircle size={15} />
-            <span>Chat on WhatsApp</span>
-            <ExternalLink size={12} />
-          </button>
+          {hasWhatsappSupport && (
+            <button
+              type="button"
+              onClick={handleOpenWhatsApp}
+              style={{
+                height: '34px',
+                padding: '0 12px',
+                borderRadius: '8px',
+                border: 'none',
+                background: '#167A55',
+                color: '#FFFFFF',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <MessageCircle size={15} />
+              <span>Chat on WhatsApp</span>
+              <ExternalLink size={12} />
+            </button>
+          )}
 
           <div style={{
             display: 'inline-flex',
@@ -1007,27 +1008,29 @@ export default function SupportView({
               >
                 Open Support Ticket
               </button>
-              <button
-                type="button"
-                onClick={handleOpenWhatsApp}
-                style={{
-                  height: '32px',
-                  padding: '0 12px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  background: '#16A34A',
-                  color: '#FFFFFF',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px'
-                }}
-              >
-                <MessageCircle size={13} />
-                <span>WhatsApp Help</span>
-              </button>
+              {hasWhatsappSupport && (
+                <button
+                  type="button"
+                  onClick={handleOpenWhatsApp}
+                  style={{
+                    height: '32px',
+                    padding: '0 12px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#167A55',
+                    color: '#FFFFFF',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  <MessageCircle size={13} />
+                  <span>WhatsApp Help</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1536,28 +1539,30 @@ export default function SupportView({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleOpenWhatsApp}
-                style={{
-                  height: '34px',
-                  padding: '0 12px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  background: '#16A34A',
-                  color: '#FFFFFF',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  flexShrink: 0
-                }}
-              >
-                <span>Chat</span>
-                <ExternalLink size={12} />
-              </button>
+              {hasWhatsappSupport && (
+                <button
+                  type="button"
+                  onClick={handleOpenWhatsApp}
+                  style={{
+                    height: '34px',
+                    padding: '0 12px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#167A55',
+                    color: '#FFFFFF',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    flexShrink: 0
+                  }}
+                >
+                  <span>Chat</span>
+                  <ExternalLink size={12} />
+                </button>
+              )}
             </div>
           </div>
         </div>
