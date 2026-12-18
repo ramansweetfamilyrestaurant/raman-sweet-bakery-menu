@@ -705,33 +705,33 @@ export default function AdminHeader({
               width: '82%',
               maxWidth: '310px',
               height: '100dvh',
-              background: '#0B0F19',
-              color: '#F8FAFC',
+              background: '#FFFFFF',
+              color: '#171A1F',
+              borderRight: '1px solid #E6E8EB',
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'space-between',
               padding: '20px 16px calc(24px + env(safe-area-inset-bottom, 0px))',
               boxSizing: 'border-box',
-              boxShadow: '4px 0 25px rgba(0,0,0,0.5)',
+              boxShadow: '4px 0 24px rgba(16, 24, 40, 0.12)',
               zIndex: 10001,
               overflowY: 'auto'
             }}>
               <div>
                 {/* Header: Business-First */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', paddingBottom: '14px', borderBottom: '1px solid #1E293B' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', paddingBottom: '14px', borderBottom: '1px solid #E6E8EB' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
                     <div style={{
                       width: '38px',
                       height: '38px',
                       borderRadius: '10px',
-                      border: '1.5px solid rgba(212, 175, 55, 0.45)',
-                      background: 'linear-gradient(135deg, #1E293B 0%, #0F172A 100%)',
+                      border: '1px solid #E6E8EB',
+                      background: '#EAF4EE',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       flexShrink: 0,
-                      overflow: 'hidden',
-                      boxShadow: '0 2px 8px rgba(0,0,0,0.4)'
+                      overflow: 'hidden'
                     }}>
                       {resolvedMobileLogo && !mobileLogoFailed ? (
                         <img
@@ -741,7 +741,7 @@ export default function AdminHeader({
                           onError={() => setMobileLogoFailed(true)}
                         />
                       ) : (
-                        <span style={{ color: '#D4AF37', fontWeight: 900, fontSize: '1.05rem' }}>
+                        <span style={{ color: '#167A55', fontWeight: 800, fontSize: '1.05rem' }}>
                           {(restoMobileName || 'R').charAt(0).toUpperCase()}
                         </span>
                       )}
@@ -749,9 +749,9 @@ export default function AdminHeader({
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <strong style={{
                         fontSize: '0.90rem',
-                        color: '#F8FAFC',
+                        color: '#171A1F',
                         display: 'block',
-                        fontWeight: 800,
+                        fontWeight: 700,
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis'
@@ -823,9 +823,9 @@ export default function AdminHeader({
                     aria-label="Close navigation menu"
                     onClick={() => setShowMobileDrawer(false)}
                     style={{
-                      background: '#1E293B',
-                      border: '1px solid #334155',
-                      color: '#94A3B8',
+                      background: '#F6F7F8',
+                      border: '1px solid #E6E8EB',
+                      color: '#667085',
                       width: '36px',
                       height: '36px',
                       borderRadius: '8px',
@@ -880,21 +880,21 @@ export default function AdminHeader({
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           width: '100%',
-                          padding: '11px 12px',
-                          borderRadius: '10px',
-                          border: isActive ? '1px solid rgba(217, 119, 6, 0.35)' : '1px solid transparent',
-                          background: isActive ? '#1E293B' : 'transparent',
-                          color: isActive ? '#FFFFFF' : '#94A3B8',
+                          padding: '10px 12px',
+                          borderRadius: '8px',
+                          border: isActive ? '1px solid #B7DEC8' : '1px solid transparent',
+                          background: isActive ? '#EAF4EE' : 'transparent',
+                          color: isActive ? '#167A55' : '#667085',
                           fontSize: '0.84rem',
-                          fontWeight: isActive ? 800 : 600,
+                          fontWeight: isActive ? 600 : 500,
                           cursor: 'pointer',
                           textAlign: 'left',
                           transition: 'all 0.15s ease'
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <Icon size={17} color={isActive ? '#F59E0B' : (item.highlight ? '#34D399' : '#94A3B8')} />
-                          <span style={{ color: isActive ? '#FFFFFF' : (item.highlight ? '#F1F5F9' : '#94A3B8') }}>
+                          <Icon size={17} color={isActive ? '#167A55' : '#667085'} />
+                          <span style={{ color: isActive ? '#167A55' : '#171A1F' }}>
                             {getLocalizedNavLabel(item, restaurantInfo, 'mobileDrawer')}
                           </span>
                         </div>
@@ -948,7 +948,7 @@ export default function AdminHeader({
               </div>
 
               {/* Bottom Support & Logout in Drawer */}
-              <div style={{ borderTop: '1px solid #1E293B', paddingTop: '14px', marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ borderTop: '1px solid #E6E8EB', paddingTop: '14px', marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <button
                   onClick={() => {
                     setShowMobileDrawer(false);
@@ -960,16 +960,16 @@ export default function AdminHeader({
                     gap: '10px',
                     width: '100%',
                     padding: '10px 12px',
-                    borderRadius: '10px',
-                    border: '1px solid #334155',
-                    background: '#1E293B',
-                    color: '#F8FAFC',
+                    borderRadius: '8px',
+                    border: '1px solid #E6E8EB',
+                    background: '#F6F7F8',
+                    color: '#171A1F',
                     fontSize: '0.80rem',
-                    fontWeight: 700,
+                    fontWeight: 600,
                     cursor: 'pointer'
                   }}
                 >
-                  <HelpCircle size={16} color="#38BDF8" />
+                  <HelpCircle size={16} color="#167A55" />
                   <span>Need Help? Support</span>
                 </button>
 
@@ -984,16 +984,16 @@ export default function AdminHeader({
                     gap: '10px',
                     width: '100%',
                     padding: '10px 12px',
-                    borderRadius: '10px',
-                    border: '1px solid rgba(220, 38, 38, 0.3)',
-                    background: 'rgba(220, 38, 38, 0.1)',
-                    color: '#FCA5A5',
+                    borderRadius: '8px',
+                    border: '1px solid #FECDCA',
+                    background: '#FEF3F2',
+                    color: '#B42318',
                     fontSize: '0.80rem',
-                    fontWeight: 800,
+                    fontWeight: 600,
                     cursor: 'pointer'
                   }}
                 >
-                  <LogOut size={16} color="#EF4444" />
+                  <LogOut size={16} color="#B42318" />
                   <span>Logout</span>
                 </button>
               </div>

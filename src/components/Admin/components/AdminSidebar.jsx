@@ -64,34 +64,34 @@ export default function AdminSidebar({
     <aside style={{
       width: '100%',
       height: '100dvh',
-      background: '#090C0A',
-      color: '#FFFFFF',
+      background: '#FFFFFF',
+      color: '#171A1F',
       display: 'flex',
       flexDirection: 'column',
       justifyContent: 'space-between',
-      padding: collapsed ? '18px 10px 14px 10px' : '20px 16px 14px 16px',
+      padding: collapsed ? '18px 10px 14px 10px' : '20px 14px 14px 14px',
       boxSizing: 'border-box',
       overflow: 'hidden',
       position: 'relative',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
+      fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
     }}>
       <style>{`
         .sidebar-nav-scroll::-webkit-scrollbar { width: 4px; }
-        .sidebar-nav-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 4px; }
+        .sidebar-nav-scroll::-webkit-scrollbar-thumb { background: #E6E8EB; border-radius: 4px; }
         .sidebar-nav-item {
-          transition: all 0.15s ease;
+          transition: background-color 0.15s ease, color 0.15s ease;
         }
         .sidebar-nav-item:hover {
-          background-color: rgba(255, 255, 255, 0.05) !important;
-          color: #FFFFFF !important;
+          background-color: #F6F7F8 !important;
+          color: #171A1F !important;
         }
         .sidebar-support-card:hover {
-          background: rgba(255, 255, 255, 0.08) !important;
-          border-color: rgba(255, 255, 255, 0.16) !important;
+          background: #F6F7F8 !important;
+          border-color: #D0D5DD !important;
         }
         .sidebar-logout-btn:hover {
-          color: #EF4444 !important;
-          background: rgba(239, 68, 68, 0.1) !important;
+          color: #B42318 !important;
+          background: #FEF3F2 !important;
         }
       `}</style>
 
@@ -107,30 +107,29 @@ export default function AdminSidebar({
         zIndex: 2
       }}>
         
-        {/* 👑 BUSINESS HERO HEADER */}
+        {/* BUSINESS HERO HEADER */}
         <div style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: collapsed ? 'center' : 'flex-start',
           gap: collapsed ? '0' : '10px',
-          padding: collapsed ? '4px 0 12px 0' : '6px 2px 14px 2px',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)'
+          padding: collapsed ? '4px 0 12px 0' : '4px 2px 14px 2px',
+          borderBottom: '1px solid #E6E8EB'
         }}>
           {/* Logo / Brand Initial */}
           <div
             title={collapsed ? `${restoName} (${isOnline ? 'Online' : 'Offline'})` : undefined}
             style={{
-              width: collapsed ? '38px' : '42px',
-              height: collapsed ? '38px' : '42px',
-              borderRadius: '11px',
-              border: '1.5px solid rgba(212, 175, 55, 0.45)',
-              background: 'linear-gradient(135deg, #1E293B 0%, #0F172A 100%)',
+              width: collapsed ? '38px' : '40px',
+              height: collapsed ? '38px' : '40px',
+              borderRadius: '10px',
+              border: '1px solid #E6E8EB',
+              background: '#EAF4EE',
               flexShrink: 0,
               overflow: 'hidden',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 3px 10px rgba(0,0,0,0.45)',
               position: 'relative'
             }}
           >
@@ -142,7 +141,7 @@ export default function AdminSidebar({
                 onError={() => setLogoFailed(true)}
               />
             ) : (
-              <span style={{ color: '#D4AF37', fontWeight: 900, fontSize: '1.1rem', letterSpacing: '0.02em' }}>
+              <span style={{ color: '#167A55', fontWeight: 800, fontSize: '1.05rem', letterSpacing: '0.02em' }}>
                 {(restoName || 'R').charAt(0).toUpperCase()}
               </span>
             )}
@@ -155,8 +154,8 @@ export default function AdminSidebar({
                   width: '8px',
                   height: '8px',
                   borderRadius: '50%',
-                  border: '1.5px solid #090C0A',
-                  backgroundColor: !isOnline ? '#EF4444' : (acceptingOrders ? '#22C55E' : '#F59E0B')
+                  border: '1.5px solid #FFFFFF',
+                  backgroundColor: !isOnline ? '#EF4444' : (acceptingOrders ? '#167A55' : '#F59E0B')
                 }}
               />
             )}
@@ -166,14 +165,14 @@ export default function AdminSidebar({
             /* Business Info */
             <div style={{ flex: 1, minWidth: 0 }}>
               <strong style={{
-                fontSize: '0.94rem',
-                color: '#FFFFFF',
+                fontSize: '0.92rem',
+                color: '#171A1F',
                 display: 'block',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 lineHeight: 1.25,
-                fontWeight: 800,
+                fontWeight: 700,
                 letterSpacing: '-0.01em'
               }} title={username ? `${restoName} (${username})` : restoName}>
                 {restoName}
@@ -315,59 +314,28 @@ export default function AdminSidebar({
               <div key={grp.id} style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: grpIdx > 0 ? '8px' : '0' }}>
                 {!collapsed ? (
                   <div style={{
-                    fontSize: '0.62rem',
-                    fontWeight: 800,
-                    letterSpacing: '0.08em',
-                    color: '#64748B',
+                    fontSize: '0.66rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.06em',
+                    color: '#667085',
                     padding: '2px 10px 3px 10px',
                     userSelect: 'none'
                   }}>
                     {grp.label}
                   </div>
                 ) : grpIdx > 0 ? (
-                  <div style={{ height: '1px', background: 'rgba(255,255,255,0.07)', margin: '2px 6px 4px 6px' }} />
+                  <div style={{ height: '1px', background: '#E6E8EB', margin: '2px 6px 4px 6px' }} />
                 ) : null}
                 {grpItems.map(item => {
             const Icon = item.icon;
             const isActive = isNavItemActive(item, activeTab, 'desktop');
 
-            // Style variations matching existing design
-            let border = '1px solid transparent';
-            let background = 'transparent';
-            let color = '#94A3B8';
-            let iconColor = '#94A3B8';
-            let fontWeight = 500;
-            let boxShadow = 'none';
-
-            if (isActive) {
-              if (item.id === 'pos') {
-                border = '1px solid rgba(16, 185, 129, 0.4)';
-                background = '#064E3B';
-                color = '#FFFFFF';
-                iconColor = '#34D399';
-                fontWeight = 800;
-                boxShadow = '0 2px 8px rgba(6, 78, 59, 0.4)';
-              } else if (item.id === 'dishes') {
-                border = '1px solid rgba(217, 119, 6, 0.35)';
-                background = '#3D271D';
-                color = '#FFFFFF';
-                iconColor = '#FB923C';
-                fontWeight = 800;
-                boxShadow = '0 2px 8px rgba(61, 39, 29, 0.4)';
-              } else if (['customers', 'offers', 'reviews', 'qr-generator', 'billing'].includes(item.id)) {
-                border = '1px solid #1E293B';
-                background = '#0F172A';
-                color = '#FFFFFF';
-                iconColor = '#10B981';
-                fontWeight = 700;
-              } else {
-                border = '1px solid rgba(255,255,255,0.1)';
-                background = '#1C1917';
-                color = '#FFFFFF';
-                iconColor = '#FFFFFF';
-                fontWeight = 700;
-              }
-            }
+            const border = isActive ? '1px solid #B7DEC8' : '1px solid transparent';
+            const background = isActive ? '#EAF4EE' : 'transparent';
+            const color = isActive ? '#167A55' : '#667085';
+            const iconColor = isActive ? '#167A55' : '#667085';
+            const fontWeight = isActive ? 600 : 500;
+            const boxShadow = 'none';
 
             const navLabel = getLocalizedNavLabel(item, restaurantInfo, 'desktop');
             const isPosLocked = item.id === 'pos' && capabilities?.counter_ordering_enabled === false;
@@ -492,7 +460,7 @@ export default function AdminSidebar({
         zIndex: 2
       }}>
         
-        {/* Support Card (Warm Terracotta Tone) */}
+        {/* Support Card */}
         <div
           role="button"
           tabIndex={0}
@@ -507,9 +475,9 @@ export default function AdminSidebar({
           }}
           className="sidebar-support-card"
           style={{
-            background: isHelpActive ? 'rgba(249, 115, 22, 0.14)' : 'rgba(255, 255, 255, 0.04)',
-            border: isHelpActive ? '1px solid rgba(249, 115, 22, 0.45)' : '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '14px',
+            background: isHelpActive ? '#EAF4EE' : '#F6F7F8',
+            border: isHelpActive ? '1px solid #B7DEC8' : '1px solid #E6E8EB',
+            borderRadius: '10px',
             padding: collapsed ? '8px' : '10px 12px',
             display: 'flex',
             alignItems: 'center',
@@ -523,8 +491,8 @@ export default function AdminSidebar({
               width: '28px',
               height: '28px',
               borderRadius: '8px',
-              background: 'rgba(249, 115, 22, 0.15)',
-              color: '#FB923C',
+              background: '#EAF4EE',
+              color: '#167A55',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -534,10 +502,10 @@ export default function AdminSidebar({
             </div>
             {!collapsed && (
               <div>
-                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#FFFFFF' }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#171A1F' }}>
                   Need Help?
                 </div>
-                <div style={{ fontSize: '0.64rem', color: '#94A3B8' }}>
+                <div style={{ fontSize: '0.66rem', color: '#667085' }}>
                   Quick Support & Tickets
                 </div>
               </div>
@@ -549,7 +517,7 @@ export default function AdminSidebar({
               width: '22px',
               height: '22px',
               borderRadius: '50%',
-              background: '#C2410C',
+              background: '#167A55',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -580,18 +548,18 @@ export default function AdminSidebar({
               justifyContent: collapsed ? 'center' : 'flex-start',
               gap: collapsed ? '0' : '8px',
               width: '100%',
-              padding: collapsed ? '8px 0' : '6px 8px',
+              padding: collapsed ? '8px 0' : '7px 10px',
               borderRadius: '8px',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
+              border: '1px solid #E6E8EB',
               cursor: 'pointer',
-              background: 'rgba(255, 255, 255, 0.03)',
-              color: '#CBD5E1',
-              fontSize: '0.76rem',
-              fontWeight: 700,
+              background: '#FFFFFF',
+              color: '#171A1F',
+              fontSize: '0.78rem',
+              fontWeight: 600,
               transition: 'all 0.15s ease'
             }}
           >
-            <ExternalLink size={13} />
+            <ExternalLink size={13} color="#667085" />
             {!collapsed && <span>View Live Menu</span>}
           </button>
         )}
@@ -609,12 +577,12 @@ export default function AdminSidebar({
             justifyContent: collapsed ? 'center' : 'flex-start',
             gap: collapsed ? '0' : '8px',
             width: '100%',
-            padding: collapsed ? '8px 0' : '6px 8px',
+            padding: collapsed ? '8px 0' : '7px 10px',
             borderRadius: '8px',
             border: 'none',
             cursor: 'pointer',
             background: 'transparent',
-            color: '#94A3B8',
+            color: '#667085',
             fontSize: '0.78rem',
             fontWeight: 600,
             transition: 'all 0.15s ease'
@@ -626,9 +594,8 @@ export default function AdminSidebar({
 
         {/* Branding Footer */}
         {!collapsed && (
-          <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '8px', textAlign: 'center' }}>
-            <div style={{ fontSize: '0.64rem', color: '#64748B' }}>TouchQR v1.0.0</div>
-            <div style={{ fontSize: '0.62rem', color: '#94A3B8', marginTop: '2px' }}>🇮🇳 Made with ❤️ in India</div>
+          <div style={{ borderTop: '1px solid #E6E8EB', paddingTop: '8px', textAlign: 'center' }}>
+            <div style={{ fontSize: '0.66rem', color: '#667085' }}>TouchQR v1.0.0</div>
           </div>
         )}
       </div>

@@ -4,52 +4,52 @@
    ========================================================================== */
 
 :root {
-  --adm-primary: #0A2315;
-  --adm-primary-soft: #12351F;
-  --adm-accent: #D4AF37;
-  --adm-accent-hover: #B48F27;
-  --adm-accent-light: rgba(212, 175, 55, 0.12);
+  --adm-primary: #167A55;
+  --adm-primary-soft: #126647;
+  --adm-accent: #167A55;
+  --adm-accent-hover: #126647;
+  --adm-accent-light: #EAF4EE;
 
-  --adm-bg: #F7F8F6;
+  --adm-bg: #F6F7F8;
   --adm-surface: #FFFFFF;
-  --adm-surface-subtle: #F1F4F1;
-  --adm-border: #E2E8E3;
-  --adm-border-strong: #CBD5CD;
+  --adm-surface-subtle: #F6F7F8;
+  --adm-border: #E6E8EB;
+  --adm-border-strong: #D0D5DD;
 
-  --adm-text: #132019;
-  --adm-muted: #68756D;
+  --adm-text: #171A1F;
+  --adm-muted: #667085;
   --adm-text-inverse: #FFFFFF;
 
-  --adm-success: #16A34A;
-  --adm-success-bg: #DCFCE7;
-  --adm-success-border: #86EFAC;
+  --adm-success: #167A55;
+  --adm-success-bg: #EAF4EE;
+  --adm-success-border: #B7DEC8;
 
-  --adm-warning: #D97706;
-  --adm-warning-bg: #FEF3C7;
-  --adm-warning-border: #FDE68A;
+  --adm-warning: #B54708;
+  --adm-warning-bg: #FFFAEB;
+  --adm-warning-border: #FEDF89;
 
-  --adm-danger: #DC2626;
-  --adm-danger-bg: #FEE2E2;
-  --adm-danger-border: #FCA5A5;
+  --adm-danger: #B42318;
+  --adm-danger-bg: #FEF3F2;
+  --adm-danger-border: #FECDCA;
 
-  --adm-info: #2563EB;
-  --adm-info-bg: #EFF6FF;
-  --adm-info-border: #BFDBFE;
+  --adm-info: #175CD3;
+  --adm-info-bg: #EFF8FF;
+  --adm-info-border: #B2DDFF;
 
   --adm-purple: #7E22CE;
   --adm-purple-bg: #F3E8FF;
 
-  --adm-radius-sm: 8px;
-  --adm-radius-md: 12px;
-  --adm-radius-lg: 16px;
+  --adm-radius-sm: 6px;
+  --adm-radius-md: 8px;
+  --adm-radius-lg: 12px;
   --adm-radius-full: 9999px;
 
-  --adm-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
-  --adm-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
-  --adm-shadow-modal: 0 20px 50px rgba(0, 0, 0, 0.25);
+  --adm-shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --adm-shadow-md: 0 4px 12px rgba(16, 24, 40, 0.06);
+  --adm-shadow-modal: 0 16px 40px -8px rgba(16, 24, 40, 0.16);
 
-  --adm-transition: transform 0.1s ease, background-color 0.1s ease, border-color 0.1s ease, opacity 0.1s ease;
-  --adm-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --adm-transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  --adm-font: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 .adm-dashboard-shell button,
@@ -67,7 +67,8 @@
   width: 100%;
   min-height: 100vh;
   position: relative;
-  background-color: #F8FAFC;
+  background-color: #F6F7F8;
+  font-family: var(--adm-font);
 }
 
 .adm-desktop-sidebar {
@@ -79,7 +80,8 @@
   left: 0;
   bottom: 0;
   z-index: 100;
-  background: #090C0A;
+  background: #FFFFFF;
+  border-right: 1px solid #E6E8EB;
   overflow: hidden;
   transition: width 0.18s ease, min-width 0.18s ease;
 }

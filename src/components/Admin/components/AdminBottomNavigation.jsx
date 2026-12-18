@@ -48,8 +48,8 @@ export default function AdminBottomNavigation({ activeTab, setActiveTab, pending
         {visibleItems.map(item => {
           const Icon = item.icon;
           const isActive = isNavItemActive(item, activeTab, 'bottomNav');
-          const activeColor = ['dishes', 'settings'].includes(item.id) ? '#D97706' : '#16A34A';
-          const color = isActive ? activeColor : '#64748B';
+          const activeColor = '#167A55';
+          const color = isActive ? activeColor : '#667085';
           const label = getLocalizedNavLabel(item, restaurantInfo, 'bottomNav');
           const showBadge = item.hasBadge && pendingOrdersCount > 0;
 
