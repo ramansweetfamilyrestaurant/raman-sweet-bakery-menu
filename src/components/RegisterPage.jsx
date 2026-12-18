@@ -442,9 +442,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
     <div style={{
       minHeight: '100dvh',
       boxSizing: 'border-box',
-      background: 'radial-gradient(circle at top right, #0A2315 0%, #05140B 60%, #020904 100%)',
-      color: '#FFFFFF',
-      fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
+      background: '#F6F7F8',
+      color: '#171A1F',
+      fontFamily: "'Inter', system-ui, -apple-system, sans-serif",
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
@@ -474,8 +474,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
           ) : (
             <TqSquareBadge size={34} />
           )}
-          <span style={{ fontSize: '1.2rem', fontWeight: 900, letterSpacing: '-0.3px' }}>
-            <TouchQrWordmark darkBg={true} />
+          <span style={{ fontSize: '1.2rem', fontWeight: 800, letterSpacing: '-0.3px' }}>
+            <TouchQrWordmark darkBg={false} />
           </span>
         </button>
 
@@ -483,23 +483,15 @@ export default function RegisterPage({ onRegisterSuccess }) {
           <button
             onClick={() => { window.location.href = '/'; }}
             style={{
-              background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)',
-              borderRadius: '10px', padding: '8px 14px', color: '#FFF', fontSize: '0.8rem',
-              fontWeight: 800, cursor: 'pointer'
+              background: '#FFFFFF', border: '1px solid #E6E8EB',
+              borderRadius: '8px', padding: '8px 14px', color: '#171A1F', fontSize: '0.82rem',
+              fontWeight: 600, cursor: 'pointer'
             }}
           >
-            🏠 Home
+            Home
           </button>
         </div>
       </header>
-
-      {/* Background Ambient Glows */}
-      <div style={{
-        position: 'absolute', top: '-10%', right: '-10%',
-        width: 'min(400px, 90vw)', height: 'min(400px, 90vw)', borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(212,175,55,0.12) 0%, rgba(0,0,0,0) 70%)',
-        filter: 'blur(50px)', pointerEvents: 'none'
-      }} />
 
       <div style={{
         maxWidth: '960px',
@@ -516,74 +508,71 @@ export default function RegisterPage({ onRegisterSuccess }) {
             .tq-reg-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
             .tq-reg-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
             .tq-reg-card input { background: #FFFFFF !important; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
-            .tq-reg-card input::placeholder { color: #94A3B8; font-weight: 400; opacity: 1; }
-            .tq-reg-card input:focus { border-color: #059669 !important; box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15); }
+            .tq-reg-card input::placeholder { color: #98A2B3; font-weight: 400; opacity: 1; }
+            .tq-reg-card input:focus { border-color: #167A55 !important; box-shadow: 0 0 0 3px rgba(22, 122, 85, 0.14); }
             @media (max-width: 767px) {
               .tq-reg-hero { display: none !important; }
             }
             @media (max-width: 480px) {
               .tq-reg-2col { grid-template-columns: 1fr; }
-              .tq-reg-card { padding: 20px 16px !important; border-radius: 16px !important; }
+              .tq-reg-card { padding: 20px 16px !important; border-radius: 12px !important; }
             }
           `}</style>
           <div style={{
             display: 'inline-flex', alignItems: 'center', gap: '8px',
-            background: 'rgba(212,175,55,0.12)', border: '1px solid rgba(212,175,55,0.3)',
-            borderRadius: '50px', padding: '6px 14px', fontSize: '0.76rem', fontWeight: 800,
-            color: '#DFBA67', marginBottom: '16px'
+            background: '#EAF4EE', border: '1px solid #B7DEC8',
+            borderRadius: '6px', padding: '5px 12px', fontSize: '0.75rem', fontWeight: 600,
+            color: '#167A55', marginBottom: '16px'
           }}>
-            <Sparkles size={14} /> {trialDays ? `${trialDays}-DAY ` : ''}FREE TRIAL • ₹0 PLAN FEE TODAY
+            <Sparkles size={14} /> {trialDays ? `${trialDays}-Day ` : ''}Free Trial • ₹0 Due Today
           </div>
 
-          <h1 style={{ fontSize: 'clamp(1.55rem, 6vw, 2.1rem)', fontWeight: 900, lineHeight: 1.2, marginBottom: '14px', letterSpacing: '-0.5px' }}>
-            Launch Your Digital QR Menu in <span style={{
-              background: 'linear-gradient(135deg, #FFD700 0%, #D4AF37 100%)',
-              WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent'
-            }}>60 Seconds</span>
+          <h1 style={{ fontSize: 'clamp(1.55rem, 6vw, 2.1rem)', fontWeight: 800, lineHeight: 1.2, marginBottom: '14px', letterSpacing: '-0.02em', color: '#171A1F' }}>
+            Launch Your Digital QR Menu in <span style={{ color: '#167A55' }}>60 Seconds</span>
           </h1>
 
-          <p style={{ color: '#9CA3AF', fontSize: '0.88rem', lineHeight: 1.5, marginBottom: '22px' }}>
-            Join hundreds of modern restaurants, cafes, hotels, cinemas & bakeries automating digital QR ordering with TouchQR.
+          <p style={{ color: '#667085', fontSize: '0.92rem', lineHeight: 1.55, marginBottom: '22px' }}>
+            Built for modern restaurants, cafes, hotels, cinemas &amp; bakeries automating digital QR ordering with TouchQR.
           </p>
 
           {/* Feature Highlights */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {[
               'Instant Digital QR Menus & Space Standees (Tables/Rooms/Seats)',
-              'Live Dispatch Display & Siren Audio Alarms',
+              'Live Kitchen Display & Audio Order Alerts',
               'Dynamic Thali, Combo & Weight Deals Builder',
               'Direct WhatsApp Orders & Customer Feedback'
             ].map((feature, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <CheckCircle2 color="#34D399" size={18} style={{ flexShrink: 0 }} />
-                <span style={{ fontSize: '0.85rem', color: '#E5E7EB', fontWeight: 600 }}>{feature}</span>
+                <CheckCircle2 color="#167A55" size={18} style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: '0.875rem', color: '#171A1F', fontWeight: 500 }}>{feature}</span>
               </div>
             ))}
           </div>
         </div>
 
-        {/* Right Side: Sleek 2-Step White Registration Card (AdminLogin-matched) */}
+        {/* Right Side: 2-Step Registration Card */}
         <div className="tq-reg-card" style={{
           minWidth: 0,
           boxSizing: 'border-box',
-          background: '#FCFBF8',
-          color: '#0F172A',
-          border: '1.5px solid rgba(212, 175, 55, 0.45)',
-          borderRadius: '22px',
+          background: '#FFFFFF',
+          color: '#171A1F',
+          border: '1px solid #E6E8EB',
+          borderRadius: '12px',
           padding: '26px 24px',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.48)'
+          boxShadow: '0 4px 16px rgba(16, 24, 40, 0.06)'
         }}>
           {/* Step Progress Header */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#064E3B', letterSpacing: '0.4px' }}>
+            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#167A55', letterSpacing: '0.4px' }}>
               STEP {regStep} OF 2 · {regStep === 1 ? 'BUSINESS DETAILS' : 'CHOOSE PLAN'}
             </span>
-            <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#059669', background: '#ECFDF5', padding: '2px 8px', borderRadius: '999px', border: '1px solid #A7F3D0' }}>
+            <span style={{ fontSize: '0.7rem', fontWeight: 600, color: '#167A55', background: '#EAF4EE', padding: '2px 8px', borderRadius: '6px', border: '1px solid #B7DEC8' }}>
               {trialDays ? `${trialDays}-Day Free Trial` : 'Free Trial'}
             </span>
           </div>
-          <div style={{ height: '4px', background: '#E2E8F0', borderRadius: '999px', overflow: 'hidden', marginBottom: '16px' }}>
-            <div style={{ width: regStep === 1 ? '50%' : '100%', height: '100%', background: 'linear-gradient(90deg, #059669, #D4AF37)', transition: 'width 0.25s ease' }} />
+          <div style={{ height: '4px', background: '#E6E8EB', borderRadius: '999px', overflow: 'hidden', marginBottom: '16px' }}>
+            <div style={{ width: regStep === 1 ? '50%' : '100%', height: '100%', background: '#167A55', transition: 'width 0.25s ease' }} />
           </div>
 
           <h2 style={{ fontSize: '1.3rem', fontWeight: 900, color: '#0F172A', margin: '0 0 4px 0', letterSpacing: '-0.02em' }}>
@@ -799,19 +788,18 @@ export default function RegisterPage({ onRegisterSuccess }) {
               disabled={checkingStep1}
               style={{
                 marginTop: '4px',
-                padding: '13px',
-                borderRadius: '12px',
-                border: 'none',
-                background: 'linear-gradient(135deg, #064E3B 0%, #059669 100%)',
+                padding: '12px',
+                borderRadius: '8px',
+                border: '1px solid #167A55',
+                background: '#167A55',
                 color: '#FFFFFF',
                 fontSize: '0.92rem',
-                fontWeight: 900,
+                fontWeight: 600,
                 cursor: checkingStep1 ? 'wait' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '8px',
-                boxShadow: '0 6px 18px rgba(5, 150, 105, 0.28)'
+                gap: '8px'
               }}
             >
               <span>{checkingStep1 ? 'Checking availability...' : 'Next: Choose Plan'}</span>
@@ -847,9 +835,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
                       style={{
                         padding: '9px 4px',
                         borderRadius: '10px',
-                        border: isSelected ? '2px solid #059669' : '1.5px solid #E2E8F0',
-                        background: isSelected ? '#ECFDF5' : '#F8FAFC',
-                        color: isSelected ? '#064E3B' : '#475569',
+                        border: isSelected ? '1.5px solid #167A55' : '1px solid #E6E8EB',
+                        background: isSelected ? '#EAF4EE' : '#F6F7F8',
+                        color: isSelected ? '#167A55' : '#667085',
                         cursor: 'pointer',
                         textAlign: 'center',
                         fontSize: '0.76rem',
@@ -873,8 +861,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     onClick={() => setBillingCycle('monthly')}
                     style={{
                       padding: '4px 10px', borderRadius: '999px', border: 'none', cursor: 'pointer', fontSize: '0.68rem', fontWeight: 800,
-                      background: billingCycle === 'monthly' ? '#064E3B' : 'transparent',
-                      color: billingCycle === 'monthly' ? '#FFFFFF' : '#475569'
+                      background: billingCycle === 'monthly' ? '#167A55' : 'transparent',
+                      color: billingCycle === 'monthly' ? '#FFFFFF' : '#667085'
                     }}
                   >
                     Monthly
@@ -883,9 +871,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     type="button"
                     onClick={() => setBillingCycle('yearly')}
                     style={{
-                      padding: '4px 10px', borderRadius: '999px', border: 'none', cursor: 'pointer', fontSize: '0.68rem', fontWeight: 800,
-                      background: billingCycle === 'yearly' ? '#064E3B' : 'transparent',
-                      color: billingCycle === 'yearly' ? '#FFFFFF' : '#059669'
+                      padding: '4px 10px', borderRadius: '999px', border: 'none', cursor: 'pointer', fontSize: '0.68rem', fontWeight: 700,
+                      background: billingCycle === 'yearly' ? '#167A55' : 'transparent',
+                      color: billingCycle === 'yearly' ? '#FFFFFF' : '#167A55'
                     }}
                   >
                     Yearly · 2 MO FREE
@@ -945,15 +933,15 @@ export default function RegisterPage({ onRegisterSuccess }) {
                           setFormData({ ...formData, plan_tier: p.key });
                         }}
                         style={{
-                          border: formData.plan_tier === p.key ? '2px solid #059669' : '1.5px solid #E2E8F0',
-                          background: formData.plan_tier === p.key ? '#ECFDF5' : '#F8FAFC',
-                          borderRadius: '12px', padding: '12px 10px', cursor: 'pointer', textAlign: 'left',
+                          border: formData.plan_tier === p.key ? '1.5px solid #167A55' : '1px solid #E6E8EB',
+                          background: formData.plan_tier === p.key ? '#EAF4EE' : '#F6F7F8',
+                          borderRadius: '10px', padding: '12px 10px', cursor: 'pointer', textAlign: 'left',
                           position: 'relative', width: '100%'
                         }}
                       >
-                        {p.popular && <span style={{ position: 'absolute', top: '-8px', right: '8px', background: '#D4AF37', color: '#0A0A0A', fontSize: '0.55rem', fontWeight: 900, padding: '2px 7px', borderRadius: '999px' }}>POPULAR</span>}
-                        <div style={{ fontSize: '0.82rem', fontWeight: 900, color: formData.plan_tier === p.key ? '#064E3B' : '#0F172A', marginBottom: '2px' }}>{p.name}</div>
-                        <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#059669' }}>{p.price}</div>
+                        {p.popular && <span style={{ position: 'absolute', top: '-8px', right: '8px', background: '#167A55', color: '#FFFFFF', fontSize: '0.58rem', fontWeight: 700, padding: '2px 7px', borderRadius: '6px' }}>POPULAR</span>}
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: formData.plan_tier === p.key ? '#167A55' : '#171A1F', marginBottom: '2px' }}>{p.name}</div>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#167A55' }}>{p.price}</div>
                         {p.quota && <div style={{ fontSize: '0.68rem', color: '#64748B', marginTop: '2px' }}>{p.quota}</div>}
                       </button>
                     ))}
@@ -1076,19 +1064,18 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 disabled={loading}
                 style={{
                   flex: 1,
-                  padding: '13px',
-                  borderRadius: '12px',
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #064E3B 0%, #059669 100%)',
+                  padding: '12px',
+                  borderRadius: '8px',
+                  border: '1px solid #167A55',
+                  background: '#167A55',
                   color: '#FFFFFF',
                   fontSize: '0.9rem',
-                  fontWeight: 900,
+                  fontWeight: 600,
                   cursor: loading ? 'not-allowed' : 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '8px',
-                  boxShadow: '0 6px 18px rgba(5, 150, 105, 0.28)'
+                  gap: '8px'
                 }}
               >
                 {loading ? (

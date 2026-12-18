@@ -1,19 +1,19 @@
 /* TouchQR SaaS Legal & Security Pages CSS */
 .km-legal-wrapper {
-  --km-green: #0A2315;
-  --km-green-light: #0F321E;
-  --km-gold: #D4AF37;
-  --km-gold-light: #FDF8E6;
-  --km-text: #0F172A;
-  --km-muted: #475569;
-  --km-bg: #F8FAFC;
+  --km-green: #167A55;
+  --km-green-light: #126647;
+  --km-gold: #167A55;
+  --km-gold-light: #EAF4EE;
+  --km-text: #171A1F;
+  --km-muted: #667085;
+  --km-bg: #F6F7F8;
   --km-white: #FFFFFF;
-  --km-border: #E2E8F0;
+  --km-border: #E6E8EB;
   --km-radius: 12px;
   min-height: 100dvh;
   background-color: var(--km-bg);
   color: var(--km-text);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
