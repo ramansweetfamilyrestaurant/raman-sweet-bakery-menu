@@ -455,14 +455,20 @@ export default function QrGeneratorView({
           });
         });
       }
-      const isCinemaCounterEnabled = capabilities?.counter_ordering_enabled !== false && Boolean(
+      const isCinemaCounterQrAllowed = (
+        capabilities?.counter_qr_enabled !== false &&
+        restaurantInfo?.permissions?.counter_qr_enabled !== false &&
+        capabilities?.counter_ordering_enabled !== false
+      );
+      const isCinemaCounterEnabled = isCinemaCounterQrAllowed && Boolean(
+        capabilities?.counter_qr_enabled === true ||
+        restaurantInfo?.permissions?.counter_qr_enabled === true ||
         settingsForm?.counter_ordering_enabled === 1 ||
         settingsForm?.counter_ordering_enabled === true ||
         settingsForm?.counter_ordering_enabled === '1' ||
         restaurantInfo?.counter_ordering_enabled === 1 ||
         restaurantInfo?.counter_ordering_enabled === true ||
-        restaurantInfo?.counter_ordering_enabled === '1' ||
-        capabilities?.counter_ordering_enabled === true
+        restaurantInfo?.counter_ordering_enabled === '1'
       );
       if (isCinemaCounterEnabled) {
         spaces.push({
@@ -546,8 +552,10 @@ export default function QrGeneratorView({
         });
       }
 
-      // Billing / Takeaway Counter (Respect explicit plan & restaurant entitlement flags)
+      // Billing / Takeaway Counter (Respect explicit plan & Super Admin Counter QR opt-in flags)
       const isCounterDisabledExplicitly = (
+        capabilities?.counter_qr_enabled === false ||
+        restaurantInfo?.permissions?.counter_qr_enabled === false ||
         capabilities?.counter_ordering_enabled === false ||
         capabilities?.counter_ordering_enabled === 0 ||
         settingsForm?.counter_ordering_enabled === 0 ||
@@ -561,6 +569,8 @@ export default function QrGeneratorView({
       );
       // Counter QR standee is strictly Super Admin opt-in per outlet (separate from Counter POS Billing plan entitlement).
       const isCounterEnabled = !isCounterDisabledExplicitly && Boolean(
+        capabilities?.counter_qr_enabled === true ||
+        restaurantInfo?.permissions?.counter_qr_enabled === true ||
         settingsForm?.counter_ordering_enabled === 1 ||
         settingsForm?.counter_ordering_enabled === true ||
         settingsForm?.counter_ordering_enabled === '1' ||

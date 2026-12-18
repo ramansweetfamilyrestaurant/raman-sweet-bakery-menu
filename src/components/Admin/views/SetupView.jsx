@@ -1764,7 +1764,7 @@ export default function SetupView({
           print_upi_qr: isSetupFlagOn(settingsForm.print_upi_qr, true) ? 1 : 0,
           upi_id: settingsForm.upi_id || '',
           upi_payee_name: settingsForm.upi_payee_name || '',
-          counter_ordering_enabled: isSetupFlagOn(settingsForm.counter_ordering_enabled, true) ? 1 : 0,
+          counter_ordering_enabled: isSetupFlagOn(settingsForm.counter_ordering_enabled, false) ? 1 : 0,
           counter_payment_mode: settingsForm.counter_payment_mode || settingsForm.menu_preferences?.counter_payment_mode || 'allow_pay_later',
           filters_visibility: settingsForm.filters_visibility
         };
@@ -13256,7 +13256,7 @@ export default function SetupView({
           </div>
 
           {/* Card 3C: Takeaway & Billing Counter QR Ordering (Hidden unless Super Admin enables) */}
-          {(settingsForm.counter_ordering_enabled === 1 || settingsForm.counter_ordering_enabled === true || settingsForm.counter_ordering_enabled === '1' || String(settingsForm.counter_ordering_enabled || '').toLowerCase() === 'true') && (
+          {(resolvedCaps?.counter_qr_enabled !== false && restaurantInfo?.permissions?.counter_qr_enabled !== false && (settingsForm.counter_ordering_enabled === 1 || settingsForm.counter_ordering_enabled === true || settingsForm.counter_ordering_enabled === '1' || String(settingsForm.counter_ordering_enabled || '').toLowerCase() === 'true')) && (
             <div style={{ padding: '16px 18px', background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', opacity: resolvedCaps?.counter_ordering_enabled === false ? 0.75 : 1 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
