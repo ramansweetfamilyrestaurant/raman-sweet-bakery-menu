@@ -73,10 +73,12 @@ export default function SupportView({
   const [supportSuccessToast, setSupportSuccessToast] = useState('');
   const [confirmedTicket, setConfirmedTicket] = useState(null);
 
-  // Support WhatsApp Number from Restaurant or System Config
+  // Support WhatsApp Number from Restaurant or System Config (no fabricated fallback)
   const [serverWhatsapp, setServerWhatsapp] = useState('');
-  const supportWhatsapp = serverWhatsapp || settingsForm?.support_whatsapp || restaurantInfo?.support_whatsapp || '919876543210';
+  const supportWhatsapp = serverWhatsapp || settingsForm?.support_whatsapp || restaurantInfo?.support_whatsapp || '';
   const cleanWhatsappNumber = supportWhatsapp.replace(/[^0-9]/g, '');
+  const hasWhatsappSupport = cleanWhatsappNumber.length >= 8;
+  const [healthState, setHealthState] = useState({ status: 'idle', rttMs: null, checkedAt: null, dbStatus: null });
   const businessSlug = settingsForm?.slug || restaurantInfo?.slug || 'default';
   const restoName = settingsForm?.name || restaurantInfo?.name || 'My Business';
 
@@ -146,6 +148,35 @@ export default function SupportView({
       setActiveTicketData(null);
     }
   }, [activeTicketId, effectiveToken]);
+
+  const checkLiveSystemHealth = async () => {
+    setHealthState((prev) => ({ ...prev, status: 'checking' }));
+    const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    try {
+      const res = await fetch('/api/health', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const rtt = Math.max(1, Math.round(ended - started));
+      if (!res.ok) {
+        setHealthState({ status: 'error', rttMs: rtt, checkedAt: new Date().toLocaleTimeString(), dbStatus: data?.database || 'error' });
+        return;
+      }
+      setHealthState({
+        status: 'ok',
+        rttMs: rtt,
+        checkedAt: new Date().toLocaleTimeString(),
+        dbStatus: data?.database || data?.status || 'ok'
+      });
+    } catch {
+      setHealthState({ status: 'error', rttMs: null, checkedAt: new Date().toLocaleTimeString(), dbStatus: 'unreachable' });
+    }
+  };
+
+  useEffect(() => {
+    if (supportTab === 'status') {
+      checkLiveSystemHealth();
+    }
+  }, [supportTab]);
 
   useEffect(() => {
     if (!activeGuide && !activeTicketId) return;
@@ -396,6 +427,7 @@ export default function SupportView({
   }, [popularGuides, activeCategory, searchQuery]);
 
   const handleOpenWhatsApp = () => {
+    if (!hasWhatsappSupport) return;
     const restoName = restaurantInfo?.name || settingsForm?.name || 'My Business';
     const msg = encodeURIComponent(`Hello TouchQR Support Team, I am an admin of "${restoName}". I need assistance with my TouchQR dashboard.`);
     window.open(`https://wa.me/${cleanWhatsappNumber}?text=${msg}`, '_blank', 'noopener,noreferrer');
@@ -412,7 +444,7 @@ export default function SupportView({
       boxSizing: 'border-box',
       paddingBottom: '120px',
       overflowX: 'hidden',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
+      fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif"
     }}>
       {/* Responsive Styles */}
       <style>{`
@@ -1087,22 +1119,23 @@ export default function SupportView({
                       <MessageSquare size={13} />
                       <span>View Conversation Thread</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const text = `*TouchQR Support Escalation*\n*Ticket Ref:* ${confirmedTicket.ticket_ref}\n*Business:* ${restoName} (${businessSlug})\n*Subject:* ${confirmedTicket.subject}\n\nI created this ticket on the dashboard and am reaching out on WhatsApp for urgent assistance.`;
-                        window.open(`https://wa.me/${cleanWhatsappNumber}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-                      }}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: '8px',
-                        border: 'none',
-                        background: '#16A34A',
-                        color: '#FFFFFF',
-                        fontSize: '0.72rem',
-                        fontWeight: 900,
-                        cursor: 'pointer',
-                        display: 'flex',
+                    {hasWhatsappSupport && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const text = `*TouchQR Support Escalation*\n*Ticket Ref:* ${confirmedTicket.ticket_ref}\n*Business:* ${restoName} (${businessSlug})\n*Subject:* ${confirmedTicket.subject}\n\nI created this ticket on the dashboard and am reaching out on WhatsApp for urgent assistance.`;
+                          window.open(`https://wa.me/${cleanWhatsappNumber}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+                        }}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          background: '#167A55',
+                          color: '#FFFFFF',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          display: 'flex',
                         alignItems: 'center',
                         gap: '4px'
                       }}
@@ -1111,6 +1144,7 @@ export default function SupportView({
                       <span>Chat on WhatsApp with #{confirmedTicket.ticket_ref}</span>
                       <ExternalLink size={11} />
                     </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setConfirmedTicket(null)}
@@ -1540,7 +1574,6 @@ export default function SupportView({
             borderRadius: '16px',
             border: '1px solid #E6E8EB',
             padding: '20px 24px',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -1552,8 +1585,8 @@ export default function SupportView({
                 width: '44px',
                 height: '44px',
                 borderRadius: '12px',
-                background: '#EAF4EE',
-                color: '#059669',
+                background: healthState.status === 'error' ? '#FEF2F2' : '#EAF4EE',
+                color: healthState.status === 'error' ? '#DC2626' : '#167A55',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1562,56 +1595,71 @@ export default function SupportView({
                 <ShieldCheck size={24} />
               </div>
               <div style={{ minWidth: 0 }}>
-                <strong style={{ fontSize: '1rem', fontWeight: 900, color: '#0F172A', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                  <span>TouchQR System Status</span>
+                <strong style={{ fontSize: '1rem', fontWeight: 800, color: '#171A1F', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <span>TouchQR API Connectivity</span>
                   <span style={{
                     fontSize: '0.68rem',
-                    fontWeight: 900,
+                    fontWeight: 700,
                     padding: '2px 8px',
                     borderRadius: '12px',
-                    background: '#EAF4EE',
-                    color: '#059669',
-                    border: '1px solid #A7F3D0'
+                    background: healthState.status === 'error' ? '#FEF2F2' : (healthState.status === 'checking' ? '#F6F7F8' : '#EAF4EE'),
+                    color: healthState.status === 'error' ? '#DC2626' : (healthState.status === 'checking' ? '#667085' : '#167A55'),
+                    border: healthState.status === 'error' ? '1px solid #FECACA' : (healthState.status === 'checking' ? '1px solid #E6E8EB' : '1px solid #C6E3D5')
                   }}>
-                    All Systems Operational
+                    {healthState.status === 'checking'
+                      ? 'Checking...'
+                      : healthState.status === 'error'
+                        ? 'API Unreachable'
+                        : healthState.status === 'ok'
+                          ? 'API Connected'
+                          : 'Ready'}
                   </span>
                 </strong>
-                <span style={{ fontSize: '0.74rem', color: '#64748B', display: 'block', marginTop: '2px' }}>
-                  Core ordering, realtime syncing, and POS cloud infrastructure running normally.
+                <span style={{ fontSize: '0.74rem', color: '#667085', display: 'block', marginTop: '2px' }}>
+                  {healthState.status === 'ok'
+                    ? `Live /api/health check passed${healthState.rttMs ? ` (${healthState.rttMs}ms round-trip)` : ''}${healthState.checkedAt ? ` • Checked ${healthState.checkedAt}` : ''}.`
+                    : healthState.status === 'error'
+                      ? 'Could not reach /api/health. Check your internet connection or try refreshing.'
+                      : 'Checking live API connectivity from your browser...'}
                 </span>
               </div>
             </div>
 
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              borderRadius: '10px',
-              background: '#F6F7F8',
-              border: '1px solid #E6E8EB',
-              fontSize: '0.72rem',
-              color: '#475569',
-              fontWeight: 700
-            }}>
-              <Clock size={13} color="#059669" />
-              <span>99.98% Uptime · Monitored 24/7</span>
-            </div>
+            <button
+              type="button"
+              onClick={checkLiveSystemHealth}
+              disabled={healthState.status === 'checking'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '7px 14px',
+                borderRadius: '8px',
+                background: '#F6F7F8',
+                border: '1px solid #E6E8EB',
+                fontSize: '0.74rem',
+                color: '#171A1F',
+                fontWeight: 700,
+                cursor: healthState.status === 'checking' ? 'wait' : 'pointer'
+              }}
+            >
+              <RefreshCw size={13} className={healthState.status === 'checking' ? 'animate-spin' : ''} />
+              <span>{healthState.status === 'checking' ? 'Checking...' : 'Check Now'}</span>
+            </button>
           </div>
 
-          {/* Services Grid */}
+          {/* Live Check Breakdown */}
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
             border: '1px solid #E6E8EB',
             padding: '20px',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
             display: 'flex',
             flexDirection: 'column',
             gap: '14px'
           }}>
-            <strong style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0F172A' }}>
-              Service Status Breakdown
+            <strong style={{ fontSize: '0.88rem', fontWeight: 800, color: '#171A1F' }}>
+              Verified Connection Checks
             </strong>
 
             <div style={{
@@ -1620,12 +1668,27 @@ export default function SupportView({
               gap: '12px'
             }}>
               {[
-                { name: 'Live Orders & POS', desc: 'Realtime order placement & siren dispatch', icon: <ShoppingBag size={17} color="#059669" />, status: 'Operational', latency: '16ms' },
-                { name: 'Menu Storefront', desc: 'Customer digital menu browsing & cart', icon: <Utensils size={17} color="#059669" />, status: 'Operational', latency: '21ms' },
-                { name: 'QR Services', desc: 'Space QR routing, table pairing & standees', icon: <QrCode size={17} color="#059669" />, status: 'Operational', latency: '14ms' },
-                { name: 'Billing & Invoicing', desc: 'Cashfree mandates, GST & invoice PDF generation', icon: <CreditCard size={17} color="#059669" />, status: 'Operational', latency: '35ms' },
-                { name: 'Thermal Receipt Print', desc: '58mm / 80mm ESC/POS hardware print spooler', icon: <Printer size={17} color="#059669" />, status: 'Operational', latency: 'Local' },
-                { name: 'Kitchen Display (KDS)', desc: 'Live kitchen ticket state sync & prep timer', icon: <Tv size={17} color="#059669" />, status: 'Operational', latency: '18ms' }
+                {
+                  name: 'Backend API (/api/health)',
+                  desc: 'Live HTTP reachability from this device',
+                  icon: <ShoppingBag size={17} color={healthState.status === 'error' ? '#DC2626' : '#167A55'} />,
+                  status: healthState.status === 'ok' ? 'Connected' : (healthState.status === 'error' ? 'Unreachable' : 'Checking...'),
+                  latency: healthState.rttMs ? `${healthState.rttMs}ms RTT` : '—'
+                },
+                {
+                  name: 'Browser Network',
+                  desc: 'Local device internet connection state',
+                  icon: <Utensils size={17} color={(typeof navigator === 'undefined' || navigator.onLine) ? '#167A55' : '#DC2626'} />,
+                  status: (typeof navigator === 'undefined' || navigator.onLine) ? 'Online' : 'Offline',
+                  latency: 'Local'
+                },
+                {
+                  name: 'Thermal Receipt Print',
+                  desc: 'Browser / OS print dialog & local spooler',
+                  icon: <Printer size={17} color="#167A55" />,
+                  status: 'Device-managed',
+                  latency: 'Local'
+                }
               ].map(svc => (
                 <div
                   key={svc.name}
@@ -1641,24 +1704,24 @@ export default function SupportView({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                    <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#FFFFFF', border: '1px solid #E2E8F0', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#FFFFFF', border: '1px solid #E6E8EB', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                       {svc.icon}
                     </div>
                     <div style={{ minWidth: 0 }}>
-                      <strong style={{ fontSize: '0.80rem', color: '#0F172A', fontWeight: 800, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        ● {svc.name}:
+                      <strong style={{ fontSize: '0.80rem', color: '#171A1F', fontWeight: 700, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {svc.name}
                       </strong>
-                      <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <span style={{ fontSize: '0.68rem', color: '#667085', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {svc.desc}
                       </span>
                     </div>
                   </div>
 
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <span style={{ fontSize: '0.74rem', color: '#059669', fontWeight: 900, display: 'block' }}>
+                    <span style={{ fontSize: '0.74rem', color: svc.status === 'Unreachable' || svc.status === 'Offline' ? '#DC2626' : '#167A55', fontWeight: 700, display: 'block' }}>
                       {svc.status}
                     </span>
-                    <span style={{ fontSize: '0.64rem', color: '#94A3B8', fontWeight: 600 }}>
+                    <span style={{ fontSize: '0.64rem', color: '#667085', fontWeight: 600 }}>
                       {svc.latency}
                     </span>
                   </div>
@@ -1875,7 +1938,7 @@ export default function SupportView({
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                {activeTicketData?.ticket && activeTicketData.ticket.status !== 'closed' && (
+                {hasWhatsappSupport && activeTicketData?.ticket && activeTicketData.ticket.status !== 'closed' && (
                   <a
                     href={`https://wa.me/${cleanWhatsappNumber}?text=${encodeURIComponent(`*Support Ticket Escalation*\n\nRef: #${activeTicketData.ticket.ticket_ref}\nSubject: ${activeTicketData.ticket.subject}\nBusiness: ${restoName} (/${businessSlug})\n\nNeed urgent update on this ticket.`)}`}
                     target="_blank"
@@ -2085,7 +2148,7 @@ export default function SupportView({
                     <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
                       Sending a reply will notify our support desk.
                     </span>
-                    {activeTicketData?.ticket?.ticket_ref && (
+                    {hasWhatsappSupport && activeTicketData?.ticket?.ticket_ref && (
                       <button
                         type="button"
                         onClick={() => {
