@@ -21,6 +21,7 @@ import { normalizeVerificationMode } from '../utils/presenceVerification.js';
 import { buildLoginLockKey, checkAccountLockout, recordFailedLogin, clearLoginFailures } from '../utils/authSecurity.js';
 import auditArchivesRouter from './auditArchives.js';
 import { sendSupportReplyEmail, sendTestEmail, isEmailConfigured } from '../services/emailService.js';
+import { addVercelDomain, removeVercelDomain } from '../utils/vercelDomains.js';
 
 const parsePositiveInt = (val) => {
   const s = String(val ?? '').trim();
@@ -1491,6 +1492,16 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
         `, [cleanOwnerPassHash, id]);
       }
     });
+
+    // Sync custom domain with Vercel Domains API if configured (non-blocking)
+    const prevSaDomain = String(currentResto.custom_domain || '').trim().toLowerCase();
+    const isDisablingDomain = custom_domain_enabled === false || custom_domain_enabled === 0 || custom_domain_enabled === 'false' || custom_domain_enabled === '0';
+    if (isDisablingDomain && prevSaDomain) {
+      removeVercelDomain(prevSaDomain).catch(() => {});
+    } else if (cleanDomain !== null && cleanDomain !== prevSaDomain) {
+      if (cleanDomain) addVercelDomain(cleanDomain).catch(() => {});
+      if (prevSaDomain) removeVercelDomain(prevSaDomain).catch(() => {});
+    }
 
     // Invalidate subscription status & public catalog caches for immediate consistency
     clearSubStatusCache(id);

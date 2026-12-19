@@ -1,4 +1,5 @@
 import express from 'express';
+import { addVercelDomain, removeVercelDomain, verifyVercelDomain } from '../utils/vercelDomains.js';
 import { sendPasswordResetEmail, isEmailConfigured } from '../services/emailService.js';
 import hotelStaffRouter from './admin/hotelStaff.js';
 import waitersRouter from './admin/waiters.js';
@@ -1589,6 +1590,8 @@ const handleUpdateSettings = async (req, res) => {
     }
 
     let cleanDomain = null;
+    let prevCustomDomain = '';
+    let vercelDomainStatus = null;
     let isCustomDomainAllowed = true;
     if (custom_domain !== undefined) {
       if (custom_domain !== null && typeof custom_domain !== 'string') {
@@ -1601,6 +1604,7 @@ const handleUpdateSettings = async (req, res) => {
       if (!restoRows || restoRows.length === 0) {
         return res.status(404).json({ error: 'Restaurant not found' });
       }
+      prevCustomDomain = String(restoRows[0].custom_domain || '').trim().toLowerCase();
       isCustomDomainAllowed = req.user?.role === 'superadmin' || Boolean(
         restoRows[0].custom_domain_enabled === 1 ||
         restoRows[0].custom_domain_enabled === true ||
@@ -1631,6 +1635,12 @@ const handleUpdateSettings = async (req, res) => {
         const domainCheck = await query('SELECT id FROM restaurants WHERE (LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2) AND id != $3', [cleanDomain, `www.${cleanDomain}`, targetId]);
         if (domainCheck && domainCheck.length > 0) {
           return res.status(400).json({ error: `Domain '${cleanDomain}' is already mapped to another restaurant!` });
+        }
+        if (cleanDomain !== prevCustomDomain) {
+          vercelDomainStatus = await addVercelDomain(cleanDomain);
+          if (!vercelDomainStatus.ok) {
+            return res.status(400).json({ error: vercelDomainStatus.error || 'Failed to register custom domain on Vercel.' });
+          }
         }
       }
     }
@@ -2477,12 +2487,51 @@ const handleUpdateSettings = async (req, res) => {
       detailsSummary
     );
 
-    res.json({ success: true, message: 'Restaurant settings updated successfully!' });
+    if (cleanDomain !== null && prevCustomDomain && prevCustomDomain !== cleanDomain) {
+      removeVercelDomain(prevCustomDomain).catch(() => {});
+    }
+
+    res.json({
+      success: true,
+      message: 'Restaurant settings updated successfully!',
+      ...(vercelDomainStatus ? { vercel_domain: vercelDomainStatus } : {})
+    });
   } catch (err) {
     console.error('Update settings error:', err);
     res.status(500).json({ error: 'Failed to update settings' });
   }
 };
+
+router.post('/custom-domain/verify', authenticateToken, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    if (!targetId) return res.status(401).json({ error: 'Restaurant identity is missing' });
+    const rows = await query('SELECT custom_domain_enabled, custom_domain FROM restaurants WHERE id = $1', [targetId]);
+    if (!rows || rows.length === 0) return res.status(404).json({ error: 'Restaurant not found' });
+
+    const isAllowed = req.user?.role === 'superadmin' || Boolean(
+      rows[0].custom_domain_enabled === 1 ||
+      rows[0].custom_domain_enabled === true ||
+      rows[0].custom_domain_enabled === '1' ||
+      String(rows[0].custom_domain_enabled || '').trim().toLowerCase() === 'true'
+    );
+    if (!isAllowed) {
+      return res.status(403).json({ error: 'Custom domain is not enabled for this business.' });
+    }
+    const domain = String(rows[0].custom_domain || '').trim().toLowerCase();
+    if (!domain) {
+      return res.status(400).json({ error: 'Please save a custom domain first before verifying DNS.' });
+    }
+    const verifyRes = await verifyVercelDomain(domain);
+    if (!verifyRes.ok) {
+      return res.status(400).json({ error: verifyRes.error || 'Failed to verify custom domain.' });
+    }
+    return res.json({ success: true, ...verifyRes });
+  } catch (err) {
+    console.error('Verify custom domain error:', err);
+    return res.status(500).json({ error: 'Failed to verify custom domain DNS' });
+  }
+});
 
 router.get(['/settings', '/info'], authenticateToken, async (req, res) => {
   try {

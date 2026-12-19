@@ -1522,9 +1522,43 @@ export default function SetupView({
       restaurantInfo?.permissions?.custom_domain_enabled === true
     );
 
+  const [domainVerifyState, setDomainVerifyState] = useState({ loading: false, result: null, error: '' });
+
+  const handleVerifyCustomDomain = async () => {
+    const savedDomain = String(restaurantInfo?.custom_domain || '').trim();
+    const draftDomain = String(settingsForm?.custom_domain || '').trim();
+    if (!draftDomain) {
+      setDomainVerifyState({ loading: false, result: null, error: 'Please enter and save a custom domain first.' });
+      return;
+    }
+    if (draftDomain.toLowerCase() !== savedDomain.toLowerCase()) {
+      setDomainVerifyState({ loading: false, result: null, error: 'Please click Save Changes first, then click Verify DNS.' });
+      return;
+    }
+    setDomainVerifyState({ loading: true, result: null, error: '' });
+    try {
+      const res = await fetch('/api/admin/custom-domain/verify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDomainVerifyState({ loading: false, result: null, error: data?.error || 'Verification failed.' });
+        return;
+      }
+      setDomainVerifyState({ loading: false, result: data, error: '' });
+    } catch {
+      setDomainVerifyState({ loading: false, result: null, error: 'Network error verifying domain DNS.' });
+    }
+  };
+
   const renderCustomDomainField = () => {
     if (!isCustomDomainPlanAllowed) return null;
 
+    const vr = domainVerifyState.result;
     return (
       <div>
         <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em', flexWrap: 'wrap' }}>
@@ -1533,16 +1567,81 @@ export default function SetupView({
             ENABLED FOR OUTLET
           </span>
         </label>
-        <input
-          type="text"
-          placeholder="e.g. menu.yourrestaurant.com"
-          value={settingsForm.custom_domain || ''}
-          onChange={(e) => setSettingsForm({ ...settingsForm, custom_domain: e.target.value })}
-          style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.9rem', boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
-        />
-        <div style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '4px' }}>
-          Point CNAME record in GoDaddy to: <strong style={{ color: '#059669' }}>cname.vercel-dns.com</strong>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'stretch', flexWrap: 'wrap' }}>
+          <input
+            type="text"
+            placeholder="e.g. menu.yourrestaurant.com"
+            value={settingsForm.custom_domain || ''}
+            onChange={(e) => {
+              setSettingsForm({ ...settingsForm, custom_domain: e.target.value });
+              if (domainVerifyState.result || domainVerifyState.error) {
+                setDomainVerifyState({ loading: false, result: null, error: '' });
+              }
+            }}
+            style={{ flex: '1 1 200px', minWidth: 0, padding: '10px 14px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '0.9rem', boxSizing: 'border-box', background: '#FFFFFF', color: '#0F172A' }}
+          />
+          {Boolean(String(settingsForm.custom_domain || '').trim()) && (
+            <button
+              type="button"
+              onClick={handleVerifyCustomDomain}
+              disabled={domainVerifyState.loading}
+              style={{
+                padding: '0 14px',
+                minHeight: '40px',
+                borderRadius: '10px',
+                border: '1px solid #059669',
+                background: '#ECFDF5',
+                color: '#047857',
+                fontWeight: 800,
+                fontSize: '0.78rem',
+                cursor: domainVerifyState.loading ? 'wait' : 'pointer',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {domainVerifyState.loading ? 'Checking...' : 'Verify DNS'}
+            </button>
+          )}
         </div>
+        <div style={{ fontSize: '0.70rem', color: '#64748B', marginTop: '5px' }}>
+          Point CNAME record in GoDaddy/Cloudflare to: <strong style={{ color: '#059669' }}>cname.vercel-dns.com</strong> (or A record <strong style={{ color: '#059669' }}>76.76.21.21</strong> for root domain)
+        </div>
+        {domainVerifyState.error && (
+          <div style={{ marginTop: '8px', padding: '8px 10px', borderRadius: '8px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', fontSize: '0.74rem', fontWeight: 700 }}>
+            {domainVerifyState.error}
+          </div>
+        )}
+        {vr && (
+          <div style={{
+            marginTop: '8px',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            background: !vr.configured ? '#F8FAFC' : (vr.verified && !vr.misconfigured ? '#ECFDF5' : '#FFFBEB'),
+            border: !vr.configured ? '1px solid #E2E8F0' : (vr.verified && !vr.misconfigured ? '1px solid #A7F3D0' : '1px solid #FDE68A'),
+            fontSize: '0.74rem',
+            color: '#0F172A'
+          }}>
+            {!vr.configured ? (
+              <span>Saved in TouchQR. Set <code>VERCEL_API_TOKEN</code> &amp; <code>VERCEL_PROJECT_ID</code> on server for automatic Vercel DNS verification.</span>
+            ) : (vr.verified && !vr.misconfigured) ? (
+              <strong style={{ color: '#047857' }}>✅ Connected &amp; SSL Active on {vr.domain}</strong>
+            ) : (
+              <div>
+                <strong style={{ color: '#B45309', display: 'block', marginBottom: '4px' }}>
+                  ⏳ Pending DNS Verification for {vr.domain}
+                </strong>
+                {Array.isArray(vr.verification) && vr.verification.length > 0 && (
+                  <div style={{ fontSize: '0.71rem', color: '#475569' }}>
+                    {vr.verification.map((v, idx) => (
+                      <div key={idx}>
+                        Add <strong>{v.type}</strong> record: <code>{v.domain}</code> → <code>{v.value}</code>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   };
