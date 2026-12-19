@@ -529,6 +529,7 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
     }
 
     let admins = [];
+    const prefetchedRestosById = new Map();
     let isSlugScoped = false;
     let normalizedPhoneLookup = trimmedIdentifier.replace(/[^0-9]/g, '');
     if (normalizedPhoneLookup.length === 12 && normalizedPhoneLookup.startsWith('91')) normalizedPhoneLookup = normalizedPhoneLookup.slice(2);
@@ -539,8 +540,9 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
     if (targetSlug && typeof targetSlug === 'string' && targetSlug.trim() !== '') {
       const cleanSlug = targetSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
       if (!['touchqr-demo', 'menu', 'admin', 'default'].includes(cleanSlug)) {
-        const restos = await query('SELECT id, slug, active, name FROM restaurants WHERE LOWER(slug) = LOWER($1) OR LOWER(slug) = LOWER($2)', [targetSlug.trim(), cleanSlug]);
+        const restos = await query('SELECT * FROM restaurants WHERE LOWER(slug) = LOWER($1) OR LOWER(slug) = LOWER($2)', [targetSlug.trim(), cleanSlug]);
         if (restos && restos.length > 0) {
+          restos.forEach((r) => prefetchedRestosById.set(Number(r.id), r));
           isSlugScoped = true;
           const targetRestoId = restos[0].id;
           const matchedRows = await query(
@@ -587,10 +589,11 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
       const cleanSlug = trimmedIdentifier.toLowerCase().replace(/[^a-z0-9-]/g, '-');
       const phoneLookup = isPhoneCandidate ? normalizedPhoneLookup : trimmedIdentifier;
       const restos = await query(
-        "SELECT id, slug, active, name FROM restaurants WHERE (LOWER(slug) = LOWER($1) OR LOWER(slug) = LOWER($2) OR phone = $3 OR LOWER(COALESCE(owner_email, '')) = LOWER($1)) AND LOWER(slug) != 'touchqr-demo' ORDER BY id ASC",
+        "SELECT * FROM restaurants WHERE (LOWER(slug) = LOWER($1) OR LOWER(slug) = LOWER($2) OR phone = $3 OR LOWER(COALESCE(owner_email, '')) = LOWER($1)) AND LOWER(slug) != 'touchqr-demo' ORDER BY id ASC",
         [trimmedIdentifier, cleanSlug, phoneLookup]
       );
       if (restos && restos.length > 0) {
+        restos.forEach((r) => prefetchedRestosById.set(Number(r.id), r));
         const matchedIds = restos.map((r) => r.id);
         const placeholders = matchedIds.map((_, idx) => `$${idx + 1}`).join(', ');
         admins = await query(
@@ -647,8 +650,9 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
     clearLoginFailures(loginLockKey);
 
     const admin = matchedAdmin;
-    const restoRes = await query('SELECT * FROM restaurants WHERE id = $1', [admin.restaurant_id]);
-    const resto = restoRes[0];
+    const resto =
+      prefetchedRestosById.get(Number(admin.restaurant_id)) ||
+      (await query('SELECT * FROM restaurants WHERE id = $1', [admin.restaurant_id]))?.[0];
 
     const isActive = resto?.active === 1 || resto?.active === true || resto?.active === '1' || resto?.active === undefined || resto?.active === null;
     if (!isActive || resto?.active === false || resto?.active === 0 || resto?.active === 'false') {
