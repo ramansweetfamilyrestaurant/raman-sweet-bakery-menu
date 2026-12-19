@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
-import { fetchCategories, fetchDishes, toggleDishAvailability, toggleCategoryActive, reorderCategories, deleteDish, deleteCategory, fetchRestaurantInfo, updateDishPrice, fetchAnnouncements, fetchAdminOrders, updateOrderStatus, uploadImage, fetchServiceRequests, resolveServiceRequest, approvePresenceRequest, rejectPresenceRequest, fetchAdminAnalytics, exportAdminAnalyticsCSV, exportAdminAnalyticsXLSX, fetchAdminCombos, createCombo, updateCombo, deleteCombo, toggleComboAvailability, optimizeDatabase, updateTenantSettings, generateQrTokensApi } from '../../api/client';
+import { fetchCategories, fetchDishes, toggleDishAvailability, toggleCategoryActive, reorderCategories, deleteDish, deleteCategory, fetchRestaurantInfo, updateDishPrice, fetchAnnouncements, fetchAdminOrders, updateOrderStatus, uploadImage, fetchServiceRequests, resolveServiceRequest, approvePresenceRequest, rejectPresenceRequest, fetchAdminAnalytics, exportAdminAnalyticsCSV, exportAdminAnalyticsXLSX, fetchAdminCombos, createCombo, updateCombo, deleteCombo, toggleComboAvailability, optimizeDatabase, updateTenantSettings, generateQrTokensApi, fetchAdminSubscriptionStatus } from '../../api/client';
 import { getPlanDetails, getPlansForIndustry } from '../../config/plans';
 import { normalizeSpaceType, normalizeSpaceNumber } from '../../utils/qrSecurity';
 import { getSpaceConfig, resolveBusinessProfile, getBusinessTerminology } from '../../utils/businessTaxonomy';
@@ -3402,8 +3402,8 @@ export default function AdminDashboard({
       }
       const infoPromise = fetchRestaurantInfo({ token, slug: currentSlug })
         .catch((err) => { console.warn('[MENU] fetchRestaurantInfo notice:', err); return null; });
-      const subStatusPromise = fetch('/api/admin/subscription-status', { headers: { Authorization: `Bearer ${token}` } })
-        .then(r => r.ok ? r.json() : null)
+      const subStatusPromise = fetchAdminSubscriptionStatus(token)
+        .then(r => (r && r.ok ? r.data : null))
         .catch(() => null);
       const catPromise = fetchCategories({ adminView: true, token, slug: currentSlug }).catch(() => null);
       const dishPromise = fetchDishes({ adminView: true, token, slug: currentSlug }).catch(() => null);

@@ -8,7 +8,7 @@ import CategoryJumpRail from './components/CategoryJumpRail';
 import DishCard from './components/DishCard';
 import BottomDock from './components/BottomDock';
 import Footer from './components/Footer';
-import { fetchRestaurantInfo, fetchCategories, fetchDishes, toggleDishAvailability, deleteDish, createDirectOrder, trackOrderStatus, fetchActiveTableOrder, subscribeOrderLiveStream, fetchCombos, verifyCustomerPgOrder } from './api/client';
+import { fetchRestaurantInfo, fetchCategories, fetchDishes, toggleDishAvailability, deleteDish, createDirectOrder, trackOrderStatus, fetchActiveTableOrder, subscribeOrderLiveStream, fetchCombos, verifyCustomerPgOrder, fetchAdminSubscriptionStatus } from './api/client';
 import { LayoutList, Grid, BookOpen, X, Sparkles, ShieldAlert, Phone, Plus, Edit3, Trash2, LogOut, Settings, Crown, CheckCircle, MessageSquare, XCircle } from 'lucide-react';
 import CategoryImage from './components/CategoryImage';
 import DietBadgeIcon from './components/Common/DietBadgeIcon';
@@ -3847,11 +3847,9 @@ export default function App() {
         return { allowed: true, aborted: true };
       }
       try {
-        const res = await fetch('/api/admin/subscription-status', {
-          headers: { Authorization: `Bearer ${tokenToCheck}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
+        const subRes = await fetchAdminSubscriptionStatus(tokenToCheck, { force: attempt > 0 });
+        if (subRes.ok) {
+          const data = subRes.data || {};
           const isSuspended = data.suspended === true || data.reason === 'suspended' || data.status === 'suspended';
           if (isSuspended) {
             return { allowed: true, suspended: true };
@@ -3861,10 +3859,10 @@ export default function App() {
           const billingReq = data.billing_required !== undefined ? Boolean(data.billing_required) : false;
           return { allowed: isAllowed && (!billingReq || isTrial), unauthorized: false };
         }
-        if (res.status === 401 || res.status === 403) {
-          const errData = await res.json().catch(() => ({}));
+        if (subRes.status === 401 || subRes.status === 403) {
+          const errData = subRes.data || {};
           if (
-            res.status === 403 &&
+            subRes.status === 403 &&
             (errData.subscription_expired === true ||
               errData.error === 'SUBSCRIPTION_EXPIRED' ||
               errData.suspended === true ||

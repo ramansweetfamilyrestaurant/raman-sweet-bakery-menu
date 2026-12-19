@@ -1947,5 +1947,46 @@ export async function fetchDayClosingHistory(token) {
   return handleResponse(res, 'Failed to fetch day closing history');
 }
 
+// =============================================================================
+// DEDUPLICATED SUBSCRIPTION STATUS FETCHER (App.jsx + AdminDashboard.jsx)
+// =============================================================================
+const subStatusInFlight = new Map();
+const subStatusShortCache = new Map();
+const SUB_STATUS_SHORT_TTL_MS = 3000;
+
+export async function fetchAdminSubscriptionStatus(token, { force = false } = {}) {
+  if (!token) return { ok: false, status: 401, data: {} };
+
+  if (!force) {
+    const cached = subStatusShortCache.get(token);
+    if (cached && Date.now() - cached.ts < SUB_STATUS_SHORT_TTL_MS) {
+      return cached.result;
+    }
+    const existing = subStatusInFlight.get(token);
+    if (existing) {
+      return existing;
+    }
+  }
+
+  const reqPromise = (async () => {
+    const res = await fetch(`${API_BASE}/admin/subscription-status`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await res.json().catch(() => ({}));
+    const result = { ok: res.ok, status: res.status, data };
+    if (res.ok) {
+      subStatusShortCache.set(token, { ts: Date.now(), result });
+    } else {
+      subStatusShortCache.delete(token);
+    }
+    return result;
+  })().finally(() => {
+    subStatusInFlight.delete(token);
+  });
+
+  subStatusInFlight.set(token, reqPromise);
+  return reqPromise;
+}
+
 
 
