@@ -880,6 +880,26 @@ export default function AdminDashboard({
 
   const pendingLoopRef = useRef(null);
   const orderAlarmEnabledRef = useRef(true);
+  const deviceMuteStorageKey = useMemo(
+    () => `touchqr_device_alarm_muted_${String(propSlug || restaurantInfo?.slug || 'default').toLowerCase()}`,
+    [propSlug, restaurantInfo?.slug]
+  );
+  const [deviceAlarmMuted, setDeviceAlarmMuted] = useState(() => {
+    try {
+      return safeStorageGet(
+        `touchqr_device_alarm_muted_${String(propSlug || 'default').toLowerCase()}`,
+        '0',
+        'local'
+      ) === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      setDeviceAlarmMuted(safeStorageGet(deviceMuteStorageKey, '0', 'local') === '1');
+    } catch { }
+  }, [deviceMuteStorageKey]);
   const pendingUpdatesRef = useRef(new Map());
   const statusUpdateSeqRef = useRef(new Map());
   const activeSettlementIdRef = useRef(0);
@@ -953,19 +973,37 @@ export default function AdminDashboard({
     }
   };
 
+  const isStaffRbacPlanEnabled = Boolean(tenantCaps?.staff_roles_enabled) && Number(tenantCaps?.max_staff_accounts ?? 5) > 0;
+  const isEffectiveDeviceMuted = isStaffRbacPlanEnabled && deviceAlarmMuted;
+
   const hasPendingOrders = useMemo(() => {
     const isAlarmSettingOn =
       settingsForm?.order_alarm_enabled !== false &&
       settingsForm?.order_alarm_enabled !== 0 &&
       settingsForm?.order_alarm_enabled !== '0';
-    orderAlarmEnabledRef.current = isAlarmSettingOn;
-    if (!isAlarmSettingOn) return false;
+    const effectiveOn = isAlarmSettingOn && !isEffectiveDeviceMuted;
+    orderAlarmEnabledRef.current = effectiveOn;
+    if (!effectiveOn) return false;
     return Array.isArray(orders) && orders.some(o => {
       if (String(o.payment_status || '').toLowerCase() === 'awaiting_pg') return false;
       const st = String(o.status || '').toLowerCase();
       return st === 'pending' || st === 'ordered' || st === 'placed' || st === 'new';
     });
-  }, [orders, settingsForm?.order_alarm_enabled]);
+  }, [orders, settingsForm?.order_alarm_enabled, isEffectiveDeviceMuted]);
+
+  const handleToggleDeviceAlarmMute = useCallback(() => {
+    setDeviceAlarmMuted((prev) => {
+      const next = !prev;
+      try { safeStorageSet(deviceMuteStorageKey, next ? '1' : '0', 'local'); } catch { }
+      if (next) {
+        stopPendingAlarm();
+        showToast('Order alarm muted on this device only');
+      } else {
+        showToast('Order alarm enabled on this device');
+      }
+      return next;
+    });
+  }, [deviceMuteStorageKey]);
 
   useEffect(() => {
     if (hasPendingOrders && orderAlarmEnabledRef.current) {
@@ -2964,7 +3002,8 @@ export default function AdminDashboard({
     const isAlarmOn =
       settingsForm?.order_alarm_enabled !== false &&
       settingsForm?.order_alarm_enabled !== 0 &&
-      settingsForm?.order_alarm_enabled !== '0';
+      settingsForm?.order_alarm_enabled !== '0' &&
+      !isEffectiveDeviceMuted;
     orderAlarmEnabledRef.current = isAlarmOn;
     if (!isAlarmOn) {
       stopPendingAlarm();
@@ -2974,7 +3013,7 @@ export default function AdminDashboard({
         playKitchenChime();
       }, 2600);
     }
-  }, [settingsForm?.order_alarm_enabled]);
+  }, [settingsForm?.order_alarm_enabled, isEffectiveDeviceMuted, hasPendingOrders]);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
   const toastTimeoutRef = useRef(null);
 
@@ -5239,6 +5278,9 @@ export default function AdminDashboard({
             onToggleStoreStatus={handleToggleStoreStatus}
             storeStatusSaving={storeStatusSaving}
             userRole={userRole}
+            showDeviceAlarmMute={isStaffRbacPlanEnabled}
+            deviceAlarmMuted={deviceAlarmMuted}
+            onToggleDeviceAlarmMute={handleToggleDeviceAlarmMute}
           />
         </div>
 
@@ -5635,6 +5677,9 @@ export default function AdminDashboard({
             onToggleStoreStatus={handleToggleStoreStatus}
             storeStatusSaving={storeStatusSaving}
             userRole={userRole}
+            showDeviceAlarmMute={isStaffRbacPlanEnabled}
+            deviceAlarmMuted={deviceAlarmMuted}
+            onToggleDeviceAlarmMute={handleToggleDeviceAlarmMute}
           />
 
           <main className={`adm-main-canvas ${activeTab === 'pos' ? 'pos-active-main' : ''}`}>

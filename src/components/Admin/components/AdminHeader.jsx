@@ -6,7 +6,9 @@ import {
   Menu, 
   HelpCircle, 
   LogOut, 
-  X
+  X,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
 import { DESKTOP_SIDEBAR_ITEMS, MOBILE_DRAWER_ITEMS, ADMIN_NAV_GROUPS, isNavItemActive, getLocalizedNavLabel, canAccessNavItem } from '../adminNavigation';
@@ -31,7 +33,10 @@ export default function AdminHeader({
   acceptingOrders = true,
   onToggleStoreStatus,
   storeStatusSaving = false,
-  userRole = ''
+  userRole = '',
+  showDeviceAlarmMute = false,
+  deviceAlarmMuted = false,
+  onToggleDeviceAlarmMute
 }) {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -72,6 +77,7 @@ export default function AdminHeader({
   const quickNavActions = useMemo(() => {
     const navItems = DESKTOP_SIDEBAR_ITEMS
       .filter((item) => {
+        if (!canAccessNavItem(item, userRole)) return false;
         if (item.id === 'analytics' && !analyticsEnabled) return false;
         if (item.id === 'orders' && !ordersEnabled) return false;
         return true;
@@ -83,7 +89,7 @@ export default function AdminHeader({
           if (setActiveTab) setActiveTab(item.id);
         }
       }));
-    if (ordersEnabled) {
+    if (ordersEnabled && canAccessNavItem({ id: 'notifications' }, userRole)) {
       navItems.push({
         id: 'notifications',
         label: 'Notifications & Alerts',
@@ -423,6 +429,30 @@ export default function AdminHeader({
         {(() => {
           const totalBellCount = Number(pendingOrdersCount || 0) + Number(pendingCallsCount || 0);
           return (
+            <>
+            {showDeviceAlarmMute && onToggleDeviceAlarmMute && (
+              <button
+                type="button"
+                onClick={onToggleDeviceAlarmMute}
+                aria-label={deviceAlarmMuted ? 'Unmute order alarm on this device' : 'Mute order alarm on this device'}
+                title={deviceAlarmMuted ? 'Order alarm muted on this device (click to unmute)' : 'Mute order alarm on this device only'}
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  border: `1px solid ${deviceAlarmMuted ? '#FECACA' : '#E2E8F0'}`,
+                  background: deviceAlarmMuted ? '#FEF2F2' : '#FFFFFF',
+                  color: deviceAlarmMuted ? '#B42318' : '#0F172A',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  cursor: 'pointer'
+                }}
+              >
+                {deviceAlarmMuted ? <VolumeX size={17} color="#B42318" /> : <Volume2 size={17} color="#0F172A" />}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -469,6 +499,7 @@ export default function AdminHeader({
                 </span>
               )}
             </button>
+            </>
           );
         })()}
 
