@@ -3834,8 +3834,10 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
                   ELSE 16 END), 0) AS status_sig,
                 COALESCE(SUM(CASE WHEN kitchen_prepared = 1 THEN 1 ELSE 0 END), 0) AS prep_cnt,
                 COALESCE(SUM(CASE WHEN is_settled = 1 THEN 1 ELSE 0 END), 0) AS settled_cnt,
+                COALESCE(SUM(CASE WHEN LOWER(COALESCE(payment_status, '')) = 'paid' THEN 1 ELSE 0 END), 0) AS paid_cnt,
                 COALESCE(SUM(COALESCE(round_number, 1)), 0) AS round_sig,
-                COALESCE(SUM(COALESCE(total_amount, 0)), 0) AS amt_sig
+                COALESCE(SUM(COALESCE(total_amount, 0)), 0) AS amt_sig,
+                COALESCE(SUM(LENGTH(COALESCE(CAST(items AS TEXT), ''))), 0) AS items_len_sig
          FROM orders
          WHERE restaurant_id = $1 AND status NOT IN ('cancelled', 'rejected')
            AND (payment_status IS NULL OR payment_status != 'awaiting_pg')
@@ -3843,7 +3845,7 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
         [targetId, midnightISO]
       );
       const sig = sigRows?.[0] || {};
-      const etag = `"orders-${targetId}-${sig.cnt || 0}-${sig.max_id || 0}-${sig.status_sig || 0}-${sig.prep_cnt || 0}-${sig.settled_cnt || 0}-${sig.round_sig || 0}-${sig.amt_sig || 0}"`;
+      const etag = `"orders-${targetId}-${sig.cnt || 0}-${sig.max_id || 0}-${sig.status_sig || 0}-${sig.prep_cnt || 0}-${sig.settled_cnt || 0}-${sig.paid_cnt || 0}-${sig.round_sig || 0}-${sig.amt_sig || 0}-${sig.items_len_sig || 0}"`;
       res.set('ETag', etag);
       res.set('Cache-Control', 'private, no-cache');
       if (req.headers['if-none-match'] === etag) {
