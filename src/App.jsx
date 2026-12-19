@@ -4644,6 +4644,28 @@ export default function App() {
     setLoginErrMessage('Self-service password reset is disabled for account security. Please contact TouchQR Support on WhatsApp or update your password from Dashboard Settings.');
   };
 
+  useEffect(() => {
+    if (view === 'landing') {
+      const t = setTimeout(() => {
+        import('./components/Landing/components/OwnerLoginModal').catch(() => {});
+        import('./components/RegisterPage').catch(() => {});
+      }, 700);
+      return () => clearTimeout(t);
+    }
+    if (view === 'admin-login') {
+      import('./components/Admin/AdminDashboard').catch(() => {});
+    }
+    if (view === 'super-admin-login') {
+      import('./components/SuperAdmin/SuperAdminDashboard').catch(() => {});
+    }
+  }, [view]);
+
+  useEffect(() => {
+    if (showLandingLoginModal) {
+      import('./components/Admin/AdminDashboard').catch(() => {});
+    }
+  }, [showLandingLoginModal]);
+
   const renderSharedLoginModal = () => (
     <Suspense fallback={null}>
       <OwnerLoginModal

@@ -528,15 +528,6 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
       });
     }
 
-    // STRICT ROLE SECURITY: Reject Super Admin attempts on Restaurant Owner login
-    const superCheck = await query("SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND role = 'superadmin'", [trimmedIdentifier]);
-    if (superCheck && superCheck.length > 0) {
-      return res.status(403).json({
-        error: 'ACCESS_DENIED_ROLE_MISMATCH',
-        message: 'Super Admin credentials cannot be used for Restaurant Owner login. Please use the Master Super Admin portal at /super-admin.'
-      });
-    }
-
     let admins = [];
     let isSlugScoped = false;
     let normalizedPhoneLookup = trimmedIdentifier.replace(/[^0-9]/g, '');
@@ -552,14 +543,24 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
         if (restos && restos.length > 0) {
           isSlugScoped = true;
           const targetRestoId = restos[0].id;
-          admins = await query("SELECT * FROM admins WHERE restaurant_id = $1 AND LOWER(username) = LOWER($2) AND role != 'superadmin'", [targetRestoId, trimmedIdentifier]);
-          if ((!admins || admins.length === 0) && trimmedIdentifier.includes('@')) {
+          const matchedRows = await query(
+            "SELECT * FROM admins WHERE LOWER(username) = LOWER($1) AND (restaurant_id = $2 OR role = 'superadmin')",
+            [trimmedIdentifier, targetRestoId]
+          );
+          if (matchedRows && matchedRows.some((r) => r.role === 'superadmin')) {
+            return res.status(403).json({
+              error: 'ACCESS_DENIED_ROLE_MISMATCH',
+              message: 'Super Admin credentials cannot be used for Restaurant Owner login. Please use the Master Super Admin portal at /super-admin.'
+            });
+          }
+          admins = matchedRows || [];
+          if (admins.length === 0 && trimmedIdentifier.includes('@')) {
             const emailResto = await query('SELECT id FROM restaurants WHERE id = $1 AND LOWER(owner_email) = LOWER($2)', [targetRestoId, trimmedIdentifier]);
             if (emailResto && emailResto.length > 0) {
               admins = await query("SELECT * FROM admins WHERE restaurant_id = $1 AND role IN ('restaurant_admin', 'admin') ORDER BY id ASC LIMIT 1", [targetRestoId]);
             }
           }
-          if ((!admins || admins.length === 0) && isPhoneCandidate) {
+          if (admins.length === 0 && isPhoneCandidate) {
             const phoneResto = await query('SELECT id FROM restaurants WHERE id = $1 AND phone = $2', [targetRestoId, normalizedPhoneLookup]);
             if (phoneResto && phoneResto.length > 0) {
               admins = await query("SELECT * FROM admins WHERE restaurant_id = $1 AND role IN ('restaurant_admin', 'admin') ORDER BY id ASC LIMIT 1", [targetRestoId]);
@@ -569,9 +570,16 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
       }
     }
 
-    // 1. Try finding admin by case-insensitive username excluding superadmin role (only when NOT locked to a specific slug portal)
+    // 1. Try finding admin by case-insensitive username (rejecting superadmin role in a single query)
     if (!isSlugScoped && (!admins || admins.length === 0)) {
-      admins = await query("SELECT * FROM admins WHERE LOWER(username) = LOWER($1) AND role != 'superadmin'", [trimmedIdentifier]);
+      const matchedRows = await query('SELECT * FROM admins WHERE LOWER(username) = LOWER($1)', [trimmedIdentifier]);
+      if (matchedRows && matchedRows.some((r) => r.role === 'superadmin')) {
+        return res.status(403).json({
+          error: 'ACCESS_DENIED_ROLE_MISMATCH',
+          message: 'Super Admin credentials cannot be used for Restaurant Owner login. Please use the Master Super Admin portal at /super-admin.'
+        });
+      }
+      admins = matchedRows || [];
     }
 
     // 2. Fallback: Try finding restaurant by slug, phone, or owner_email (only when NOT locked to a different slug portal)
