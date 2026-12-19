@@ -28,6 +28,7 @@ import { getPhonePeConfigForRestaurant, createPhonePePayment } from '../services
 export { calculateOfferPrice, roundOfferCurrency };
 import { checkExpiredSubscriptions } from '../subscriptionCron.js';
 import { verifyQrToken, normalizeSpaceType, normalizeSpaceNumber, validateSpaceCapacity, generateRestaurantQrSecret, resolveRequestSpaceType, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
+import { validateStrongPassword } from '../utils/authSecurity.js';
 import { publishOrderLiveEvent, subscribeRestaurantOrders } from '../utils/orderLiveBus.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
 import { sendRestaurantPushNotification, dispatchRestaurantPushSafe } from '../services/pushService.js';
@@ -6227,8 +6228,9 @@ router.post('/register/pre-validate', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: 'Business Name cannot use a reserved platform route name (e.g. Admin, Menu, Kitchen, Register).' });
     }
 
-    if (!owner_password || owner_password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters long!' });
+    const pwdCheck = validateStrongPassword(owner_password);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({ error: pwdCheck.message });
     }
 
     // Check if phone or owner username is already taken

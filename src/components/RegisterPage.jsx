@@ -43,6 +43,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
   const [regStep, setRegStep] = useState(1);
   const [checkingStep1, setCheckingStep1] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const handleNextStep = async () => {
     setError('');
@@ -374,6 +375,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
     } catch (err) {
       console.error('Registration error:', err);
       setError(err.message);
+      setTurnstileResetKey((k) => k + 1);
     } finally {
       setLoading(false);
     }
@@ -1045,7 +1047,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
               </label>
             </div>
 
-            <TurnstileWidget onToken={setTurnstileToken} />
+            <TurnstileWidget onToken={setTurnstileToken} resetSignal={turnstileResetKey} />
 
             {/* Back + Submit Buttons */}
             <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>

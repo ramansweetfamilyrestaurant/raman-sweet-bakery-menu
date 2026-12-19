@@ -17,6 +17,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
   const [successMsg, setSuccessMsg] = useState('');
   const [supportPhone, setSupportPhone] = useState('919876543210');
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   useEffect(() => {
     try {
@@ -55,11 +56,13 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           setError(data?.message || 'Unable to send reset link. You can use WhatsApp support below.');
+          setTurnstileResetKey((k) => k + 1);
           return;
         }
         setSuccessMsg(data?.message || 'If an account matches that email or username, a reset link has been sent (valid for 15 minutes).');
       } catch {
         setError('Network error. Please try again or contact WhatsApp support.');
+        setTurnstileResetKey((k) => k + 1);
       } finally {
         setLoading(false);
       }
@@ -347,7 +350,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
             </div>
           ) : mode === 'forgot' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <TurnstileWidget onToken={setTurnstileToken} />
+              <TurnstileWidget onToken={setTurnstileToken} resetSignal={turnstileResetKey} />
               <button
                 type="submit"
                 disabled={loading}

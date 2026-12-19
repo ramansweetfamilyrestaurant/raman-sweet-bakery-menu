@@ -333,18 +333,18 @@ async function main() {
     });
     assert.equal(badEmptyCurrent.status, 400);
 
-    // Numeric newPassword must not crash after DB mutation
+    // Numeric-only newPassword must be rejected cleanly with 400 (strong password policy) without crashing
     const numericChange = await reqJson('/api/admin/change-password', {
       method: 'POST',
       headers: { Authorization: `Bearer ${tokenA}` },
       body: { currentPassword: 'passA123', newPassword: 654321 }
     });
-    assert.equal(numericChange.status, 200);
+    assert.equal(numericChange.status, 400);
 
     const okChange = await reqJson('/api/admin/change-password', {
       method: 'POST',
       headers: { Authorization: `Bearer ${tokenA}` },
-      body: { currentPassword: '654321', newPassword: 'newPassA123' }
+      body: { currentPassword: 'passA123', newPassword: 'newPassA123' }
     });
     assert.equal(okChange.status, 200);
 

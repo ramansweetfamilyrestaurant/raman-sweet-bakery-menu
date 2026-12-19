@@ -6,9 +6,11 @@ const SITE_KEY = typeof import.meta !== 'undefined' && import.meta.env
 
 export const isTurnstileEnabled = Boolean(SITE_KEY);
 
-export default function TurnstileWidget({ onToken }) {
+export default function TurnstileWidget({ onToken, resetSignal = 0 }) {
   const containerRef = useRef(null);
   const widgetIdRef = useRef(null);
+  const onTokenRef = useRef(onToken);
+  onTokenRef.current = onToken;
 
   useEffect(() => {
     if (!SITE_KEY || typeof window === 'undefined' || !containerRef.current) return undefined;
@@ -19,9 +21,9 @@ export default function TurnstileWidget({ onToken }) {
       if (widgetIdRef.current !== null) return;
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: SITE_KEY,
-        callback: (tok) => { if (onToken) onToken(tok || ''); },
-        'expired-callback': () => { if (onToken) onToken(''); },
-        'error-callback': () => { if (onToken) onToken(''); }
+        callback: (tok) => { if (onTokenRef.current) onTokenRef.current(tok || ''); },
+        'expired-callback': () => { if (onTokenRef.current) onTokenRef.current(''); },
+        'error-callback': () => { if (onTokenRef.current) onTokenRef.current(''); }
       });
     };
 
@@ -55,7 +57,15 @@ export default function TurnstileWidget({ onToken }) {
         widgetIdRef.current = null;
       }
     };
-  }, [onToken]);
+  }, []);
+
+  useEffect(() => {
+    if (!resetSignal) return;
+    if (onTokenRef.current) onTokenRef.current('');
+    if (widgetIdRef.current !== null && typeof window !== 'undefined' && window.turnstile) {
+      try { window.turnstile.reset(widgetIdRef.current); } catch {}
+    }
+  }, [resetSignal]);
 
   if (!SITE_KEY) return null;
   return (

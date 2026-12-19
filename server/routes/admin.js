@@ -775,6 +775,20 @@ router.post('/reset-password', adminLoginRateLimiter, async (req, res) => {
     const passwordHash = await bcrypt.hash(newPassword, 10);
     await query('UPDATE admins SET password_hash = $1 WHERE id = $2', [passwordHash, rec.admin_id]);
     await query('UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = $1', [rec.id]);
+    try {
+      const [admRows, restRows] = await Promise.all([
+        query('SELECT username FROM admins WHERE id = $1 LIMIT 1', [rec.admin_id]),
+        rec.restaurant_id ? query('SELECT slug, phone, owner_email FROM restaurants WHERE id = $1 LIMIT 1', [rec.restaurant_id]) : Promise.resolve([])
+      ]);
+      const admUser = admRows?.[0]?.username || '';
+      const restSlug = restRows?.[0]?.slug || '';
+      const restPhone = restRows?.[0]?.phone || '';
+      const restEmail = restRows?.[0]?.owner_email || '';
+      [admUser, restSlug, restPhone, restEmail].filter(Boolean).forEach((id) => {
+        clearLoginFailures(buildLoginLockKey(id, ''));
+        if (restSlug) clearLoginFailures(buildLoginLockKey(id, restSlug));
+      });
+    } catch {}
     await logAudit(rec.restaurant_id, 'tenant_admin', 'PASSWORD_RESET_VIA_EMAIL', `Admin password reset via email token (admin_id: ${rec.admin_id})`);
 
     return res.json({ success: true, message: 'Password updated successfully! You can now sign in with your new password.' });
