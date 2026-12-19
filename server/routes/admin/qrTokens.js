@@ -1,6 +1,6 @@
 import express from 'express';
 import { query, logAudit } from '../../db.js';
-import { authenticateToken, requireActiveSubscription, clearSubStatusCache } from '../../middleware/auth.js';
+import { authenticateToken, requireActiveSubscription, requireManagerOrOwnerRole, clearSubStatusCache } from '../../middleware/auth.js';
 import { clearRestoResolveCache } from '../api.js';
 import {
   generateRestaurantQrSecret,
@@ -16,7 +16,7 @@ const router = express.Router();
 // ======================================================================
 
 // POST /api/admin/qr/generate - Authoritative HMAC-SHA256 token generation
-router.post('/qr/generate', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.post('/qr/generate', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) return res.status(401).json({ error: 'Restaurant identity missing from authentication context' });
@@ -91,7 +91,7 @@ router.post('/qr/generate', authenticateToken, requireActiveSubscription, async 
 });
 
 // POST /api/admin/qr/rotate-secret - Rotate signing secret with admin authorization
-router.post('/qr/rotate-secret', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.post('/qr/rotate-secret', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) return res.status(401).json({ error: 'Restaurant identity missing' });

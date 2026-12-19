@@ -4904,7 +4904,7 @@ router.patch('/orders/:id/verify-payment', authenticateToken, requireActiveSubsc
 });
 
 // POST /api/admin/orders/:id/refund - Initiate Full or Partial PhonePe Standard Checkout v2 Refund
-router.post('/orders/:id/refund', authenticateToken, requireAdminRole, requireActiveSubscription, async (req, res) => {
+router.post('/orders/:id/refund', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     await ensureOrderColumns();
     const targetId = req.user?.restaurant_id;

@@ -2,7 +2,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { query, saveImageToDb, saveR2ImageToDb, getImageRecordFromDb } from '../../db.js';
-import { authenticateToken, requireActiveSubscription } from '../../middleware/auth.js';
+import { authenticateToken, requireActiveSubscription, requireManagerOrOwnerRole, requireOwnerRole } from '../../middleware/auth.js';
 import { isR2Active, uploadImageToR2, getR2Diagnostics, purgeOrphanedR2Objects } from '../../services/r2ImageService.js';
 
 export function createUploadsRouter({ upload, cleanupImage, getSharp, fetchBoundedExternalImageBuffer }) {
@@ -12,7 +12,7 @@ router.get('/storage-status', authenticateToken, (req, res) => {
   res.json(getR2Diagnostics());
 });
 
-router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, next) => {
+router.post('/upload', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, (req, res, next) => {
   upload.single('image')(req, res, (err) => {
     if (err) {
       console.warn('[UPLOAD NOTICE] Multer file upload error:', err.message);
@@ -168,7 +168,7 @@ router.post('/upload', authenticateToken, requireActiveSubscription, (req, res, 
 });
 
 // Delete Image Endpoint (For cleaning up temporary/deleted images)
-router.post('/upload/delete', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.post('/upload/delete', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const { imageUrl } = req.body || {};
     if (!imageUrl || typeof imageUrl !== 'string') {
@@ -201,7 +201,7 @@ router.post('/upload/delete', authenticateToken, requireActiveSubscription, asyn
 });
 
 // Purge Orphaned R2 Bucket Objects Endpoint
-router.post('/r2/purge-orphans', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.post('/r2/purge-orphans', authenticateToken, requireOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     if (req.user?.role !== 'superadmin') {
       return res.status(403).json({ error: 'Forbidden: Super Admin access required' });
@@ -235,7 +235,7 @@ router.post('/r2/purge-orphans', authenticateToken, requireActiveSubscription, a
 });
 
 // Safe Legacy Base64 -> Cloudflare R2 Migration Endpoint
-router.post('/r2/migrate-images', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.post('/r2/migrate-images', authenticateToken, requireOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     if (req.user?.role !== 'superadmin') {
       return res.status(403).json({ error: 'Forbidden: Super Admin access required' });
@@ -372,7 +372,7 @@ router.post('/r2/migrate-images', authenticateToken, requireActiveSubscription, 
 });
 
 // Auto-Mirror External & Local Images -> Cloudflare R2 for All Restaurants
-router.post('/r2/mirror-external', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.post('/r2/mirror-external', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     if (req.user?.role !== 'superadmin') {
       return res.status(403).json({ error: 'Forbidden: Super Admin access required' });

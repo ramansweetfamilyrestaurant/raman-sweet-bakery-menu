@@ -1,6 +1,6 @@
 import express from 'express';
 import { query, withTransaction } from '../../db.js';
-import { authenticateToken, requireActiveSubscription, clearSubStatusCache } from '../../middleware/auth.js';
+import { authenticateToken, requireActiveSubscription, requireManagerOrOwnerRole, clearSubStatusCache } from '../../middleware/auth.js';
 import { clearRestoResolveCache } from '../api.js';
 import { isFlagEnabled } from '../../utils/comboHelper.js';
 
@@ -224,8 +224,8 @@ const handleSavePrinters = async (req, res) => {
   }
 };
 
-router.post('/printers', authenticateToken, requireActiveSubscription, handleSavePrinters);
-router.put('/printers', authenticateToken, requireActiveSubscription, handleSavePrinters);
+router.post('/printers', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, handleSavePrinters);
+router.put('/printers', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, handleSavePrinters);
 
 // POST /api/admin/print/log - Record a print job attempt and resolve reprint status
 router.post('/print/log', authenticateToken, requireActiveSubscription, async (req, res) => {
@@ -338,7 +338,7 @@ router.get('/print/status/:orderId', authenticateToken, requireActiveSubscriptio
 });
 
 // POST /api/admin/printers/test - Test printer route
-router.post('/printers/test', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.post('/printers/test', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
