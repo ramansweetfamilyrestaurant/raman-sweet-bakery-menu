@@ -47,10 +47,14 @@ export default function TenantDetailsView({
   const [counterQrSaving, setCounterQrSaving] = useState(false);
   const [customDomainAllowed, setCustomDomainAllowed] = useState(false);
   const [customDomainSaving, setCustomDomainSaving] = useState(false);
+  const domainMutationSeqRef = React.useRef(0);
+  const counterMutationSeqRef = React.useRef(0);
 
   useEffect(() => {
     let isCurrent = true;
     if (isOpen && resto?.id) {
+      const seqDomainAtStart = domainMutationSeqRef.current;
+      const seqCounterAtStart = counterMutationSeqRef.current;
       setLoading(true);
       setFetchErr('');
       const authToken = token || safeStorageGet('saas_super_token') || safeStorageGet('touchqr_superadmin_token') || safeStorageGet('token') || safeStorageGet('saas_super_token', null, 'session') || safeStorageGet('touchqr_superadmin_token', null, 'session');
@@ -63,10 +67,14 @@ export default function TenantDetailsView({
           const data = await res.json();
           if (isCurrent) {
             setT360Data(data);
-            const rawFlag = data?.tenant?.counter_ordering_enabled ?? data?.restaurant?.counter_ordering_enabled ?? resto?.counter_ordering_enabled;
-            setCounterQrAllowed(Boolean(rawFlag === 1 || rawFlag === true || rawFlag === '1' || String(rawFlag || '').trim().toLowerCase() === 'true'));
-            const rawDomainFlag = data?.tenant?.custom_domain_enabled ?? data?.restaurant?.custom_domain_enabled ?? resto?.custom_domain_enabled;
-            setCustomDomainAllowed(Boolean(rawDomainFlag === 1 || rawDomainFlag === true || rawDomainFlag === '1' || String(rawDomainFlag || '').trim().toLowerCase() === 'true'));
+            if (counterMutationSeqRef.current === seqCounterAtStart) {
+              const rawFlag = data?.tenant?.counter_ordering_enabled ?? data?.restaurant?.counter_ordering_enabled ?? resto?.counter_ordering_enabled;
+              setCounterQrAllowed(Boolean(rawFlag === 1 || rawFlag === true || rawFlag === '1' || String(rawFlag || '').trim().toLowerCase() === 'true'));
+            }
+            if (domainMutationSeqRef.current === seqDomainAtStart) {
+              const rawDomainFlag = data?.tenant?.custom_domain_enabled ?? data?.restaurant?.custom_domain_enabled ?? resto?.custom_domain_enabled;
+              setCustomDomainAllowed(Boolean(rawDomainFlag === 1 || rawDomainFlag === true || rawDomainFlag === '1' || String(rawDomainFlag || '').trim().toLowerCase() === 'true'));
+            }
           }
         })
         .catch((err) => {
@@ -632,6 +640,7 @@ export default function TenantDetailsView({
               disabled={counterQrSaving}
               onClick={async () => {
                 const nextVal = counterQrAllowed === false;
+                counterMutationSeqRef.current += 1;
                 setCounterQrSaving(true);
                 try {
                   const authToken = token || safeStorageGet('saas_super_token') || safeStorageGet('touchqr_superadmin_token') || safeStorageGet('token') || safeStorageGet('saas_super_token', null, 'session') || safeStorageGet('touchqr_superadmin_token', null, 'session');
@@ -696,6 +705,7 @@ export default function TenantDetailsView({
               disabled={customDomainSaving}
               onClick={async () => {
                 const nextVal = !customDomainAllowed;
+                domainMutationSeqRef.current += 1;
                 setCustomDomainSaving(true);
                 try {
                   const authToken = token || safeStorageGet('saas_super_token') || safeStorageGet('touchqr_superadmin_token') || safeStorageGet('token') || safeStorageGet('saas_super_token', null, 'session') || safeStorageGet('touchqr_superadmin_token', null, 'session');
@@ -709,6 +719,10 @@ export default function TenantDetailsView({
                   });
                   if (!res.ok) throw new Error('Failed to update Custom Domain access');
                   setCustomDomainAllowed(nextVal);
+                  setT360Data(prev => prev ? {
+                    ...prev,
+                    tenant: prev.tenant ? { ...prev.tenant, custom_domain_enabled: nextVal } : prev.tenant
+                  } : prev);
                   alert(`Custom Domain ${nextVal ? 'ENABLED' : 'DISABLED'} for ${tenant.name || 'this outlet'}.`);
                 } catch (err) {
                   alert(err?.message || 'Failed to update Custom Domain access');
