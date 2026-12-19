@@ -512,9 +512,10 @@ export default function App() {
     if (path === '/refund-policy' || path === '/refunds') return 'refund-policy';
     if (path === '/security') return 'security';
     if (path === '/contact' || path === '/support') return 'contact';
+    const isCustomDomain = typeof window !== 'undefined' && isCustomDomainHost(window.location.hostname);
     if (path === '/billing') return 'billing';
-    if (path === '/register') return 'register';
-    if (isSuperAdminSegment || hash === '#super-admin' || hash === '#superadmin') {
+    if (!isCustomDomain && path === '/register') return 'register';
+    if (!isCustomDomain && (isSuperAdminSegment || hash === '#super-admin' || hash === '#superadmin')) {
       const t = safeStorageGet('saas_super_token', '', 'local');
       return (t && t !== 'undefined' && t !== 'null') ? 'super-admin-dashboard' : 'super-admin-login';
     }
@@ -3975,7 +3976,10 @@ export default function App() {
         setView('contact');
         document.title = 'TouchQR - Contact & Support';
       } else if (isSuperAdmin) {
-        if (liveSuperToken) {
+        if (isCustomDomainHost(window.location.hostname)) {
+          window.history.replaceState({}, '', '/');
+          setView('menu');
+        } else if (liveSuperToken) {
           setView('super-admin-dashboard');
         } else {
           setView('super-admin-login');
@@ -4003,7 +4007,12 @@ export default function App() {
           setView('register');
         }
       } else if (isRegister) {
-        setView('register');
+        if (isCustomDomainHost(window.location.hostname)) {
+          window.history.replaceState({}, '', '/');
+          setView('menu');
+        } else {
+          setView('register');
+        }
       } else if (isRouteAdmin) {
         let storedSlug = safeStorageGet('touchqr_admin_slug', '', 'local');
         if (storedSlug === 'undefined' || storedSlug === 'null') storedSlug = '';
