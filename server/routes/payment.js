@@ -9,6 +9,7 @@ import { getPhonePeConfigForRestaurant, createPhonePePayment, fetchPhonePeOrderS
 import { createOneTimeAuthCode } from '../services/authCodeService.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { registrationRateLimiter, publicTrackingRateLimiter } from '../middleware/rateLimiters.js';
+import { validateStrongPassword, verifyTurnstileToken } from '../utils/authSecurity.js';
 import { ensureOrderColumns } from './api.js';
 import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
@@ -171,8 +172,13 @@ router.post('/checkout-pre-register/validate-coupon', registrationRateLimiter, a
 // Validates registration form inputs and initiates Cashfree Subscription Checkout BEFORE creating any database record!
 router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) => {
   try {
-    const { name, phone, owner_username, owner_password, plan_tier, owner_name, owner_email, business_type, total_rooms, total_screens, total_seats, total_tables, billing_cycle, coupon_code } = req.body;
+    const { name, phone, owner_username, owner_password, plan_tier, owner_name, owner_email, business_type, total_rooms, total_screens, total_seats, total_tables, billing_cycle, coupon_code, turnstile_token } = req.body;
     const billingCycle = String(billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
+
+    const turnstileCheck = await verifyTurnstileToken(turnstile_token, req.ip);
+    if (!turnstileCheck.ok) {
+      return res.status(400).json({ error: turnstileCheck.message });
+    }
 
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'Restaurant Name is required!' });
@@ -196,8 +202,9 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       });
     }
 
-    if (!owner_password || owner_password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters long!' });
+    const pwdCheck = validateStrongPassword(owner_password);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({ error: pwdCheck.message });
     }
 
     let cleanOwnerEmail = null;

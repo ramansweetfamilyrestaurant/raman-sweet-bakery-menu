@@ -32,6 +32,14 @@ import { authenticateToken, requireAdminRole, requireActiveSubscription, checkSu
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate, fetchSaasPlanForResto } from '../services/subscriptionState.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { adminLoginRateLimiter, supportTicketCreateRateLimiter, supportTicketReplyRateLimiter, aiReviewReplyRateLimiter } from '../middleware/rateLimiters.js';
+import {
+  validateStrongPassword,
+  buildLoginLockKey,
+  checkAccountLockout,
+  recordFailedLogin,
+  clearLoginFailures,
+  verifyTurnstileToken
+} from '../utils/authSecurity.js';
 import { generateTicketReference, validateTicketInput, validateReplyInput, VALID_CATEGORIES, VALID_PRIORITIES, VALID_STATUSES } from '../services/supportTicketService.js';
 import {
   clearRestoResolveCache,
@@ -508,6 +516,15 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
     }
 
     const trimmedIdentifier = username.trim();
+    const loginLockKey = buildLoginLockKey(trimmedIdentifier, targetSlug);
+    const lockState = checkAccountLockout(loginLockKey);
+    if (lockState.locked) {
+      return res.status(429).json({
+        error: 'ACCOUNT_LOCKED',
+        message: lockState.message,
+        retry_after_seconds: lockState.remainingSeconds
+      });
+    }
 
     // STRICT ROLE SECURITY: Reject Super Admin attempts on Restaurant Owner login
     const superCheck = await query("SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND role = 'superadmin'", [trimmedIdentifier]);
@@ -563,12 +580,19 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
     }
 
     if (!admins || admins.length === 0) {
+      const failState = recordFailedLogin(loginLockKey);
       await logAudit(
         null,
         'system',
         'SECURITY_LOGIN_FAILED',
         'Failed tenant login attempt (account not found)'
       );
+      if (failState.locked) {
+        return res.status(429).json({
+          error: 'ACCOUNT_LOCKED',
+          message: 'Too many failed login attempts. Please try again in 15 minutes or use Forgot Password.'
+        });
+      }
       return res.status(401).json({ error: 'Invalid credentials. Username or restaurant not found.' });
     }
 
@@ -582,6 +606,7 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
     }
 
     if (!matchedAdmin) {
+      const failState = recordFailedLogin(loginLockKey);
       const candidateRestoId = admins[0]?.restaurant_id || null;
       await logAudit(
         candidateRestoId,
@@ -589,8 +614,16 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
         'SECURITY_LOGIN_FAILED',
         'Failed tenant login attempt (incorrect password)'
       );
+      if (failState.locked) {
+        return res.status(429).json({
+          error: 'ACCOUNT_LOCKED',
+          message: 'Too many failed login attempts. Please try again in 15 minutes or use Forgot Password.'
+        });
+      }
       return res.status(401).json({ error: 'Invalid password. Please check your credentials.' });
     }
+
+    clearLoginFailures(loginLockKey);
 
     const admin = matchedAdmin;
     const restoRes = await query('SELECT * FROM restaurants WHERE id = $1', [admin.restaurant_id]);
@@ -644,6 +677,10 @@ router.post('/forgot-password', adminLoginRateLimiter, async (req, res) => {
     const targetSlug = String(req.body?.slug || '').trim().toLowerCase();
     if (!cleanIdentifier || cleanIdentifier.length < 2) {
       return res.status(400).json({ error: 'INVALID_EMAIL', message: 'Please enter your registered email address or admin username.' });
+    }
+    const turnstileCheck = await verifyTurnstileToken(req.body?.turnstile_token, req.ip);
+    if (!turnstileCheck.ok) {
+      return res.status(400).json({ error: 'BOT_VERIFICATION_FAILED', message: turnstileCheck.message });
     }
     if (!isEmailConfigured()) {
       return res.status(503).json({
@@ -716,8 +753,9 @@ router.post('/reset-password', adminLoginRateLimiter, async (req, res) => {
     if (!rawToken || rawToken.length < 32) {
       return res.status(400).json({ error: 'INVALID_TOKEN', message: 'Invalid or missing reset token.' });
     }
-    if (newPassword.length < 6) {
-      return res.status(400).json({ error: 'WEAK_PASSWORD', message: 'Password must be at least 6 characters.' });
+    const pwdCheck = validateStrongPassword(newPassword);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({ error: 'WEAK_PASSWORD', message: pwdCheck.message });
     }
 
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -2705,8 +2743,9 @@ const handleChangeCredentials = async (req, res) => {
     let passwordUpdated = false;
     if (newPassword !== undefined && newPassword !== null && String(newPassword).trim() !== '') {
       const cleanNewPass = String(newPassword).trim();
-      if (cleanNewPass.length < 6) {
-        return res.status(400).json({ error: 'New password must be at least 6 characters long' });
+      const pwdCheck = validateStrongPassword(cleanNewPass);
+      if (!pwdCheck.valid) {
+        return res.status(400).json({ error: pwdCheck.message });
       }
       const salt = await bcrypt.genSalt(10);
       updatedHash = await bcrypt.hash(cleanNewPass, salt);

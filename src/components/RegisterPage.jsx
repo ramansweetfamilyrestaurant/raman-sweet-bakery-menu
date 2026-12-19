@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Store, User, Lock, Phone, ArrowRight, CheckCircle2, ShieldCheck, Sparkles, AlertCircle, Mail, Eye, EyeOff } from 'lucide-react';
 import { resolveImageUrl } from '../utils/imageHelper';
 import { TqSquareBadge, TouchQrWordmark } from './Common/TouchQrBrandLogo';
+import TurnstileWidget from './Common/TurnstileWidget';
+
+const isStrongPassword = (pwd) => /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/.test(String(pwd || ''));
 
 const normalizeIndianMobile = (raw) => {
   let d = String(raw || '').replace(/[^0-9]/g, '');
@@ -39,6 +42,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
   const [showPassword, setShowPassword] = useState(false);
   const [regStep, setRegStep] = useState(1);
   const [checkingStep1, setCheckingStep1] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
 
   const handleNextStep = async () => {
     setError('');
@@ -49,7 +53,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
     const cleanEmail = (formData.owner_email || '').trim().toLowerCase();
     if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return setError('Please enter a valid Email Address.');
     if (!formData.owner_username.trim()) return setError('Please choose an Admin Username.');
-    if (!formData.owner_password || formData.owner_password.length < 6) return setError('Password must be at least 6 characters.');
+    if (!isStrongPassword(formData.owner_password)) return setError('Password must be at least 8 characters and include at least 1 letter and 1 number.');
     if (formData.owner_password !== formData.confirm_password) return setError('Passwords do not match.');
 
     setCheckingStep1(true);
@@ -285,8 +289,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
       setError('Please enter a Password');
       return;
     }
-    if (formData.owner_password.length < 6) {
-      setError('Password must be at least 6 characters long');
+    if (!isStrongPassword(formData.owner_password)) {
+      setError('Password must be at least 8 characters and include at least 1 letter and 1 number.');
       return;
     }
     if (formData.owner_password !== formData.confirm_password) {
@@ -319,7 +323,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
           ...(formData.total_tables ? { total_tables: parseInt(formData.total_tables, 10) } : {}),
           ...(formData.total_rooms ? { total_rooms: parseInt(formData.total_rooms, 10) } : {}),
           ...(formData.total_screens ? { total_screens: parseInt(formData.total_screens, 10) } : {}),
-          ...(formData.total_seats ? { total_seats: parseInt(formData.total_seats, 10) } : {})
+          ...(formData.total_seats ? { total_seats: parseInt(formData.total_seats, 10) } : {}),
+          ...(turnstileToken ? { turnstile_token: turnstileToken } : {})
         })
       });
 
@@ -729,7 +734,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     id="reg-password"
                     type={showPassword ? 'text' : 'password'}
                     required
-                    placeholder="Min 6 chars"
+                    placeholder="Min 8 chars (letter + number)"
                     value={formData.owner_password}
                     onChange={e => setFormData({ ...formData, owner_password: e.target.value })}
                     style={{
@@ -1039,6 +1044,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 I agree to the <a href="/terms" target="_blank" rel="noreferrer" style={{ color: '#167A55', fontWeight: 700, textDecoration: 'underline' }}>Terms of Service</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer" style={{ color: '#167A55', fontWeight: 700, textDecoration: 'underline' }}>Privacy Policy</a>.
               </label>
             </div>
+
+            <TurnstileWidget onToken={setTurnstileToken} />
 
             {/* Back + Submit Buttons */}
             <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>

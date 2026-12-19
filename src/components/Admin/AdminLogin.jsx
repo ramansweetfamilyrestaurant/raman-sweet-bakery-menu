@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Lock, User, KeyRound, ArrowLeft, ArrowRight, AlertCircle, Eye, EyeOff, Crown, RefreshCw, ShieldCheck } from 'lucide-react';
 import { adminLogin } from '../../api/client';
 import { TqSquareBadge, TouchQrWordmark } from '../Common/TouchQrBrandLogo';
+import TurnstileWidget from '../Common/TurnstileWidget';
 
 export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, targetSlug }) {
   const [mode, setMode] = useState('login'); // 'login' | 'forgot' | 'reset'
@@ -15,6 +16,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [supportPhone, setSupportPhone] = useState('919876543210');
+  const [turnstileToken, setTurnstileToken] = useState('');
 
   useEffect(() => {
     try {
@@ -48,7 +50,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
         const res = await fetch('/api/admin/forgot-password', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: emailOrUser, ...(targetSlug ? { slug: targetSlug } : {}) })
+          body: JSON.stringify({ email: emailOrUser, ...(targetSlug ? { slug: targetSlug } : {}), ...(turnstileToken ? { turnstile_token: turnstileToken } : {}) })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -65,8 +67,8 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
     }
 
     if (mode === 'reset') {
-      if (newPassword.length < 6) {
-        setError('Password must be at least 6 characters.');
+      if (!/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/.test(String(newPassword || ''))) {
+        setError('Password must be at least 8 characters and include at least 1 letter and 1 number.');
         return;
       }
       if (newPassword !== confirmPassword) {
@@ -283,7 +285,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                     type={showPassword ? 'text' : 'password'}
                     value={newPassword}
                     onChange={e => setNewPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
+                    placeholder="Min 8 chars (letter + number)"
                     required
                     style={{ width: '100%', height: '46px', padding: '10px 42px 10px 14px', borderRadius: '12px', border: '1.5px solid #CBD5E1', fontSize: '1rem', fontWeight: 600, boxSizing: 'border-box', outline: 'none', transition: 'border-color 0.15s ease, box-shadow 0.15s ease' }}
                     onFocus={(e) => { e.target.style.borderColor = '#167A55'; e.target.style.boxShadow = '0 0 0 3px rgba(22, 122, 85, 0.14)'; }}
@@ -345,6 +347,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
             </div>
           ) : mode === 'forgot' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <TurnstileWidget onToken={setTurnstileToken} />
               <button
                 type="submit"
                 disabled={loading}
