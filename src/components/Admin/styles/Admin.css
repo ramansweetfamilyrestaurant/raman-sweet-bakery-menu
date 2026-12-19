@@ -1239,3 +1239,14 @@
     background-color: #F8FAFC;
   }
 }
+
+@media (max-width: 768px) {
+  .adm-dashboard-container input,
+  .adm-dashboard-container select,
+  .adm-dashboard-container textarea,
+  .adm-drawer input,
+  .adm-drawer select,
+  .adm-drawer textarea {
+    font-size: 13.5px !important;
+  }
+}

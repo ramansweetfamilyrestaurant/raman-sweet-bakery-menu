@@ -3967,7 +3967,7 @@ export default function SetupView({
                     value={settingsForm.instagram_url || ''}
                     onChange={(e) => setSettingsForm({ ...settingsForm, instagram_url: e.target.value })}
                     placeholder="https://instagram.com/yourpage"
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '9px 11px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 500, boxSizing: 'border-box' }}
                   />
                 </div>
                 <div>
@@ -3977,7 +3977,7 @@ export default function SetupView({
                     value={settingsForm.facebook_url || ''}
                     onChange={(e) => setSettingsForm({ ...settingsForm, facebook_url: e.target.value })}
                     placeholder="https://facebook.com/yourpage"
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '9px 11px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 500, boxSizing: 'border-box' }}
                   />
                 </div>
                 <div>
@@ -3987,7 +3987,7 @@ export default function SetupView({
                     value={settingsForm.website_url || ''}
                     onChange={(e) => setSettingsForm({ ...settingsForm, website_url: e.target.value })}
                     placeholder="https://yourwebsite.com or YouTube link"
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 600, boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '9px 11px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.78rem', fontWeight: 500, boxSizing: 'border-box' }}
                   />
                 </div>
               </div>
