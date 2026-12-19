@@ -119,7 +119,8 @@ export async function verifyTurnstileToken(token, remoteIp = '') {
     const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString()
+      body: body.toString(),
+      signal: AbortSignal.timeout(5000)
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.success) {
@@ -252,7 +253,9 @@ export async function verifyGoogleIdToken(idToken) {
     return { ok: false, message: 'Missing Google sign-in token.' };
   }
   try {
-    const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(cleanToken)}`);
+    const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(cleanToken)}`, {
+      signal: AbortSignal.timeout(5000)
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.email) {
       return { ok: false, message: 'Invalid or expired Google sign-in token. Please try again.' };

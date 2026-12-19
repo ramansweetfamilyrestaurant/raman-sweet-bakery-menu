@@ -83,7 +83,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
       ...prev,
       owner_email: email,
       owner_name: prev.owner_name || gName,
-      owner_username: prev.owner_username || suggestedUser
+      owner_username: prev.owner_username || suggestedUser,
+      owner_password: '',
+      confirm_password: ''
     }));
   };
 

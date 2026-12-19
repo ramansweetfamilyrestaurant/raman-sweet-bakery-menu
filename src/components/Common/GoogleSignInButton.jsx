@@ -32,7 +32,7 @@ export default function GoogleSignInButton({ onCredential, text = 'signin_with',
         text,
         shape: 'rectangular',
         logo_alignment: 'left',
-        width: Math.min(340, containerRef.current.parentElement?.clientWidth || 320)
+        width: Math.max(220, Math.min(340, containerRef.current.parentElement?.clientWidth || 300))
       });
     };
 
