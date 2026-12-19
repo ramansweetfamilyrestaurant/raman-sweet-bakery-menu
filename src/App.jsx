@@ -4165,7 +4165,29 @@ export default function App() {
       return;
     }
 
-    // Verify subscription mandate before mounting AdminDashboard so expired shops go straight to /billing without 403/UI flash
+    const targetAdminUrl = (currentSlug && currentSlug !== 'undefined' && currentSlug !== 'null') ? `/${currentSlug}/admin` : '/admin';
+    if (window.location.pathname === '/billing' || window.location.pathname === '/login') {
+      window.history.replaceState({}, '', targetAdminUrl);
+    }
+
+    // Fast path: when login returned restoInfo, mount AdminDashboard immediately and verify mandate gating in parallel
+    if (restoInfo) {
+      setView('admin-dashboard');
+      checkMandateGating(token, currentSlug).then((gate) => {
+        if (gate?.aborted) return;
+        if (gate?.unauthorized) {
+          setView('admin-login');
+          return;
+        }
+        if (gate && !gate.allowed) {
+          setView('billing');
+          window.history.replaceState({}, '', '/billing');
+        }
+      }).catch(() => {});
+      return;
+    }
+
+    // Fallback when no restoInfo was passed (e.g. session restore): verify subscription mandate before mounting
     try {
       const gate = await checkMandateGating(token, currentSlug);
       if (gate?.aborted) return;
@@ -4180,10 +4202,6 @@ export default function App() {
       }
     } catch (_) { }
 
-    const targetAdminUrl = (currentSlug && currentSlug !== 'undefined' && currentSlug !== 'null') ? `/${currentSlug}/admin` : '/admin';
-    if (window.location.pathname === '/billing' || window.location.pathname === '/login') {
-      window.history.replaceState({}, '', targetAdminUrl);
-    }
     setView('admin-dashboard');
   }
 

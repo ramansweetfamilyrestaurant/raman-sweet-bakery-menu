@@ -684,12 +684,12 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
     );
     const { qr_secret, previous_qr_secret, qr_secret_rotated_at, kds_pin_hash, ...safeLoginResto } = (resto || {});
 
-    await logAudit(
+    void logAudit(
       admin.restaurant_id,
       admin.role || 'restaurant_admin',
       'SECURITY_LOGIN_SUCCESS',
       `Tenant user '${admin.username}' logged in successfully`
-    );
+    ).catch(() => {});
 
     res.json({
       token,
@@ -773,12 +773,12 @@ router.post('/google-login', adminLoginRateLimiter, async (req, res) => {
     );
     const { qr_secret, previous_qr_secret, qr_secret_rotated_at, kds_pin_hash, ...safeLoginResto } = resto;
 
-    await logAudit(
+    void logAudit(
       admin.restaurant_id,
       admin.role || 'restaurant_admin',
       'SECURITY_LOGIN_SUCCESS',
       `Tenant user '${admin.username}' logged in via Google Sign-In`
-    );
+    ).catch(() => {});
 
     return res.json({
       token,
