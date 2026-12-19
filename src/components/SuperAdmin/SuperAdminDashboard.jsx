@@ -421,6 +421,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
     // 3. Live Ticket Count Polling: Keeps Super Admin notification bell & sidebar badge fresh
     const ticketInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       loadTicketCount();
     }, 25000);
 

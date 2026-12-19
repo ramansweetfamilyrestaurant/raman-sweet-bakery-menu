@@ -482,7 +482,7 @@ router.get('/settings', async (req, res) => {
         settings[r.key] = r.value;
       }
     });
-    res.setHeader('Cache-Control', 'no-store, must-revalidate');
+    res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=120, stale-while-revalidate=300');
     res.json(settings);
   } catch (err) {
     console.error('Fetch public settings error:', err);
@@ -569,6 +569,7 @@ router.get('/plans', async (req, res) => {
       seat_assistance_enabled: isValTrue(p.seat_assistance_enabled, String(p.industry || '').toLowerCase() !== 'cinema' && !String(p.key || '').toLowerCase().startsWith('cinema_')),
       allowed_themes: resolvePlanAllowedThemes(p, p.key)
     }));
+    res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=120, stale-while-revalidate=300');
     res.json(result);
   } catch (err) {
     console.error('Fetch public plans error:', err);
