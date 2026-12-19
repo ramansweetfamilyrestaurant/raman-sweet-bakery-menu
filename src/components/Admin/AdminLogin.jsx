@@ -88,6 +88,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
           return;
         }
         setSuccessMsg(data?.message || 'If an account matches that email or username, a reset link has been sent (valid for 15 minutes).');
+        setTurnstileResetKey((k) => k + 1);
       } catch {
         setError('Network error. Please try again or contact WhatsApp support.');
         setTurnstileResetKey((k) => k + 1);

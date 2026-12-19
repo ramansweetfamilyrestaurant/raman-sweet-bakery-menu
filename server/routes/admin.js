@@ -39,7 +39,8 @@ import {
   recordFailedLogin,
   clearLoginFailures,
   verifyTurnstileToken,
-  verifyGoogleIdToken
+  verifyGoogleIdToken,
+  validateEmailQuality
 } from '../utils/authSecurity.js';
 import { generateTicketReference, validateTicketInput, validateReplyInput, VALID_CATEGORIES, VALID_PRIORITIES, VALID_STATUSES } from '../services/supportTicketService.js';
 import {
@@ -1527,14 +1528,15 @@ const handleUpdateSettings = async (req, res) => {
         cleanOwnerEmail = null;
       } else if (typeof owner_email === 'string') {
         const trimmed = owner_email.trim().toLowerCase();
-        if (trimmed.length > 255) {
-          return res.status(400).json({ error: 'Email address cannot exceed 255 characters!' });
+        if (trimmed === '') {
+          cleanOwnerEmail = null;
+        } else {
+          const emailCheckRes = await validateEmailQuality(trimmed);
+          if (!emailCheckRes.valid) {
+            return res.status(400).json({ error: emailCheckRes.message });
+          }
+          cleanOwnerEmail = emailCheckRes.cleanEmail;
         }
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(trimmed)) {
-          return res.status(400).json({ error: 'Please enter a valid email address (e.g. owner@example.com)!' });
-        }
-        cleanOwnerEmail = trimmed;
       } else {
         return res.status(400).json({ error: 'Please enter a valid email address (e.g. owner@example.com)!' });
       }
