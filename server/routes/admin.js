@@ -28,7 +28,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { query, runAutoDataSummarization, saveImageToDb, saveR2ImageToDb, getImageRecordFromDb, deleteImageRecordFromDb, withTransaction, logAudit, getDbType } from '../db.js';
 import { isR2Active, uploadImageToR2, deleteImageFromR2, getR2Diagnostics, purgeOrphanedR2Objects } from '../services/r2ImageService.js';
 import { ensurePhonePeColumns, encryptPhonePeSecret, getPhonePeConfigForRestaurant, initiatePhonePeRefund } from '../services/phonepe.js';
-import { authenticateToken, requireAdminRole, requireActiveSubscription, checkSubscriptionStatus, clearSubStatusCache, requireNonImpersonatedAdmin, revokeImpersonationSession } from '../middleware/auth.js';
+import { authenticateToken, requireAdminRole, requireOwnerRole, requireManagerOrOwnerRole, requireActiveSubscription, checkSubscriptionStatus, clearSubStatusCache, requireNonImpersonatedAdmin, revokeImpersonationSession } from '../middleware/auth.js';
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate, fetchSaasPlanForResto } from '../services/subscriptionState.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { adminLoginRateLimiter, supportTicketCreateRateLimiter, supportTicketReplyRateLimiter, aiReviewReplyRateLimiter } from '../middleware/rateLimiters.js';
@@ -722,7 +722,7 @@ router.post('/google-login', adminLoginRateLimiter, async (req, res) => {
     }
 
     const admins = await query(
-      "SELECT * FROM admins WHERE restaurant_id = $1 AND role != 'superadmin' ORDER BY CASE WHEN role = 'restaurant_admin' THEN 0 ELSE 1 END, id ASC LIMIT 1",
+      "SELECT * FROM admins WHERE restaurant_id = $1 AND role IN ('restaurant_admin', 'admin') ORDER BY CASE WHEN role = 'restaurant_admin' THEN 0 ELSE 1 END, id ASC LIMIT 1",
       [resto.id]
     );
     const admin = admins?.[0];
@@ -2468,8 +2468,8 @@ router.get(['/settings', '/info'], authenticateToken, async (req, res) => {
   }
 });
 
-router.put('/settings', authenticateToken, requireActiveSubscription, handleUpdateSettings);
-router.post('/settings', authenticateToken, requireActiveSubscription, handleUpdateSettings);
+router.put('/settings', authenticateToken, requireOwnerRole, requireActiveSubscription, handleUpdateSettings);
+router.post('/settings', authenticateToken, requireOwnerRole, requireActiveSubscription, handleUpdateSettings);
 router.post('/info', authenticateToken, requireActiveSubscription, handleUpdateSettings);
 
 // PATCH /api/admin/store-status - Quick Open / Paused toggle for accepting QR orders
@@ -2891,8 +2891,147 @@ const handleChangeCredentials = async (req, res) => {
     res.status(500).json({ error: 'Failed to update credentials' });
   }
 };
-router.post('/change-password', authenticateToken, handleChangeCredentials);
-router.put('/change-credentials', authenticateToken, requireNonImpersonatedAdmin, handleChangeCredentials);
+router.post('/change-password', authenticateToken, requireOwnerRole, handleChangeCredentials);
+router.put('/change-credentials', authenticateToken, requireOwnerRole, requireNonImpersonatedAdmin, handleChangeCredentials);
+
+// =========================================================================
+// TEAM & STAFF ROLE-BASED ACCOUNTS (OWNER ONLY: manager / cashier)
+// =========================================================================
+const VALID_TEAM_ROLES = new Set(['manager', 'cashier']);
+
+router.get('/staff', authenticateToken, requireOwnerRole, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    if (!targetId) return res.status(401).json({ error: 'Restaurant context missing' });
+    const rows = await query(
+      "SELECT id, username, role, created_at FROM admins WHERE restaurant_id = $1 AND role IN ('manager', 'cashier') ORDER BY id DESC",
+      [targetId]
+    );
+    return res.json({ staff: rows || [] });
+  } catch (err) {
+    console.error('List staff error:', err);
+    return res.status(500).json({ error: 'Failed to load staff accounts' });
+  }
+});
+
+router.post('/staff', authenticateToken, requireOwnerRole, requireNonImpersonatedAdmin, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    if (!targetId) return res.status(401).json({ error: 'Restaurant context missing' });
+    const cleanUsername = String(req.body?.username || '').trim();
+    const role = String(req.body?.role || '').trim().toLowerCase();
+    const rawPassword = String(req.body?.password || '');
+
+    if (!/^[a-zA-Z0-9_.-]{3,40}$/.test(cleanUsername)) {
+      return res.status(400).json({ error: 'Username must be 3–40 characters (letters, numbers, _, ., - only).' });
+    }
+    if (!VALID_TEAM_ROLES.has(role)) {
+      return res.status(400).json({ error: 'Invalid staff role. Choose Manager or Cashier.' });
+    }
+    const pwdCheck = validateStrongPassword(rawPassword);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({ error: pwdCheck.message });
+    }
+
+    const existing = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1) LIMIT 1', [cleanUsername]);
+    if (existing && existing.length > 0) {
+      return res.status(400).json({ error: `Username '${cleanUsername}' is already taken. Please choose another.` });
+    }
+
+    const countRows = await query(
+      "SELECT COUNT(*) as cnt FROM admins WHERE restaurant_id = $1 AND role IN ('manager', 'cashier')",
+      [targetId]
+    );
+    if (Number(countRows?.[0]?.cnt || 0) >= 25) {
+      return res.status(400).json({ error: 'Maximum 25 staff accounts allowed per outlet.' });
+    }
+
+    const hash = await bcrypt.hash(rawPassword, 10);
+    const inserted = await query(
+      `INSERT INTO admins (restaurant_id, username, password_hash, role, token_version)
+       VALUES ($1, $2, $3, $4, 1) RETURNING id, username, role, created_at`,
+      [targetId, cleanUsername, hash, role]
+    );
+    const staffRow = inserted?.[0] || { username: cleanUsername, role };
+    await logAudit(targetId, req.user?.role || 'restaurant_admin', 'STAFF_ACCOUNT_CREATED', `Created ${role} login '${cleanUsername}'`);
+    return res.status(201).json({ success: true, staff: staffRow });
+  } catch (err) {
+    console.error('Create staff error:', err);
+    return res.status(500).json({ error: 'Failed to create staff account' });
+  }
+});
+
+router.put('/staff/:id', authenticateToken, requireOwnerRole, requireNonImpersonatedAdmin, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const staffId = parseInt(req.params.id, 10);
+    if (!targetId || !Number.isInteger(staffId) || staffId <= 0) {
+      return res.status(400).json({ error: 'Invalid staff account ID' });
+    }
+
+    const existing = await query(
+      "SELECT id, username, role, token_version FROM admins WHERE id = $1 AND restaurant_id = $2 AND role IN ('manager', 'cashier') LIMIT 1",
+      [staffId, targetId]
+    );
+    const target = existing?.[0];
+    if (!target) {
+      return res.status(404).json({ error: 'Staff account not found' });
+    }
+
+    const nextRole = req.body?.role !== undefined ? String(req.body.role).trim().toLowerCase() : target.role;
+    if (!VALID_TEAM_ROLES.has(nextRole)) {
+      return res.status(400).json({ error: 'Invalid staff role. Choose Manager or Cashier.' });
+    }
+
+    const newPassword = req.body?.password !== undefined ? String(req.body.password) : '';
+    if (newPassword) {
+      const pwdCheck = validateStrongPassword(newPassword);
+      if (!pwdCheck.valid) {
+        return res.status(400).json({ error: pwdCheck.message });
+      }
+      const hash = await bcrypt.hash(newPassword, 10);
+      await query(
+        'UPDATE admins SET role = $1, password_hash = $2, token_version = COALESCE(token_version, 1) + 1 WHERE id = $3 AND restaurant_id = $4',
+        [nextRole, hash, staffId, targetId]
+      );
+    } else {
+      await query(
+        'UPDATE admins SET role = $1, token_version = COALESCE(token_version, 1) + 1 WHERE id = $2 AND restaurant_id = $3',
+        [nextRole, staffId, targetId]
+      );
+    }
+
+    await logAudit(targetId, req.user?.role || 'restaurant_admin', 'STAFF_ACCOUNT_UPDATED', `Updated staff '${target.username}' (role: ${nextRole}${newPassword ? ', password reset' : ''})`);
+    return res.json({ success: true, message: 'Staff account updated successfully.' });
+  } catch (err) {
+    console.error('Update staff error:', err);
+    return res.status(500).json({ error: 'Failed to update staff account' });
+  }
+});
+
+router.delete('/staff/:id', authenticateToken, requireOwnerRole, requireNonImpersonatedAdmin, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    const staffId = parseInt(req.params.id, 10);
+    if (!targetId || !Number.isInteger(staffId) || staffId <= 0) {
+      return res.status(400).json({ error: 'Invalid staff account ID' });
+    }
+    const existing = await query(
+      "SELECT id, username, role FROM admins WHERE id = $1 AND restaurant_id = $2 AND role IN ('manager', 'cashier') LIMIT 1",
+      [staffId, targetId]
+    );
+    const target = existing?.[0];
+    if (!target) {
+      return res.status(404).json({ error: 'Staff account not found' });
+    }
+    await query("DELETE FROM admins WHERE id = $1 AND restaurant_id = $2 AND role IN ('manager', 'cashier')", [staffId, targetId]);
+    await logAudit(targetId, req.user?.role || 'restaurant_admin', 'STAFF_ACCOUNT_DELETED', `Revoked ${target.role} login '${target.username}'`);
+    return res.json({ success: true, message: `Staff login '${target.username}' removed.` });
+  } catch (err) {
+    console.error('Delete staff error:', err);
+    return res.status(500).json({ error: 'Failed to delete staff account' });
+  }
+});
 
 router.post('/exit-impersonation', authenticateToken, async (req, res) => {
   try {
@@ -5017,7 +5156,7 @@ router.delete('/orders/:id', authenticateToken, requireActiveSubscription, async
 // Service Requests & Presence Verification routes extracted into ./admin/serviceRequests.js
 
 // GET Sales & Product Analytics (OPERATIONAL ROUTE)
-router.get('/analytics', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.get('/analytics', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -5983,7 +6122,7 @@ async function resolveAdminExportEntitlement(targetId, restoRow) {
 }
 
 // GET /api/admin/analytics/export/csv — Server-side RFC 4180 CSV export with Plan Entitlement Check
-router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.get('/analytics/export/csv', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -6237,7 +6376,7 @@ router.get('/analytics/export/csv', authenticateToken, requireActiveSubscription
 });
 
 // GET /api/admin/analytics/export/xlsx — Unified Server-side 3-Sheet Professional XLSX export with ExcelJS & Plan Entitlement
-router.get('/analytics/export/xlsx', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.get('/analytics/export/xlsx', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {

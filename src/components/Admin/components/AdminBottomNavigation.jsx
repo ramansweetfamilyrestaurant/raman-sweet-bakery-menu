@@ -1,8 +1,9 @@
 import React from 'react';
-import { BOTTOM_NAV_ITEMS, isNavItemActive, getLocalizedNavLabel } from '../adminNavigation';
+import { BOTTOM_NAV_ITEMS, isNavItemActive, getLocalizedNavLabel, canAccessNavItem } from '../adminNavigation';
 
-export default function AdminBottomNavigation({ activeTab, setActiveTab, pendingOrdersCount = 0, analyticsEnabled = true, ordersEnabled = true, restaurantInfo = {}, capabilities = {} }) {
+export default function AdminBottomNavigation({ activeTab, setActiveTab, pendingOrdersCount = 0, analyticsEnabled = true, ordersEnabled = true, restaurantInfo = {}, capabilities = {}, userRole = '' }) {
   const visibleItems = BOTTOM_NAV_ITEMS.filter(item => {
+    if (!canAccessNavItem(item, userRole)) return false;
     if (item.id === 'analytics' && !analyticsEnabled) return false;
     if (item.id === 'orders' && !ordersEnabled) return false;
     return true;

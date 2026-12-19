@@ -1,6 +1,6 @@
 import express from 'express';
 import { query, withTransaction, logAudit } from '../../db.js';
-import { authenticateToken, requireActiveSubscription } from '../../middleware/auth.js';
+import { authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription } from '../../middleware/auth.js';
 import { isAuthoritativeComplimentaryTenant } from '../../services/subscriptionState.js';
 import { clearMenuBundleCache } from '../api.js';
 import { isFlagEnabled } from '../../utils/comboHelper.js';
@@ -27,7 +27,7 @@ router.get('/categories', authenticateToken, async (req, res) => {
   }
 });
 
-router.post('/categories', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.post('/categories', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -98,7 +98,7 @@ router.post('/categories', authenticateToken, requireActiveSubscription, async (
   }
 });
 
-router.put('/categories/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.put('/categories/:id', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -165,7 +165,7 @@ router.put('/categories/:id', authenticateToken, requireActiveSubscription, asyn
   }
 });
 
-router.delete('/categories/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.delete('/categories/:id', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -218,7 +218,7 @@ router.delete('/categories/:id', authenticateToken, requireActiveSubscription, a
   }
 });
 
-router.patch('/categories/:id/toggle', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.patch('/categories/:id/toggle', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -265,7 +265,7 @@ router.patch('/categories/:id/toggle', authenticateToken, requireActiveSubscript
   }
 });
 
-router.post('/categories/reorder', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.post('/categories/reorder', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {

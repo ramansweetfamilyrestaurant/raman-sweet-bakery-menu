@@ -1,13 +1,13 @@
 import express from 'express';
 import { query, logAudit } from '../../db.js';
-import { authenticateToken, requireAdminRole, requireActiveSubscription } from '../../middleware/auth.js';
+import { authenticateToken, requireOwnerRole, requireActiveSubscription } from '../../middleware/auth.js';
 import { ensurePhonePeColumns, encryptPhonePeSecret } from '../../services/phonepe.js';
 import { clearRestoResolveCache, clearMenuBundleCache } from '../api.js';
 
 const router = express.Router();
 
 // GET /api/admin/phonepe-settings - Read masked PhonePe PG credentials for the current business
-router.get('/phonepe-settings', authenticateToken, requireAdminRole, async (req, res) => {
+router.get('/phonepe-settings', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) return res.status(401).json({ error: 'Restaurant identity is missing' });
@@ -36,7 +36,7 @@ router.get('/phonepe-settings', authenticateToken, requireAdminRole, async (req,
 });
 
 // PUT /api/admin/phonepe-settings - Save per-business PhonePe Standard Checkout v2 credentials
-router.put('/phonepe-settings', authenticateToken, requireAdminRole, requireActiveSubscription, async (req, res) => {
+router.put('/phonepe-settings', authenticateToken, requireOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) return res.status(401).json({ error: 'Restaurant identity is missing' });

@@ -211,13 +211,35 @@ export function requireActiveSubscription(req, res, next) {
 }
 
 export function requireAdminRole(req, res, next) {
-  const allowedRoles = ['restaurant_admin', 'admin', 'superadmin'];
+  const allowedRoles = ['restaurant_admin', 'admin', 'superadmin', 'manager', 'cashier'];
   if (req.user && allowedRoles.includes(req.user.role)) {
     return next();
   }
   return res.status(403).json({
     error: 'ADMIN_ROLE_REQUIRED',
     message: 'Access denied. Administrative role required.'
+  });
+}
+
+export function requireOwnerRole(req, res, next) {
+  const ownerRoles = ['restaurant_admin', 'admin', 'superadmin'];
+  if (req.user && ownerRoles.includes(req.user.role)) {
+    return next();
+  }
+  return res.status(403).json({
+    error: 'OWNER_ROLE_REQUIRED',
+    message: 'Access denied. Only the business owner can perform this action.'
+  });
+}
+
+export function requireManagerOrOwnerRole(req, res, next) {
+  const allowedRoles = ['restaurant_admin', 'admin', 'superadmin', 'manager'];
+  if (req.user && allowedRoles.includes(req.user.role)) {
+    return next();
+  }
+  return res.status(403).json({
+    error: 'MANAGER_ROLE_REQUIRED',
+    message: 'Access denied. Manager or Owner role required.'
   });
 }
 

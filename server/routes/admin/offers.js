@@ -1,6 +1,6 @@
 import express from 'express';
 import { query, withTransaction, logAudit } from '../../db.js';
-import { authenticateToken, requireActiveSubscription } from '../../middleware/auth.js';
+import { authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription } from '../../middleware/auth.js';
 import { clearMenuBundleCache } from '../api.js';
 
 const router = express.Router();
@@ -214,7 +214,7 @@ router.get('/offers', authenticateToken, async (req, res) => {
 });
 
 // POST create new offer
-router.post('/offers', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.post('/offers', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -251,7 +251,7 @@ router.post('/offers', authenticateToken, requireActiveSubscription, async (req,
 });
 
 // PUT update offer
-router.put('/offers/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.put('/offers/:id', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -311,7 +311,7 @@ router.put('/offers/:id', authenticateToken, requireActiveSubscription, async (r
 });
 
 // PATCH toggle offer active status
-router.patch('/offers/:id/toggle', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.patch('/offers/:id/toggle', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -351,7 +351,7 @@ router.patch('/offers/:id/toggle', authenticateToken, requireActiveSubscription,
 });
 
 // DELETE offer
-router.delete('/offers/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.delete('/offers/:id', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {

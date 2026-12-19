@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { query, withTransaction, getDbType, ensureSaasCouponsTable } from '../db.js';
-import { authenticateToken, requireAdminRole, clearSubStatusCache, requireNonImpersonatedAdmin } from '../middleware/auth.js';
+import { authenticateToken, requireOwnerRole, clearSubStatusCache, requireNonImpersonatedAdmin } from '../middleware/auth.js';
 import { createCashfreeSubscriptionSession, fetchCashfreeSubscriptionStatus, createCashfreeOrderSession, fetchCashfreeOrderStatus, getCashfreeConfig, getCashfreeConfigAsync, verifyCashfreeWebhookSignature, verifyCashfreeWebhookSignatureAsync } from '../services/cashfree.js';
 import { getPhonePeConfigForRestaurant, createPhonePePayment, fetchPhonePeOrderStatus, verifyPhonePeWebhookAuth } from '../services/phonepe.js';
 import { createOneTimeAuthCode } from '../services/authCodeService.js';
@@ -803,7 +803,7 @@ async function resolveValidSaasCoupon(rawCode, basePrice) {
 }
 
 // POST /api/payment/validate-coupon - Preview discounted SaaS plan price before checkout
-router.post('/validate-coupon', authenticateToken, requireAdminRole, async (req, res) => {
+router.post('/validate-coupon', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const planKey = String(req.body?.plan_tier || 'pro').trim().toLowerCase();
     const billingCycle = String(req.body?.billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
@@ -1031,8 +1031,8 @@ const handleCreateSubscription = async (req, res) => {
   }
 };
 
-router.post('/create-subscription', authenticateToken, requireAdminRole, handleCreateSubscription);
-router.post('/create-mandate', authenticateToken, requireAdminRole, handleCreateSubscription);
+router.post('/create-subscription', authenticateToken, requireOwnerRole, handleCreateSubscription);
+router.post('/create-mandate', authenticateToken, requireOwnerRole, handleCreateSubscription);
 
 async function activateAuthorizedSubscription({ restoId, restoRecord, subscriptionId, isMandateActive, nextScheduleDate, subTrialEnd }) {
   const mandateStatus = isMandateActive ? 'active' : 'bank_approval_pending';
@@ -1210,13 +1210,13 @@ const handleVerifySubscription = async (req, res) => {
   }
 };
 
-router.get('/verify-subscription', authenticateToken, requireAdminRole, handleVerifySubscription);
-router.post('/verify-subscription', authenticateToken, requireAdminRole, handleVerifySubscription);
+router.get('/verify-subscription', authenticateToken, requireOwnerRole, handleVerifySubscription);
+router.post('/verify-subscription', authenticateToken, requireOwnerRole, handleVerifySubscription);
 
 // ==========================================
 // 2B. INSTANT FULL-AMOUNT RENEWAL ORDER (No ₹1 delay for expired/returning accounts)
 // ==========================================
-router.post('/create-renewal-order', authenticateToken, requireAdminRole, async (req, res) => {
+router.post('/create-renewal-order', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) {
@@ -1441,8 +1441,8 @@ const handleVerifyRenewalOrder = async (req, res) => {
   }
 };
 
-router.get('/verify-renewal-order', authenticateToken, requireAdminRole, handleVerifyRenewalOrder);
-router.post('/verify-renewal-order', authenticateToken, requireAdminRole, handleVerifyRenewalOrder);
+router.get('/verify-renewal-order', authenticateToken, requireOwnerRole, handleVerifyRenewalOrder);
+router.post('/verify-renewal-order', authenticateToken, requireOwnerRole, handleVerifyRenewalOrder);
 
 // Calendar-month date calculation helper (e.g. Jan 15 -> Feb 15, Jan 31 -> Feb 28)
 function addCalendarMonth(date = new Date()) {
@@ -2228,7 +2228,7 @@ router.post('/webhook/cashfree', handleCashfreeWebhook);
 // ==========================================
 // 4. PAYMENT HISTORY & BILLING STATUS FOR ADMIN
 // ==========================================
-router.get('/history', authenticateToken, requireAdminRole, async (req, res) => {
+router.get('/history', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) {
@@ -2354,7 +2354,7 @@ router.get('/history', authenticateToken, requireAdminRole, async (req, res) => 
 // ==========================================
 // 4B. INVOICES, RECEIPTS, BILLING DETAILS & REPORTS
 // ==========================================
-router.get('/invoices', authenticateToken, requireAdminRole, async (req, res) => {
+router.get('/invoices', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) return res.status(401).json({ error: 'Restaurant identity is missing' });
@@ -2381,7 +2381,7 @@ router.get('/invoices', authenticateToken, requireAdminRole, async (req, res) =>
   }
 });
 
-router.get('/invoices/:id/pdf', authenticateToken, requireAdminRole, async (req, res) => {
+router.get('/invoices/:id/pdf', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     const invId = parseInt(req.params.id, 10);
@@ -2411,7 +2411,7 @@ router.get('/invoices/:id/pdf', authenticateToken, requireAdminRole, async (req,
   }
 });
 
-router.get('/invoices/:id', authenticateToken, requireAdminRole, async (req, res) => {
+router.get('/invoices/:id', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     const invId = parseInt(req.params.id, 10);
@@ -2446,7 +2446,7 @@ function dedupeAddressParts(rawAddress) {
   return out.join(', ');
 }
 
-router.get('/billing-details', authenticateToken, requireAdminRole, async (req, res) => {
+router.get('/billing-details', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) return res.status(401).json({ error: 'Restaurant identity is missing' });
@@ -2480,7 +2480,7 @@ router.get('/billing-details', authenticateToken, requireAdminRole, async (req, 
   }
 });
 
-router.put('/billing-details', authenticateToken, requireAdminRole, async (req, res) => {
+router.put('/billing-details', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) return res.status(401).json({ error: 'Restaurant identity is missing' });
@@ -2585,7 +2585,7 @@ function sanitizeCsvCell(val) {
   return `"${str.replace(/"/g, '""')}"`;
 }
 
-router.get('/reports/export-csv', authenticateToken, requireAdminRole, async (req, res) => {
+router.get('/reports/export-csv', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) return res.status(401).json({ error: 'Restaurant identity is missing' });
@@ -2777,7 +2777,7 @@ router.get('/reports/export-csv', authenticateToken, requireAdminRole, async (re
   }
 });
 
-router.get('/reports/monthly', authenticateToken, requireAdminRole, async (req, res) => {
+router.get('/reports/monthly', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) return res.status(401).json({ error: 'Restaurant identity is missing' });
@@ -2823,7 +2823,7 @@ router.get('/reports/monthly', authenticateToken, requireAdminRole, async (req, 
 // ==========================================
 // 5. CANCEL MANDATE / SUBSCRIPTION
 // ==========================================
-router.post('/cancel-mandate', authenticateToken, requireAdminRole, requireNonImpersonatedAdmin, async (req, res) => {
+router.post('/cancel-mandate', authenticateToken, requireOwnerRole, requireNonImpersonatedAdmin, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) {
@@ -2975,7 +2975,7 @@ router.post('/cancel-mandate', authenticateToken, requireAdminRole, requireNonIm
 // ==========================================
 // 5B. REACTIVATE SCHEDULED CANCELLATION
 // ==========================================
-router.post('/reactivate', authenticateToken, requireAdminRole, requireNonImpersonatedAdmin, async (req, res) => {
+router.post('/reactivate', authenticateToken, requireOwnerRole, requireNonImpersonatedAdmin, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) {
@@ -3073,7 +3073,7 @@ router.post('/reactivate', authenticateToken, requireAdminRole, requireNonImpers
 // ==========================================
 // 6. CHANGE PLAN
 // ==========================================
-router.post('/change-plan', authenticateToken, requireAdminRole, requireNonImpersonatedAdmin, async (req, res) => {
+router.post('/change-plan', authenticateToken, requireOwnerRole, requireNonImpersonatedAdmin, async (req, res) => {
   try {
     const targetRestoId = req.user?.restaurant_id;
     if (!targetRestoId) {

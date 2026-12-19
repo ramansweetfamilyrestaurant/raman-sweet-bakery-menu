@@ -1,6 +1,6 @@
 import express from 'express';
 import { query, logAudit } from '../../db.js';
-import { authenticateToken, requireActiveSubscription } from '../../middleware/auth.js';
+import { authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription } from '../../middleware/auth.js';
 import { isAuthoritativeComplimentaryTenant } from '../../services/subscriptionState.js';
 import { clearMenuBundleCache, enrichItemsWithActiveOffers } from '../api.js';
 import { parseComboItems, isFlagEnabled, resolveComboDietType } from '../../utils/comboHelper.js';
@@ -62,7 +62,7 @@ async function validateComboItemsAndPolicy({ targetId, cleanName, description, p
 }
 
 // POST create new combo
-router.post('/combos', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.post('/combos', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -147,7 +147,7 @@ router.post('/combos', authenticateToken, requireActiveSubscription, async (req,
 });
 
 // PUT update combo
-router.put('/combos/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.put('/combos/:id', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -249,7 +249,7 @@ router.put('/combos/:id', authenticateToken, requireActiveSubscription, async (r
 });
 
 // PATCH toggle combo availability
-router.patch('/combos/:id/toggle', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.patch('/combos/:id/toggle', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {
@@ -297,7 +297,7 @@ router.patch('/combos/:id/toggle', authenticateToken, requireActiveSubscription,
 });
 
 // DELETE combo
-router.delete('/combos/:id', authenticateToken, requireActiveSubscription, async (req, res) => {
+router.delete('/combos/:id', authenticateToken, requireManagerOrOwnerRole, requireActiveSubscription, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) {

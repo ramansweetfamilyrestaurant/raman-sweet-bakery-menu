@@ -28,6 +28,7 @@ import AdminSidebar from './components/AdminSidebar';
 import AdminHeader from './components/AdminHeader';
 import PlanLockedCard from './components/PlanLockedCard';
 import AdminBottomNavigation from './components/AdminBottomNavigation';
+import { canAccessAdminTab } from './adminNavigation';
 import HomeView from './views/HomeView';
 const OrdersView = lazy(() => import('./views/OrdersView'));
 const AnalyticsView = lazy(() => import('./views/AnalyticsView'));
@@ -337,7 +338,24 @@ export default function AdminDashboard({
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [paymentModalPlan, setPaymentModalPlan] = useState(null);
   const [billingRefreshSeq, setBillingRefreshSeq] = useState(0);
+  const userRole = useMemo(() => {
+    try {
+      const part = String(token || '').split('.')[1];
+      if (!part) return 'restaurant_admin';
+      const payload = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')));
+      return String(payload?.role || 'restaurant_admin').toLowerCase();
+    } catch {
+      return 'restaurant_admin';
+    }
+  }, [token]);
+
   const [activeTab, setActiveTab] = useState(getInitialAdminTabFromUrl); // 'home', 'orders', 'dishes', 'analytics', 'settings'
+
+  useEffect(() => {
+    if (!canAccessAdminTab(activeTab, userRole)) {
+      setActiveTab('home');
+    }
+  }, [activeTab, userRole]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('touchqr_admin_sidebar_collapsed') === '1'; } catch { return false; }
   });
@@ -5211,6 +5229,7 @@ export default function AdminDashboard({
             acceptingOrders={acceptingOrders}
             onToggleStoreStatus={handleToggleStoreStatus}
             storeStatusSaving={storeStatusSaving}
+            userRole={userRole}
           />
         </div>
 
@@ -5606,6 +5625,7 @@ export default function AdminDashboard({
             acceptingOrders={acceptingOrders}
             onToggleStoreStatus={handleToggleStoreStatus}
             storeStatusSaving={storeStatusSaving}
+            userRole={userRole}
           />
 
           <main className={`adm-main-canvas ${activeTab === 'pos' ? 'pos-active-main' : ''}`}>
@@ -5900,6 +5920,7 @@ export default function AdminDashboard({
                       token={token}
                       restaurantInfo={mergedRestaurantInfo}
                       capabilities={tenantCaps}
+                      userRole={userRole}
                       onReturnToMenu={onReturnToMenu}
                       onBackToSetup={(drawer = null) => {
                         setInitialSetupDrawer(drawer);
@@ -5958,6 +5979,7 @@ export default function AdminDashboard({
                       token={token}
                       restaurantInfo={mergedRestaurantInfo}
                       capabilities={tenantCaps}
+                      userRole={userRole}
                       onUpgrade={() => setActiveTab('billing')}
                       onBackToSetup={() => setActiveTab('settings')}
                       refreshTrigger={feedbackRefreshSeq}
@@ -6048,6 +6070,7 @@ export default function AdminDashboard({
                       }}
                       restaurantInfo={mergedRestaurantInfo}
                       capabilities={tenantCaps}
+                      userRole={userRole}
                       dishes={safeDishes}
                       categories={safeCategories}
                       combos={combos}
@@ -6126,6 +6149,7 @@ export default function AdminDashboard({
             ordersEnabled={isDirectOrderingEnabled}
             restaurantInfo={restaurantInfo}
             capabilities={tenantCaps}
+            userRole={userRole}
           />
         </div>
       </div>

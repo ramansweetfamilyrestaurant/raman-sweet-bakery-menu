@@ -276,7 +276,8 @@ export default function SetupView({
   categories = [],
   combos = [],
   totalTablesCount = 0,
-  billingRefreshSeq = 0
+  billingRefreshSeq = 0,
+  userRole = 'restaurant_admin'
 }) {
   const resolvedCaps = capabilities || resolveTenantCapabilities(restaurantInfo, settingsForm);
   const isKdsPlanAllowed = resolvedCaps
@@ -551,6 +552,97 @@ export default function SetupView({
   const [secSessionsList, setSecSessionsList] = useState([
     { id: 'sess-current', device: 'Current Browser Session', location: 'This Device (Active)', time: 'Active now', current: true }
   ]);
+
+  // Team & Staff RBAC State (Owner only)
+  const isOwnerRole = ['restaurant_admin', 'admin', 'superadmin'].includes(String(userRole || 'restaurant_admin').toLowerCase());
+  const [staffList, setStaffList] = useState([]);
+  const [staffLoading, setStaffLoading] = useState(false);
+  const [staffForm, setStaffForm] = useState({ username: '', role: 'cashier', password: '' });
+  const [staffSaving, setStaffSaving] = useState(false);
+  const [staffMsg, setStaffMsg] = useState(null);
+
+  const loadStaffAccounts = async () => {
+    if (!token || !isOwnerRole) return;
+    setStaffLoading(true);
+    try {
+      const res = await fetch('/api/admin/staff', { headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.staff)) {
+        setStaffList(data.staff);
+      }
+    } catch { }
+    finally { setStaffLoading(false); }
+  };
+
+  useEffect(() => {
+    if (activeSubPage === 'security' && isOwnerRole && token) {
+      void loadStaffAccounts();
+    }
+  }, [activeSubPage, isOwnerRole, token]);
+
+  const handleCreateStaff = async (e) => {
+    e.preventDefault();
+    setStaffMsg(null);
+    const uname = String(staffForm.username || '').trim();
+    if (!/^[a-zA-Z0-9_.-]{3,40}$/.test(uname)) {
+      return setStaffMsg({ type: 'error', text: 'Username must be 3–40 chars (letters, numbers, _, ., -).' });
+    }
+    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,128}$/.test(String(staffForm.password || ''))) {
+      return setStaffMsg({ type: 'error', text: 'Password must be 8+ chars with at least 1 letter and 1 number.' });
+    }
+    setStaffSaving(true);
+    try {
+      const res = await fetch('/api/admin/staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ username: uname, role: staffForm.role, password: staffForm.password })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return setStaffMsg({ type: 'error', text: data.error || data.message || 'Failed to add staff login.' });
+      }
+      setStaffForm({ username: '', role: 'cashier', password: '' });
+      setStaffMsg({ type: 'success', text: `Staff login '${uname}' created!` });
+      void loadStaffAccounts();
+    } catch {
+      setStaffMsg({ type: 'error', text: 'Network error creating staff login.' });
+    } finally {
+      setStaffSaving(false);
+    }
+  };
+
+  const handleUpdateStaffRole = async (staffId, nextRole) => {
+    setStaffMsg(null);
+    try {
+      const res = await fetch(`/api/admin/staff/${staffId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ role: nextRole })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return setStaffMsg({ type: 'error', text: data.error || 'Failed to update role.' });
+      setStaffMsg({ type: 'success', text: 'Staff role updated.' });
+      void loadStaffAccounts();
+    } catch {
+      setStaffMsg({ type: 'error', text: 'Network error updating role.' });
+    }
+  };
+
+  const handleDeleteStaff = async (staffId, uname) => {
+    setStaffMsg(null);
+    try {
+      const res = await fetch(`/api/admin/staff/${staffId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return setStaffMsg({ type: 'error', text: data.error || 'Failed to remove staff login.' });
+      setStaffMsg({ type: 'success', text: `Removed staff login '${uname}'.` });
+      void loadStaffAccounts();
+    } catch {
+      setStaffMsg({ type: 'error', text: 'Network error removing staff login.' });
+    }
+  };
 
   // Database Tools Full-Page State
   const [lastMaintTime, setLastMaintTime] = useState(() => {
@@ -8965,6 +9057,135 @@ export default function SetupView({
                 Changing your Admin Password immediately invalidates all previously issued session tokens on other browsers and devices.
               </div>
             </div>
+
+            {isOwnerRole && (
+              <div style={{
+                background: '#FFFFFF',
+                border: '1px solid #E6E8EB',
+                borderRadius: '14px',
+                padding: '18px',
+                gridColumn: '1 / -1',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontSize: '0.96rem', fontWeight: 800, color: '#171A1F' }}>Team & Staff Logins (RBAC)</div>
+                    <div style={{ fontSize: '0.76rem', color: '#667085' }}>
+                      Create separate logins for Managers (Menu, Orders, POS, Analytics) and Cashiers (Orders & Counter POS only). Billing & Settings stay Owner-only.
+                    </div>
+                  </div>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '4px 10px', borderRadius: '6px', background: '#EAF4EE', color: '#167A55' }}>
+                    {staffList.length} / 25 Active
+                  </span>
+                </div>
+
+                {staffMsg && (
+                  <div style={{
+                    padding: '9px 12px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700,
+                    background: staffMsg.type === 'error' ? '#FEF2F2' : '#EAF4EE',
+                    color: staffMsg.type === 'error' ? '#DC2626' : '#167A55',
+                    border: `1px solid ${staffMsg.type === 'error' ? '#FECACA' : '#C6E3D5'}`
+                  }}>
+                    {staffMsg.text}
+                  </div>
+                )}
+
+                <form onSubmit={handleCreateStaff} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px', alignItems: 'end' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>STAFF USERNAME *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. cashier_rahul"
+                      value={staffForm.username}
+                      onChange={(e) => setStaffForm((p) => ({ ...p, username: e.target.value }))}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '9px 11px', borderRadius: '8px', border: '1px solid #E6E8EB', fontSize: '0.84rem', fontWeight: 600 }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>ROLE *</label>
+                    <select
+                      value={staffForm.role}
+                      onChange={(e) => setStaffForm((p) => ({ ...p, role: e.target.value }))}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '9px 11px', borderRadius: '8px', border: '1px solid #E6E8EB', fontSize: '0.84rem', fontWeight: 600, background: '#FFFFFF' }}
+                    >
+                      <option value="cashier">Cashier (Orders & POS)</option>
+                      <option value="manager">Manager (Ops, Menu & Analytics)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>PASSWORD *</label>
+                    <input
+                      type="password"
+                      required
+                      placeholder="Min 8 chars (letter + number)"
+                      value={staffForm.password}
+                      onChange={(e) => setStaffForm((p) => ({ ...p, password: e.target.value }))}
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '9px 11px', borderRadius: '8px', border: '1px solid #E6E8EB', fontSize: '0.84rem', fontWeight: 600 }}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={staffSaving}
+                    style={{
+                      padding: '10px 14px', borderRadius: '8px', border: 'none',
+                      background: '#167A55', color: '#FFFFFF', fontSize: '0.82rem', fontWeight: 700,
+                      cursor: staffSaving ? 'not-allowed' : 'pointer', opacity: staffSaving ? 0.7 : 1
+                    }}
+                  >
+                    {staffSaving ? 'Creating...' : '+ Add Staff Login'}
+                  </button>
+                </form>
+
+                {staffLoading ? (
+                  <div style={{ fontSize: '0.78rem', color: '#667085' }}>Loading team accounts...</div>
+                ) : staffList.length === 0 ? (
+                  <div style={{ fontSize: '0.78rem', color: '#667085', padding: '10px 12px', background: '#F6F7F8', borderRadius: '8px' }}>
+                    No staff logins created yet. Add a Cashier or Manager above.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {staffList.map((st) => (
+                      <div key={st.id} style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px',
+                        padding: '10px 12px', borderRadius: '10px', border: '1px solid #E6E8EB', background: '#F8FAFC'
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          <span style={{ fontWeight: 700, fontSize: '0.86rem', color: '#171A1F' }}>{st.username}</span>
+                          <span style={{
+                            fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '6px', textTransform: 'capitalize',
+                            background: st.role === 'manager' ? '#EAF4EE' : '#EFF6FF',
+                            color: st.role === 'manager' ? '#167A55' : '#1D4ED8'
+                          }}>
+                            {st.role}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <select
+                            aria-label={`Role for ${st.username}`}
+                            value={st.role}
+                            onChange={(e) => handleUpdateStaffRole(st.id, e.target.value)}
+                            style={{ padding: '5px 8px', borderRadius: '6px', border: '1px solid #E6E8EB', fontSize: '0.76rem', fontWeight: 600, background: '#FFFFFF' }}
+                          >
+                            <option value="cashier">Cashier</option>
+                            <option value="manager">Manager</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteStaff(st.id, st.username)}
+                            style={{ padding: '5px 10px', borderRadius: '6px', border: '1px solid #FECACA', background: '#FEF2F2', color: '#DC2626', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
           </div>
         </div>

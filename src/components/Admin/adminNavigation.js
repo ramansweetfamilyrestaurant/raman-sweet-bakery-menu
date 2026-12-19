@@ -172,23 +172,45 @@ export const BOTTOM_NAV_ITEMS = ADMIN_NAVIGATION_ITEMS.filter(
   item => item.showInBottomNav
 );
 
-const CASHIER_ALLOWED_TABS = new Set(['home', 'orders', 'pos', 'dishes']);
+const CASHIER_ALLOWED_TABS = new Set(['home', 'orders', 'pos', 'notifications']);
+const MANAGER_BLOCKED_TABS = new Set(['billing', 'settings']);
 const KDS_ALLOWED_TABS = new Set(['orders']);
 
 /**
- * Role-aware sidebar access filter (defaults to full access for owner/admin/manager).
+ * Role-aware sidebar access filter (Owner/Admin/Superadmin: full; Manager: all except Billing & Settings; Cashier: Home, Orders, POS, Notifications).
  */
 export function canAccessNavItem(item, userRole = '') {
   if (!item) return false;
   const role = String(userRole || '').trim().toLowerCase();
-  if (!role || ['owner', 'admin', 'restaurant_admin', 'tenant_admin', 'superadmin', 'manager'].includes(role)) {
+  if (!role || ['owner', 'admin', 'restaurant_admin', 'tenant_admin', 'superadmin'].includes(role)) {
     return true;
+  }
+  if (role === 'manager') {
+    return !MANAGER_BLOCKED_TABS.has(item.id);
   }
   if (role === 'cashier' || role === 'staff') {
     return CASHIER_ALLOWED_TABS.has(item.id);
   }
   if (role === 'kds' || role === 'kds_screen' || role === 'kitchen') {
     return KDS_ALLOWED_TABS.has(item.id);
+  }
+  return true;
+}
+
+export function canAccessAdminTab(tabName, userRole = '') {
+  const role = String(userRole || '').trim().toLowerCase();
+  if (!role || ['owner', 'admin', 'restaurant_admin', 'tenant_admin', 'superadmin'].includes(role)) {
+    return true;
+  }
+  const tab = String(tabName || '').trim().toLowerCase();
+  if (role === 'manager') {
+    return !['billing', 'subscription', 'settings'].includes(tab);
+  }
+  if (role === 'cashier' || role === 'staff') {
+    return ['home', 'orders', 'floor-map', 'service-requests', 'kds', 'pos', 'notifications', 'support'].includes(tab);
+  }
+  if (role === 'kds' || role === 'kds_screen' || role === 'kitchen') {
+    return ['orders', 'kds'].includes(tab);
   }
   return true;
 }
