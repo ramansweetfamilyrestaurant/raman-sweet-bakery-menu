@@ -783,7 +783,10 @@ async function resolveRestaurant(req, slug) {
       const hostStr = Array.isArray(trustedHost) ? trustedHost[0] : String(trustedHost);
       const rawHost = hostStr.split(':')[0].toLowerCase().replace(/^www\./, '').replace(/\.+$/, '').trim();
       if (rawHost && isCustomDomainHost(rawHost)) {
-        const domainRestos = await query('SELECT * FROM restaurants WHERE LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2', [rawHost, `www.${rawHost}`]);
+        const domainRestos = await query(
+          "SELECT * FROM restaurants WHERE (LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2) AND LOWER(CAST(custom_domain_enabled AS TEXT)) IN ('1', 'true', 't')",
+          [rawHost, `www.${rawHost}`]
+        );
         if (domainRestos && domainRestos.length > 0) {
           return await ensureRestoSecret(domainRestos[0]);
         }
