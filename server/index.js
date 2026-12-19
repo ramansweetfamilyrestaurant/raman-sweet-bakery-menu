@@ -273,7 +273,7 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
     } else if (key.startsWith('superadmin/branding/')) {
       res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
     } else {
-      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800');
     }
 
     if (req.headers['if-none-match'] === etag) {
@@ -331,7 +331,7 @@ app.get(['/api/r2-proxy/*', '/r2-proxy/*'], async (req, res) => {
           res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
         }
       }
-      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800');
       res.sendFile(filePath, (err) => {
         if (err && !res.headersSent) {
           res.status(404).send('Image not found');

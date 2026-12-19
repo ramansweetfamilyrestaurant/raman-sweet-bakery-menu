@@ -28,7 +28,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { query, runAutoDataSummarization, saveImageToDb, saveR2ImageToDb, getImageRecordFromDb, deleteImageRecordFromDb, withTransaction, logAudit, getDbType } from '../db.js';
 import { isR2Active, uploadImageToR2, deleteImageFromR2, getR2Diagnostics, purgeOrphanedR2Objects } from '../services/r2ImageService.js';
 import { ensurePhonePeColumns, encryptPhonePeSecret, getPhonePeConfigForRestaurant, initiatePhonePeRefund } from '../services/phonepe.js';
-import { authenticateToken, requireAdminRole, requireOwnerRole, requireManagerOrOwnerRole, requireActiveSubscription, checkSubscriptionStatus, clearSubStatusCache, requireNonImpersonatedAdmin, revokeImpersonationSession } from '../middleware/auth.js';
+import { authenticateToken, requireAdminRole, requireOwnerRole, requireManagerOrOwnerRole, requireActiveSubscription, checkSubscriptionStatus, clearSubStatusCache, clearTokenVersionCache, requireNonImpersonatedAdmin, revokeImpersonationSession } from '../middleware/auth.js';
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate, fetchSaasPlanForResto } from '../services/subscriptionState.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { adminLoginRateLimiter, supportTicketCreateRateLimiter, supportTicketReplyRateLimiter, aiReviewReplyRateLimiter } from '../middleware/rateLimiters.js';
@@ -875,6 +875,7 @@ router.post('/reset-password', adminLoginRateLimiter, async (req, res) => {
 
     const passwordHash = await bcrypt.hash(newPassword, 10);
     await query('UPDATE admins SET password_hash = $1 WHERE id = $2', [passwordHash, rec.admin_id]);
+    clearTokenVersionCache(rec.admin_id);
     await query('UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = $1', [rec.id]);
     try {
       const [admRows, restRows] = await Promise.all([
@@ -2888,6 +2889,7 @@ const handleChangeCredentials = async (req, res) => {
       ? `Credentials updated for admin '${admin.username}' (${changeSummary.join(', ')})`
       : `Credentials re-verified for admin '${admin.username}'`;
 
+    clearTokenVersionCache(adminId);
     await logAudit(
       targetId,
       req.user?.role || admin.role || 'restaurant_admin',
@@ -3040,11 +3042,13 @@ router.put('/staff/:id', authenticateToken, requireOwnerRole, requireNonImperson
         'UPDATE admins SET role = $1, password_hash = $2, token_version = COALESCE(token_version, 1) + 1 WHERE id = $3 AND restaurant_id = $4',
         [nextRole, hash, staffId, targetId]
       );
+      clearTokenVersionCache(staffId);
     } else {
       await query(
         'UPDATE admins SET role = $1, token_version = COALESCE(token_version, 1) + 1 WHERE id = $2 AND restaurant_id = $3',
         [nextRole, staffId, targetId]
       );
+      clearTokenVersionCache(staffId);
     }
 
     await logAudit(targetId, req.user?.role || 'restaurant_admin', 'STAFF_ACCOUNT_UPDATED', `Updated staff '${target.username}' (role: ${nextRole}${newPassword ? ', password reset' : ''})`);
@@ -3071,6 +3075,7 @@ router.delete('/staff/:id', authenticateToken, requireOwnerRole, requireNonImper
       return res.status(404).json({ error: 'Staff account not found' });
     }
     await query("DELETE FROM admins WHERE id = $1 AND restaurant_id = $2 AND role IN ('manager', 'cashier')", [staffId, targetId]);
+    clearTokenVersionCache(staffId);
     await logAudit(targetId, req.user?.role || 'restaurant_admin', 'STAFF_ACCOUNT_DELETED', `Revoked ${target.role} login '${target.username}'`);
     return res.json({ success: true, message: `Staff login '${target.username}' removed.` });
   } catch (err) {
@@ -3816,6 +3821,35 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
       const now = new Date();
       const istDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
       const midnightISO = new Date(`${istDateStr}T00:00:00+05:30`).toISOString();
+
+      // Lightweight ETag signature check before fetching full rows & parsing 500 JSON blobs
+      const sigRows = await query(
+        `SELECT COUNT(*) AS cnt,
+                COALESCE(MAX(id), 0) AS max_id,
+                COALESCE(SUM(CASE
+                  WHEN status IN ('pending','ordered','placed','new') THEN 1
+                  WHEN status = 'preparing' THEN 2
+                  WHEN status = 'ready' THEN 4
+                  WHEN status = 'completed' THEN 8
+                  ELSE 16 END), 0) AS status_sig,
+                COALESCE(SUM(CASE WHEN kitchen_prepared = 1 THEN 1 ELSE 0 END), 0) AS prep_cnt,
+                COALESCE(SUM(CASE WHEN is_settled = 1 THEN 1 ELSE 0 END), 0) AS settled_cnt,
+                COALESCE(SUM(COALESCE(round_number, 1)), 0) AS round_sig,
+                COALESCE(SUM(COALESCE(total_amount, 0)), 0) AS amt_sig
+         FROM orders
+         WHERE restaurant_id = $1 AND status NOT IN ('cancelled', 'rejected')
+           AND (payment_status IS NULL OR payment_status != 'awaiting_pg')
+           AND (status != 'completed' OR created_at >= $2)`,
+        [targetId, midnightISO]
+      );
+      const sig = sigRows?.[0] || {};
+      const etag = `"orders-${targetId}-${sig.cnt || 0}-${sig.max_id || 0}-${sig.status_sig || 0}-${sig.prep_cnt || 0}-${sig.settled_cnt || 0}-${sig.round_sig || 0}-${sig.amt_sig || 0}"`;
+      res.set('ETag', etag);
+      res.set('Cache-Control', 'private, no-cache');
+      if (req.headers['if-none-match'] === etag) {
+        return res.status(304).end();
+      }
+
       sql += " AND (status != 'completed' OR created_at >= $2)";
       params.push(midnightISO);
       sql += " ORDER BY id DESC LIMIT 500";

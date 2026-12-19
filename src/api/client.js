@@ -684,13 +684,35 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 10000, errorMsg =
   }
 }
 
-export async function fetchAdminOrders(token, scope = 'live') {
-  return fetchWithTimeout(
-    `${API_BASE}/admin/orders?scope=${encodeURIComponent(scope)}`,
-    { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' },
-    10000,
-    'Failed to fetch orders'
-  );
+const adminOrdersEtagCache = new Map();
+
+export async function fetchAdminOrders(token, scope = 'live', options = {}) {
+  const useEtag = Boolean(options?.useEtag);
+  const cacheKey = `${token}::${scope}`;
+  const headers = { Authorization: `Bearer ${token}` };
+  if (useEtag && adminOrdersEtagCache.has(cacheKey)) {
+    headers['If-None-Match'] = adminOrdersEtagCache.get(cacheKey);
+  }
+  const controller = new AbortController();
+  const tid = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(`${API_BASE}/admin/orders?scope=${encodeURIComponent(scope)}`, {
+      headers,
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    if (useEtag && res.status === 304) {
+      return { __notModified: true };
+    }
+    const nextEtag = res.headers?.get?.('etag');
+    if (useEtag && nextEtag) {
+      if (adminOrdersEtagCache.size > 100) adminOrdersEtagCache.clear();
+      adminOrdersEtagCache.set(cacheKey, nextEtag);
+    }
+    return handleResponse(res, 'Failed to fetch orders');
+  } finally {
+    clearTimeout(tid);
+  }
 }
 
 export async function updateOrderStatus(id, status, token, extraBody = {}) {

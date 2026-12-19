@@ -4,11 +4,21 @@ import { query } from '../db.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { resolveCanonicalSubscriptionState } from '../services/subscriptionState.js';
 
-// Fast In-Memory Cache for Subscription Status (15s TTL, bounded to prevent unbounded memory growth)
+// Fast In-Memory Cache for Subscription Status & Token Version (15s TTL, bounded to prevent unbounded memory growth)
 const subStatusCache = new Map();
 const SUB_CACHE_TTL_MS = 15000;
 const MAX_SUB_CACHE_ENTRIES = 2000;
+const tokenVersionCache = new Map(); // adminId -> { version, exists, timestamp }
+const TOKEN_VERSION_TTL_MS = 15000;
 let publicCacheInvalidator = null;
+
+export function clearTokenVersionCache(adminId) {
+  if (adminId) {
+    tokenVersionCache.delete(Number(adminId));
+  } else {
+    tokenVersionCache.clear();
+  }
+}
 
 // Bounded In-Memory Registry for Revoked Support Impersonation Sessions (2h max TTL)
 const revokedImpersonationJtis = new Map();
@@ -157,11 +167,23 @@ export function authenticateToken(req, res, next) {
       // Enforce token_version invalidation when admin password changes & revoke deleted staff sessions
       if (user && user.id && user.role !== 'superadmin') {
         try {
-          const tvRows = await query('SELECT COALESCE(token_version, 1) AS token_version FROM admins WHERE id = $1', [user.id]);
-          if (tvRows && tvRows.length > 0) {
-            const dbVersion = Number(tvRows[0].token_version ?? 1);
+          const aid = Number(user.id);
+          const nowTs = Date.now();
+          let cachedTv = tokenVersionCache.get(aid);
+          if (!cachedTv || (nowTs - cachedTv.timestamp >= TOKEN_VERSION_TTL_MS)) {
+            const tvRows = await query('SELECT COALESCE(token_version, 1) AS token_version FROM admins WHERE id = $1', [aid]);
+            cachedTv = (tvRows && tvRows.length > 0)
+              ? { exists: true, version: Number(tvRows[0].token_version ?? 1), timestamp: nowTs }
+              : { exists: false, version: null, timestamp: nowTs };
+            if (tokenVersionCache.size >= MAX_SUB_CACHE_ENTRIES) {
+              const oldest = tokenVersionCache.keys().next().value;
+              if (oldest !== undefined) tokenVersionCache.delete(oldest);
+            }
+            tokenVersionCache.set(aid, cachedTv);
+          }
+          if (cachedTv.exists) {
             const tokVersion = Number(user.token_version ?? 1);
-            if (tokVersion !== dbVersion) {
+            if (tokVersion !== cachedTv.version) {
               return res.status(401).json({ error: 'Session expired because your password was changed. Please log in again.' });
             }
           } else if (['manager', 'cashier'].includes(String(user.role || '').toLowerCase())) {

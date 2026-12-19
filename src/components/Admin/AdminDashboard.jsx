@@ -1125,7 +1125,7 @@ export default function AdminDashboard({
     const ordersSeq = ++ordersRequestSeqRef.current;
     const FETCH_FAILED = Symbol('fetchFailed');
 
-    const data = await fetchAdminOrders(reqToken).catch((err) => {
+    const data = await fetchAdminOrders(reqToken, 'live', { useEtag: true }).catch((err) => {
       if (err && (err.isUnauthorized || err.status === 401 || err.message?.includes('401'))) {
         if (onLogout && isMountedRef.current && activeTokenRef.current === reqToken) handleDashboardLogout(reqToken);
       }
@@ -1136,7 +1136,7 @@ export default function AdminDashboard({
     if (!isMountedRef.current || activeTokenRef.current !== reqToken || ordersSeq !== ordersRequestSeqRef.current || !isCurrentTenant) {
       return;
     }
-    if (data === FETCH_FAILED) {
+    if (data === FETCH_FAILED || (data && data.__notModified)) {
       return;
     }
     const safeData = (Array.isArray(data) ? data : []).filter(o => o.status !== 'rejected' && o.status !== 'cancelled');
@@ -3585,6 +3585,10 @@ export default function AdminDashboard({
 
     const pollOrders = async () => {
       if (cancelled || isPollingOrders) return;
+      if (typeof document !== 'undefined' && document.hidden) {
+        ordersTimerId = setTimeout(pollOrders, 7000);
+        return;
+      }
       isPollingOrders = true;
       try {
         do {
@@ -3595,16 +3599,18 @@ export default function AdminDashboard({
         isPollingOrders = false;
       }
       if (!cancelled) {
-        const delayMs = hasLiveStream ? 4000 : 1500;
+        const delayMs = hasLiveStream ? 4000 : 7000;
         ordersTimerId = setTimeout(pollOrders, delayMs);
       }
     };
 
     const pollServiceRequests = async () => {
       if (cancelled) return;
-      await fetchServiceRequestsOnly();
+      if (typeof document === 'undefined' || !document.hidden) {
+        await fetchServiceRequestsOnly();
+      }
       if (!cancelled) {
-        const srDelayMs = hasLiveStream ? 5000 : 2000;
+        const srDelayMs = hasLiveStream ? 5000 : 9000;
         serviceReqTimerId = setTimeout(pollServiceRequests, srDelayMs);
       }
     };
