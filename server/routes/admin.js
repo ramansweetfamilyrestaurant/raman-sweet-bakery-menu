@@ -1136,7 +1136,12 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       analytics_export_enabled: resolvePlanAnalyticsExport(isComplimentary, planRows && planRows.length > 0 ? planRows[0] : null),
       multi_language_enabled: isComplimentary ? true : isValTrue(saasPlan.multi_language_enabled, true),
       watermark_removal_enabled: isValTrue(saasPlan.watermark_removal_enabled, false),
-      custom_domain_enabled: isValTrue(saasPlan.custom_domain_enabled, isComplimentary || isUnlimitedPlan),
+      custom_domain_enabled: Boolean(
+        r.custom_domain_enabled === 1 ||
+        r.custom_domain_enabled === true ||
+        r.custom_domain_enabled === '1' ||
+        String(r.custom_domain_enabled || '').trim().toLowerCase() === 'true'
+      ),
       dual_printer_enabled: isComplimentary ? true : isValTrue(saasPlan.dual_printer_enabled, isUnlimitedPlan),
       // Strictly controlled by Super Admin SaaS Plan checkbox (even for Complimentary/VIP).
       waiter_app_enabled: isValTrue(saasPlan.waiter_app_enabled, false),
@@ -1591,28 +1596,24 @@ const handleUpdateSettings = async (req, res) => {
       }
       cleanDomain = (custom_domain || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
 
-      // 🌐 AUTHORITATIVE SAAS PLAN CUSTOM DOMAIN ENFORCEMENT
-      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status, custom_domain FROM restaurants WHERE id = $1', [targetId]);
+      // 🌐 STRICT PER-BUSINESS SUPER ADMIN CUSTOM DOMAIN ENFORCEMENT (not plan-level)
+      const restoRows = await query('SELECT custom_domain_enabled, custom_domain FROM restaurants WHERE id = $1', [targetId]);
       if (!restoRows || restoRows.length === 0) {
         return res.status(404).json({ error: 'Restaurant not found' });
       }
-      const isComplimentary = isAuthoritativeComplimentaryTenant(restoRows[0]);
-      const currentPlanTier = (restoRows[0]?.plan_tier || 'basic').toLowerCase();
-      const isUnlimitedPlan = isComplimentary || currentPlanTier.includes('enterprise') || currentPlanTier === 'vip_ultra' || currentPlanTier === 'vip_ultra_plan' || currentPlanTier === 'vip';
-      isCustomDomainAllowed = req.user?.role === 'superadmin';
-      if (!isCustomDomainAllowed) {
-        const planRows = await query('SELECT custom_domain_enabled FROM saas_plans WHERE LOWER(key) = $1', [currentPlanTier]);
-        isCustomDomainAllowed = (planRows && planRows.length > 0 && planRows[0].custom_domain_enabled !== undefined && planRows[0].custom_domain_enabled !== null)
-          ? (planRows[0].custom_domain_enabled === 1 || planRows[0].custom_domain_enabled === true || planRows[0].custom_domain_enabled === '1' || planRows[0].custom_domain_enabled === 'true')
-          : isUnlimitedPlan;
-      }
+      isCustomDomainAllowed = req.user?.role === 'superadmin' || Boolean(
+        restoRows[0].custom_domain_enabled === 1 ||
+        restoRows[0].custom_domain_enabled === true ||
+        restoRows[0].custom_domain_enabled === '1' ||
+        String(restoRows[0].custom_domain_enabled || '').trim().toLowerCase() === 'true'
+      );
 
       if (cleanDomain && !isCustomDomainAllowed) {
         return res.status(403).json({
           success: false,
           error: 'feature_locked',
           feature: 'custom_domain_enabled',
-          message: 'Custom domain mapping is not included in your current SaaS plan. Please upgrade your plan to connect a custom domain.'
+          message: 'Custom domain is only available when enabled for your business by TouchQR Support / Super Admin.'
         });
       }
 

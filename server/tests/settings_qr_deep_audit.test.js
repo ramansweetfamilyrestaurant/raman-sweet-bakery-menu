@@ -173,6 +173,8 @@ test('Settings & QR Deep Audit Regression Suite', async (t) => {
       });
       assert.equal(ssrfRes.status, 400);
 
+      await query('UPDATE restaurants SET custom_domain_enabled = 1 WHERE id = $1', [entId]);
+
       const badDomainRes = await fetch(`${baseUrl}/api/admin/settings`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${entToken}` },

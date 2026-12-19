@@ -1530,7 +1530,7 @@ export default function SetupView({
         <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em', flexWrap: 'wrap' }}>
           <span>🌐 Custom Menu Domain (CNAME):</span>
           <span style={{ fontSize: '0.65rem', padding: '2px 6px', borderRadius: '4px', background: '#DCFCE7', color: '#15803D', fontWeight: 800 }}>
-            INCLUDED IN PLAN
+            ENABLED FOR OUTLET
           </span>
         </label>
         <input

@@ -45,6 +45,8 @@ export default function TenantDetailsView({
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [counterQrAllowed, setCounterQrAllowed] = useState(false);
   const [counterQrSaving, setCounterQrSaving] = useState(false);
+  const [customDomainAllowed, setCustomDomainAllowed] = useState(false);
+  const [customDomainSaving, setCustomDomainSaving] = useState(false);
 
   useEffect(() => {
     let isCurrent = true;
@@ -63,6 +65,8 @@ export default function TenantDetailsView({
             setT360Data(data);
             const rawFlag = data?.tenant?.counter_ordering_enabled ?? data?.restaurant?.counter_ordering_enabled ?? resto?.counter_ordering_enabled;
             setCounterQrAllowed(Boolean(rawFlag === 1 || rawFlag === true || rawFlag === '1' || String(rawFlag || '').trim().toLowerCase() === 'true'));
+            const rawDomainFlag = data?.tenant?.custom_domain_enabled ?? data?.restaurant?.custom_domain_enabled ?? resto?.custom_domain_enabled;
+            setCustomDomainAllowed(Boolean(rawDomainFlag === 1 || rawDomainFlag === true || rawDomainFlag === '1' || String(rawDomainFlag || '').trim().toLowerCase() === 'true'));
           }
         })
         .catch((err) => {
@@ -663,6 +667,70 @@ export default function TenantDetailsView({
               {counterQrSaving
                 ? 'Saving...'
                 : (counterQrAllowed === false ? 'Enable Counter QR' : 'Disable Counter QR')}
+            </button>
+          </div>
+
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
+            background: customDomainAllowed ? '#ECFDF5' : '#FEF2F2',
+            padding: '12px 14px',
+            borderRadius: '12px',
+            border: customDomainAllowed ? '1px solid #A7F3D0' : '1px solid #FECACA'
+          }}>
+            <div style={{ minWidth: 0 }}>
+              <span style={{ fontSize: '0.70rem', color: 'var(--sa-text-muted)', fontWeight: 800, display: 'block' }}>
+                CUSTOM DOMAIN ACCESS (SUPER ADMIN ONLY)
+              </span>
+              <strong style={{ fontSize: '0.84rem', color: customDomainAllowed ? '#059669' : '#DC2626' }}>
+                {customDomainAllowed
+                  ? `✅ Enabled${tenant.custom_domain ? ` (${tenant.custom_domain})` : ' for this Outlet'}`
+                  : '🔒 Disabled (Hidden from Outlet)'}
+              </strong>
+            </div>
+            <button
+              type="button"
+              disabled={customDomainSaving}
+              onClick={async () => {
+                const nextVal = !customDomainAllowed;
+                setCustomDomainSaving(true);
+                try {
+                  const authToken = token || safeStorageGet('saas_super_token') || safeStorageGet('touchqr_superadmin_token') || safeStorageGet('token') || safeStorageGet('saas_super_token', null, 'session') || safeStorageGet('touchqr_superadmin_token', null, 'session');
+                  const res = await fetch(`/api/superadmin/restaurants/${tenant.id}`, {
+                    method: 'PUT',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+                    },
+                    body: JSON.stringify({ custom_domain_enabled: nextVal })
+                  });
+                  if (!res.ok) throw new Error('Failed to update Custom Domain access');
+                  setCustomDomainAllowed(nextVal);
+                  alert(`Custom Domain ${nextVal ? 'ENABLED' : 'DISABLED'} for ${tenant.name || 'this outlet'}.`);
+                } catch (err) {
+                  alert(err?.message || 'Failed to update Custom Domain access');
+                } finally {
+                  setCustomDomainSaving(false);
+                }
+              }}
+              style={{
+                padding: '7px 14px',
+                borderRadius: '9px',
+                border: 'none',
+                background: customDomainAllowed ? '#DC2626' : '#059669',
+                color: '#FFFFFF',
+                fontSize: '0.76rem',
+                fontWeight: 800,
+                cursor: customDomainSaving ? 'wait' : 'pointer',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {customDomainSaving
+                ? 'Saving...'
+                : (customDomainAllowed ? 'Disable Custom Domain' : 'Enable Custom Domain')}
             </button>
           </div>
 

@@ -792,8 +792,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         { key: 'gst_invoice_enabled', label: '🧾 5% / 18% GST Invoicing & Custom Tax Bills' },
         { key: 'analytics_export_enabled', label: '📈 Sales Analytics & Daily CSV Export' },
         { key: 'multi_language_enabled', label: '🌐 Hindi + English Multi-Language Menu' },
-        { key: 'watermark_removal_enabled', label: '🏷️ "Powered by TouchQR" Watermark Removal' },
-        { key: 'custom_domain_enabled', label: '🌐 Custom Domain Mapping (menu.myresto.com)' }
+        { key: 'watermark_removal_enabled', label: '🏷️ "Powered by TouchQR" Watermark Removal' }
       ];
     }
 
@@ -815,8 +814,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         { key: 'gst_invoice_enabled', label: '🧾 GST Hotel Folio & Room Food Tax Receipt' },
         { key: 'analytics_export_enabled', label: '📈 Room Revenue & In-Room Dining Analytics' },
         { key: 'multi_language_enabled', label: '🌐 International Multi-Language Menu (English, Hindi, etc.)' },
-        { key: 'watermark_removal_enabled', label: '🏷️ White-Label Hotel Branding (No TouchQR badge)' },
-        { key: 'custom_domain_enabled', label: '🌐 Custom Luxury Hotel Domain (dining.grandpalace.com)' }
+        { key: 'watermark_removal_enabled', label: '🏷️ White-Label Hotel Branding (No TouchQR badge)' }
       ];
     }
 
@@ -840,8 +838,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         { key: 'gst_invoice_enabled', label: '🧾 Concessions GST Tax Invoicing' },
         { key: 'analytics_export_enabled', label: '📈 Concessions Per-Capita & Movie-wise Sales Analytics' },
         { key: 'multi_language_enabled', label: '🌐 Multi-Language Snack Menu' },
-        { key: 'watermark_removal_enabled', label: '🏷️ Multiplex Custom White-Labeling' },
-        { key: 'custom_domain_enabled', label: '🌐 Custom Multiplex Domain (food.cinestar.com)' }
+        { key: 'watermark_removal_enabled', label: '🏷️ Multiplex Custom White-Labeling' }
       ];
     }
 
@@ -865,8 +862,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
       { key: 'gst_invoice_enabled', label: '🧾 GST Tax Invoicing' },
       { key: 'analytics_export_enabled', label: '📈 Analytics CSV Report Export' },
       { key: 'multi_language_enabled', label: '🌐 Multi-Language Auto Translation' },
-      { key: 'watermark_removal_enabled', label: '🏷️ White-Label Watermark Removal' },
-      { key: 'custom_domain_enabled', label: '🌐 Custom Web Subdomain' }
+      { key: 'watermark_removal_enabled', label: '🏷️ White-Label Watermark Removal' }
     ];
   };
 

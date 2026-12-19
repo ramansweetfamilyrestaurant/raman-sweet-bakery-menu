@@ -522,6 +522,7 @@ router.get('/restaurants/:id/360', authenticateToken, requireSuperAdmin, async (
         onboarding_completed: resto.onboarding_completed !== false,
         location_initialized: Boolean(resto.location_initialized),
         custom_domain: resto.custom_domain || null,
+        custom_domain_enabled: resto.custom_domain_enabled === 1 || resto.custom_domain_enabled === true || resto.custom_domain_enabled === '1' || String(resto.custom_domain_enabled || '').trim().toLowerCase() === 'true',
         business_category: profile.business_category || resolveBusinessCategoryFromType(profile.business_type),
         scan_count: resto.scan_count || 0,
         total_tables: Number(resto.total_tables || 0),
@@ -1221,7 +1222,7 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
       direct_ordering_enabled, google_reviews_enabled, theme_color, order_retention_days,
       custom_domain, owner_name, owner_email, business_type, service_model, business_category,
       total_tables, total_cabins, total_vip, total_rooms, total_seats, total_screens, counter_ordering_enabled,
-      table_verification_mode, seat_assistance_enabled
+      table_verification_mode, seat_assistance_enabled, custom_domain_enabled
     } = req.body || {};
 
     // Fetch existing restaurant FIRST for audit comparison & avoid TDZ ReferenceError
@@ -1407,8 +1408,9 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
             trial_ends_at = COALESCE($28, trial_ends_at),
             counter_ordering_enabled = COALESCE($29, counter_ordering_enabled),
             table_verification_mode = COALESCE($30, table_verification_mode),
-            seat_assistance_enabled = CASE WHEN $31::boolean THEN $32 ELSE seat_assistance_enabled END
-        WHERE id = $33
+            seat_assistance_enabled = CASE WHEN $31::boolean THEN $32 ELSE seat_assistance_enabled END,
+            custom_domain_enabled = COALESCE($33, custom_domain_enabled)
+        WHERE id = $34
       `, [
         (typeof name === 'string' && name.trim()) ? name.trim() : currentResto.name,
         tagline !== undefined ? tagline : (currentResto.tagline || ''),
@@ -1442,6 +1444,7 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
         validVerifMode,
         hasSeatAssistanceMutation,
         cleanSeatAssistanceOverride,
+        custom_domain_enabled !== undefined ? (custom_domain_enabled !== false && custom_domain_enabled !== 0 && custom_domain_enabled !== 'false' && custom_domain_enabled !== '0' ? 1 : 0) : null,
         id
       ]);
 

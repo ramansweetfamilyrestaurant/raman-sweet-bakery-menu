@@ -142,7 +142,13 @@ function buildTenantFeaturePermissions(resto = {}, saasPlan = {}) {
   const multiLanguageEnabled = resolveWithToggle(saasPlan.multi_language_enabled, resto.multi_language_enabled, true);
   const modifiersEnabled = resolveWithToggle(saasPlan.modifiers_enabled, resto.modifiers_enabled, true);
   const watermarkRemovalEnabled = isFieldTrue(saasPlan.watermark_removal_enabled, false);
-  const customDomainEnabled = isFieldTrue(saasPlan.custom_domain_enabled, isComplimentary || isUnlimited);
+  // Strictly per-business opt-in controlled by Super Admin on restaurants.custom_domain_enabled (never plan-level)
+  const customDomainEnabled = Boolean(
+    resto.custom_domain_enabled === 1 ||
+    resto.custom_domain_enabled === true ||
+    resto.custom_domain_enabled === '1' ||
+    String(resto.custom_domain_enabled || '').trim().toLowerCase() === 'true'
+  );
   const analyticsExportEnabled = isComplimentary ? true : isFieldTrue(saasPlan.analytics_export_enabled, true);
   const gstInvoiceEnabled = isComplimentary ? true : isFieldTrue(saasPlan.gst_invoice_enabled, true);
   const aiReviewEnabled = isComplimentary ? true : isFieldTrue(saasPlan.ai_review_enabled, true);
