@@ -700,6 +700,34 @@ const BUILTIN_DEMO_MENU = {
 };
 
 async function resolveRestaurant(req, slug) {
+  // 0. If request arrives on an enabled tenant custom domain, strictly lock public resolution to that tenant
+  if (req && req.headers && !req.headers.authorization) {
+    try {
+      const trustedHost = req.hostname || req.headers.host || '';
+      const hostStr = Array.isArray(trustedHost) ? trustedHost[0] : String(trustedHost);
+      const rawHost = hostStr.split(':')[0].toLowerCase().replace(/^www\./, '').replace(/\.+$/, '').trim();
+      if (rawHost && isCustomDomainHost(rawHost)) {
+        const domainRestos = await query(
+          'SELECT * FROM restaurants WHERE (LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2) AND LOWER(CAST(custom_domain_enabled AS TEXT)) IN (\'1\', \'true\', \'t\')',
+          [rawHost, `www.${rawHost}`]
+        );
+        if (domainRestos && domainRestos.length > 0) {
+          const domainResto = domainRestos[0];
+          if (slug !== undefined && slug !== null && typeof slug === 'string' && slug.trim() !== '') {
+            const reqSlug = slug.trim().toLowerCase();
+            const ownSlug = String(domainResto.slug || '').trim().toLowerCase();
+            if (ownSlug && reqSlug !== ownSlug && reqSlug !== `${ownSlug}-menu`) {
+              return null;
+            }
+          }
+          return await ensureRestoSecret(domainResto);
+        }
+      }
+    } catch (e) {
+      console.error('[RESOLVE RESTAURANT CUSTOM DOMAIN LOCK ERROR]', e);
+    }
+  }
+
   // 1. Explicit URL slug parameter passed in public route or query (e.g. /api/menu-bundle?slug=rama or /api/info?slug=rama)
   if (slug !== undefined && slug !== null && typeof slug === 'string' && slug.trim() !== '') {
     const cleanSlug = slug.trim().toLowerCase();
