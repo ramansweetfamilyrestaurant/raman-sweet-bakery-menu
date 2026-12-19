@@ -642,6 +642,16 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
       return res.status(403).json({ error: `Restaurant '${resto?.name || 'Account'}' has been suspended by Super Admin. Access disabled.` });
     }
 
+    if (['manager', 'cashier'].includes(String(admin.role || '').toLowerCase())) {
+      const policy = await resolveStaffPlanPolicy(admin.restaurant_id);
+      if (!policy.staffRolesEnabled || policy.maxStaffAccounts <= 0) {
+        return res.status(403).json({
+          error: 'STAFF_ROLES_PLAN_LOCKED',
+          message: "Staff & Manager logins are not enabled in this outlet's current plan. Please ask the business owner to upgrade."
+        });
+      }
+    }
+
     const slug = resto?.slug || '';
 
     const token = jwt.sign(

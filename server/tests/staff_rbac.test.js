@@ -195,4 +195,12 @@ test('Staff & Manager RBAC: Creation, Route Permissions, Token Revocation, and D
   });
   assert.equal(lockedPlanRes.status, 403);
   assert.equal(lockedPlanRes.data.error, 'STAFF_ROLES_PLAN_LOCKED');
+
+  // Existing staff member also cannot log in while plan has staff_roles_enabled = 0
+  const lockedStaffLogin = await reqJson(baseUrl, '/api/admin/login', {
+    method: 'POST',
+    body: { username: 'rbac_manager', password: 'ManagerPass1', slug: 'rbac-bistro' }
+  });
+  assert.equal(lockedStaffLogin.status, 403);
+  assert.equal(lockedStaffLogin.data.error, 'STAFF_ROLES_PLAN_LOCKED');
 });
