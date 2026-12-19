@@ -5278,9 +5278,6 @@ export default function AdminDashboard({
             onToggleStoreStatus={handleToggleStoreStatus}
             storeStatusSaving={storeStatusSaving}
             userRole={userRole}
-            showDeviceAlarmMute={isStaffRbacPlanEnabled}
-            deviceAlarmMuted={deviceAlarmMuted}
-            onToggleDeviceAlarmMute={handleToggleDeviceAlarmMute}
           />
         </div>
 
