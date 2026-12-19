@@ -560,6 +560,10 @@ export default function SetupView({
   const [staffForm, setStaffForm] = useState({ username: '', role: 'cashier', password: '' });
   const [staffSaving, setStaffSaving] = useState(false);
   const [staffMsg, setStaffMsg] = useState(null);
+  const [staffPlanPolicy, setStaffPlanPolicy] = useState({
+    enabled: resolvedCaps?.staff_roles_enabled !== false,
+    max: Number.isFinite(Number(resolvedCaps?.max_staff_accounts)) ? Number(resolvedCaps.max_staff_accounts) : 5
+  });
 
   const loadStaffAccounts = async () => {
     if (!token || !isOwnerRole) return;
@@ -569,6 +573,12 @@ export default function SetupView({
       const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data.staff)) {
         setStaffList(data.staff);
+        if (data.staff_roles_enabled !== undefined || data.max_staff_accounts !== undefined) {
+          setStaffPlanPolicy({
+            enabled: data.staff_roles_enabled !== false,
+            max: Number.isFinite(Number(data.max_staff_accounts)) ? Number(data.max_staff_accounts) : 5
+          });
+        }
       }
     } catch { }
     finally { setStaffLoading(false); }
@@ -9076,11 +9086,27 @@ export default function SetupView({
                       Create separate logins for Managers (Menu, Orders, POS, Analytics) and Cashiers (Orders & Counter POS only). Billing & Settings stay Owner-only.
                     </div>
                   </div>
-                  <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '4px 10px', borderRadius: '6px', background: '#EAF4EE', color: '#167A55' }}>
-                    {staffList.length} / 25 Active
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '4px 10px', borderRadius: '6px', background: staffPlanPolicy.enabled && staffPlanPolicy.max > 0 ? '#EAF4EE' : '#FEF2F2', color: staffPlanPolicy.enabled && staffPlanPolicy.max > 0 ? '#167A55' : '#DC2626' }}>
+                    {staffPlanPolicy.enabled && staffPlanPolicy.max > 0
+                      ? `${staffList.length} / ${staffPlanPolicy.max >= 9999 ? '∞' : staffPlanPolicy.max} Active`
+                      : 'Plan Upgrade Required'}
                   </span>
                 </div>
 
+                {(!staffPlanPolicy.enabled || staffPlanPolicy.max <= 0) ? (
+                  <div style={{
+                    padding: '12px 14px', borderRadius: '10px', background: '#F8FAFC', border: '1px solid #E6E8EB',
+                    fontSize: '0.8rem', color: '#475569', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px'
+                  }}>
+                    <span>Team & Staff RBAC Logins are not included in your current plan. Upgrade to add Manager & Cashier accounts.</span>
+                    {onUpgrade && (
+                      <button type="button" onClick={onUpgrade} style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#167A55', color: '#FFFFFF', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}>
+                        Upgrade Plan
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                <>
                 {staffMsg && (
                   <div style={{
                     padding: '9px 12px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700,
@@ -9183,6 +9209,8 @@ export default function SetupView({
                       </div>
                     ))}
                   </div>
+                )}
+                </>
                 )}
               </div>
             )}

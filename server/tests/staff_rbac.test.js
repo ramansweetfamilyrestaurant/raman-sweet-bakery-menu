@@ -166,4 +166,33 @@ test('Staff & Manager RBAC: Creation, Route Permissions, Token Revocation, and D
 
   const deletedTokenCheck = await reqJson(baseUrl, '/api/admin/dishes', { token: promotedToken });
   assert.equal(deletedTokenCheck.status, 401);
+
+  // 5. Plan-level Super Admin controls: max_staff_accounts & staff_roles_enabled
+  await query("UPDATE restaurants SET subscription_type = 'paid', plan_tier = 'pro' WHERE id = $1", [restoId]);
+  await query("UPDATE saas_plans SET staff_roles_enabled = 1, max_staff_accounts = 1 WHERE LOWER(key) = 'pro'");
+  const { clearSubStatusCache } = await import('../middleware/auth.js');
+  clearSubStatusCache(restoId);
+
+  const staffLimitCheck = await reqJson(baseUrl, '/api/admin/staff', { token: ownerToken });
+  assert.equal(staffLimitCheck.status, 200);
+  assert.equal(staffLimitCheck.data.max_staff_accounts, 1);
+
+  // rbac_manager is still 1 active staff -> creating another must fail with STAFF_LIMIT_REACHED
+  const overLimit = await reqJson(baseUrl, '/api/admin/staff', {
+    method: 'POST',
+    token: ownerToken,
+    body: { username: 'rbac_extra', role: 'cashier', password: 'ExtraPass1' }
+  });
+  assert.equal(overLimit.status, 400);
+  assert.equal(overLimit.data.error, 'STAFF_LIMIT_REACHED');
+
+  // Disabling staff_roles_enabled on plan locks staff creation with 403
+  await query("UPDATE saas_plans SET staff_roles_enabled = 0 WHERE LOWER(key) = 'pro'");
+  const lockedPlanRes = await reqJson(baseUrl, '/api/admin/staff', {
+    method: 'POST',
+    token: ownerToken,
+    body: { username: 'rbac_blocked', role: 'cashier', password: 'ExtraPass1' }
+  });
+  assert.equal(lockedPlanRes.status, 403);
+  assert.equal(lockedPlanRes.data.error, 'STAFF_ROLES_PLAN_LOCKED');
 });

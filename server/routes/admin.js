@@ -2899,15 +2899,40 @@ router.put('/change-credentials', authenticateToken, requireOwnerRole, requireNo
 // =========================================================================
 const VALID_TEAM_ROLES = new Set(['manager', 'cashier']);
 
+async function resolveStaffPlanPolicy(targetId) {
+  const restos = await query('SELECT * FROM restaurants WHERE id = $1 LIMIT 1', [targetId]);
+  const resto = restos?.[0] || {};
+  const saasPlan = resto?.id ? await fetchSaasPlanForResto(query, resto) : {};
+  const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
+  const isFlagTrue = (v, def = true) => {
+    if (v === undefined || v === null) return def;
+    return v === true || v === 1 || v === '1' || String(v).toLowerCase() === 'true';
+  };
+  const staffRolesEnabled = isComplimentary ? true : isFlagTrue(saasPlan?.staff_roles_enabled, true);
+  const rawMax = resto?.max_staff_accounts ?? saasPlan?.max_staff_accounts ?? 5;
+  const parsedMax = parseInt(rawMax, 10);
+  const maxStaffAccounts = isComplimentary
+    ? 9999
+    : (Number.isFinite(parsedMax) && parsedMax >= 0 ? parsedMax : 5);
+  return { staffRolesEnabled, maxStaffAccounts };
+}
+
 router.get('/staff', authenticateToken, requireOwnerRole, async (req, res) => {
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) return res.status(401).json({ error: 'Restaurant context missing' });
-    const rows = await query(
-      "SELECT id, username, role, created_at FROM admins WHERE restaurant_id = $1 AND role IN ('manager', 'cashier') ORDER BY id DESC",
-      [targetId]
-    );
-    return res.json({ staff: rows || [] });
+    const [rows, policy] = await Promise.all([
+      query(
+        "SELECT id, username, role, created_at FROM admins WHERE restaurant_id = $1 AND role IN ('manager', 'cashier') ORDER BY id DESC",
+        [targetId]
+      ),
+      resolveStaffPlanPolicy(targetId)
+    ]);
+    return res.json({
+      staff: rows || [],
+      staff_roles_enabled: policy.staffRolesEnabled,
+      max_staff_accounts: policy.maxStaffAccounts
+    });
   } catch (err) {
     console.error('List staff error:', err);
     return res.status(500).json({ error: 'Failed to load staff accounts' });
@@ -2918,6 +2943,14 @@ router.post('/staff', authenticateToken, requireOwnerRole, requireNonImpersonate
   try {
     const targetId = req.user?.restaurant_id;
     if (!targetId) return res.status(401).json({ error: 'Restaurant context missing' });
+    const policy = await resolveStaffPlanPolicy(targetId);
+    if (!policy.staffRolesEnabled || policy.maxStaffAccounts <= 0) {
+      return res.status(403).json({
+        error: 'STAFF_ROLES_PLAN_LOCKED',
+        message: 'Team & Staff Logins are not enabled in your current plan. Please upgrade to unlock.'
+      });
+    }
+
     const cleanUsername = String(req.body?.username || '').trim();
     const role = String(req.body?.role || '').trim().toLowerCase();
     const rawPassword = String(req.body?.password || '');
@@ -2942,8 +2975,11 @@ router.post('/staff', authenticateToken, requireOwnerRole, requireNonImpersonate
       "SELECT COUNT(*) as cnt FROM admins WHERE restaurant_id = $1 AND role IN ('manager', 'cashier')",
       [targetId]
     );
-    if (Number(countRows?.[0]?.cnt || 0) >= 25) {
-      return res.status(400).json({ error: 'Maximum 25 staff accounts allowed per outlet.' });
+    if (Number(countRows?.[0]?.cnt || 0) >= policy.maxStaffAccounts) {
+      return res.status(400).json({
+        error: 'STAFF_LIMIT_REACHED',
+        message: `Your current plan allows up to ${policy.maxStaffAccounts} staff accounts per outlet. Remove an existing account or upgrade your plan.`
+      });
     }
 
     const hash = await bcrypt.hash(rawPassword, 10);
