@@ -4,6 +4,7 @@ import { adminLogin } from '../../api/client';
 import { TqSquareBadge, TouchQrWordmark } from '../Common/TouchQrBrandLogo';
 import TurnstileWidget, { isTurnstileEnabled } from '../Common/TurnstileWidget';
 import GoogleSignInButton, { isGoogleAuthEnabled } from '../Common/GoogleSignInButton';
+import { isCustomDomainHost } from '../../utils/customerHelpers';
 
 export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, targetSlug }) {
   const [mode, setMode] = useState('login'); // 'login' | 'forgot' | 'reset'
@@ -531,7 +532,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
             </button>
           )}
 
-          {mode === 'login' && isGoogleAuthEnabled && (
+          {mode === 'login' && isGoogleAuthEnabled && !(typeof window !== 'undefined' && isCustomDomainHost(window.location.hostname)) && (
             <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#94A3B8', fontSize: '0.72rem', fontWeight: 700 }}>
                 <span style={{ flex: 1, height: '1px', background: '#E2E8F0' }} />
