@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, KeyRound, Lock, ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
+import { X, KeyRound, Lock, ArrowLeft, ArrowRight, ShieldCheck, Sparkles, Eye, EyeOff } from 'lucide-react';
 import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
 import GoogleSignInButton, { isGoogleAuthEnabled } from '../../Common/GoogleSignInButton';
 
@@ -25,6 +25,11 @@ export default function OwnerLoginModal({
 }) {
   const [supportPhone, setSupportPhone] = React.useState('919876543210');
   const [dynamicTrialDays, setDynamicTrialDays] = React.useState(16);
+  const [showPassword, setShowPassword] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!show) setShowPassword(false);
+  }, [show]);
 
   React.useEffect(() => {
     fetch('/api/settings')
@@ -269,19 +274,33 @@ export default function OwnerLoginModal({
                   Forgot Password?
                 </button>
               </div>
-              <input
-                id="owner-login-password"
-                type="password"
-                required
-                value={passwordInput}
-                onChange={e => setPasswordInput(e.target.value)}
-                placeholder="••••••••"
-                style={{
-                  width: '100%', padding: '11px 14px', borderRadius: '10px',
-                  border: '1px solid #E6E8EB', background: '#FFFFFF',
-                  color: '#171A1F', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
-                }}
-              />
+              <div style={{ position: 'relative' }}>
+                <input
+                  id="owner-login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={passwordInput}
+                  onChange={e => setPasswordInput(e.target.value)}
+                  placeholder="••••••••"
+                  style={{
+                    width: '100%', padding: '11px 42px 11px 14px', borderRadius: '10px',
+                    border: '1px solid #E6E8EB', background: '#FFFFFF',
+                    color: '#171A1F', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(p => !p)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  style={{
+                    position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)',
+                    background: 'none', border: 'none', color: '#64748B', cursor: 'pointer',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px'
+                  }}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
             </div>
           )}
 
