@@ -184,7 +184,7 @@ test('Setup, Multi-Vertical Spaces & QR Security Deep Audit Suite', async (t) =>
       assert.equal(subData.permissions.allowed_themes, 'ALL');
       assert.equal(subData.permissions.kds_enabled, true);
       assert.equal(subData.permissions.watermark_removal_enabled, false);
-      assert.equal(subData.permissions.custom_domain_enabled, true);
+      assert.equal(subData.permissions.custom_domain_enabled, false);
       assert.equal(subData.permissions.dual_printer_enabled, true);
       assert.equal(subData.permissions.gst_invoice_enabled, true);
       assert.equal(subData.permissions.analytics_export_enabled, true);
@@ -197,7 +197,7 @@ test('Setup, Multi-Vertical Spaces & QR Security Deep Audit Suite', async (t) =>
       assert.equal(infoData.analytics_export_enabled, true);
       assert.equal(infoData.gst_invoice_enabled, true);
       assert.equal(infoData.kds_enabled, true);
-      assert.equal(infoData.custom_domain_enabled, true);
+      assert.equal(infoData.custom_domain_enabled, false);
       assert.equal(infoData.dual_printer_enabled, true);
     });
 
