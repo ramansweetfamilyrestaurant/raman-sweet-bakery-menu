@@ -101,7 +101,6 @@ export default function RegisterPage({ onRegisterSuccess }) {
     if (!formData.owner_username.trim()) return setError('Please choose an Admin Username.');
     if (!googleIdToken || formData.owner_password) {
       if (!isStrongPassword(formData.owner_password)) return setError('Password must be at least 8 characters and include at least 1 letter and 1 number.');
-      if (formData.owner_password !== formData.confirm_password) return setError('Passwords do not match.');
     }
 
     setCheckingStep1(true);
@@ -345,10 +344,6 @@ export default function RegisterPage({ onRegisterSuccess }) {
       }
       if (!isStrongPassword(formData.owner_password)) {
         setError('Password must be at least 8 characters and include at least 1 letter and 1 number.');
-        return;
-      }
-      if (formData.owner_password !== formData.confirm_password) {
-        setError('Passwords do not match! Please check again.');
         return;
       }
     }
@@ -800,7 +795,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     id="reg-username"
                     type="text"
                     required
-                    placeholder="Choose a login username"
+                    placeholder="e.g. raman_cafe"
                     value={formData.owner_username}
                     onChange={e => setFormData({ ...formData, owner_username: e.target.value })}
                     style={{
@@ -813,24 +808,23 @@ export default function RegisterPage({ onRegisterSuccess }) {
               </div>
             </div>
 
-            {/* Password & Confirm Password Grid (optional when signed in via Google) */}
-            {!googleIdToken && (<>
-            <div className="tq-reg-2col">
+            {/* Password Field (single field with eye toggle; optional when signed in via Google) */}
+            {!googleIdToken && (
               <div style={{ minWidth: 0 }}>
                 <label htmlFor="reg-password" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
                   PASSWORD *
                 </label>
                 <div style={{ position: 'relative' }}>
-                  <Lock size={15} color="#64748B" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
+                  <Lock size={15} color="#64748B" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
                   <input
                     id="reg-password"
                     type={showPassword ? 'text' : 'password'}
                     required
-                    placeholder="Min 8 chars (letter + number)"
+                    placeholder="8+ chars (A-z, 0-9)"
                     value={formData.owner_password}
                     onChange={e => setFormData({ ...formData, owner_password: e.target.value })}
                     style={{
-                      width: '100%', boxSizing: 'border-box', padding: '10px 34px 10px 32px', borderRadius: '10px',
+                      width: '100%', boxSizing: 'border-box', padding: '10px 38px 10px 36px', borderRadius: '10px',
                       border: '1.5px solid #CBD5E1', background: '#F8FAFC',
                       color: '#0F172A', fontSize: '0.9rem', fontWeight: 600, outline: 'none'
                     }}
@@ -839,46 +833,12 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     type="button"
                     onClick={() => setShowPassword(p => !p)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: '2px', display: 'flex' }}
+                    style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: '2px', display: 'flex' }}
                   >
-                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
-
-              <div style={{ minWidth: 0 }}>
-                <label htmlFor="reg-confirm-password" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
-                  CONFIRM *
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <Lock size={15} color="#64748B" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
-                  <input
-                    id="reg-confirm-password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    placeholder="Repeat password"
-                    value={formData.confirm_password}
-                    onChange={e => setFormData({ ...formData, confirm_password: e.target.value })}
-                    style={{
-                      width: '100%', boxSizing: 'border-box', padding: '10px 10px 10px 32px', borderRadius: '10px',
-                      border: '1.5px solid #CBD5E1', background: '#F8FAFC',
-                      color: '#0F172A', fontSize: '0.9rem', fontWeight: 600, outline: 'none'
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-            {formData.confirm_password && (
-              <div style={{
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                marginTop: '-4px',
-                color: formData.owner_password === formData.confirm_password ? '#059669' : '#DC2626'
-              }}>
-                {formData.owner_password === formData.confirm_password ? '✓ Passwords match' : '⚠️ Passwords do not match'}
-              </div>
-            )}
-            </>
             )}
 
             <button
