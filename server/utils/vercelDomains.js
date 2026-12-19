@@ -20,13 +20,18 @@ async function vercelFetch(path, { method = 'GET', body } = {}) {
   const { token } = getVercelConfig();
   const headers = { Authorization: `Bearer ${token}` };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  const res = await fetch(`${VERCEL_API_BASE}${path}`, {
-    method,
-    headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {})
-  });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, status: res.status, data };
+  try {
+    const res = await fetch(`${VERCEL_API_BASE}${path}`, {
+      method,
+      headers,
+      signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(8000) : undefined,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  } catch (err) {
+    return { ok: false, status: 0, data: { error: { message: err?.message || 'Vercel API request failed' } } };
+  }
 }
 
 export async function addVercelDomain(domain) {
