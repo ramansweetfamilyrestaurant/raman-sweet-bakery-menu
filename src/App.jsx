@@ -4003,8 +4003,13 @@ export default function App() {
             }
           }).catch(() => { });
         } else {
-          window.history.replaceState({}, '', '/register');
-          setView('register');
+          if (isCustomDomainHost(window.location.hostname)) {
+            window.history.replaceState({}, '', '/');
+            setView('menu');
+          } else {
+            window.history.replaceState({}, '', '/register');
+            setView('register');
+          }
         }
       } else if (isRegister) {
         if (isCustomDomainHost(window.location.hostname)) {
