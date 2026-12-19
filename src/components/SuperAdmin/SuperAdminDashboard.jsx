@@ -990,6 +990,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       r.id,
       r.name,
       r.slug,
+      r.custom_domain,
       r.owner_name,
       r.owner_username,
       r.phone,
@@ -1751,6 +1752,12 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                     <span style={{ background: '#F1F5F9', color: '#334155', border: '1px solid #CBD5E1', padding: '2px 7px', borderRadius: '6px', fontSize: '0.66rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                       <span>{bizMeta.icon}</span> {(bizMeta.label || 'Restaurant').replace(/\s*\(.*\)/, '')}
                     </span>
+
+                    {(r.custom_domain_enabled === true || r.custom_domain_enabled === 1 || r.custom_domain_enabled === '1' || String(r.custom_domain_enabled || '').trim().toLowerCase() === 'true') && (
+                      <span style={{ background: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0', padding: '2px 7px', borderRadius: '6px', fontSize: '0.66rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '3px', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        🌐 {r.custom_domain ? r.custom_domain : 'Custom Domain ON'}
+                      </span>
+                    )}
 
                     <span 
                       style={{ 
