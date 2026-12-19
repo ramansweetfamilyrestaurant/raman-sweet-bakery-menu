@@ -32,6 +32,7 @@ export default function TenantDetailsView({
   onRevokeFree,
   onToggleActive,
   onDelete,
+  onCustomDomainUpdated,
   token,
   refreshKey = 0
 }) {
@@ -723,6 +724,9 @@ export default function TenantDetailsView({
                     ...prev,
                     tenant: prev.tenant ? { ...prev.tenant, custom_domain_enabled: nextVal } : prev.tenant
                   } : prev);
+                  if (typeof onCustomDomainUpdated === 'function') {
+                    onCustomDomainUpdated(tenant.id, nextVal);
+                  }
                   alert(`Custom Domain ${nextVal ? 'ENABLED' : 'DISABLED'} for ${tenant.name || 'this outlet'}.`);
                 } catch (err) {
                   alert(err?.message || 'Failed to update Custom Domain access');

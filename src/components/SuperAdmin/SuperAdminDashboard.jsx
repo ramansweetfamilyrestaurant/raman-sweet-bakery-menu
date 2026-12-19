@@ -855,6 +855,14 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     if (filter === 'dormant_paid') {
       return isTenantActiveFlag(r.active) && !isVipTenant(r) && getTenantStatus(r) === 'active' && Number(r.orders_10d_count || 0) === 0;
     }
+    if (filter === 'custom_domain') {
+      return Boolean(
+        r.custom_domain_enabled === true ||
+        r.custom_domain_enabled === 1 ||
+        r.custom_domain_enabled === '1' ||
+        String(r.custom_domain_enabled || '').trim().toLowerCase() === 'true'
+      );
+    }
     return getTenantStatus(r) === filter;
   };
 
@@ -890,6 +898,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     { id: 'expiring', label: '⏳ Expiring Soon', count: restaurants.filter(r => matchesStatusFilter(r, 'expiring')).length },
     { id: 'expired', label: '🔴 Expired', count: restaurants.filter(r => matchesStatusFilter(r, 'expired')).length },
     { id: 'vip', label: '👑 VIP', count: restaurants.filter(r => matchesStatusFilter(r, 'vip')).length },
+    { id: 'custom_domain', label: '🌐 Custom Domain', count: restaurants.filter(r => matchesStatusFilter(r, 'custom_domain')).length },
     { id: 'suspended', label: '⚫ Suspended', count: restaurants.filter(r => matchesStatusFilter(r, 'suspended')).length },
   ];
 
@@ -1552,6 +1561,27 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                             <span style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)', display: 'block' }}>
                               {planInfo.secondaryLabel}
                             </span>
+                            {(r.custom_domain_enabled === true || r.custom_domain_enabled === 1 || r.custom_domain_enabled === '1' || String(r.custom_domain_enabled || '').trim().toLowerCase() === 'true') && (
+                              <span style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                                marginTop: '3px',
+                                padding: '1px 6px',
+                                borderRadius: '6px',
+                                background: '#ECFDF5',
+                                border: '1px solid #A7F3D0',
+                                color: '#047857',
+                                fontSize: '0.64rem',
+                                fontWeight: 800,
+                                maxWidth: '170px',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap'
+                              }}>
+                                🌐 {r.custom_domain ? r.custom_domain : 'Custom Domain ON'}
+                              </span>
+                            )}
                           </>
                         );
                       })()}
@@ -5124,6 +5154,9 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
             onRevokeFree={(r) => setRevokeModalResto(r)}
             onToggleActive={handleToggleActive}
             onDelete={handleDeleteRestaurant}
+            onCustomDomainUpdated={(id, nextVal) => {
+              setRestaurants(prev => prev.map(item => Number(item.id) === Number(id) ? { ...item, custom_domain_enabled: nextVal } : item));
+            }}
             token={token}
           />
         </Suspense>

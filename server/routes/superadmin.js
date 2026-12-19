@@ -158,6 +158,7 @@ function projectTenantSummary(r, sub, countMap, adminMap, planMap, paidSub = nul
     plan_name: effectivePlanName,
     is_complimentary: isVip,
     is_vip: isVip,
+    custom_domain_enabled: r.custom_domain_enabled === 1 || r.custom_domain_enabled === true || r.custom_domain_enabled === '1' || String(r.custom_domain_enabled || '').trim().toLowerCase() === 'true',
     effective_plan_tier: effectivePlanTier,
     effective_plan_price: effectivePlanPrice,
     subscription_status: effectiveStatus,
