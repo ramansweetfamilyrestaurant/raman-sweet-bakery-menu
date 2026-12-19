@@ -482,7 +482,7 @@ router.get('/settings', async (req, res) => {
         settings[r.key] = r.value;
       }
     });
-    res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=120, stale-while-revalidate=300');
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
     res.json(settings);
   } catch (err) {
     console.error('Fetch public settings error:', err);
