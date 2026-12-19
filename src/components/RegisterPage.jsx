@@ -41,7 +41,6 @@ export default function RegisterPage({ onRegisterSuccess }) {
     owner_email: '',
     owner_username: '',
     owner_password: '',
-    confirm_password: '',
     business_type: 'restaurant',
     plan_tier: 'pro',
     total_tables: '',
@@ -84,8 +83,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
       owner_email: email,
       owner_name: prev.owner_name || gName,
       owner_username: prev.owner_username || suggestedUser,
-      owner_password: '',
-      confirm_password: ''
+      owner_password: ''
     }));
   };
 
