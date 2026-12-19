@@ -4676,15 +4676,15 @@ export default function App() {
         <Suspense fallback={
           <div style={{
             minHeight: '100vh', display: 'flex', flexDirection: 'column',
-            alignItems: 'center', justifyContent: 'center', background: '#0A2315',
-            color: '#DFBA67', fontWeight: 800
+            alignItems: 'center', justifyContent: 'center', background: '#F6F7F8',
+            color: '#171A1F', fontWeight: 700, fontFamily: "'Inter', sans-serif"
           }}>
             <div style={{
-              width: '44px', height: '44px', border: '3.5px solid rgba(223,186,103,0.2)',
-              borderTopColor: '#DFBA67', borderRadius: '50%', marginBottom: '16px',
+              width: '36px', height: '36px', border: '3px solid #E6E8EB',
+              borderTopColor: '#167A55', borderRadius: '50%', marginBottom: '12px',
               animation: 'spin 0.8s linear infinite'
             }} />
-            <span style={{ fontSize: '0.92rem' }}>⚡ Loading TouchQR Homepage...</span>
+            <span style={{ fontSize: '0.88rem', color: '#667085' }}>Loading TouchQR...</span>
           </div>
         }>
           <LandingPage
@@ -4810,8 +4810,8 @@ export default function App() {
     return (
       <ErrorBoundary>
         <Suspense fallback={
-          <div style={{ minHeight: '100vh', background: '#0A0A0A', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#DFBA67', fontWeight: 800 }}>
-            Loading Registration System...
+          <div style={{ minHeight: '100vh', background: '#F6F7F8', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#667085', fontWeight: 700, fontSize: '0.9rem' }}>
+            Loading registration...
           </div>
         }>
           <RegisterPage onRegisterSuccess={(res) => {
@@ -4831,8 +4831,8 @@ export default function App() {
     return (
       <ErrorBoundary>
         <Suspense fallback={
-          <div style={{ minHeight: '100vh', background: '#0A2315', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#DFBA67', fontWeight: 800 }}>
-            💳 Loading Subscription & Billing Page...
+          <div style={{ minHeight: '100vh', background: '#F6F7F8', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#667085', fontWeight: 700, fontSize: '0.9rem' }}>
+            Loading subscription &amp; billing...
           </div>
         }>
           <SubscriptionBillingPage
@@ -4851,7 +4851,7 @@ export default function App() {
   if (view === 'super-admin-login') {
     return (
       <ErrorBoundary>
-        <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', background: '#0A2315', color: '#DFBA67', minHeight: '100vh', fontWeight: 800 }}>👑 Loading Master Portal...</div>}>
+        <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F6F7F8', color: '#667085', fontWeight: 700, fontSize: '0.9rem' }}>Loading Master Portal...</div>}>
           <SuperAdminLogin
             onLoginSuccess={handleSuperAdminLoginSuccess}
             onCancel={() => {
@@ -4867,7 +4867,7 @@ export default function App() {
   if (view === 'super-admin-dashboard') {
     return (
       <ErrorBoundary>
-        <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', background: '#0A2315', color: '#DFBA67', minHeight: '100vh', fontWeight: 800 }}>👑 Loading Master Dashboard...</div>}>
+        <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F6F7F8', color: '#667085', fontWeight: 700, fontSize: '0.9rem' }}>Loading Master Dashboard...</div>}>
           <SuperAdminDashboard
             token={superToken}
             username={superUsername}
@@ -5232,7 +5232,7 @@ export default function App() {
     }
     return (
       <ErrorBoundary>
-        <Suspense fallback={<div style={{ padding: '60px', textAlign: 'center', background: '#0A2315', color: '#FFFFFF', minHeight: '100vh', fontWeight: 800 }}>🔑 Loading Admin Login...</div>}>
+        <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F6F7F8', color: '#667085', fontWeight: 700, fontSize: '0.9rem' }}>Loading Sign In...</div>}>
           <AdminLogin
             restaurantName={info?.name}
             targetSlug={getSlugFromUrl() || (info && info.slug) || ''}
@@ -5253,7 +5253,7 @@ export default function App() {
     const activeAdminSlug = adminSlug || getSlugFromUrl() || (info && info.slug) || safeStorageGet('touchqr_admin_slug', '', 'local') || '';
     return (
       <ErrorBoundary>
-        <Suspense fallback={<div className="min-h-screen bg-slate-900 flex items-center justify-center text-white"><div className="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin"></div></div>}>
+        <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F6F7F8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div style={{ width: '36px', height: '36px', border: '3px solid #E6E8EB', borderTopColor: '#167A55', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} /></div>}>
           <OnboardingSetup
             token={adminToken}
             restaurantInfo={info}
@@ -5277,15 +5277,15 @@ export default function App() {
         <Suspense fallback={
           <div style={{
             minHeight: '100vh', display: 'flex', flexDirection: 'column',
-            alignItems: 'center', justifyContent: 'center', background: '#0A2315',
-            color: '#DFBA67', fontWeight: 800
+            alignItems: 'center', justifyContent: 'center', background: '#F6F7F8',
+            color: '#171A1F', fontWeight: 700
           }}>
             <div style={{
-              width: '44px', height: '44px', border: '3.5px solid rgba(223,186,103,0.2)',
-              borderTopColor: '#DFBA67', borderRadius: '50%', marginBottom: '16px',
+              width: '36px', height: '36px', border: '3px solid #E6E8EB',
+              borderTopColor: '#167A55', borderRadius: '50%', marginBottom: '12px',
               animation: 'spin 0.8s linear infinite'
             }} />
-            <span style={{ fontSize: '0.92rem' }}>📊 Loading Admin Dashboard...</span>
+            <span style={{ fontSize: '0.88rem', color: '#667085' }}>Loading Admin Dashboard...</span>
           </div>
         }>
           <AdminDashboard
