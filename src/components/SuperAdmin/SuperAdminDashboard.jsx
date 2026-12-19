@@ -1420,9 +1420,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
 
       {/* 🔄 4. CONTENT DISPLAY (LOADING / EMPTY / TABLE / GRID) */}
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '60px', color: 'var(--sa-accent)', fontWeight: 800 }}>
-          👑 Loading Shops Directory...
-        </div>
+        <SectionSkeleton />
       ) : filteredAndSortedRestaurants.length === 0 ? (
         <EmptyState
           icon={Store}
