@@ -268,7 +268,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 textTransform: 'uppercase'
               }}
             >
-              {mode === 'forgot' ? 'Registered Email or Admin Username' : 'MOBILE, EMAIL OR USERNAME'}
+              {mode === 'forgot' ? 'Registered Email, Mobile or Username' : 'MOBILE, EMAIL OR USERNAME'}
             </label>
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
               <User size={18} color="#94A3B8" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
@@ -279,7 +279,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 autoComplete={mode === 'forgot' ? 'email' : 'username'}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder={mode === 'forgot' ? 'you@yourbusiness.com or username' : 'e.g. 9876543210 or you@business.com'}
+                placeholder={mode === 'forgot' ? 'you@business.com or 9876543210' : 'e.g. 9876543210 or you@business.com'}
                 style={{
                   width: '100%',
                   height: '46px',

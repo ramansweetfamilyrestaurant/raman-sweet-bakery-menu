@@ -801,9 +801,16 @@ router.post('/forgot-password', adminLoginRateLimiter, async (req, res) => {
       });
     }
 
-    const genericMsg = 'If an account matches that email or username, a password reset link has been sent (valid for 15 minutes).';
+    const genericMsg = 'If an account matches that email, mobile, or username, a password reset link has been sent (valid for 15 minutes).';
     const isEmailInput = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanIdentifier);
-    const whereField = isEmailInput ? 'LOWER(r.owner_email) = LOWER($1)' : 'LOWER(a.username) = LOWER($1)';
+    let phoneDigits = cleanIdentifier.replace(/[^0-9]/g, '');
+    if (phoneDigits.length === 12 && phoneDigits.startsWith('91')) phoneDigits = phoneDigits.slice(2);
+    else if (phoneDigits.length === 11 && phoneDigits.startsWith('0')) phoneDigits = phoneDigits.slice(1);
+    const isPhoneInput = !isEmailInput && /^[6-9]\d{9}$/.test(phoneDigits);
+    const lookupValue = isPhoneInput ? phoneDigits : cleanIdentifier;
+    const whereField = isEmailInput
+      ? 'LOWER(r.owner_email) = LOWER($1)'
+      : (isPhoneInput ? 'r.phone = $1' : 'LOWER(a.username) = LOWER($1)');
     const rRows = targetSlug
       ? await query(
           `SELECT a.id AS admin_id, a.restaurant_id, r.name, r.slug, r.owner_email
@@ -812,7 +819,7 @@ router.post('/forgot-password', adminLoginRateLimiter, async (req, res) => {
            WHERE ${whereField} AND LOWER(r.slug) = LOWER($2) AND a.role = 'restaurant_admin'
              AND r.owner_email IS NOT NULL AND TRIM(r.owner_email) != ''
            LIMIT 1`,
-          [cleanIdentifier, targetSlug]
+          [lookupValue, targetSlug]
         )
       : await query(
           `SELECT a.id AS admin_id, a.restaurant_id, r.name, r.slug, r.owner_email
@@ -821,7 +828,7 @@ router.post('/forgot-password', adminLoginRateLimiter, async (req, res) => {
            WHERE ${whereField} AND a.role = 'restaurant_admin'
              AND r.owner_email IS NOT NULL AND TRIM(r.owner_email) != ''
            LIMIT 1`,
-          [cleanIdentifier]
+          [lookupValue]
         );
     const match = rRows?.[0];
     if (!match) {
