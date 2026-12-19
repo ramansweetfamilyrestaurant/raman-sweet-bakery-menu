@@ -28,7 +28,7 @@ import { getPhonePeConfigForRestaurant, createPhonePePayment } from '../services
 export { calculateOfferPrice, roundOfferCurrency };
 import { checkExpiredSubscriptions } from '../subscriptionCron.js';
 import { verifyQrToken, normalizeSpaceType, normalizeSpaceNumber, validateSpaceCapacity, generateRestaurantQrSecret, resolveRequestSpaceType, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
-import { validateStrongPassword } from '../utils/authSecurity.js';
+import { validateStrongPassword, validateIndianMobile, validateEmailQuality, verifyGoogleIdToken } from '../utils/authSecurity.js';
 import { publishOrderLiveEvent, subscribeRestaurantOrders } from '../utils/orderLiveBus.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
 import { sendRestaurantPushNotification, dispatchRestaurantPushSafe } from '../services/pushService.js';
@@ -6207,18 +6207,17 @@ router.patch('/kitchen/orders/:id/recall', async (req, res) => {
 // POST /api/register/pre-validate - Validate form inputs & username/phone availability BEFORE payment
 router.post('/register/pre-validate', registrationRateLimiter, async (req, res) => {
   try {
-    const { name, phone, owner_username, owner_password, owner_email } = req.body;
+    const { name, phone, owner_username, owner_password, owner_email, google_id_token } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'Restaurant Name is required!' });
     }
 
-    let cleanPhone = String(phone || '').replace(/[^0-9]/g, '');
-    if (cleanPhone.length === 12 && cleanPhone.startsWith('91')) cleanPhone = cleanPhone.slice(2);
-    else if (cleanPhone.length === 11 && cleanPhone.startsWith('0')) cleanPhone = cleanPhone.slice(1);
-    if (!cleanPhone || cleanPhone.length !== 10 || !/^[6-9]\d{9}$/.test(cleanPhone)) {
-      return res.status(400).json({ error: 'Please enter a valid 10-digit Mobile Number (e.g. 9876543210)!' });
+    const mobileCheck = validateIndianMobile(phone);
+    if (!mobileCheck.valid) {
+      return res.status(400).json({ error: mobileCheck.message });
     }
+    const cleanPhone = mobileCheck.cleanPhone;
 
     if (!owner_username || !owner_username.trim()) {
       return res.status(400).json({ error: 'Owner Username is required!' });
@@ -6228,9 +6227,20 @@ router.post('/register/pre-validate', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: 'Business Name cannot use a reserved platform route name (e.g. Admin, Menu, Kitchen, Register).' });
     }
 
-    const pwdCheck = validateStrongPassword(owner_password);
-    if (!pwdCheck.valid) {
-      return res.status(400).json({ error: pwdCheck.message });
+    let verifiedGoogleEmail = '';
+    if (google_id_token) {
+      const gRes = await verifyGoogleIdToken(google_id_token);
+      if (!gRes.ok) {
+        return res.status(400).json({ error: gRes.message });
+      }
+      verifiedGoogleEmail = gRes.email;
+    }
+
+    if (!verifiedGoogleEmail || (owner_password !== undefined && String(owner_password) !== '')) {
+      const pwdCheck = validateStrongPassword(owner_password);
+      if (!pwdCheck.valid) {
+        return res.status(400).json({ error: pwdCheck.message });
+      }
     }
 
     // Check if phone or owner username is already taken
@@ -6245,7 +6255,12 @@ router.post('/register/pre-validate', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: `Username '${owner_username}' is already taken! Please choose a different username.` });
     }
 
-    const cleanEmail = owner_email && typeof owner_email === 'string' ? owner_email.trim().toLowerCase() : '';
+    const rawEmailToCheck = verifiedGoogleEmail || owner_email;
+    const emailCheckRes = await validateEmailQuality(rawEmailToCheck);
+    if (!emailCheckRes.valid) {
+      return res.status(400).json({ error: emailCheckRes.message });
+    }
+    const cleanEmail = emailCheckRes.cleanEmail || '';
     if (cleanEmail) {
       const emailCheck = await query('SELECT id FROM restaurants WHERE LOWER(owner_email) = LOWER($1)', [cleanEmail]);
       if (emailCheck.length > 0) {

@@ -4615,6 +4615,29 @@ export default function App() {
     }
   };
 
+  const handleLandingGoogleLogin = async (idToken) => {
+    setLandingLoginLoading(true);
+    setLoginErrMessage('');
+    setLandingSuccessMessage('');
+    try {
+      const res = await fetch('/api/admin/google-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: idToken })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || data.error || 'Google login failed');
+      }
+      setShowLandingLoginModal(false);
+      await handleAdminLoginSuccess(data.token, data.username, data.slug, data.restaurant);
+    } catch (err) {
+      setLoginErrMessage(err.message);
+    } finally {
+      setLandingLoginLoading(false);
+    }
+  };
+
   const handleLandingPasswordResetSubmit = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     setLandingSuccessMessage('');
@@ -4641,6 +4664,7 @@ export default function App() {
         loading={landingLoginLoading}
         onSubmitLogin={handleLandingAdminLoginSubmit}
         onSubmitResetPassword={handleLandingPasswordResetSubmit}
+        onGoogleLogin={handleLandingGoogleLogin}
       />
     </Suspense>
   );

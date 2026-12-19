@@ -17,7 +17,9 @@ const {
   checkAccountLockout,
   recordFailedLogin,
   clearLoginFailures,
-  verifyTurnstileToken
+  verifyTurnstileToken,
+  validateIndianMobile,
+  validateEmailQuality
 } = await import('../utils/authSecurity.js');
 
 function startTestServer() {
@@ -60,7 +62,7 @@ test('Auth Security Upgrades: Strong Password, 5-Attempt Lockout, and Turnstile 
   await t.test('2. checkout-pre-register rejects weak password with 400', async () => {
     const res = await reqJson(baseUrl, '/api/payment/checkout-pre-register', {
       name: 'Test Spice Hub',
-      phone: '9876543210',
+      phone: '9829012345',
       owner_username: 'spiceowner',
       owner_password: '123456',
       plan_tier: 'pro'
@@ -128,5 +130,23 @@ test('Auth Security Upgrades: Strong Password, 5-Attempt Lockout, and Turnstile 
 
     if (prevSecret !== undefined) process.env.TURNSTILE_SECRET_KEY = prevSecret;
     else delete process.env.TURNSTILE_SECRET_KEY;
+  });
+
+  await t.test('5. validateIndianMobile and validateEmailQuality block fake phones and disposable emails', async () => {
+    assert.equal(validateIndianMobile('9999999999').valid, false);
+    assert.equal(validateIndianMobile('9876543210').valid, false);
+    assert.equal(validateIndianMobile('9000000000').valid, false);
+    assert.equal(validateIndianMobile('+91 98290 12345').valid, true);
+
+    const disp = await validateEmailQuality('spam@mailinator.com', { checkMx: false });
+    assert.equal(disp.valid, false);
+    const okEmail = await validateEmailQuality('owner@gmail.com', { checkMx: false });
+    assert.equal(okEmail.valid, true);
+  });
+
+  await t.test('6. POST /api/admin/google-login rejects unconfigured/missing Google token with 401', async () => {
+    const res = await reqJson(baseUrl, '/api/admin/google-login', { id_token: '' });
+    assert.equal(res.status, 401);
+    assert.equal(res.data?.error, 'GOOGLE_AUTH_FAILED');
   });
 });

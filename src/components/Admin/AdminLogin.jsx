@@ -3,6 +3,7 @@ import { Lock, User, KeyRound, ArrowLeft, ArrowRight, AlertCircle, Eye, EyeOff, 
 import { adminLogin } from '../../api/client';
 import { TqSquareBadge, TouchQrWordmark } from '../Common/TouchQrBrandLogo';
 import TurnstileWidget, { isTurnstileEnabled } from '../Common/TurnstileWidget';
+import GoogleSignInButton, { isGoogleAuthEnabled } from '../Common/GoogleSignInButton';
 
 export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, targetSlug }) {
   const [mode, setMode] = useState('login'); // 'login' | 'forgot' | 'reset'
@@ -34,6 +35,29 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
       })
       .catch(console.error);
   }, []);
+
+  const handleGoogleCredential = async (idToken) => {
+    setError('');
+    setSuccessMsg('');
+    setLoading(true);
+    try {
+      const res = await fetch('/api/admin/google-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: idToken, ...(targetSlug ? { slug: targetSlug } : {}) })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.message || data?.error || 'Google sign-in failed.');
+        return;
+      }
+      onLoginSuccess(data);
+    } catch {
+      setError('Network error during Google sign-in. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -504,6 +528,17 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 <span>Sign In</span>
               )}
             </button>
+          )}
+
+          {mode === 'login' && isGoogleAuthEnabled && (
+            <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#94A3B8', fontSize: '0.72rem', fontWeight: 700 }}>
+                <span style={{ flex: 1, height: '1px', background: '#E2E8F0' }} />
+                <span>OR</span>
+                <span style={{ flex: 1, height: '1px', background: '#E2E8F0' }} />
+              </div>
+              <GoogleSignInButton onCredential={handleGoogleCredential} text="signin_with" disabled={loading} />
+            </div>
           )}
 
           {mode === 'forgot' ? (

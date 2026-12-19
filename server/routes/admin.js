@@ -38,7 +38,8 @@ import {
   checkAccountLockout,
   recordFailedLogin,
   clearLoginFailures,
-  verifyTurnstileToken
+  verifyTurnstileToken,
+  verifyGoogleIdToken
 } from '../utils/authSecurity.js';
 import { generateTicketReference, validateTicketInput, validateReplyInput, VALID_CATEGORIES, VALID_PRIORITIES, VALID_STATUSES } from '../services/supportTicketService.js';
 import {
@@ -667,6 +668,95 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
   } catch (err) {
     console.error('Login error:', err);
     res.status(500).json({ error: 'Internal server error during login' });
+  }
+});
+
+// POST /api/admin/google-login - Passwordless Google Sign-In for Restaurant Owners (matched by verified owner_email)
+router.post('/google-login', adminLoginRateLimiter, async (req, res) => {
+  try {
+    const idToken = String(req.body?.id_token || '').trim();
+    const targetSlug = String(req.body?.slug || '').trim();
+    const gRes = await verifyGoogleIdToken(idToken);
+    if (!gRes.ok) {
+      return res.status(401).json({ error: 'GOOGLE_AUTH_FAILED', message: gRes.message });
+    }
+
+    const googleEmail = gRes.email;
+    const superCheck = await query("SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND role = 'superadmin'", [googleEmail]);
+    if (superCheck && superCheck.length > 0) {
+      return res.status(403).json({
+        error: 'ACCESS_DENIED_ROLE_MISMATCH',
+        message: 'Super Admin accounts cannot sign in with Google. Please use the Master Super Admin portal.'
+      });
+    }
+
+    let restos = [];
+    if (targetSlug) {
+      const cleanSlug = targetSlug.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+      if (!['touchqr-demo', 'menu', 'admin', 'default'].includes(cleanSlug)) {
+        restos = await query(
+          "SELECT * FROM restaurants WHERE (LOWER(slug) = LOWER($1) OR LOWER(slug) = LOWER($2)) AND LOWER(COALESCE(owner_email, '')) = LOWER($3) ORDER BY id ASC LIMIT 1",
+          [targetSlug, cleanSlug, googleEmail]
+        );
+      }
+    } else {
+      restos = await query(
+        "SELECT * FROM restaurants WHERE LOWER(COALESCE(owner_email, '')) = LOWER($1) AND LOWER(slug) != 'touchqr-demo' ORDER BY id ASC LIMIT 1",
+        [googleEmail]
+      );
+    }
+
+    const resto = restos?.[0];
+    if (!resto) {
+      return res.status(404).json({
+        error: 'GOOGLE_ACCOUNT_NOT_LINKED',
+        message: `No restaurant is linked to ${googleEmail}. Register a new business or sign in with username & password and save this email in Settings.`
+      });
+    }
+
+    const isActive = resto.active === 1 || resto.active === true || resto.active === '1' || resto.active === undefined || resto.active === null;
+    if (!isActive || resto.active === false || resto.active === 0 || resto.active === 'false') {
+      await logAudit(resto.id, 'restaurant_admin', 'SECURITY_LOGIN_FAILED', `Blocked Google login for suspended restaurant '${resto.name}'`);
+      return res.status(403).json({ error: `Restaurant '${resto.name}' has been suspended by Super Admin. Access disabled.` });
+    }
+
+    const admins = await query(
+      "SELECT * FROM admins WHERE restaurant_id = $1 AND role != 'superadmin' ORDER BY CASE WHEN role = 'restaurant_admin' THEN 0 ELSE 1 END, id ASC LIMIT 1",
+      [resto.id]
+    );
+    const admin = admins?.[0];
+    if (!admin) {
+      return res.status(404).json({ error: 'ADMIN_NOT_FOUND', message: 'Admin user not found for this restaurant.' });
+    }
+
+    clearLoginFailures(buildLoginLockKey(admin.username, targetSlug));
+    clearLoginFailures(buildLoginLockKey(googleEmail, targetSlug));
+
+    const token = jwt.sign(
+      { id: admin.id, username: admin.username, restaurant_id: admin.restaurant_id, role: admin.role || 'restaurant_admin', token_version: Number(admin.token_version ?? 1) },
+      JWT_SECRET,
+      { expiresIn: '30d' }
+    );
+    const { qr_secret, previous_qr_secret, qr_secret_rotated_at, kds_pin_hash, ...safeLoginResto } = resto;
+
+    await logAudit(
+      admin.restaurant_id,
+      admin.role || 'restaurant_admin',
+      'SECURITY_LOGIN_SUCCESS',
+      `Tenant user '${admin.username}' logged in via Google Sign-In`
+    );
+
+    return res.json({
+      token,
+      username: admin.username,
+      restaurant_id: admin.restaurant_id,
+      slug: resto.slug || '',
+      role: admin.role || 'restaurant_admin',
+      restaurant: safeLoginResto
+    });
+  } catch (err) {
+    console.error('Google login error:', err);
+    return res.status(500).json({ error: 'Internal server error during Google login' });
   }
 });
 

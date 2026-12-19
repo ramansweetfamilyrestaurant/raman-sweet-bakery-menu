@@ -9,7 +9,7 @@ import { getPhonePeConfigForRestaurant, createPhonePePayment, fetchPhonePeOrderS
 import { createOneTimeAuthCode } from '../services/authCodeService.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { registrationRateLimiter, publicTrackingRateLimiter } from '../middleware/rateLimiters.js';
-import { validateStrongPassword, verifyTurnstileToken } from '../utils/authSecurity.js';
+import { validateStrongPassword, verifyTurnstileToken, validateIndianMobile, validateEmailQuality, verifyGoogleIdToken } from '../utils/authSecurity.js';
 import { ensureOrderColumns } from './api.js';
 import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
@@ -172,7 +172,7 @@ router.post('/checkout-pre-register/validate-coupon', registrationRateLimiter, a
 // Validates registration form inputs and initiates Cashfree Subscription Checkout BEFORE creating any database record!
 router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) => {
   try {
-    const { name, phone, owner_username, owner_password, plan_tier, owner_name, owner_email, business_type, total_rooms, total_screens, total_seats, total_tables, billing_cycle, coupon_code, turnstile_token } = req.body;
+    const { name, phone, owner_username, owner_password, plan_tier, owner_name, owner_email, business_type, total_rooms, total_screens, total_seats, total_tables, billing_cycle, coupon_code, turnstile_token, google_id_token } = req.body;
     const billingCycle = String(billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
 
     const turnstileCheck = await verifyTurnstileToken(turnstile_token, req.ip);
@@ -184,12 +184,11 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: 'Restaurant Name is required!' });
     }
 
-    let cleanPhone = String(phone || '').replace(/[^0-9]/g, '');
-    if (cleanPhone.length === 12 && cleanPhone.startsWith('91')) cleanPhone = cleanPhone.slice(2);
-    else if (cleanPhone.length === 11 && cleanPhone.startsWith('0')) cleanPhone = cleanPhone.slice(1);
-    if (!cleanPhone || cleanPhone.length !== 10 || !/^[6-9]\d{9}$/.test(cleanPhone)) {
-      return res.status(400).json({ error: 'Please enter a valid 10-digit Mobile Number!' });
+    const mobileCheck = validateIndianMobile(phone);
+    if (!mobileCheck.valid) {
+      return res.status(400).json({ error: mobileCheck.message });
     }
+    const cleanPhone = mobileCheck.cleanPhone;
 
     if (!owner_username || !owner_username.trim()) {
       return res.status(400).json({ error: 'Owner Username is required!' });
@@ -202,25 +201,30 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       });
     }
 
-    const pwdCheck = validateStrongPassword(owner_password);
-    if (!pwdCheck.valid) {
-      return res.status(400).json({ error: pwdCheck.message });
+    let verifiedGoogleEmail = null;
+    if (google_id_token) {
+      const gRes = await verifyGoogleIdToken(google_id_token);
+      if (!gRes.ok) {
+        return res.status(400).json({ error: gRes.message });
+      }
+      verifiedGoogleEmail = gRes.email;
     }
 
-    let cleanOwnerEmail = null;
-    if (owner_email && typeof owner_email === 'string') {
-      const trimmedEmail = owner_email.trim().toLowerCase();
-      if (trimmedEmail) {
-        if (trimmedEmail.length > 255) {
-          return res.status(400).json({ error: 'Email address cannot exceed 255 characters!' });
-        }
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(trimmedEmail)) {
-          return res.status(400).json({ error: 'Please enter a valid email address (e.g. owner@example.com)!' });
-        }
-        cleanOwnerEmail = trimmedEmail;
+    let effectivePassword = owner_password;
+    if (verifiedGoogleEmail && (!owner_password || String(owner_password) === '')) {
+      effectivePassword = crypto.randomBytes(18).toString('base64url') + 'A1';
+    } else {
+      const pwdCheck = validateStrongPassword(owner_password);
+      if (!pwdCheck.valid) {
+        return res.status(400).json({ error: pwdCheck.message });
       }
     }
+
+    const emailCheckRes = await validateEmailQuality(verifiedGoogleEmail || owner_email);
+    if (!emailCheckRes.valid) {
+      return res.status(400).json({ error: emailCheckRes.message });
+    }
+    const cleanOwnerEmail = emailCheckRes.cleanEmail;
 
     // 1. Check if phone or owner username is ALREADY in the database
     const phoneCheck = await query('SELECT id FROM restaurants WHERE phone = $1', [cleanPhone]);
@@ -400,7 +404,7 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
 
     // Securely hash password before storing in pending registration
     const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(owner_password, salt);
+    const passwordHash = await bcrypt.hash(effectivePassword, salt);
 
     const regPayload = {
       name: name.trim(),

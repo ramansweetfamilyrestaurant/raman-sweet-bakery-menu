@@ -1,6 +1,7 @@
 import React from 'react';
 import { X, KeyRound, Lock, ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
+import GoogleSignInButton, { isGoogleAuthEnabled } from '../../Common/GoogleSignInButton';
 
 export default function OwnerLoginModal({
   show,
@@ -19,7 +20,8 @@ export default function OwnerLoginModal({
   setSuccessMessage,
   loading,
   onSubmitLogin,
-  onSubmitResetPassword
+  onSubmitResetPassword,
+  onGoogleLogin
 }) {
   const [supportPhone, setSupportPhone] = React.useState('919876543210');
   const [dynamicTrialDays, setDynamicTrialDays] = React.useState(16);
@@ -285,23 +287,35 @@ export default function OwnerLoginModal({
 
           {/* Action Button */}
           {mode === 'login' ? (
-            <button
-              type="submit"
-              disabled={loading}
-              style={{
-                width: '100%', padding: '13px', borderRadius: '10px', border: 'none',
-                background: '#167A55',
-                color: '#FFFFFF', fontSize: '0.95rem', fontWeight: 700, cursor: loading ? 'wait' : 'pointer',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                transition: 'all 0.2s ease'
-              }}
-            >
-              {loading ? (
-                <span>Signing in...</span>
-              ) : (
-                <span>Sign In</span>
+            <>
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  width: '100%', padding: '13px', borderRadius: '10px', border: 'none',
+                  background: '#167A55',
+                  color: '#FFFFFF', fontSize: '0.95rem', fontWeight: 700, cursor: loading ? 'wait' : 'pointer',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                {loading ? (
+                  <span>Signing in...</span>
+                ) : (
+                  <span>Sign In</span>
+                )}
+              </button>
+              {isGoogleAuthEnabled && onGoogleLogin && (
+                <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#94A3B8', fontSize: '0.72rem', fontWeight: 700 }}>
+                    <span style={{ flex: 1, height: '1px', background: '#E6E8EB' }} />
+                    <span>OR</span>
+                    <span style={{ flex: 1, height: '1px', background: '#E6E8EB' }} />
+                  </div>
+                  <GoogleSignInButton onCredential={onGoogleLogin} text="signin_with" disabled={loading} />
+                </div>
               )}
-            </button>
+            </>
           ) : (
             <button
               type="button"

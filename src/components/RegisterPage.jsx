@@ -3,8 +3,28 @@ import { Store, User, Lock, Phone, ArrowRight, CheckCircle2, ShieldCheck, Sparkl
 import { resolveImageUrl } from '../utils/imageHelper';
 import { TqSquareBadge, TouchQrWordmark } from './Common/TouchQrBrandLogo';
 import TurnstileWidget, { isTurnstileEnabled } from './Common/TurnstileWidget';
+import GoogleSignInButton, { isGoogleAuthEnabled } from './Common/GoogleSignInButton';
 
 const isStrongPassword = (pwd) => /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/.test(String(pwd || ''));
+
+const BLOCKED_FAKE_PHONES = new Set([
+  '9876543210', '9876543211', '9123456789', '9988776655',
+  '9898989898', '9090909090', '8080808080', '7070707070', '6060606060'
+]);
+
+const isFakeIndianMobile = (d) =>
+  /^(\d)\1{9}$/.test(d) || /^[6-9]0{9}$/.test(d) || BLOCKED_FAKE_PHONES.has(d);
+
+const decodeJwtPayload = (jwtStr) => {
+  try {
+    const part = String(jwtStr || '').split('.')[1];
+    if (!part) return null;
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(b64));
+  } catch {
+    return null;
+  }
+};
 
 const normalizeIndianMobile = (raw) => {
   let d = String(raw || '').replace(/[^0-9]/g, '');
@@ -44,6 +64,28 @@ export default function RegisterPage({ onRegisterSuccess }) {
   const [checkingStep1, setCheckingStep1] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const [googleIdToken, setGoogleIdToken] = useState('');
+  const [googleVerifiedEmail, setGoogleVerifiedEmail] = useState('');
+
+  const handleGoogleSignupCredential = (credential) => {
+    setError('');
+    const payload = decodeJwtPayload(credential);
+    if (!payload?.email) {
+      setError('Unable to read Google account details. Please try again.');
+      return;
+    }
+    const email = String(payload.email).trim().toLowerCase();
+    const gName = String(payload.name || '').trim();
+    const suggestedUser = email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '').slice(0, 20);
+    setGoogleIdToken(credential);
+    setGoogleVerifiedEmail(email);
+    setFormData((prev) => ({
+      ...prev,
+      owner_email: email,
+      owner_name: prev.owner_name || gName,
+      owner_username: prev.owner_username || suggestedUser
+    }));
+  };
 
   const handleNextStep = async () => {
     setError('');
@@ -51,11 +93,14 @@ export default function RegisterPage({ onRegisterSuccess }) {
     if (!formData.owner_name.trim()) return setError('Please enter Owner Full Name.');
     const cleanPhone = normalizeIndianMobile(formData.phone);
     if (!/^[6-9]\d{9}$/.test(cleanPhone)) return setError('Please enter a valid 10-digit Mobile Number.');
-    const cleanEmail = (formData.owner_email || '').trim().toLowerCase();
+    if (isFakeIndianMobile(cleanPhone)) return setError('Please enter your real active mobile number — dummy or repeated numbers are not allowed.');
+    const cleanEmail = (googleVerifiedEmail || formData.owner_email || '').trim().toLowerCase();
     if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return setError('Please enter a valid Email Address.');
     if (!formData.owner_username.trim()) return setError('Please choose an Admin Username.');
-    if (!isStrongPassword(formData.owner_password)) return setError('Password must be at least 8 characters and include at least 1 letter and 1 number.');
-    if (formData.owner_password !== formData.confirm_password) return setError('Passwords do not match.');
+    if (!googleIdToken || formData.owner_password) {
+      if (!isStrongPassword(formData.owner_password)) return setError('Password must be at least 8 characters and include at least 1 letter and 1 number.');
+      if (formData.owner_password !== formData.confirm_password) return setError('Passwords do not match.');
+    }
 
     setCheckingStep1(true);
     try {
@@ -67,7 +112,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
           phone: cleanPhone,
           owner_username: formData.owner_username.trim(),
           owner_password: formData.owner_password,
-          ...(cleanEmail ? { owner_email: cleanEmail } : {})
+          ...(cleanEmail ? { owner_email: cleanEmail } : {}),
+          ...(googleIdToken ? { google_id_token: googleIdToken } : {})
         })
       });
       const data = await res.json().catch(() => ({}));
@@ -266,9 +312,13 @@ export default function RegisterPage({ onRegisterSuccess }) {
       setError('Please enter a valid 10-digit Mobile Number (e.g. 9876543210)');
       return;
     }
+    if (isFakeIndianMobile(cleanPhone)) {
+      setError('Please enter your real active mobile number — dummy or repeated numbers are not allowed.');
+      return;
+    }
 
-    let cleanOwnerEmail = null;
-    if (formData.owner_email && formData.owner_email.trim()) {
+    let cleanOwnerEmail = googleVerifiedEmail || null;
+    if (!cleanOwnerEmail && formData.owner_email && formData.owner_email.trim()) {
       const trimmed = formData.owner_email.trim().toLowerCase();
       if (trimmed.length > 255) {
         setError('Email address cannot exceed 255 characters.');
@@ -286,17 +336,19 @@ export default function RegisterPage({ onRegisterSuccess }) {
       setError('Please enter an Owner Username for logging into Admin Panel');
       return;
     }
-    if (!formData.owner_password) {
-      setError('Please enter a Password');
-      return;
-    }
-    if (!isStrongPassword(formData.owner_password)) {
-      setError('Password must be at least 8 characters and include at least 1 letter and 1 number.');
-      return;
-    }
-    if (formData.owner_password !== formData.confirm_password) {
-      setError('Passwords do not match! Please check again.');
-      return;
+    if (!googleIdToken || formData.owner_password) {
+      if (!formData.owner_password) {
+        setError('Please enter a Password');
+        return;
+      }
+      if (!isStrongPassword(formData.owner_password)) {
+        setError('Password must be at least 8 characters and include at least 1 letter and 1 number.');
+        return;
+      }
+      if (formData.owner_password !== formData.confirm_password) {
+        setError('Passwords do not match! Please check again.');
+        return;
+      }
     }
     if (!formData.agree_terms) {
       setError('Please agree to the Terms of Service and Privacy Policy to continue.');
@@ -329,7 +381,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
           ...(formData.total_rooms ? { total_rooms: parseInt(formData.total_rooms, 10) } : {}),
           ...(formData.total_screens ? { total_screens: parseInt(formData.total_screens, 10) } : {}),
           ...(formData.total_seats ? { total_seats: parseInt(formData.total_seats, 10) } : {}),
-          ...(turnstileToken ? { turnstile_token: turnstileToken } : {})
+          ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
+          ...(googleIdToken ? { google_id_token: googleIdToken } : {})
         })
       });
 
@@ -606,6 +659,35 @@ export default function RegisterPage({ onRegisterSuccess }) {
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {regStep === 1 ? (
               <>
+            {isGoogleAuthEnabled && (
+              <div style={{ marginBottom: '4px' }}>
+                {googleVerifiedEmail ? (
+                  <div style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+                    padding: '9px 12px', borderRadius: '10px', background: '#EAF4EE', border: '1px solid #C6E3D5',
+                    fontSize: '0.78rem', fontWeight: 700, color: '#167A55'
+                  }}>
+                    <span>✅ Google Verified: {googleVerifiedEmail}</span>
+                    <button
+                      type="button"
+                      onClick={() => { setGoogleIdToken(''); setGoogleVerifiedEmail(''); }}
+                      style={{ background: 'none', border: 'none', color: '#475569', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                    >
+                      Change
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <GoogleSignInButton onCredential={handleGoogleSignupCredential} text="signup_with" />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#94A3B8', fontSize: '0.7rem', fontWeight: 700 }}>
+                      <span style={{ flex: 1, height: '1px', background: '#E2E8F0' }} />
+                      <span>OR FILL MANUALLY</span>
+                      <span style={{ flex: 1, height: '1px', background: '#E2E8F0' }} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             {/* Business / Outlet Name */}
             <div>
               <label htmlFor="reg-name" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
@@ -695,10 +777,11 @@ export default function RegisterPage({ onRegisterSuccess }) {
                     type="email"
                     placeholder="you@business.com"
                     value={formData.owner_email || ''}
+                    readOnly={Boolean(googleVerifiedEmail)}
                     onChange={e => setFormData({ ...formData, owner_email: e.target.value })}
                     style={{
                       width: '100%', padding: '10px 10px 10px 34px', borderRadius: '10px',
-                      border: '1.5px solid #CBD5E1', background: '#F8FAFC',
+                      border: '1.5px solid #CBD5E1', background: googleVerifiedEmail ? '#EAF4EE' : '#F8FAFC',
                       color: '#0F172A', fontSize: '0.9rem', fontWeight: 600, outline: 'none', boxSizing: 'border-box'
                     }}
                   />
@@ -728,7 +811,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
               </div>
             </div>
 
-            {/* Password & Confirm Password Grid */}
+            {/* Password & Confirm Password Grid (optional when signed in via Google) */}
+            {!googleIdToken && (<>
             <div className="tq-reg-2col">
               <div style={{ minWidth: 0 }}>
                 <label htmlFor="reg-password" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
@@ -791,6 +875,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
               }}>
                 {formData.owner_password === formData.confirm_password ? '✓ Passwords match' : '⚠️ Passwords do not match'}
               </div>
+            )}
+            </>
             )}
 
             <button

@@ -1,4 +1,6 @@
-// Shared Auth Security Helpers: Strong Password Policy, Per-Account Login Lockout, and Cloudflare Turnstile Verification
+// Shared Auth Security Helpers: Strong Password Policy, Per-Account Login Lockout,
+// Fake Mobile/Email Guards, Cloudflare Turnstile Verification, and Google ID Token Verification
+import dns from 'node:dns/promises';
 
 const STRONG_PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
 
@@ -133,5 +135,147 @@ export async function verifyTurnstileToken(token, remoteIp = '') {
       ok: false,
       message: 'Unable to verify security check. Please try again.'
     };
+  }
+}
+
+// Indian mobile validation + obvious fake/dummy pattern block (0-cost spam guard)
+const BLOCKED_FAKE_PHONES = new Set([
+  '9876543210',
+  '9876543211',
+  '9123456789',
+  '9988776655',
+  '9898989898',
+  '9090909090',
+  '8080808080',
+  '7070707070',
+  '6060606060'
+]);
+
+export function validateIndianMobile(rawPhone) {
+  let clean = String(rawPhone || '').replace(/[^0-9]/g, '');
+  if (clean.length === 12 && clean.startsWith('91')) clean = clean.slice(2);
+  else if (clean.length === 11 && clean.startsWith('0')) clean = clean.slice(1);
+
+  if (!clean || clean.length !== 10 || !/^[6-9]\d{9}$/.test(clean)) {
+    return {
+      valid: false,
+      cleanPhone: clean,
+      message: 'Please enter a valid 10-digit Indian Mobile Number (e.g. 9876543210)!'
+    };
+  }
+
+  // Block all-identical digits (9999999999), trailing 9 zeros (9000000000), or known dummy sequences
+  if (/^(\d)\1{9}$/.test(clean) || /^[6-9]0{9}$/.test(clean) || BLOCKED_FAKE_PHONES.has(clean)) {
+    return {
+      valid: false,
+      cleanPhone: clean,
+      message: 'Please enter your real active mobile number — dummy or repeated numbers are not allowed.'
+    };
+  }
+
+  return { valid: true, cleanPhone: clean };
+}
+
+// Disposable email domain blocklist + DNS MX record verification (0-cost email spam guard)
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  'mailinator.com', 'tempmail.com', 'temp-mail.org', 'temp-mail.io', 'guerrillamail.com',
+  'guerrillamail.info', 'guerrillamail.net', 'guerrillamail.org', 'sharklasers.com',
+  '10minutemail.com', '10minutemail.net', 'yopmail.com', 'yopmail.fr', 'yopmail.net',
+  'trashmail.com', 'trashmail.net', 'dispostable.com', 'fakeinbox.com', 'getnada.com',
+  'maildrop.cc', 'mohmal.com', 'throwawaymail.com', 'mintemail.com', 'mytemp.email',
+  'tempail.com', 'emailondeck.com', 'burnermail.io', 'tempr.email', 'discard.email',
+  'spamgourmet.com', 'mailnesia.com', 'getairmail.com', 'inboxbear.com', 'dropmail.me',
+  'harakirimail.com', 'mailcatch.com', 'crazymailing.com', 'tempmailaddress.com',
+  'anonbox.net', 'spambog.com', 'binkmail.com', 'bobmail.info', 'chammy.info'
+]);
+
+const TRUSTED_EMAIL_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.in', 'yahoo.in',
+  'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'icloud.com',
+  'me.com', 'proton.me', 'protonmail.com', 'zoho.com', 'zohomail.in',
+  'rediffmail.com', 'touchqr.in'
+]);
+
+export async function validateEmailQuality(rawEmail, { checkMx = process.env.NODE_ENV !== 'test' } = {}) {
+  const cleanEmail = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+  if (!cleanEmail) return { valid: true, cleanEmail: null };
+  if (cleanEmail.length > 255) {
+    return { valid: false, message: 'Email address cannot exceed 255 characters!' };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { valid: false, message: 'Please enter a valid email address (e.g. owner@example.com)!' };
+  }
+
+  const domain = cleanEmail.split('@')[1] || '';
+  if (DISPOSABLE_EMAIL_DOMAINS.has(domain)) {
+    return {
+      valid: false,
+      message: 'Disposable or temporary email addresses are not allowed. Please use your permanent business or personal email.'
+    };
+  }
+
+  if (checkMx && !TRUSTED_EMAIL_DOMAINS.has(domain)) {
+    try {
+      const mxRecords = await Promise.race([
+        dns.resolveMx(domain),
+        new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('DNS timeout'), { code: 'ETIMEOUT' })), 2500))
+      ]);
+      const hasValidMx = Array.isArray(mxRecords) && mxRecords.some((r) => r && r.exchange && r.exchange !== '.');
+      if (!hasValidMx) {
+        return {
+          valid: false,
+          message: `Email domain '${domain}' cannot receive emails. Please check for typos (e.g. gmail.com).`
+        };
+      }
+    } catch (err) {
+      if (err?.code === 'ENOTFOUND' || err?.code === 'ENODATA' || err?.code === 'ENOTIMP') {
+        return {
+          valid: false,
+          message: `Email domain '${domain}' does not exist or cannot receive emails. Please check for typos.`
+        };
+      }
+      // Fail open on transient DNS network timeouts so legitimate users aren't blocked
+    }
+  }
+
+  return { valid: true, cleanEmail };
+}
+
+// Google ID Token verification via Google tokeninfo endpoint (0-cost, zero extra npm deps)
+export async function verifyGoogleIdToken(idToken) {
+  const clientId = String(process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  if (!clientId) {
+    return { ok: false, message: 'Google Sign-In is not configured on the server yet.' };
+  }
+  const cleanToken = String(idToken || '').trim();
+  if (!cleanToken) {
+    return { ok: false, message: 'Missing Google sign-in token.' };
+  }
+  try {
+    const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(cleanToken)}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.email) {
+      return { ok: false, message: 'Invalid or expired Google sign-in token. Please try again.' };
+    }
+    if (String(data.aud || '').trim() !== clientId) {
+      return { ok: false, message: 'Google token audience mismatch.' };
+    }
+    const emailVerified = data.email_verified === true || String(data.email_verified || '').toLowerCase() === 'true';
+    if (!emailVerified) {
+      return { ok: false, message: 'Please verify your Google email address before signing in.' };
+    }
+    const expSec = Number(data.exp || 0);
+    if (Number.isFinite(expSec) && expSec > 0 && expSec * 1000 <= Date.now()) {
+      return { ok: false, message: 'Google sign-in session expired. Please try again.' };
+    }
+    return {
+      ok: true,
+      email: String(data.email).trim().toLowerCase(),
+      name: String(data.name || '').trim(),
+      sub: String(data.sub || '').trim()
+    };
+  } catch (err) {
+    console.error('[GoogleAuth] Token verification error:', err?.message || err);
+    return { ok: false, message: 'Unable to verify Google sign-in right now. Please try again.' };
   }
 }
