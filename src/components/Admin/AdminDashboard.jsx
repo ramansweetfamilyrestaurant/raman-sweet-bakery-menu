@@ -974,6 +974,7 @@ export default function AdminDashboard({
     }
   };
 
+  const tenantCaps = resolveTenantCapabilities(restaurantInfo, settingsForm, subscriptionStatus);
   const isStaffRbacPlanEnabled = Boolean(tenantCaps?.staff_roles_enabled) && Number(tenantCaps?.max_staff_accounts ?? 5) > 0;
   const isEffectiveDeviceMuted = isStaffRbacPlanEnabled && deviceAlarmMuted;
 
@@ -4872,7 +4873,6 @@ export default function AdminDashboard({
 
   const totalTablesCount = Number(settingsForm.total_tables) || 0;
 
-  const tenantCaps = resolveTenantCapabilities(restaurantInfo, settingsForm, subscriptionStatus);
   const isSuspended = Boolean(
     restaurantInfo?.active === false ||
     restaurantInfo?.active === 0 ||
