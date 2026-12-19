@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Store, User, Lock, Phone, ArrowRight, CheckCircle2, ShieldCheck, Sparkles, AlertCircle, Mail, Eye, EyeOff } from 'lucide-react';
 import { resolveImageUrl } from '../utils/imageHelper';
 import { TqSquareBadge, TouchQrWordmark } from './Common/TouchQrBrandLogo';
-import TurnstileWidget from './Common/TurnstileWidget';
+import TurnstileWidget, { isTurnstileEnabled } from './Common/TurnstileWidget';
 
 const isStrongPassword = (pwd) => /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/.test(String(pwd || ''));
 
@@ -300,6 +300,10 @@ export default function RegisterPage({ onRegisterSuccess }) {
     }
     if (!formData.agree_terms) {
       setError('Please agree to the Terms of Service and Privacy Policy to continue.');
+      return;
+    }
+    if (isTurnstileEnabled && !turnstileToken) {
+      setError('Please complete the security check before continuing.');
       return;
     }
 
@@ -1053,7 +1057,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
             <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
               <button
                 type="button"
-                onClick={() => { setError(''); setRegStep(1); }}
+                onClick={() => { setError(''); setTurnstileToken(''); setRegStep(1); }}
                 disabled={loading}
                 style={{
                   padding: '13px 16px',

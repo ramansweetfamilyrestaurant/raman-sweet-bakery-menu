@@ -18,6 +18,7 @@ import { validateReplyInput, validateStatusTransition, VALID_STATUSES, VALID_PRI
 import { fetchPlatformAuditLogs } from '../services/auditLogService.js';
 import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug } from '../utils/qrSecurity.js';
 import { normalizeVerificationMode } from '../utils/presenceVerification.js';
+import { buildLoginLockKey, checkAccountLockout, recordFailedLogin, clearLoginFailures } from '../utils/authSecurity.js';
 import auditArchivesRouter from './auditArchives.js';
 import { sendSupportReplyEmail, sendTestEmail, isEmailConfigured } from '../services/emailService.js';
 
@@ -209,6 +210,15 @@ router.post('/login', superAdminLoginRateLimiter, async (req, res) => {
     }
 
     const trimmedUser = username.trim();
+    const superLockKey = buildLoginLockKey(trimmedUser, '__superadmin__');
+    const lockState = checkAccountLockout(superLockKey);
+    if (lockState.locked) {
+      return res.status(429).json({
+        error: 'ACCOUNT_LOCKED',
+        message: lockState.message,
+        retry_after_seconds: lockState.remainingSeconds
+      });
+    }
 
     // STRICT ROLE SECURITY: Reject Restaurant Owner attempts on Super Admin login
     const ownerCheck = await query("SELECT id FROM admins WHERE LOWER(username) = LOWER($1) AND role != 'superadmin'", [trimmedUser]);
@@ -221,16 +231,32 @@ router.post('/login', superAdminLoginRateLimiter, async (req, res) => {
 
     const admins = await query("SELECT * FROM admins WHERE LOWER(username) = LOWER($1) AND role = 'superadmin'", [trimmedUser]);
     if (!admins || admins.length === 0) {
+      const failState = recordFailedLogin(superLockKey);
       await logAudit(null, 'superadmin', 'SECURITY_SUPERADMIN_LOGIN_FAILED', 'Failed Super Admin login attempt (account not found)');
+      if (failState.locked) {
+        return res.status(429).json({
+          error: 'ACCOUNT_LOCKED',
+          message: 'Too many failed login attempts. Please try again in 15 minutes.'
+        });
+      }
       return res.status(401).json({ error: 'Invalid Super Admin credentials' });
     }
 
     const admin = admins[0];
     const valid = await bcrypt.compare(password, admin.password_hash);
     if (!valid) {
+      const failState = recordFailedLogin(superLockKey);
       await logAudit(null, 'superadmin', 'SECURITY_SUPERADMIN_LOGIN_FAILED', `Failed Super Admin login attempt for '${admin.username}' (invalid password)`);
+      if (failState.locked) {
+        return res.status(429).json({
+          error: 'ACCOUNT_LOCKED',
+          message: 'Too many failed login attempts. Please try again in 15 minutes.'
+        });
+      }
       return res.status(401).json({ error: 'Invalid Super Admin credentials' });
     }
+
+    clearLoginFailures(superLockKey);
 
     const token = jwt.sign(
       { id: admin.id, username: admin.username, role: 'superadmin', restaurant_id: admin.restaurant_id },

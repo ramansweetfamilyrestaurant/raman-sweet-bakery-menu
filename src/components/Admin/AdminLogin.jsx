@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Lock, User, KeyRound, ArrowLeft, ArrowRight, AlertCircle, Eye, EyeOff, Crown, RefreshCw, ShieldCheck } from 'lucide-react';
 import { adminLogin } from '../../api/client';
 import { TqSquareBadge, TouchQrWordmark } from '../Common/TouchQrBrandLogo';
-import TurnstileWidget from '../Common/TurnstileWidget';
+import TurnstileWidget, { isTurnstileEnabled } from '../Common/TurnstileWidget';
 
 export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, targetSlug }) {
   const [mode, setMode] = useState('login'); // 'login' | 'forgot' | 'reset'
@@ -44,6 +44,10 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
       const emailOrUser = username.trim();
       if (!emailOrUser || emailOrUser.length < 2) {
         setError('Please enter your registered email address or admin username.');
+        return;
+      }
+      if (isTurnstileEnabled && !turnstileToken) {
+        setError('Please complete the security check before continuing.');
         return;
       }
       setLoading(true);
