@@ -1957,7 +1957,9 @@ const SUB_STATUS_SHORT_TTL_MS = 3000;
 export async function fetchAdminSubscriptionStatus(token, { force = false } = {}) {
   if (!token) return { ok: false, status: 401, data: {} };
 
-  if (!force) {
+  if (force) {
+    subStatusShortCache.delete(token);
+  } else {
     const cached = subStatusShortCache.get(token);
     if (cached && Date.now() - cached.ts < SUB_STATUS_SHORT_TTL_MS) {
       return cached.result;
@@ -1974,7 +1976,8 @@ export async function fetchAdminSubscriptionStatus(token, { force = false } = {}
     });
     const data = await res.json().catch(() => ({}));
     const result = { ok: res.ok, status: res.status, data };
-    if (res.ok) {
+    if (res.ok && data?.is_allowed !== false) {
+      if (subStatusShortCache.size > 20) subStatusShortCache.clear();
       subStatusShortCache.set(token, { ts: Date.now(), result });
     } else {
       subStatusShortCache.delete(token);
