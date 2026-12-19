@@ -11,6 +11,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_auth_sec_secret_1234567
 const { initDb, query } = await import('../db.js');
 const { default: adminRoutes } = await import('../routes/admin.js');
 const { default: paymentRoutes } = await import('../routes/payment.js');
+const { default: apiRoutes } = await import('../routes/api.js');
 const {
   validateStrongPassword,
   buildLoginLockKey,
@@ -27,6 +28,7 @@ function startTestServer() {
   app.use(express.json());
   app.use('/api/admin', adminRoutes);
   app.use('/api/payment', paymentRoutes);
+  app.use('/api', apiRoutes);
   return new Promise((resolve) => {
     const server = http.createServer(app);
     server.listen(0, '127.0.0.1', () => {
@@ -148,5 +150,25 @@ test('Auth Security Upgrades: Strong Password, 5-Attempt Lockout, and Turnstile 
     const res = await reqJson(baseUrl, '/api/admin/google-login', { id_token: '' });
     assert.equal(res.status, 401);
     assert.equal(res.data?.error, 'GOOGLE_AUTH_FAILED');
+  });
+
+  await t.test('7. POST /api/register/pre-validate auto-generates owner_username and login supports +91 mobile', async () => {
+    const preVal = await reqJson(baseUrl, '/api/register/pre-validate', {
+      name: 'Spice Garden',
+      phone: '9829076543',
+      owner_password: 'Password123'
+    });
+    assert.equal(preVal.status, 200);
+    assert.equal(preVal.data?.valid, true);
+    assert.ok(String(preVal.data?.owner_username || '').startsWith('spice_garden_6543'));
+
+    // Slug-scoped login using +91 mobile number of Lockout Cafe ('9876543211')
+    const phoneLogin = await reqJson(baseUrl, '/api/admin/login', {
+      username: '+91 98765 43211',
+      password: 'StrongPass1',
+      slug: 'lockout-cafe'
+    });
+    assert.equal(phoneLogin.status, 200);
+    assert.ok(phoneLogin.data?.token);
   });
 });

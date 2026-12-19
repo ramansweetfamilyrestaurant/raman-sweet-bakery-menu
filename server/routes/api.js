@@ -28,7 +28,7 @@ import { getPhonePeConfigForRestaurant, createPhonePePayment } from '../services
 export { calculateOfferPrice, roundOfferCurrency };
 import { checkExpiredSubscriptions } from '../subscriptionCron.js';
 import { verifyQrToken, normalizeSpaceType, normalizeSpaceNumber, validateSpaceCapacity, generateRestaurantQrSecret, resolveRequestSpaceType, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
-import { validateStrongPassword, validateIndianMobile, validateEmailQuality, verifyGoogleIdToken } from '../utils/authSecurity.js';
+import { validateStrongPassword, validateIndianMobile, validateEmailQuality, verifyGoogleIdToken, generateUniqueOwnerUsername } from '../utils/authSecurity.js';
 import { publishOrderLiveEvent, subscribeRestaurantOrders } from '../utils/orderLiveBus.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
 import { sendRestaurantPushNotification, dispatchRestaurantPushSafe } from '../services/pushService.js';
@@ -6220,8 +6220,14 @@ router.post('/register/pre-validate', registrationRateLimiter, async (req, res) 
     }
     const cleanPhone = mobileCheck.cleanPhone;
 
-    if (!owner_username || !owner_username.trim()) {
-      return res.status(400).json({ error: 'Owner Username is required!' });
+    let cleanUsername = owner_username && typeof owner_username === 'string' ? owner_username.trim() : '';
+    if (cleanUsername) {
+      const adminCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1)', [cleanUsername]);
+      if (adminCheck.length > 0) {
+        return res.status(400).json({ error: `Username '${owner_username}' is already taken! Please choose a different username.` });
+      }
+    } else {
+      cleanUsername = await generateUniqueOwnerUsername(query, name, cleanPhone);
     }
 
     if (RESERVED_PLATFORM_SLUGS.has(sanitizeTenantSlug(name))) {
@@ -6250,11 +6256,7 @@ router.post('/register/pre-validate', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: `Mobile number '${phone}' is already registered with another restaurant!` });
     }
 
-    const cleanUsername = owner_username.trim();
-    const adminCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1)', [cleanUsername]);
-    if (adminCheck.length > 0) {
-      return res.status(400).json({ error: `Username '${owner_username}' is already taken! Please choose a different username.` });
-    }
+    const cleanUsernameFinal = cleanUsername;
 
     const rawEmailToCheck = verifiedGoogleEmail || owner_email;
     const emailCheckRes = await validateEmailQuality(rawEmailToCheck);

@@ -1,6 +1,7 @@
 // Shared Auth Security Helpers: Strong Password Policy, Per-Account Login Lockout,
 // Fake Mobile/Email Guards, Cloudflare Turnstile Verification, and Google ID Token Verification
 import dns from 'node:dns/promises';
+import crypto from 'node:crypto';
 
 const STRONG_PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,128}$/;
 
@@ -281,4 +282,24 @@ export async function verifyGoogleIdToken(idToken) {
     console.error('[GoogleAuth] Token verification error:', err?.message || err);
     return { ok: false, message: 'Unable to verify Google sign-in right now. Please try again.' };
   }
+}
+
+export async function generateUniqueOwnerUsername(queryFn, businessName, cleanPhone = '') {
+  const baseSlug = String(businessName || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 18) || 'owner';
+  const suffix4 = String(cleanPhone || '').replace(/[^0-9]/g, '').slice(-4);
+  let candidate = suffix4 ? `${baseSlug}_${suffix4}` : baseSlug;
+  if (candidate.length < 3) candidate = `owner_${candidate}`;
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const rows = await queryFn('SELECT id FROM admins WHERE LOWER(username) = LOWER($1) LIMIT 1', [candidate]);
+    if (!rows || rows.length === 0) {
+      return candidate;
+    }
+    candidate = `${baseSlug}_${crypto.randomBytes(2).toString('hex')}`;
+  }
+  return `${baseSlug}_${Date.now().toString().slice(-5)}`;
 }

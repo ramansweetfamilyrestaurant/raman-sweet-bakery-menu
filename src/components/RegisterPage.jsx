@@ -96,7 +96,6 @@ export default function RegisterPage({ onRegisterSuccess }) {
     if (isFakeIndianMobile(cleanPhone)) return setError('Please enter your real active mobile number — dummy or repeated numbers are not allowed.');
     const cleanEmail = (googleVerifiedEmail || formData.owner_email || '').trim().toLowerCase();
     if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return setError('Please enter a valid Email Address.');
-    if (!formData.owner_username.trim()) return setError('Please choose an Admin Username.');
     if (!googleIdToken || formData.owner_password) {
       if (!isStrongPassword(formData.owner_password)) return setError('Password must be at least 8 characters and include at least 1 letter and 1 number.');
     }
@@ -109,7 +108,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
         body: JSON.stringify({
           name: formData.name.trim(),
           phone: cleanPhone,
-          owner_username: formData.owner_username.trim(),
+          ...(formData.owner_username.trim() ? { owner_username: formData.owner_username.trim() } : {}),
           owner_password: formData.owner_password,
           ...(cleanEmail ? { owner_email: cleanEmail } : {}),
           ...(googleIdToken ? { google_id_token: googleIdToken } : {})
@@ -118,6 +117,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         return setError(data.message || data.error || 'Please check your registration details.');
+      }
+      if (data?.owner_username && !formData.owner_username.trim()) {
+        setFormData((prev) => ({ ...prev, owner_username: data.owner_username }));
       }
       setRegStep(2);
     } catch {
@@ -331,10 +333,6 @@ export default function RegisterPage({ onRegisterSuccess }) {
       cleanOwnerEmail = trimmed;
     }
 
-    if (!formData.owner_username.trim()) {
-      setError('Please enter an Owner Username for logging into Admin Panel');
-      return;
-    }
     if (!googleIdToken || formData.owner_password) {
       if (!formData.owner_password) {
         setError('Please enter a Password');
@@ -759,50 +757,26 @@ export default function RegisterPage({ onRegisterSuccess }) {
               </div>
             </div>
 
-            {/* Email (Optional) + Admin Username Grid */}
-            <div className="tq-reg-2col">
-              <div style={{ minWidth: 0 }}>
-                <label htmlFor="reg-email" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
-                  EMAIL <span style={{ color: '#64748B', fontWeight: 600, fontSize: '0.66rem' }}>(OPT.)</span>
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <Mail size={15} color="#64748B" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)' }} />
-                  <input
-                    id="reg-email"
-                    type="email"
-                    placeholder="you@business.com"
-                    value={formData.owner_email || ''}
-                    readOnly={Boolean(googleVerifiedEmail)}
-                    onChange={e => setFormData({ ...formData, owner_email: e.target.value })}
-                    style={{
-                      width: '100%', padding: '10px 10px 10px 34px', borderRadius: '10px',
-                      border: '1.5px solid #CBD5E1', background: googleVerifiedEmail ? '#EAF4EE' : '#F8FAFC',
-                      color: '#0F172A', fontSize: '0.9rem', fontWeight: 600, outline: 'none', boxSizing: 'border-box'
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div style={{ minWidth: 0 }}>
-                <label htmlFor="reg-username" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
-                  ADMIN USERNAME *
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <User size={15} color="#64748B" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)' }} />
-                  <input
-                    id="reg-username"
-                    type="text"
-                    required
-                    placeholder="e.g. raman_cafe"
-                    value={formData.owner_username}
-                    onChange={e => setFormData({ ...formData, owner_username: e.target.value })}
-                    style={{
-                      width: '100%', padding: '10px 10px 10px 34px', borderRadius: '10px',
-                      border: '1.5px solid #CBD5E1', background: '#F8FAFC',
-                      color: '#0F172A', fontSize: '0.9rem', fontWeight: 600, outline: 'none', boxSizing: 'border-box'
-                    }}
-                  />
-                </div>
+            {/* Email (Optional, full-width — username auto-generated on backend) */}
+            <div style={{ minWidth: 0 }}>
+              <label htmlFor="reg-email" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#334155', marginBottom: '4px' }}>
+                EMAIL <span style={{ color: '#64748B', fontWeight: 600, fontSize: '0.66rem' }}>(FOR LOGIN &amp; RESET • OPT.)</span>
+              </label>
+              <div style={{ position: 'relative' }}>
+                <Mail size={15} color="#64748B" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)' }} />
+                <input
+                  id="reg-email"
+                  type="email"
+                  placeholder="you@business.com"
+                  value={formData.owner_email || ''}
+                  readOnly={Boolean(googleVerifiedEmail)}
+                  onChange={e => setFormData({ ...formData, owner_email: e.target.value })}
+                  style={{
+                    width: '100%', padding: '10px 10px 10px 34px', borderRadius: '10px',
+                    border: '1.5px solid #CBD5E1', background: googleVerifiedEmail ? '#EAF4EE' : '#F8FAFC',
+                    color: '#0F172A', fontSize: '0.9rem', fontWeight: 600, outline: 'none', boxSizing: 'border-box'
+                  }}
+                />
               </div>
             </div>
 

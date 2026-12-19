@@ -539,6 +539,10 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
 
     let admins = [];
     let isSlugScoped = false;
+    let normalizedPhoneLookup = trimmedIdentifier.replace(/[^0-9]/g, '');
+    if (normalizedPhoneLookup.length === 12 && normalizedPhoneLookup.startsWith('91')) normalizedPhoneLookup = normalizedPhoneLookup.slice(2);
+    else if (normalizedPhoneLookup.length === 11 && normalizedPhoneLookup.startsWith('0')) normalizedPhoneLookup = normalizedPhoneLookup.slice(1);
+    const isPhoneCandidate = /^[6-9]\d{9}$/.test(normalizedPhoneLookup);
 
     // 0. If explicit restaurant slug is provided (e.g. from /rama/admin), strictly scope authentication to that tenant!
     if (targetSlug && typeof targetSlug === 'string' && targetSlug.trim() !== '') {
@@ -552,7 +556,13 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
           if ((!admins || admins.length === 0) && trimmedIdentifier.includes('@')) {
             const emailResto = await query('SELECT id FROM restaurants WHERE id = $1 AND LOWER(owner_email) = LOWER($2)', [targetRestoId, trimmedIdentifier]);
             if (emailResto && emailResto.length > 0) {
-              admins = await query("SELECT * FROM admins WHERE restaurant_id = $1 AND role != 'superadmin' ORDER BY id ASC LIMIT 1", [targetRestoId]);
+              admins = await query("SELECT * FROM admins WHERE restaurant_id = $1 AND role IN ('restaurant_admin', 'admin') ORDER BY id ASC LIMIT 1", [targetRestoId]);
+            }
+          }
+          if ((!admins || admins.length === 0) && isPhoneCandidate) {
+            const phoneResto = await query('SELECT id FROM restaurants WHERE id = $1 AND phone = $2', [targetRestoId, normalizedPhoneLookup]);
+            if (phoneResto && phoneResto.length > 0) {
+              admins = await query("SELECT * FROM admins WHERE restaurant_id = $1 AND role IN ('restaurant_admin', 'admin') ORDER BY id ASC LIMIT 1", [targetRestoId]);
             }
           }
         }
@@ -567,9 +577,10 @@ router.post('/login', adminLoginRateLimiter, async (req, res) => {
     // 2. Fallback: Try finding restaurant by slug, phone, or owner_email (only when NOT locked to a different slug portal)
     if (!isSlugScoped && (!admins || admins.length === 0)) {
       const cleanSlug = trimmedIdentifier.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+      const phoneLookup = isPhoneCandidate ? normalizedPhoneLookup : trimmedIdentifier;
       const restos = await query(
         "SELECT id, slug, active, name FROM restaurants WHERE (LOWER(slug) = LOWER($1) OR LOWER(slug) = LOWER($2) OR phone = $3 OR LOWER(COALESCE(owner_email, '')) = LOWER($1)) AND LOWER(slug) != 'touchqr-demo' ORDER BY id ASC",
-        [trimmedIdentifier, cleanSlug, trimmedIdentifier]
+        [trimmedIdentifier, cleanSlug, phoneLookup]
       );
       if (restos && restos.length > 0) {
         const matchedIds = restos.map((r) => r.id);

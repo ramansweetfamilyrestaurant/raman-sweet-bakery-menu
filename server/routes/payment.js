@@ -9,7 +9,7 @@ import { getPhonePeConfigForRestaurant, createPhonePePayment, fetchPhonePeOrderS
 import { createOneTimeAuthCode } from '../services/authCodeService.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { registrationRateLimiter, publicTrackingRateLimiter } from '../middleware/rateLimiters.js';
-import { validateStrongPassword, verifyTurnstileToken, validateIndianMobile, validateEmailQuality, verifyGoogleIdToken } from '../utils/authSecurity.js';
+import { validateStrongPassword, verifyTurnstileToken, validateIndianMobile, validateEmailQuality, verifyGoogleIdToken, generateUniqueOwnerUsername } from '../utils/authSecurity.js';
 import { ensureOrderColumns } from './api.js';
 import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
 import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
@@ -190,10 +190,6 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
     }
     const cleanPhone = mobileCheck.cleanPhone;
 
-    if (!owner_username || !owner_username.trim()) {
-      return res.status(400).json({ error: 'Owner Username is required!' });
-    }
-
     if (RESERVED_PLATFORM_SLUGS.has(sanitizeTenantSlug(name))) {
       return res.status(400).json({
         error: 'reserved_business_name',
@@ -232,9 +228,14 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       return res.status(400).json({ error: `Mobile number '${phone}' is already registered with another restaurant!` });
     }
 
-    const adminCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1)', [owner_username.trim()]);
-    if (adminCheck.length > 0) {
-      return res.status(400).json({ error: `Username '${owner_username}' is already taken! Please choose a different username.` });
+    let cleanOwnerUsername = owner_username && typeof owner_username === 'string' ? owner_username.trim() : '';
+    if (cleanOwnerUsername) {
+      const adminCheck = await query('SELECT id FROM admins WHERE LOWER(username) = LOWER($1)', [cleanOwnerUsername]);
+      if (adminCheck.length > 0) {
+        return res.status(400).json({ error: `Username '${owner_username}' is already taken! Please choose a different username.` });
+      }
+    } else {
+      cleanOwnerUsername = await generateUniqueOwnerUsername(query, name, cleanPhone);
     }
 
     if (cleanOwnerEmail) {
@@ -411,7 +412,7 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       owner_name: (owner_name || '').trim(),
       owner_email: cleanOwnerEmail,
       phone: cleanPhone,
-      owner_username: owner_username.trim(),
+      owner_username: cleanOwnerUsername,
       plan_tier: dbPlan.key,
       plan_price: checkoutCyclePrice,
       billing_cycle: billingCycle,

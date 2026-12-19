@@ -205,7 +205,7 @@ export default function OwnerLoginModal({
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '16px' }}>
             <label htmlFor="owner-login-username" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#171A1F', marginBottom: '6px', letterSpacing: '0.03em' }}>
-              {mode === 'forgot' ? 'BUSINESS SLUG OR USERNAME *' : 'BUSINESS ADMIN USERNAME / EMAIL *'}
+              {mode === 'forgot' ? 'BUSINESS SLUG OR USERNAME *' : 'MOBILE, EMAIL OR USERNAME *'}
             </label>
             <input
               id="owner-login-username"
@@ -213,7 +213,7 @@ export default function OwnerLoginModal({
               required
               value={usernameInput}
               onChange={e => setUsernameInput(e.target.value)}
-              placeholder={mode === 'forgot' ? 'e.g. business-slug or admin' : 'e.g. admin'}
+              placeholder={mode === 'forgot' ? 'e.g. business-slug or admin' : 'e.g. 9876543210 or you@business.com'}
               style={{
                 width: '100%', padding: '11px 14px', borderRadius: '10px',
                 border: '1px solid #E6E8EB', background: '#FFFFFF',
