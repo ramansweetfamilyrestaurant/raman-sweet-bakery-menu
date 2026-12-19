@@ -608,13 +608,13 @@ button {
   background: none;
 }
 
-/* Prevent iOS Safari unwanted auto-zoom on inputs while keeping text legible */
+/* Keep mobile form controls legible without oversized 16px inflation */
 @media (max-width: 768px) {
 
   input,
   select,
   textarea {
-    font-size: 16px !important;
+    font-size: 14px !important;
   }
 }
 
