@@ -207,3 +207,9 @@
 .tq-table tr:last-child td {
   border-bottom: none;
 }
+
+/* Hide browser-injected native password reveal icon (e.g. Microsoft Edge ::-ms-reveal) so only custom eye toggle renders */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none !important;
+}
