@@ -28,6 +28,7 @@ import AdminSidebar from './components/AdminSidebar';
 import AdminHeader from './components/AdminHeader';
 import PlanLockedCard from './components/PlanLockedCard';
 import AdminBottomNavigation from './components/AdminBottomNavigation';
+import SectionSkeleton from '../Common/SectionSkeleton';
 import { canAccessAdminTab } from './adminNavigation';
 import HomeView from './views/HomeView';
 const OrdersView = lazy(() => import('./views/OrdersView'));
@@ -4985,18 +4986,18 @@ export default function AdminDashboard({
             </button>
           </div>
         )}
-        <div className="adm-dashboard-shell" style={{ display: 'flex', width: '100%', minHeight: '100vh' }}>
-          <div className="adm-desktop-sidebar" style={{ width: '248px', flexShrink: 0, background: '#090C0A', padding: '20px 16px', boxSizing: 'border-box' }}>
+        <div className="adm-dashboard-shell" style={{ display: 'flex', width: '100%', minHeight: '100vh', background: '#F6F7F8' }}>
+          <div className="adm-desktop-sidebar" style={{ width: '248px', flexShrink: 0, background: '#FFFFFF', borderRight: '1px solid #E6E8EB', padding: '20px 16px', boxSizing: 'border-box' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '26px' }}>
-              <div className="tq-skeleton" style={{ width: '36px', height: '36px', borderRadius: '10px', opacity: 0.2 }} />
+              <div className="tq-skeleton" style={{ width: '36px', height: '36px', borderRadius: '10px' }} />
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <div className="tq-skeleton" style={{ height: '13px', width: '78%', opacity: 0.22 }} />
-                <div className="tq-skeleton" style={{ height: '10px', width: '54%', opacity: 0.16 }} />
+                <div className="tq-skeleton" style={{ height: '13px', width: '78%' }} />
+                <div className="tq-skeleton" style={{ height: '10px', width: '54%' }} />
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {[76, 64, 72, 60, 68, 56, 70].map((w, idx) => (
-                <div key={idx} className="tq-skeleton" style={{ height: '34px', width: `${w}%`, borderRadius: '10px', opacity: 0.14 }} />
+                <div key={idx} className="tq-skeleton" style={{ height: '34px', width: `${w}%`, borderRadius: '8px' }} />
               ))}
             </div>
           </div>
@@ -5778,7 +5779,7 @@ export default function AdminDashboard({
               )}
 
               <ErrorBoundary compact onReset={() => setActiveTab('home')}>
-                <Suspense fallback={<div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--adm-muted, #64748B)', fontWeight: 700 }}>Loading workspace view...</div>}>
+                <Suspense fallback={<SectionSkeleton />}>
                   {/* HOME VIEW (Business Command Center) */}
                   {activeTab === 'home' && (
                     <HomeView

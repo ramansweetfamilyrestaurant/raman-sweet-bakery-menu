@@ -8,6 +8,7 @@ import { calculateTenantMrr, formatTenantPlanDisplay, isLifetimeVipTenant, isVip
 import { formatAuditErrorMessage, computeAuditStats } from '../../utils/auditLogHelpers';
 import { safeStorageGet, safeStorageSet, safeStorageRemove } from '../../utils/chunkRecovery';
 import { TqSquareBadge, TouchQrWordmark } from '../Common/TouchQrBrandLogo';
+import SectionSkeleton from '../Common/SectionSkeleton';
 import ErrorBoundary from '../ErrorBoundary';
 import GrantFreeAccessModal from './modals/GrantFreeAccessModal';
 import RevokeFreeAccessModal from './modals/RevokeFreeAccessModal';
@@ -3113,7 +3114,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
         
 
           <ErrorBoundary compact onReset={() => setActiveView('overview')}>
-            <Suspense fallback={<div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--sa-text-muted, #64748B)', fontWeight: 700 }}>Loading portal section...</div>}>
+            <Suspense fallback={<SectionSkeleton />}>
           {/* ========================================================================= */}
           {/* VIEW 4: SAAS PLANS & FEATURE MATRIX                                       */}
           {/* ========================================================================= */}
