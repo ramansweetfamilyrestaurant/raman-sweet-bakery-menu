@@ -209,8 +209,16 @@ export default function StandaloneHotelStaffPage({ slug = '' }) {
   useEffect(() => {
     if (!token) return undefined;
     fetchQueue(false);
-    const id = setInterval(() => fetchQueue(true), 5000);
-    return () => clearInterval(id);
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fetchQueue(true);
+    }, 7000);
+    const onVis = () => { if (document.visibilityState === 'visible') fetchQueue(true); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [token, fetchQueue]);
 
   useEffect(() => {

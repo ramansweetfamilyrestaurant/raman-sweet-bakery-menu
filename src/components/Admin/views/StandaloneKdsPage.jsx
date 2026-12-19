@@ -850,13 +850,21 @@ export default function StandaloneKdsPage({ slug = '' }) {
 
     fetchOrders();
     const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       if (typeof fetchOrdersRef.current === 'function') {
         fetchOrdersRef.current();
       }
-    }, 3000);
+    }, 5000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible' && typeof fetchOrdersRef.current === 'function') {
+        fetchOrdersRef.current();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
 
     return () => {
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVis);
       pinAttemptGenRef.current += 1;
       if (pinTimeoutRef.current) {
         clearTimeout(pinTimeoutRef.current);

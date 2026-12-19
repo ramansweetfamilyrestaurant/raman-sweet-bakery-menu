@@ -3026,7 +3026,10 @@ export default function AdminDashboard({
       return;
     }
     pollPrivateFeedback();
-    const timer = setInterval(pollPrivateFeedback, 12000);
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      pollPrivateFeedback();
+    }, 20000);
     return () => clearInterval(timer);
   }, [token, pollPrivateFeedback]);
 

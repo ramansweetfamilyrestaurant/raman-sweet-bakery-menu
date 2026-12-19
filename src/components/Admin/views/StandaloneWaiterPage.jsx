@@ -206,8 +206,16 @@ export default function StandaloneWaiterPage({ slug = '' }) {
   useEffect(() => {
     if (!token) return;
     fetchQueue();
-    const timer = setInterval(fetchQueue, 4000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fetchQueue();
+    }, 6000);
+    const onVis = () => { if (document.visibilityState === 'visible') fetchQueue(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [token, fetchQueue]);
 
   const handleLogin = async (e) => {

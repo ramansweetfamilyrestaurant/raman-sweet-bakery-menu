@@ -148,8 +148,16 @@ export default function StandaloneRunnerPage({ slug = '' }) {
   useEffect(() => {
     if (!runnerToken) return undefined;
     fetchRunnerOrders(false);
-    const id = setInterval(() => fetchRunnerOrders(true), 5000);
-    return () => clearInterval(id);
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fetchRunnerOrders(true);
+    }, 7000);
+    const onVis = () => { if (document.visibilityState === 'visible') fetchRunnerOrders(true); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [runnerToken, fetchRunnerOrders]);
 
   // Keep phone screen awake inside dark cinema halls while Runner App is active

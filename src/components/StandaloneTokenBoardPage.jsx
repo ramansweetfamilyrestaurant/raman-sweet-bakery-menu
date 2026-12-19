@@ -56,8 +56,16 @@ export default function StandaloneTokenBoardPage({ slug = '' }) {
 
   useEffect(() => {
     loadTokens();
-    const id = setInterval(loadTokens, 5000);
-    return () => clearInterval(id);
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      loadTokens();
+    }, 7000);
+    const onVis = () => { if (document.visibilityState === 'visible') loadTokens(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [loadTokens]);
 
   return (
