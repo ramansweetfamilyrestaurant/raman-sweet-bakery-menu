@@ -117,15 +117,16 @@ export default function QrGeneratorView({
   const currentName = settingsForm?.name || restaurantInfo?.name || 'Digital Menu';
   const liveOrigin = typeof window !== 'undefined' ? window.location.origin : '';
   const resolveQrOrigin = useCallback(() => {
-    const customDomainAllowed = Boolean(
-      settingsForm?.custom_domain_enabled === 1 ||
-      settingsForm?.custom_domain_enabled === true ||
-      settingsForm?.custom_domain_enabled === '1' ||
-      restaurantInfo?.custom_domain_enabled === 1 ||
-      restaurantInfo?.custom_domain_enabled === true ||
-      restaurantInfo?.custom_domain_enabled === '1' ||
-      capabilities?.custom_domain_enabled === true
-    );
+    const customDomainAllowed = capabilities && capabilities.custom_domain_enabled !== undefined
+      ? Boolean(capabilities.custom_domain_enabled)
+      : Boolean(
+        settingsForm?.custom_domain_enabled === 1 ||
+        settingsForm?.custom_domain_enabled === true ||
+        settingsForm?.custom_domain_enabled === '1' ||
+        restaurantInfo?.custom_domain_enabled === 1 ||
+        restaurantInfo?.custom_domain_enabled === true ||
+        restaurantInfo?.custom_domain_enabled === '1'
+      );
     const rawDomain = settingsForm?.custom_domain || restaurantInfo?.custom_domain || '';
     const cleanDomain = customDomainAllowed && rawDomain
       ? String(rawDomain).trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '')

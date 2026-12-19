@@ -142,7 +142,7 @@ function buildTenantFeaturePermissions(resto = {}, saasPlan = {}) {
   const multiLanguageEnabled = resolveWithToggle(saasPlan.multi_language_enabled, resto.multi_language_enabled, true);
   const modifiersEnabled = resolveWithToggle(saasPlan.modifiers_enabled, resto.modifiers_enabled, true);
   const watermarkRemovalEnabled = isFieldTrue(saasPlan.watermark_removal_enabled, false);
-  const customDomainEnabled = isComplimentary ? true : isFieldTrue(saasPlan.custom_domain_enabled, isUnlimited);
+  const customDomainEnabled = isFieldTrue(saasPlan.custom_domain_enabled, isComplimentary || isUnlimited);
   const analyticsExportEnabled = isComplimentary ? true : isFieldTrue(saasPlan.analytics_export_enabled, true);
   const gstInvoiceEnabled = isComplimentary ? true : isFieldTrue(saasPlan.gst_invoice_enabled, true);
   const aiReviewEnabled = isComplimentary ? true : isFieldTrue(saasPlan.ai_review_enabled, true);

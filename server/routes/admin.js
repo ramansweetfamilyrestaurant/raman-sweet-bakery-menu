@@ -1136,7 +1136,7 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       analytics_export_enabled: resolvePlanAnalyticsExport(isComplimentary, planRows && planRows.length > 0 ? planRows[0] : null),
       multi_language_enabled: isComplimentary ? true : isValTrue(saasPlan.multi_language_enabled, true),
       watermark_removal_enabled: isValTrue(saasPlan.watermark_removal_enabled, false),
-      custom_domain_enabled: isComplimentary ? true : isValTrue(saasPlan.custom_domain_enabled, isUnlimitedPlan),
+      custom_domain_enabled: isValTrue(saasPlan.custom_domain_enabled, isComplimentary || isUnlimitedPlan),
       dual_printer_enabled: isComplimentary ? true : isValTrue(saasPlan.dual_printer_enabled, isUnlimitedPlan),
       // Strictly controlled by Super Admin SaaS Plan checkbox (even for Complimentary/VIP).
       waiter_app_enabled: isValTrue(saasPlan.waiter_app_enabled, false),
@@ -1598,12 +1598,13 @@ const handleUpdateSettings = async (req, res) => {
       }
       const isComplimentary = isAuthoritativeComplimentaryTenant(restoRows[0]);
       const currentPlanTier = (restoRows[0]?.plan_tier || 'basic').toLowerCase();
-      isCustomDomainAllowed = req.user?.role === 'superadmin' || isComplimentary;
+      const isUnlimitedPlan = isComplimentary || currentPlanTier.includes('enterprise') || currentPlanTier === 'vip_ultra' || currentPlanTier === 'vip_ultra_plan' || currentPlanTier === 'vip';
+      isCustomDomainAllowed = req.user?.role === 'superadmin';
       if (!isCustomDomainAllowed) {
         const planRows = await query('SELECT custom_domain_enabled FROM saas_plans WHERE LOWER(key) = $1', [currentPlanTier]);
-        isCustomDomainAllowed = planRows && planRows.length > 0
+        isCustomDomainAllowed = (planRows && planRows.length > 0 && planRows[0].custom_domain_enabled !== undefined && planRows[0].custom_domain_enabled !== null)
           ? (planRows[0].custom_domain_enabled === 1 || planRows[0].custom_domain_enabled === true || planRows[0].custom_domain_enabled === '1' || planRows[0].custom_domain_enabled === 'true')
-          : (currentPlanTier.includes('enterprise') || currentPlanTier === 'vip_ultra' || currentPlanTier === 'vip_ultra_plan' || currentPlanTier === 'vip');
+          : isUnlimitedPlan;
       }
 
       if (cleanDomain && !isCustomDomainAllowed) {

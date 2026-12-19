@@ -1514,11 +1514,13 @@ export default function SetupView({
     }
   }, [historyRestoreSeq]);
 
-  const isCustomDomainPlanAllowed = Boolean(
-    isSetupFlagOn(settingsForm?.custom_domain_enabled, false) ||
-    isSetupFlagOn(restaurantInfo?.custom_domain_enabled, false) ||
-    restaurantInfo?.permissions?.custom_domain_enabled === true
-  );
+  const isCustomDomainPlanAllowed = resolvedCaps && resolvedCaps.custom_domain_enabled !== undefined
+    ? Boolean(resolvedCaps.custom_domain_enabled)
+    : Boolean(
+      isSetupFlagOn(settingsForm?.custom_domain_enabled, false) ||
+      isSetupFlagOn(restaurantInfo?.custom_domain_enabled, false) ||
+      restaurantInfo?.permissions?.custom_domain_enabled === true
+    );
 
   const renderCustomDomainField = () => {
     if (!isCustomDomainPlanAllowed) return null;

@@ -258,6 +258,10 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
     kds_enabled: isBasic ? false : isBoolTrue(actualResto?.kds_enabled ?? perms?.kds_enabled, isUnlimitedPlan || isHotel || isCinema),
     bluetooth_kot_enabled: isBasic ? false : isBoolTrue(actualResto?.bluetooth_kot_enabled ?? perms?.bluetooth_kot_enabled, isUnlimitedPlan || isHotel || isCinema),
     dual_printer_enabled: isBasic ? false : isBoolTrue(actualResto?.dual_printer_enabled ?? perms?.dual_printer_enabled, isUnlimitedPlan),
+    custom_domain_enabled: isBoolTrue(
+      perms?.custom_domain_enabled ?? actualSub?.custom_domain_enabled ?? actualResto?.custom_domain_enabled,
+      false
+    ),
     waiter_app_enabled: (isHotel || isCinema) ? false : isBoolTrue(perms?.waiter_app_enabled ?? actualSub?.waiter_app_enabled ?? actualResto?.waiter_app_enabled, false),
     cinema_ordering_enabled: isCinema && !isBasic ? isBoolTrue(perms?.cinema_ordering_enabled ?? actualResto?.cinema_ordering_enabled, isUnlimitedPlan || isCinema) : false,
     room_ordering_enabled: isHotel && !isBasic ? isBoolTrue(perms?.room_ordering_enabled ?? actualResto?.room_ordering_enabled, isUnlimitedPlan || isHotel) : false,
