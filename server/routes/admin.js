@@ -915,7 +915,7 @@ router.get('/me', authenticateToken, async (req, res) => {
     const isComplimentaryResto = restos[0] ? isAuthoritativeComplimentaryTenant(restos[0]) : false;
     const allowedThemes = isComplimentaryResto ? 'ALL' : resolvePlanAllowedThemes(saasPlan, tierKey);
 
-    const { kds_pin_hash, qr_secret, previous_qr_secret, qr_secret_rotated_at, ...safeRestoObj } = (restos[0] || {});
+    const { kds_pin_hash, qr_secret, previous_qr_secret, qr_secret_rotated_at, phonepe_client_secret, phonepe_webhook_password, ...safeRestoObj } = (restos[0] || {});
     const resto = restos[0] ? {
       ...safeRestoObj,
       seat_assistance_override: (restos[0].seat_assistance_enabled === undefined || restos[0].seat_assistance_enabled === null) ? null : Number(restos[0].seat_assistance_enabled),

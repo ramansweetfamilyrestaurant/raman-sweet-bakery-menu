@@ -150,9 +150,20 @@ test('Staff & Manager RBAC: Creation, Route Permissions, Token Revocation, and D
   const oldCashierTokenAfterPromote = await reqJson(baseUrl, '/api/admin/dishes', { token: cashierToken });
   assert.equal(oldCashierTokenAfterPromote.status, 401);
 
+  // Re-login after promotion -> succeeds with manager role, then DELETE must immediately revoke JWT
+  const promotedLogin = await reqJson(baseUrl, '/api/admin/login', {
+    method: 'POST',
+    body: { username: 'rbac_cashier', password: 'CashierPass1', slug: 'rbac-bistro' }
+  });
+  assert.equal(promotedLogin.status, 200);
+  const promotedToken = promotedLogin.data.token;
+
   const deleteRes = await reqJson(baseUrl, `/api/admin/staff/${cashierId}`, {
     method: 'DELETE',
     token: ownerToken
   });
   assert.equal(deleteRes.status, 200);
+
+  const deletedTokenCheck = await reqJson(baseUrl, '/api/admin/dishes', { token: promotedToken });
+  assert.equal(deletedTokenCheck.status, 401);
 });

@@ -154,7 +154,7 @@ export function authenticateToken(req, res, next) {
 
       req.user = user;
 
-      // Enforce token_version invalidation when admin password changes
+      // Enforce token_version invalidation when admin password changes & revoke deleted staff sessions
       if (user && user.id && user.role !== 'superadmin') {
         try {
           const tvRows = await query('SELECT COALESCE(token_version, 1) AS token_version FROM admins WHERE id = $1', [user.id]);
@@ -164,6 +164,8 @@ export function authenticateToken(req, res, next) {
             if (tokVersion !== dbVersion) {
               return res.status(401).json({ error: 'Session expired because your password was changed. Please log in again.' });
             }
+          } else if (['manager', 'cashier'].includes(String(user.role || '').toLowerCase())) {
+            return res.status(401).json({ error: 'Staff session revoked or account removed. Please log in again.' });
           }
         } catch (_) {
           // Ignore if column doesn't exist yet during early boot
