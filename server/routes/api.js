@@ -1154,15 +1154,6 @@ router.get('/menu-bundle', async (req, res) => {
         slug: resto.slug
       });
     }
-    if (await isPublicSubscriptionBlocked(resto)) {
-      return res.status(403).json({
-        error: 'Subscription Expired',
-        subscription_expired: true,
-        name: resto.name,
-        slug: resto.slug
-      });
-    }
-
     const targetId = resto.id;
     const canonicalSlug = String(resto.slug || lookupKey || '').trim().toLowerCase();
     const cacheLookupKey = cleanSlug || canonicalSlug;
@@ -1187,24 +1178,36 @@ router.get('/menu-bundle', async (req, res) => {
         return res.json(cached.payload);
       }
     }
+
+    if (await isPublicSubscriptionBlocked(resto)) {
+      return res.status(403).json({
+        error: 'Subscription Expired',
+        subscription_expired: true,
+        name: resto.name,
+        slug: resto.slug
+      });
+    }
     const planTierKey = (resto.plan_tier || 'pro').toLowerCase();
     const sym = (resto.currency_symbol !== null && resto.currency_symbol !== undefined) ? resto.currency_symbol : '₹';
 
-    // Execute queries in parallel
-    let [categories, rawDishes, rawCombos, resolvedSaasPlan] = await Promise.all([
+    // Execute queries in parallel (fetch all dishes once so combo enrichment reuses them without a second DB round-trip)
+    let [categories, allDishesForResto, rawCombos, resolvedSaasPlan] = await Promise.all([
       query("SELECT * FROM categories WHERE restaurant_id = $1 AND (active IS NULL OR LOWER(CAST(active AS TEXT)) NOT IN ('0', 'false', 'f')) ORDER BY sort_order ASC, id ASC", [targetId]),
       query(`
-        SELECT d.*, c.name as category_name 
+        SELECT d.*, c.name as category_name, c.active AS category_active
         FROM dishes d 
         LEFT JOIN categories c ON d.category_id = c.id
         WHERE d.restaurant_id = $1
-          AND (d.available IS NULL OR LOWER(CAST(d.available AS TEXT)) NOT IN ('0', 'false', 'f'))
-          AND (c.id IS NULL OR c.active IS NULL OR LOWER(CAST(c.active AS TEXT)) NOT IN ('0', 'false', 'f'))
         ORDER BY d.id ASC
       `, [targetId]),
       query("SELECT * FROM combos WHERE restaurant_id = $1 AND (available IS NULL OR LOWER(CAST(available AS TEXT)) NOT IN ('0', 'false', 'f')) ORDER BY sort_order ASC, id DESC", [targetId]),
       fetchSaasPlanForResto(query, resto)
     ]);
+
+    const isFlagEnabled = (v) => v === null || v === undefined || !['0', 'false', 'f'].includes(String(v).toLowerCase());
+    let rawDishes = (Array.isArray(allDishesForResto) ? allDishesForResto : []).filter(
+      (d) => isFlagEnabled(d.available) && isFlagEnabled(d.category_active)
+    );
 
     let usingBuiltinDemo = false;
     if (resto.slug === 'touchqr-demo' && (!categories || categories.length === 0)) {
@@ -1216,15 +1219,7 @@ router.get('/menu-bundle', async (req, res) => {
 
     // Sync combo component prices, availability & dietary classification against all dishes
     if (Array.isArray(rawCombos) && rawCombos.length > 0) {
-      const allComboRefDishes = usingBuiltinDemo
-        ? rawDishes
-        : await query(
-          `SELECT d.id, d.name, d.price, d.price_half, d.type, d.available, c.active AS category_active
-           FROM dishes d
-           LEFT JOIN categories c ON d.category_id = c.id
-           WHERE d.restaurant_id = $1`,
-          [targetId]
-        ).catch(() => []);
+      const allComboRefDishes = usingBuiltinDemo ? rawDishes : allDishesForResto;
       rawCombos = enrichCombosWithLiveDishes(rawCombos, allComboRefDishes);
     }
 
