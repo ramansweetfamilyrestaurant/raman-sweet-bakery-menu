@@ -1016,12 +1016,21 @@ const handleCreateSubscription = async (req, res) => {
       safeReturnUrl = return_url.trim();
     }
 
-    // Align first charge time cleanly: Cashfree requires subscription_first_charge_time >= next calendar day (+24h)
+    // Align first charge time cleanly: Cashfree requires subscription_first_charge_time >= next calendar day (+24h).
+    // Preserve any active remaining trial OR paid yearly period so switching Yearly -> Monthly AutoPay never double-charges early!
     const candidateTrialEnd = parseFlexibleDate(existingSub?.trial_end || resto.trial_ends_at);
+    const candidatePlanEnd = parseFlexibleDate(resto.plan_expires_at || existingSub?.current_period_end);
+    const candidateFutureDate = (() => {
+      const tMs = candidateTrialEnd ? candidateTrialEnd.getTime() : 0;
+      const pMs = candidatePlanEnd ? candidatePlanEnd.getTime() : 0;
+      if (tMs >= pMs && candidateTrialEnd) return candidateTrialEnd;
+      if (pMs > tMs && candidatePlanEnd) return candidatePlanEnd;
+      return candidateTrialEnd || candidatePlanEnd || null;
+    })();
     const nowMs = Date.now();
     const minCashfreeChargeMs = nowMs + 25 * 60 * 60 * 1000;
-    const trialEndISO = (candidateTrialEnd && candidateTrialEnd.getTime() > minCashfreeChargeMs)
-      ? candidateTrialEnd.toISOString()
+    const trialEndISO = (candidateFutureDate && candidateFutureDate.getTime() > minCashfreeChargeMs)
+      ? candidateFutureDate.toISOString()
       : new Date(minCashfreeChargeMs).toISOString();
 
     // 2. Call Cashfree Sandbox Client Service
@@ -1093,11 +1102,11 @@ const handleCreateSubscription = async (req, res) => {
       ]);
     }
 
-    // Only mark restaurant mandate as 'pending' if there isn't already an active or admin_granted mandate on file
+    // Only mark restaurant mandate as 'pending' if there isn't already an active, one_time paid, or admin_granted record on file
     await query(`
       UPDATE restaurants
       SET mandate_id = $1, mandate_status = 'pending'
-      WHERE id = $2 AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted'))
+      WHERE id = $2 AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted', 'one_time'))
     `, [cfResult.subscription_id, targetRestoId]);
     clearSubStatusCache(targetRestoId);
 
@@ -1171,8 +1180,13 @@ async function activateAuthorizedSubscription({ restoId, restoRecord, subscripti
   }
 
   await query(`
-    UPDATE subscriptions SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized', 'expired')
-  `, [nextSubStatus === 'trialing' && needsRenewalActivation ? 'active' : nextSubStatus, restoId, subscriptionId]);
+    UPDATE subscriptions
+    SET status = $1,
+        auto_renew = CASE WHEN $4 = 1 THEN 1 ELSE auto_renew END,
+        cancel_requested_at = CASE WHEN $4 = 1 THEN NULL ELSE cancel_requested_at END,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized', 'expired')
+  `, [nextSubStatus === 'trialing' && needsRenewalActivation ? 'active' : nextSubStatus, restoId, subscriptionId, autoDebit]);
 
   return { mandateStatus, nextSubStatus, needsRenewalActivation };
 }

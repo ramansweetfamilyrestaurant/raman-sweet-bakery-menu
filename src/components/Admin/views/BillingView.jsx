@@ -1478,6 +1478,28 @@ export default function BillingView({
                     {resolvedMandateStatus === 'bank_approval_pending' ? 'Verify Mandate Status' : 'Authorize AutoPay'}
                   </button>
                 )}
+
+                {isYearlyPlan && !isComplimentary && typeof onOpenBillingModal === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try { sessionStorage.setItem('selected_billing_cycle', 'monthly'); } catch {}
+                      onOpenBillingModal(currentPlanTier);
+                    }}
+                    style={{
+                      padding: '10px 16px',
+                      borderRadius: '10px',
+                      border: '1.5px solid #0284C7',
+                      background: '#F0F9FF',
+                      color: '#0369A1',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Switch to Monthly AutoPay
+                  </button>
+                )}
               </div>
 
               <button

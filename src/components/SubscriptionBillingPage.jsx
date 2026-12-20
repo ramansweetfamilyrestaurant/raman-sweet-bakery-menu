@@ -367,7 +367,10 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         throw new Error('Admin session token missing. Please register or log in again.');
       }
 
-      const useOneTimeOrder = isRenewalRequired || billingCycle === 'yearly';
+      // Hybrid Billing Flow:
+      // - Yearly: Direct Cashfree One-Time Payment Order (no RBI ₹15k mandate limit)
+      // - Monthly: ALWAYS Cashfree UPI AutoPay Mandate (automatic renewal ON)
+      const useOneTimeOrder = billingCycle === 'yearly';
       console.log('[Cashfree Checkout] Initiating checkout for plan_tier:', planKey, billingCycle, useOneTimeOrder ? 'INSTANT_ONE_TIME_ORDER' : 'AUTOPAY_TRIAL', appliedCoupon ? `coupon: ${appliedCoupon.code}` : '');
 
       if (useOneTimeOrder) {
@@ -1066,17 +1069,29 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
             color: '#94A3B8',
             lineHeight: 1.6
           }}>
-            {!(isRenewalRequired || billingCycle === 'yearly') ? (
+            {billingCycle === 'yearly' ? (
+              <>
+                <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 ONE-TIME ANNUAL PAYMENT:</div>
+                <div>⚡ <strong style={{ color: '#86EFAC' }}>Today</strong> — Pay ₹{effectiveMonthlyPrice} once (Instant Activation + GST Invoice)</div>
+                <div>📅 <strong style={{ color: '#E2E8F0' }}>Validity</strong> — Active for 365 days (no auto-debit)</div>
+              </>
+            ) : isRenewalRequired ? (
+              <>
+                <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 MONTHLY AUTOPAY RENEWAL:</div>
+                <div>⚡ <strong style={{ color: '#86EFAC' }}>Today</strong> — Authorize UPI AutoPay (Instant Activation)</div>
+                <div>💳 <strong style={{ color: '#E2E8F0' }}>Auto-Renew ON</strong> — First debit ₹{effectiveMonthlyPrice}/month in ~24h, then monthly</div>
+              </>
+            ) : (activeResto?.mandate_status === 'one_time' && activeResto?.plan_expires_at && new Date(activeResto.plan_expires_at).getTime() > Date.now()) ? (
+              <>
+                <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 SWITCH TO MONTHLY AUTOPAY:</div>
+                <div>🎁 <strong style={{ color: '#86EFAC' }}>Today → {formatDate(new Date(activeResto.plan_expires_at))}</strong> — Current paid period continues (₹0 today)</div>
+                <div>💳 <strong style={{ color: '#E2E8F0' }}>{formatDate(new Date(activeResto.plan_expires_at))} onwards</strong> — ₹{effectiveMonthlyPrice}/month via UPI AutoPay</div>
+              </>
+            ) : (
               <>
                 <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 PAYMENT TIMELINE:</div>
                 <div>🎁 <strong style={{ color: '#86EFAC' }}>Today → {formatDate(trialEnd)}</strong> — {calcDays}-Day Free Trial (₹0)</div>
                 <div>💳 <strong style={{ color: '#E2E8F0' }}>{formatDate(trialEnd)} onwards</strong> — ₹{effectiveMonthlyPrice}{cycleSuffix} via UPI AutoPay</div>
-              </>
-            ) : (
-              <>
-                <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 {billingCycle === 'yearly' ? 'ONE-TIME ANNUAL PAYMENT:' : 'RENEWAL TIMELINE:'}</div>
-                <div>⚡ <strong style={{ color: '#86EFAC' }}>Today</strong> — Pay ₹{effectiveMonthlyPrice} once (Instant Activation + GST Invoice)</div>
-                <div>📅 <strong style={{ color: '#E2E8F0' }}>Validity</strong> — Active for {billingCycle === 'yearly' ? '365 days (no auto-debit)' : '30 days'} from today</div>
               </>
             )}
           </div>
@@ -1258,7 +1273,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               }}
             >
               <ShieldCheck size={20} />
-              <span>{authorizing ? 'Opening Cashfree...' : billingCycle === 'yearly' ? `💳 Pay ₹${Number(effectiveMonthlyPrice || 0).toLocaleString('en-IN')} One-Time (1 Year Access)` : isRenewalRequired ? '🚀 Renew Plan & Continue' : `🚀 Authorize UPI AutoPay & Activate ${calcDays}-Day Trial`}</span>
+              <span>{authorizing ? 'Opening Cashfree...' : billingCycle === 'yearly' ? `💳 Pay ₹${Number(effectiveMonthlyPrice || 0).toLocaleString('en-IN')} One-Time (1 Year Access)` : isRenewalRequired ? '🚀 Authorize UPI AutoPay & Renew' : (activeResto?.mandate_status === 'one_time' ? '🚀 Enable Monthly UPI AutoPay' : `🚀 Authorize UPI AutoPay & Activate ${calcDays}-Day Trial`)}</span>
             </button>
 
             {isRenewalRequired && (
