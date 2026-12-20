@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, KeyRound, Lock, ArrowLeft, ArrowRight, ShieldCheck, Sparkles, Eye, EyeOff } from 'lucide-react';
+import { X, KeyRound, Lock, ArrowLeft, ArrowRight, ShieldCheck, Sparkles, Eye, EyeOff, User } from 'lucide-react';
 import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
 import GoogleSignInButton, { isGoogleAuthEnabled } from '../../Common/GoogleSignInButton';
 import TurnstileWidget, { isTurnstileEnabled } from '../../Common/TurnstileWidget';
@@ -135,14 +135,31 @@ export default function OwnerLoginModal({
         {/* Brand Icon & Header */}
         <div style={{ textAlign: 'center', marginBottom: '18px' }}>
           {mode === 'forgot' ? (
-            <div style={{
-              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              width: '52px', height: '52px', borderRadius: '12px',
-              background: '#EAF4EE', border: '1px solid #C6E3D5',
-              color: '#167A55', marginBottom: '12px'
-            }}>
-              <Lock size={24} />
-            </div>
+            <>
+              <div style={{
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                width: '48px', height: '48px', borderRadius: '12px',
+                background: '#EAF4EE', border: '1px solid #C6E3D5',
+                color: '#167A55', marginBottom: '10px'
+              }}>
+                <Lock size={22} />
+              </div>
+              <div style={{ marginBottom: '8px' }}>
+                <span style={{
+                  display: 'inline-block',
+                  padding: '3px 10px',
+                  borderRadius: '999px',
+                  background: '#EAF4EE',
+                  border: '1px solid #C6E3D5',
+                  color: '#167A55',
+                  fontSize: '0.68rem',
+                  fontWeight: 800,
+                  letterSpacing: '0.06em'
+                }}>
+                  BUSINESS ADMIN
+                </span>
+              </div>
+            </>
           ) : (
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
               <TqSquareBadge size={52} />
@@ -150,12 +167,12 @@ export default function OwnerLoginModal({
           )}
 
           <h2 id="owner-login-modal-title" style={{ fontSize: '1.3rem', fontWeight: 800, color: '#171A1F', margin: '0 0 6px 0', letterSpacing: '-0.3px' }}>
-            {mode === 'forgot' ? 'Reset Admin Password' : <><TouchQrWordmark darkBg={false} /> <span style={{ color: '#171A1F' }}>Business Login</span></>}
+            {mode === 'forgot' ? 'Reset Password' : <><TouchQrWordmark darkBg={false} /> <span style={{ color: '#171A1F' }}>Business Login</span></>}
           </h2>
 
-          <p style={{ fontSize: '0.84rem', color: '#667085', margin: 0, lineHeight: 1.45 }}>
+          <p style={{ fontSize: '0.82rem', color: '#667085', margin: 0, lineHeight: 1.45 }}>
             {mode === 'forgot'
-              ? 'Enter your registered Email, Mobile, or Username to receive a 15-minute password reset link.'
+              ? 'Account Recovery & Password Assistance'
               : 'Access your TouchQR digital ordering, operations & growth hub.'}
           </p>
         </div>
@@ -182,26 +199,33 @@ export default function OwnerLoginModal({
         {/* Login / Reset Password Form */}
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '16px' }}>
-            <label htmlFor="owner-login-username" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#171A1F', marginBottom: '6px', letterSpacing: '0.03em' }}>
-              MOBILE, EMAIL OR USERNAME *
+            <label htmlFor="owner-login-username" style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#171A1F', marginBottom: '6px', letterSpacing: '0.03em' }}>
+              {mode === 'forgot' ? 'REGISTERED EMAIL, MOBILE OR USERNAME' : 'MOBILE, EMAIL OR USERNAME *'}
             </label>
-            <input
-              id="owner-login-username"
-              type="text"
-              required
-              value={usernameInput}
-              onChange={e => setUsernameInput(e.target.value)}
-              placeholder={mode === 'forgot' ? 'e.g. you@business.com or 9876543210' : 'e.g. 9876543210 or you@business.com'}
-              style={{
-                width: '100%', padding: '11px 14px', borderRadius: '10px',
-                border: '1px solid #E6E8EB', background: '#FFFFFF',
-                color: '#171A1F', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
-              }}
-            />
+            <div style={{ position: 'relative' }}>
+              {mode === 'forgot' && (
+                <User size={16} color="#94A3B8" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+              )}
+              <input
+                id="owner-login-username"
+                type="text"
+                required
+                value={usernameInput}
+                onChange={e => setUsernameInput(e.target.value)}
+                placeholder={mode === 'forgot' ? 'you@business.com or 9876543210' : 'e.g. 9876543210 or you@business.com'}
+                style={{
+                  width: '100%',
+                  padding: mode === 'forgot' ? '11px 14px 11px 38px' : '11px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #E6E8EB', background: '#FFFFFF',
+                  color: '#171A1F', fontSize: '1rem', outline: 'none', boxSizing: 'border-box'
+                }}
+              />
+            </div>
           </div>
 
           {mode === 'forgot' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '12px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '10px' }}>
               {isTurnstileEnabled && (
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
                   <TurnstileWidget resetKey={turnstileResetKey} onToken={setTurnstileToken} />
@@ -218,38 +242,15 @@ export default function OwnerLoginModal({
               >
                 {loading ? 'Sending Reset Link...' : 'Send Reset Link'}
               </button>
-              <div style={{
-                background: '#F8FAFC',
-                border: '1px solid #E2E8F0',
-                borderRadius: '12px',
-                padding: '12px 14px',
-                textAlign: 'center'
-              }}>
-                <p style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, margin: '0 0 10px 0' }}>
-                  No email linked or need manual recovery?
-                </p>
+              <div style={{ textAlign: 'center', fontSize: '0.78rem', color: '#64748B', paddingTop: '2px' }}>
+                No email linked?{' '}
                 <a
                   href={`https://wa.me/${(supportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my TouchQR business: ' + (usernameInput || ''))}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    width: '100%',
-                    padding: '10px 14px',
-                    borderRadius: '10px',
-                    background: '#EAF4EE',
-                    border: '1px solid #C6E3D5',
-                    color: '#167A55',
-                    fontWeight: 700,
-                    fontSize: '0.82rem',
-                    textDecoration: 'none',
-                    boxSizing: 'border-box'
-                  }}
+                  style={{ color: '#167A55', fontWeight: 700, textDecoration: 'none', whiteSpace: 'nowrap' }}
                 >
-                  Contact Support on WhatsApp
+                  WhatsApp Support →
                 </a>
               </div>
             </div>
@@ -333,8 +334,8 @@ export default function OwnerLoginModal({
               type="button"
               onClick={() => { setMode('login'); setErrMessage(''); setSuccessMessage(''); }}
               style={{
-                width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid #E6E8EB',
-                background: '#F6F7F8', color: '#171A1F', fontSize: '0.88rem', fontWeight: 700,
+                width: '100%', padding: '8px', borderRadius: '10px', border: 'none',
+                background: 'none', color: '#167A55', fontSize: '0.84rem', fontWeight: 700,
                 cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
               }}
             >
