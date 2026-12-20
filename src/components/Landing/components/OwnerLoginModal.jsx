@@ -2,6 +2,7 @@ import React from 'react';
 import { X, KeyRound, Lock, ArrowLeft, ArrowRight, ShieldCheck, Sparkles, Eye, EyeOff } from 'lucide-react';
 import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
 import GoogleSignInButton, { isGoogleAuthEnabled } from '../../Common/GoogleSignInButton';
+import TurnstileWidget, { isTurnstileEnabled } from '../../Common/TurnstileWidget';
 
 export default function OwnerLoginModal({
   show,
@@ -26,9 +27,14 @@ export default function OwnerLoginModal({
   const [supportPhone, setSupportPhone] = React.useState('919876543210');
   const [dynamicTrialDays, setDynamicTrialDays] = React.useState(16);
   const [showPassword, setShowPassword] = React.useState(false);
+  const [turnstileToken, setTurnstileToken] = React.useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = React.useState(0);
 
   React.useEffect(() => {
-    if (!show) setShowPassword(false);
+    if (!show) {
+      setShowPassword(false);
+      setTurnstileToken('');
+    }
   }, [show]);
 
   React.useEffect(() => {
@@ -67,15 +73,20 @@ export default function OwnerLoginModal({
 
   if (!show) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (mode === 'login') {
       onSubmitLogin(e);
-    } else {
-      const cleanWa = (supportPhone || '919876543210').replace(/[^0-9]/g, '');
-      const waUrl = `https://wa.me/${cleanWa}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my TouchQR business: ' + (usernameInput || ''))}`;
-      window.open(waUrl, '_blank', 'noopener,noreferrer');
-      if (setSuccessMessage) setSuccessMessage('Opening WhatsApp support for password recovery...');
+      return;
+    }
+    if (isTurnstileEnabled && !turnstileToken) {
+      if (setErrMessage) setErrMessage('Please complete the security check before continuing.');
+      return;
+    }
+    if (typeof onSubmitResetPassword === 'function') {
+      await onSubmitResetPassword(e, turnstileToken);
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
     }
   };
 
@@ -191,6 +202,11 @@ export default function OwnerLoginModal({
 
           {mode === 'forgot' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '12px' }}>
+              {isTurnstileEnabled && (
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                  <TurnstileWidget resetKey={turnstileResetKey} onToken={setTurnstileToken} />
+                </div>
+              )}
               <button
                 type="submit"
                 disabled={loading}

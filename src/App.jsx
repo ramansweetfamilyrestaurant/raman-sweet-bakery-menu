@@ -4668,7 +4668,7 @@ export default function App() {
     }
   };
 
-  const handleLandingPasswordResetSubmit = async (e) => {
+  const handleLandingPasswordResetSubmit = async (e, turnstileToken = '') => {
     if (e && e.preventDefault) e.preventDefault();
     const cleanId = loginSlugInput.trim();
     if (!cleanId) {
@@ -4682,7 +4682,10 @@ export default function App() {
       const res = await fetch('/api/admin/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: cleanId })
+        body: JSON.stringify({
+          identifier: cleanId,
+          ...(turnstileToken ? { turnstile_token: turnstileToken } : {})
+        })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
