@@ -55,7 +55,7 @@ export async function checkExpiredSubscriptions() {
     // === 2. Handle scheduled plan changes whose effective date has passed ===
     try {
       const scheduledChanges = await query(`
-        SELECT s.id, s.restaurant_id, s.plan_id, s.amount, s.scheduled_plan_id, s.scheduled_plan_key, s.plan_change_effective_at, r.name, r.plan_tier
+        SELECT s.id, s.restaurant_id, s.plan_id, s.amount, s.billing_cycle, s.scheduled_plan_id, s.scheduled_plan_key, s.plan_change_effective_at, r.name, r.plan_tier
         FROM subscriptions s
         JOIN restaurants r ON r.id = s.restaurant_id
         WHERE s.scheduled_plan_key IS NOT NULL
@@ -84,9 +84,11 @@ export async function checkExpiredSubscriptions() {
 
           // Scheduled DOWNGRADE or lateral move (newPrice <= currentPrice):
           // The tenant has already completed their higher-tier paid cycle. At period boundary, apply the downgrade.
+          const isSchedYearly = String(sub.billing_cycle || '').toLowerCase() === 'yearly';
+          const nextSubAmount = isSchedYearly ? Math.round(newPrice * 1000) / 100 : newPrice;
           await query(
             `UPDATE subscriptions SET plan_id = $1, amount = $2, scheduled_plan_key = NULL, scheduled_plan_id = NULL, plan_change_effective_at = NULL, updated_at = $3 WHERE id = $4`,
-            [newPlan.id, Number(newPlan.price), nowISO, sub.id]
+            [newPlan.id, nextSubAmount, nowISO, sub.id]
           );
           await query(
             `UPDATE restaurants SET plan_tier = $1, plan_price = $2, custom_plan_price = NULL, feature_overrides = NULL WHERE id = $3`,

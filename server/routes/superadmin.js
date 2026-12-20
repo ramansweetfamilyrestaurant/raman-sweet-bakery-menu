@@ -1776,16 +1776,27 @@ router.post('/restaurants/:id/revoke-free-access', authenticateToken, requireSup
     if (isPaidSubActive) {
       postRevokeState = 'PAID_ACTIVE';
       const restoredTier = prevSub.plan_key || 'basic';
-      const restoredPrice = prevSub.amount !== undefined ? Number(prevSub.amount) : (prevSub.plan_catalog_price ? Number(prevSub.plan_catalog_price) : 499);
-      const restoredAutoRenew = prevSub.auto_renew !== undefined ? (prevSub.auto_renew === 1 || prevSub.auto_renew === true || prevSub.auto_renew === '1' ? 1 : 0) : 1;
+      const isPrevYearly = String(prevSub.billing_cycle || '').toLowerCase() === 'yearly';
+      const isPrevOneTime = isPrevYearly || /^(yr_|ren_)/.test(String(prevSub.gateway_subscription_id || ''));
+      const restoredCatalogMonthly = prevSub.plan_catalog_price !== undefined && prevSub.plan_catalog_price !== null
+        ? Number(prevSub.plan_catalog_price)
+        : 499;
+      const restoredPrice = isPrevYearly
+        ? restoredCatalogMonthly
+        : (prevSub.amount !== undefined && prevSub.amount !== null ? Number(prevSub.amount) : restoredCatalogMonthly);
+      const restoredMandateStatus = isPrevOneTime ? 'one_time' : 'active';
+      const restoredAutoRenew = isPrevOneTime
+        ? 0
+        : (prevSub.auto_renew !== undefined ? (prevSub.auto_renew === 1 || prevSub.auto_renew === true || prevSub.auto_renew === '1' ? 1 : 0) : 1);
 
       await query(`
         UPDATE restaurants
         SET plan_tier = $1, plan_price = $2, plan_expires_at = $3,
-            subscription_type = 'PAID', mandate_status = 'active',
+            subscription_type = 'PAID', mandate_status = $6,
+            mandate_id = COALESCE($7, mandate_id),
             auto_debit_enabled = $4
         WHERE id = $5
-      `, [restoredTier, restoredPrice, prevSub.current_period_end, restoredAutoRenew, id]);
+      `, [restoredTier, restoredPrice, prevSub.current_period_end, restoredAutoRenew, id, restoredMandateStatus, prevSub.gateway_subscription_id || null]);
     } else if (currentResto.trial_ends_at && new Date(currentResto.trial_ends_at) > new Date()) {
       postRevokeState = 'TRIAL_ACTIVE';
       await query(`

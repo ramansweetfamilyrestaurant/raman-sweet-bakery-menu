@@ -729,10 +729,10 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
       : (regData.plan_price || dbPlan.price);
     const subInsRes = await txQuery(`
       INSERT INTO subscriptions (
-        restaurant_id, plan_id, gateway, gateway_subscription_id, gateway_customer_id, status, amount, currency, billing_cycle, trial_start, trial_end, current_period_start, current_period_end, subscription_type
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id
+        restaurant_id, plan_id, gateway, gateway_subscription_id, gateway_customer_id, status, amount, currency, billing_cycle, auto_renew, trial_start, trial_end, current_period_start, current_period_end, subscription_type
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id
     `, [
-      newRestoId, dbPlan.id, 'cashfree', targetSubId || null, cfCustomerId, subStatus, subAmount, 'INR', isOneTimeOrder ? 'yearly' : (regData.billing_cycle || 'monthly'), trialStartedAt, trialEndsAt, nowISO, expiryDateISO, subType
+      newRestoId, dbPlan.id, 'cashfree', targetSubId || null, cfCustomerId, subStatus, subAmount, 'INR', isOneTimeOrder ? 'yearly' : (regData.billing_cycle || 'monthly'), isOneTimeOrder ? 0 : 1, trialStartedAt, trialEndsAt, nowISO, expiryDateISO, subType
     ]);
     const newSubId = subInsRes[0]?.id || subInsRes.lastInsertRowid || null;
 
@@ -3303,6 +3303,14 @@ router.post('/cancel-mandate', authenticateToken, requireOwnerRole, requireNonIm
 
     if (!sub) {
       return res.status(404).json({ success: false, error: 'No active subscription found' });
+    }
+
+    if (String(sub.mandate_status || '').toLowerCase() === 'one_time') {
+      return res.status(400).json({
+        success: false,
+        error: 'NO_AUTOPAY_MANDATE',
+        message: 'One-time plans do not have an active AutoPay mandate to cancel. Your plan will expire automatically at the end of the paid period.'
+      });
     }
 
     // Idempotency: if already cancel-requested, return existing state

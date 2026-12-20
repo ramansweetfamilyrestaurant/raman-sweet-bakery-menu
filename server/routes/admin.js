@@ -1253,7 +1253,7 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       subscription: sub,
       // Phase 4: Lifecycle fields
       cancel_requested_at: sub?.cancel_requested_at || null,
-      auto_renew: isComplimentary ? 0 : (sub?.auto_renew !== undefined ? Number(sub.auto_renew) : 1),
+      auto_renew: (isComplimentary || mandateStatus === 'one_time') ? 0 : (sub?.auto_renew !== undefined ? Number(sub.auto_renew) : 1),
       scheduled_plan_key: sub?.scheduled_plan_key || null,
       plan_change_effective_at: sub?.plan_change_effective_at || null,
       access_until: isComplimentary ? (r.plan_expires_at || 'Lifetime') : (sub?.current_period_end || r.trial_ends_at || r.plan_expires_at || null),

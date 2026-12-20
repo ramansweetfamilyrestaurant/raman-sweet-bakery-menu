@@ -213,6 +213,10 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
 
     // Features (Option B: constrained to the granted plan tier)
     direct_ordering_enabled: (() => {
+      const ov = actualResto?.feature_overrides || perms?.feature_overrides;
+      if (ov && typeof ov === 'object' && Object.prototype.hasOwnProperty.call(ov, 'direct_ordering_enabled')) {
+        return Boolean(ov.direct_ordering_enabled);
+      }
       if (actualResto?.direct_ordering_enabled !== undefined && actualResto?.direct_ordering_enabled !== null) {
         if (actualResto.direct_ordering_enabled === 0 || actualResto.direct_ordering_enabled === false || actualResto.direct_ordering_enabled === '0' || actualResto.direct_ordering_enabled === 'false') {
           return false;

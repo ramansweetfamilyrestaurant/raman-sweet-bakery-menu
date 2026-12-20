@@ -231,6 +231,17 @@ function buildTenantFeaturePermissions(resto = {}, saasPlan = {}) {
 }
 
 function resolveEffectiveCounterEnabled(resto = {}, planPermissions = {}) {
+  const isStandeeOn = Boolean(
+    resto.counter_ordering_enabled === 1 ||
+    resto.counter_ordering_enabled === true ||
+    resto.counter_ordering_enabled === '1' ||
+    String(resto.counter_ordering_enabled || '').trim().toLowerCase() === 'true'
+  );
+  // 0. Per-business Super Admin feature_overrides take precedence over plan-level defaults
+  const overrides = parseFeatureOverrides(resto?.feature_overrides);
+  if (Object.prototype.hasOwnProperty.call(overrides, 'counter_ordering_enabled')) {
+    return overrides.counter_ordering_enabled ? isStandeeOn : false;
+  }
   // 1. Plan-level disable always overrides (unless complimentary tenant).
   if (
     !isAuthoritativeComplimentaryTenant(resto) &&
@@ -241,12 +252,7 @@ function resolveEffectiveCounterEnabled(resto = {}, planPermissions = {}) {
     return false;
   }
   // 2. Strictly Super Admin opt-in per outlet: OFF/hidden by default unless explicitly enabled (1 / true).
-  return Boolean(
-    resto.counter_ordering_enabled === 1 ||
-    resto.counter_ordering_enabled === true ||
-    resto.counter_ordering_enabled === '1' ||
-    String(resto.counter_ordering_enabled || '').trim().toLowerCase() === 'true'
-  );
+  return isStandeeOn;
 }
 
 export function isSpacePaused(inactiveSpacesStr, spaceType, spaceNum) {
@@ -2173,7 +2179,7 @@ router.get('/orders/presence-status/:verificationToken', publicTrackingRateLimit
 
     const rows = await query(
       `SELECT v.*, r.slug, r.qr_secret, r.active AS resto_active, r.direct_ordering_enabled,
-              r.counter_ordering_enabled, r.plan_tier, r.inactive_spaces, r.service_model, r.business_type,
+              r.counter_ordering_enabled, r.feature_overrides, r.plan_tier, r.inactive_spaces, r.service_model, r.business_type,
               r.table_prefix, r.total_tables, r.total_cabins, r.total_rooms, r.total_vip, r.total_screens, r.total_seats,
               r.subscription_type, r.mandate_status, r.trial_ends_at, r.plan_expires_at, r.grace_period_expires_at
        FROM table_location_verifications v

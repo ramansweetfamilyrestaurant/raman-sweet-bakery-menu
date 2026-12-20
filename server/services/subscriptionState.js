@@ -623,7 +623,8 @@ export function resolveAuthoritativeEntitlements({ resto, sub = null, saasPlan =
     google_reviews_enabled: isValTrue(plan.google_reviews_enabled, !isBasicPlan),
     ai_review_enabled: isValTrue(plan.ai_review_enabled, true),
     watermark_removal_enabled: isValTrue(plan.watermark_removal_enabled, false),
-    custom_domain_enabled: isValTrue(plan.custom_domain_enabled, isUnlimitedPlan),
+    // Strictly per-business opt-in controlled by Super Admin on restaurants.custom_domain_enabled (never plan-level)
+    custom_domain_enabled: isValTrue(resto?.custom_domain_enabled, false),
     staff_roles_enabled: isValTrue(plan.staff_roles_enabled, true),
     allowed_themes: resolvePlanAllowedThemes(plan, tierKey)
   };
