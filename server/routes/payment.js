@@ -1421,6 +1421,70 @@ router.post('/create-renewal-order', authenticateToken, requireOwnerRole, async 
   }
 });
 
+async function cancelPreviousCashfreeMandateSafe(restoId, prevSubId, newOrderId) {
+  if (!prevSubId || typeof prevSubId !== 'string') return { cancelled: false, reason: 'none' };
+  const cleanId = prevSubId.trim();
+  if (!cleanId || cleanId.startsWith('yr_') || cleanId.startsWith('ren_')) {
+    return { cancelled: false, reason: 'not_recurring' };
+  }
+  try {
+    const cfConfig = await getCashfreeConfigAsync();
+    if (!cfConfig.isConfigured) {
+      await logPaymentAudit(restoId, 'CASHFREE_OLD_MANDATE_AUTO_CANCEL_SKIPPED', {
+        previous_subscription_id: cleanId,
+        new_yearly_order_id: newOrderId,
+        reason: 'gateway_not_configured'
+      });
+      return { cancelled: false, reason: 'not_configured' };
+    }
+    const cancelUrl = `${cfConfig.baseUrl}/subscriptions/${encodeURIComponent(cleanId)}/cancel`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    let cfRes = null;
+    let cfData = {};
+    try {
+      cfRes = await fetch(cancelUrl, {
+        method: 'POST',
+        headers: {
+          'x-api-version': cfConfig.apiVersion,
+          'x-client-id': cfConfig.clientId,
+          'x-client-secret': cfConfig.clientSecret,
+          'Content-Type': 'application/json'
+        },
+        signal: controller.signal
+      });
+      cfData = await cfRes.json().catch(() => ({}));
+    } finally {
+      clearTimeout(timer);
+    }
+    const cfStatusUpper = String(cfData.subscription_status || '').toUpperCase();
+    if (cfRes.ok || cfStatusUpper === 'CANCELLED' || cfRes.status === 404) {
+      await logPaymentAudit(restoId, 'CASHFREE_OLD_MANDATE_AUTO_CANCELLED_ON_YEARLY_SWITCH', {
+        previous_subscription_id: cleanId,
+        new_yearly_order_id: newOrderId,
+        http_status: cfRes.status,
+        subscription_status: cfStatusUpper || 'CANCELLED'
+      });
+      return { cancelled: true, subscription_id: cleanId };
+    }
+    await logPaymentAudit(restoId, 'CASHFREE_OLD_MANDATE_AUTO_CANCEL_FAILED', {
+      previous_subscription_id: cleanId,
+      new_yearly_order_id: newOrderId,
+      http_status: cfRes.status,
+      response: cfData
+    });
+    return { cancelled: false, reason: 'gateway_rejected', status: cfRes.status };
+  } catch (err) {
+    console.warn('[Yearly Switch] Old Cashfree mandate cancel warning:', err?.message || err);
+    await logPaymentAudit(restoId, 'CASHFREE_OLD_MANDATE_AUTO_CANCEL_FAILED', {
+      previous_subscription_id: cleanId,
+      new_yearly_order_id: newOrderId,
+      error: err?.message || String(err)
+    }).catch(() => {});
+    return { cancelled: false, reason: 'network_error' };
+  }
+}
+
 async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
   const restoId = payRow.restaurant_id;
   // Parse renewal:<planKey>:<billingCycle>
@@ -1463,6 +1527,19 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
   const finalPlanPrice = effectiveMonthlyPrice;
   const subAmount = Number(payRow.amount || finalPlanPrice);
 
+  const prevMandateStatus = String(resto?.mandate_status || '').toLowerCase();
+  let previousMandateIdToCancel = null;
+  if (
+    billingCycle === 'yearly' &&
+    prevMandateStatus !== 'admin_granted' &&
+    ['active', 'bank_approval_pending'].includes(prevMandateStatus) &&
+    resto?.mandate_id &&
+    !String(resto.mandate_id).startsWith('yr_') &&
+    !String(resto.mandate_id).startsWith('ren_')
+  ) {
+    previousMandateIdToCancel = String(resto.mandate_id).trim();
+  }
+
   await q(
     `UPDATE restaurants
      SET active = true,
@@ -1472,6 +1549,7 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
          plan_expires_at = $3,
          custom_plan_price = CASE WHEN $6::boolean THEN NULL ELSE custom_plan_price END,
          feature_overrides = CASE WHEN $6::boolean THEN NULL ELSE feature_overrides END,
+         mandate_id = CASE WHEN $5 = 'yearly' THEN $7 ELSE mandate_id END,
          mandate_status = CASE
            WHEN mandate_status = 'admin_granted' THEN 'admin_granted'
            WHEN $5 = 'yearly' THEN 'one_time'
@@ -1484,17 +1562,27 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
          trial_started_at = CASE WHEN $5 = 'yearly' THEN NULL ELSE trial_started_at END,
          trial_ends_at = CASE WHEN $5 = 'yearly' THEN NULL ELSE trial_ends_at END
      WHERE id = $4`,
-    [planKey, finalPlanPrice, nextExpiresIso, restoId, billingCycle, isSwitchingPlan]
+    [planKey, finalPlanPrice, nextExpiresIso, restoId, billingCycle, isSwitchingPlan, orderId]
   );
 
   let updatedSubs = [];
   if (payRow.subscription_id) {
+    if (billingCycle === 'yearly' && !previousMandateIdToCancel && prevMandateStatus !== 'admin_granted') {
+      const oldSubRows = await q('SELECT gateway, gateway_subscription_id FROM subscriptions WHERE restaurant_id = $1 AND id = $2 LIMIT 1', [restoId, payRow.subscription_id]);
+      const oldGwId = oldSubRows?.[0]?.gateway_subscription_id ? String(oldSubRows[0].gateway_subscription_id).trim() : '';
+      if (oldSubRows?.[0]?.gateway === 'cashfree' && oldGwId && !oldGwId.startsWith('yr_') && !oldGwId.startsWith('ren_')) {
+        previousMandateIdToCancel = oldGwId;
+      }
+    }
     updatedSubs = await q(
       `UPDATE subscriptions
        SET status = 'active',
            plan_id = COALESCE($5, plan_id),
            amount = $6,
            billing_cycle = $4,
+           gateway_subscription_id = CASE WHEN $4 = 'yearly' THEN $7 ELSE gateway_subscription_id END,
+           auto_renew = CASE WHEN $4 = 'yearly' THEN 0 ELSE auto_renew END,
+           cancel_requested_at = CASE WHEN $4 = 'yearly' THEN NULL ELSE cancel_requested_at END,
            trial_start = CASE WHEN $4 = 'yearly' THEN NULL ELSE trial_start END,
            trial_end = CASE WHEN $4 = 'yearly' THEN NULL ELSE trial_end END,
            current_period_start = CURRENT_TIMESTAMP,
@@ -1502,37 +1590,46 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
            updated_at = CURRENT_TIMESTAMP
        WHERE restaurant_id = $2 AND id = $3
        RETURNING id`,
-      [nextExpiresIso, restoId, payRow.subscription_id, billingCycle, dbPlan?.id || null, subAmount]
+      [nextExpiresIso, restoId, payRow.subscription_id, billingCycle, dbPlan?.id || null, subAmount, orderId]
     );
   }
   if (!updatedSubs || updatedSubs.length === 0) {
     const latestSubRows = await q(
-      `SELECT id FROM subscriptions WHERE restaurant_id = $1 ORDER BY ${SUBSCRIPTION_PRIORITY_ORDER} LIMIT 1`,
+      `SELECT id, gateway, gateway_subscription_id FROM subscriptions WHERE restaurant_id = $1 ORDER BY ${SUBSCRIPTION_PRIORITY_ORDER} LIMIT 1`,
       [restoId]
     );
     if (latestSubRows && latestSubRows[0]?.id) {
+      if (billingCycle === 'yearly' && !previousMandateIdToCancel && prevMandateStatus !== 'admin_granted') {
+        const oldGwId = latestSubRows[0]?.gateway_subscription_id ? String(latestSubRows[0].gateway_subscription_id).trim() : '';
+        if (latestSubRows[0]?.gateway === 'cashfree' && oldGwId && !oldGwId.startsWith('yr_') && !oldGwId.startsWith('ren_')) {
+          previousMandateIdToCancel = oldGwId;
+        }
+      }
       await q(
         `UPDATE subscriptions
          SET status = 'active',
              plan_id = COALESCE($5, plan_id),
              amount = $6,
              billing_cycle = $4,
+             gateway_subscription_id = CASE WHEN $4 = 'yearly' THEN $7 ELSE gateway_subscription_id END,
+             auto_renew = CASE WHEN $4 = 'yearly' THEN 0 ELSE auto_renew END,
+             cancel_requested_at = CASE WHEN $4 = 'yearly' THEN NULL ELSE cancel_requested_at END,
              trial_start = CASE WHEN $4 = 'yearly' THEN NULL ELSE trial_start END,
              trial_end = CASE WHEN $4 = 'yearly' THEN NULL ELSE trial_end END,
              current_period_start = CURRENT_TIMESTAMP,
              current_period_end = $1,
              updated_at = CURRENT_TIMESTAMP
          WHERE restaurant_id = $2 AND id = $3`,
-        [nextExpiresIso, restoId, latestSubRows[0].id, billingCycle, dbPlan?.id || null, subAmount]
+        [nextExpiresIso, restoId, latestSubRows[0].id, billingCycle, dbPlan?.id || null, subAmount, orderId]
       );
     } else {
       await q(
         `INSERT INTO subscriptions (
            restaurant_id, plan_id, gateway, gateway_subscription_id, gateway_customer_id,
-           status, amount, currency, billing_cycle, trial_start, trial_end,
+           status, amount, currency, billing_cycle, auto_renew, trial_start, trial_end,
            current_period_start, current_period_end, subscription_type
-         ) VALUES ($1, $2, 'cashfree', $3, $4, 'active', $5, 'INR', $6, NULL, NULL, CURRENT_TIMESTAMP, $7, 'PAID')`,
-        [restoId, dbPlan?.id || null, orderId, `cust_${restoId}`, subAmount, billingCycle, nextExpiresIso]
+         ) VALUES ($1, $2, 'cashfree', $3, $4, 'active', $5, 'INR', $6, $8, NULL, NULL, CURRENT_TIMESTAMP, $7, 'PAID')`,
+        [restoId, dbPlan?.id || null, orderId, `cust_${restoId}`, subAmount, billingCycle, nextExpiresIso, billingCycle === 'yearly' ? 0 : 1]
       );
     }
   }
@@ -1557,7 +1654,8 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
     billingCycle,
     nextExpiresIso,
     amount: Number(payRow.amount || 0),
-    cfOrderId: cfOrder?.cf_order_id || orderId
+    cfOrderId: cfOrder?.cf_order_id || orderId,
+    previousMandateIdToCancel
   };
 }
 
@@ -1601,6 +1699,9 @@ const handleVerifyRenewalOrder = async (req, res) => {
     }
 
     if (applied.applied) {
+      if (applied.previousMandateIdToCancel) {
+        await cancelPreviousCashfreeMandateSafe(restoId, applied.previousMandateIdToCancel, orderId);
+      }
       const refreshedPayRows = await query('SELECT * FROM payments WHERE id = $1 LIMIT 1', [applied.paymentId]);
       const createdInv = refreshedPayRows[0] ? await ensureInvoiceForPayment(refreshedPayRows[0]) : null;
 
@@ -1879,6 +1980,7 @@ export const handleCashfreeWebhook = async (req, res) => {
       let postCommitCustomerOrderEvent = null;
       let postCommitBillingEmail = null;
       let postCommitInvoicePaymentId = null;
+      let postCommitCancelMandate = null;
 
       // Handle Customer Food/Concession Cashfree PG Webhooks (tq_cust_*)
       if (isCustomerOrderWebhook) {
@@ -1995,6 +2097,9 @@ export const handleCashfreeWebhook = async (req, res) => {
             });
             if (applied.applied) {
               postCommitInvoicePaymentId = applied.paymentId;
+              if (applied.previousMandateIdToCancel) {
+                postCommitCancelMandate = { restaurantId: restoId, previousSubId: applied.previousMandateIdToCancel, newOrderId: String(gatewayOrderId) };
+              }
               postCommitBillingEmail = {
                 type: 'success',
                 restaurantId: restoId,
@@ -2432,8 +2537,13 @@ export const handleCashfreeWebhook = async (req, res) => {
         clearSubStatusCache(restoId);
       }
 
-      return { status: 'PROCESSED', event_type: eventType, event_id: eventId, _postCommitCustomerOrderEvent: postCommitCustomerOrderEvent, _postCommitBillingEmail: postCommitBillingEmail, _postCommitInvoicePaymentId: postCommitInvoicePaymentId };
+      return { status: 'PROCESSED', event_type: eventType, event_id: eventId, _postCommitCustomerOrderEvent: postCommitCustomerOrderEvent, _postCommitBillingEmail: postCommitBillingEmail, _postCommitInvoicePaymentId: postCommitInvoicePaymentId, _postCommitCancelMandate: postCommitCancelMandate };
     });
+
+    if (result?._postCommitCancelMandate) {
+      const cm = result._postCommitCancelMandate;
+      await cancelPreviousCashfreeMandateSafe(cm.restaurantId, cm.previousSubId, cm.newOrderId);
+    }
 
     if (result?._postCommitInvoicePaymentId) {
       try {
@@ -2503,7 +2613,7 @@ export const handleCashfreeWebhook = async (req, res) => {
         spaceNumber: ev.tableNumber || null
       });
     }
-    const { _postCommitCustomerOrderEvent, _postCommitBillingEmail, _postCommitInvoicePaymentId, ...publicResult } = result || {};
+    const { _postCommitCustomerOrderEvent, _postCommitBillingEmail, _postCommitInvoicePaymentId, _postCommitCancelMandate, ...publicResult } = result || {};
     res.status(200).json({ success: true, ...publicResult });
   } catch (err) {
     console.error('Webhook processing error:', err);
