@@ -3935,7 +3935,10 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
              created_at >= $2
              OR (
                status != 'completed'
-               AND NOT (COALESCE(is_settled, 0) = 1 AND LOWER(COALESCE(status, '')) = 'served')
+               AND NOT (
+                 COALESCE(is_settled, 0) = 1
+                 AND LOWER(COALESCE(status, '')) NOT IN ('pending', 'ordered', 'accepted', 'kitchen', 'preparing', 'ready')
+               )
              )
            )`,
         [targetId, midnightISO]
@@ -3948,7 +3951,7 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
         return res.status(304).end();
       }
 
-      sql += " AND (created_at >= $2 OR (status != 'completed' AND NOT (COALESCE(is_settled, 0) = 1 AND LOWER(COALESCE(status, '')) = 'served')))";
+      sql += " AND (created_at >= $2 OR (status != 'completed' AND NOT (COALESCE(is_settled, 0) = 1 AND LOWER(COALESCE(status, '')) NOT IN ('pending', 'ordered', 'accepted', 'kitchen', 'preparing', 'ready'))))";
       params.push(midnightISO);
       sql += " ORDER BY id DESC LIMIT 500";
     } else {
