@@ -180,25 +180,9 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
       }}>
         {/* Brand Header */}
         <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-          {mode === 'forgot' ? (
-            <div style={{
-              width: '52px',
-              height: '52px',
-              borderRadius: '12px',
-              background: '#EAF4EE',
-              border: '1px solid #C6E3D5',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 14px'
-            }}>
-              <Lock size={24} color="#167A55" />
-            </div>
-          ) : (
-            <div style={{ display: 'flex', justifyContent: 'center', margin: '0 auto 14px' }}>
-              <TqSquareBadge size={52} />
-            </div>
-          )}
+          <div style={{ display: 'flex', justifyContent: 'center', margin: '0 auto 14px' }}>
+            <TqSquareBadge size={52} />
+          </div>
 
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '6px', background: '#EAF4EE', color: '#167A55', fontSize: '0.70rem', fontWeight: 800, letterSpacing: '0.08em', border: '1px solid #C6E3D5', marginBottom: '8px' }}>
             BUSINESS ADMIN
