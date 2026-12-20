@@ -1483,7 +1483,10 @@ export default function BillingView({
                   <button
                     type="button"
                     onClick={() => {
-                      try { sessionStorage.setItem('selected_billing_cycle', 'monthly'); } catch {}
+                      try {
+                        sessionStorage.setItem('selected_billing_cycle', 'monthly');
+                        sessionStorage.setItem('billing_intent', 'switch_to_autopay');
+                      } catch {}
                       onOpenBillingModal(currentPlanTier);
                     }}
                     style={{

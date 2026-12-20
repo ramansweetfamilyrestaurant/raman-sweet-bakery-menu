@@ -1151,16 +1151,24 @@ async function activateAuthorizedSubscription({ restoId, restoRecord, subscripti
     restoRecord?.trial_ends_at && new Date(restoRecord.trial_ends_at).getTime() <= Date.now()
   );
   const currentPlanExp = restoRecord?.plan_expires_at ? new Date(restoRecord.plan_expires_at).getTime() : 0;
+  const isOneTimeSwitch = String(restoRecord?.mandate_status || '').toLowerCase() === 'one_time';
+  const shouldExtendExpiry = !currentPlanExp || currentPlanExp <= Date.now();
   const needsRenewalActivation = Boolean(
-    isMandateActive && (!restoRecord?.active || trialAlreadyEnded || currentPlanExp <= Date.now())
+    isMandateActive && (!restoRecord?.active || trialAlreadyEnded || shouldExtendExpiry)
   );
   const nextExpiresIso = nextScheduleDate
     ? new Date(nextScheduleDate).toISOString()
     : new Date(Date.now() + 30 * 86400 * 1000).toISOString();
-  const nextSubStatus = resolveAuthorizedSubStatus(
+  const rawNextSubStatus = resolveAuthorizedSubStatus(
     subTrialEnd || restoRecord?.trial_ends_at,
     restoRecord?.plan_expires_at
   );
+  const nextSubStatus = (isOneTimeSwitch && isMandateActive)
+    ? 'active'
+    : (rawNextSubStatus === 'trialing' && needsRenewalActivation ? 'active' : rawNextSubStatus);
+  const preservedPeriodEnd = (isOneTimeSwitch && !shouldExtendExpiry && restoRecord?.plan_expires_at)
+    ? restoRecord.plan_expires_at
+    : null;
 
   if (needsRenewalActivation) {
     await query(`
@@ -1170,9 +1178,9 @@ async function activateAuthorizedSubscription({ restoId, restoRecord, subscripti
           auto_debit_enabled = $3,
           active = true,
           subscription_type = 'PAID',
-          plan_expires_at = CASE WHEN plan_expires_at IS NULL OR plan_expires_at <= CURRENT_TIMESTAMP THEN $5 ELSE plan_expires_at END
+          plan_expires_at = CASE WHEN $6::boolean THEN $5 ELSE plan_expires_at END
       WHERE id = $4 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
-    `, [subscriptionId, mandateStatus, autoDebit, restoId, nextExpiresIso]);
+    `, [subscriptionId, mandateStatus, autoDebit, restoId, nextExpiresIso, shouldExtendExpiry]);
   } else {
     await query(`
       UPDATE restaurants SET mandate_id = $1, mandate_status = $2, auto_debit_enabled = $3 WHERE id = $4 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
@@ -1184,9 +1192,10 @@ async function activateAuthorizedSubscription({ restoId, restoRecord, subscripti
     SET status = $1,
         auto_renew = CASE WHEN $4 = 1 THEN 1 ELSE auto_renew END,
         cancel_requested_at = CASE WHEN $4 = 1 THEN NULL ELSE cancel_requested_at END,
+        current_period_end = COALESCE($5, current_period_end),
         updated_at = CURRENT_TIMESTAMP
     WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized', 'expired')
-  `, [nextSubStatus === 'trialing' && needsRenewalActivation ? 'active' : nextSubStatus, restoId, subscriptionId, autoDebit]);
+  `, [nextSubStatus, restoId, subscriptionId, autoDebit, preservedPeriodEnd]);
 
   return { mandateStatus, nextSubStatus, needsRenewalActivation };
 }

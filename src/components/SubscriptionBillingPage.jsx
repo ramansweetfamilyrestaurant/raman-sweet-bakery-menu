@@ -73,6 +73,18 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   const [billingCycle, setBillingCycle] = useState(() => {
     try { return sessionStorage.getItem('selected_billing_cycle') === 'yearly' ? 'yearly' : 'monthly'; } catch { return 'monthly'; }
   });
+  const isSwitchToAutopayRef = useRef(false);
+  if (!isSwitchToAutopayRef.current) {
+    try { isSwitchToAutopayRef.current = sessionStorage.getItem('billing_intent') === 'switch_to_autopay'; } catch {}
+  }
+  const isReadyToLeaveBilling = (d) => {
+    if (!isSubscriptionAllowedByPayload(d)) return false;
+    // When switching from active one_time yearly -> Monthly AutoPay, wait until mandate actually becomes 'active'
+    if (isSwitchToAutopayRef.current && String(d?.mandate_status || '').toLowerCase() !== 'active') {
+      return false;
+    }
+    return true;
+  };
   const [linkCopied, setLinkCopied] = useState(false);
 
   useEffect(() => {
@@ -161,7 +173,8 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
             if (data.default_trial_days) {
               setTrialSettingDays(Math.max(1, parseInt(data.default_trial_days, 10) || 16));
             }
-            if (isSubscriptionAllowedByPayload(data)) {
+            if (isReadyToLeaveBilling(data)) {
+              try { sessionStorage.removeItem('billing_intent'); } catch {}
               setMandateActive(true);
             }
           } else if (data && data.error && (data.error.includes('token') || data.error.includes('expired'))) {
@@ -191,8 +204,9 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
       }
     }
 
-    // Check if subscription & mandate are genuinely active (never redirect when expired/billing_required)
-    if (isSubscriptionAllowedByPayload(activeResto)) {
+    // Check if subscription & mandate are genuinely active (never auto-redirect while waiting for switch_to_autopay)
+    if (isReadyToLeaveBilling(activeResto)) {
+      try { sessionStorage.removeItem('billing_intent'); } catch {}
       setMandateActive(true);
     }
   }, [currentResto, restoInfo, livePlans]);
@@ -221,8 +235,9 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         });
         if (res.ok) {
           const data = await res.json();
-          const isRealPaidMandateActive = isSubscriptionAllowedByPayload(data);
+          const isRealPaidMandateActive = isReadyToLeaveBilling(data);
           if (isRealPaidMandateActive) {
+            try { sessionStorage.removeItem('billing_intent'); } catch {}
             setMandateActive(true);
             setErrorMsg('');
             setPendingMsg('');
