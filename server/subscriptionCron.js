@@ -297,13 +297,21 @@ export async function checkExpiredSubscriptions() {
 
     // === 7. Lightweight Ephemeral Table Retention Cleanup ===
     try {
-      const scanCutoffIso = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-      const serviceReqCutoffIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-      const authCodeCutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const nowMs = Date.now();
+      const scanCutoffIso = new Date(nowMs - 90 * 24 * 60 * 60 * 1000).toISOString();
+      const webhookCutoffIso = new Date(nowMs - 30 * 24 * 60 * 60 * 1000).toISOString();
+      const printJobCutoffIso = new Date(nowMs - 15 * 24 * 60 * 60 * 1000).toISOString();
+      const gpsVerifyCutoffIso = new Date(nowMs - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const serviceReqCutoffIso = new Date(nowMs - 48 * 60 * 60 * 1000).toISOString();
+      const tokenCutoffIso = new Date(nowMs - 24 * 60 * 60 * 1000).toISOString();
 
       await query('DELETE FROM qr_scan_events WHERE created_at < $1', [scanCutoffIso]);
+      await query('DELETE FROM webhook_events WHERE created_at < $1', [webhookCutoffIso]);
+      await query('DELETE FROM print_jobs WHERE created_at < $1', [printJobCutoffIso]);
+      await query('DELETE FROM table_location_verifications WHERE expires_at < $1 OR created_at < $1', [gpsVerifyCutoffIso]);
       await query('DELETE FROM service_requests WHERE created_at < $1', [serviceReqCutoffIso]);
-      await query('DELETE FROM auth_codes WHERE expires_at < $1 OR created_at < $1', [authCodeCutoffIso]);
+      await query('DELETE FROM password_reset_tokens WHERE expires_at < $1 OR created_at < $1', [tokenCutoffIso]);
+      await query('DELETE FROM auth_codes WHERE expires_at < $1 OR created_at < $1', [tokenCutoffIso]);
     } catch (retErr) {
       console.warn('Cron ephemeral retention cleanup notice:', retErr.message);
     }

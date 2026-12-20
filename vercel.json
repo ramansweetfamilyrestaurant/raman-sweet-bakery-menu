@@ -1,5 +1,11 @@
 {
   "version": 2,
+  "crons": [
+    {
+      "path": "/api/cron/subscription-check",
+      "schedule": "0 2 * * *"
+    }
+  ],
   "headers": [
     {
       "source": "/((?!assets/|images/|api/|uploads/|r2-proxy/).*)",
