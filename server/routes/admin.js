@@ -3629,7 +3629,9 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
       rawPosDeliverySlot === 'interval';
     const isPlanIntervalEnabled = isComplimentary || isFlagEnabled(planRow?.interval_rush_mode_enabled, true);
     const isRestoIntervalEnabled = isFlagEnabled(resto?.interval_rush_mode_enabled, true);
-    const isPosIntervalPlanAllowed = isPlanIntervalEnabled && isRestoIntervalEnabled;
+    const isPosIntervalPlanAllowed = Object.prototype.hasOwnProperty.call(posOverrides, 'interval_rush_mode_enabled')
+      ? Boolean(posOverrides.interval_rush_mode_enabled)
+      : (isPlanIntervalEnabled && isRestoIntervalEnabled);
     if (isPosIntervalRequested && !isPosIntervalPlanAllowed) {
       return res.status(403).json({
         success: false,
