@@ -2080,7 +2080,7 @@ const handleUpdateSettings = async (req, res) => {
     // 🖨️ AUTHORITATIVE SAAS PLAN DUAL PRINTER ENFORCEMENT
     const { printer_mode, auto_print_kot, auto_print_bill, printer_paper_width } = req.body;
     if (printer_mode === 'dual') {
-      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status, feature_overrides FROM restaurants WHERE id = $1', [targetId]);
       const currentResto = restoRows[0] || {};
       const { isDualAllowed } = await resolvePlanPrinterPermissions(query, currentResto);
       if (!isDualAllowed) {
@@ -4785,7 +4785,15 @@ router.post('/cinema/fire-interval-batch', authenticateToken, requireActiveSubsc
       return res.status(404).json({ error: 'Restaurant not found' });
     }
     const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
-    if (!isComplimentary) {
+    const rushOverrides = parseFeatureOverrides(currentResto.feature_overrides);
+    const hasRushOverride = Object.prototype.hasOwnProperty.call(rushOverrides, 'interval_rush_mode_enabled');
+    if (hasRushOverride && !rushOverrides.interval_rush_mode_enabled) {
+      return res.status(403).json({
+        error: 'feature_not_in_plan',
+        message: 'Interval Batch Rush Mode is not enabled on your current plan or venue settings.'
+      });
+    }
+    if (!hasRushOverride && !isComplimentary) {
       let spRow = {};
       try {
         spRow = (await fetchSaasPlanForResto(query, currentResto)) || {};
@@ -4897,7 +4905,15 @@ router.patch('/orders/:id/assign-runner', authenticateToken, requireActiveSubscr
       service_model: runnerResto.service_model || runnerResto.business_category
     });
     const isRunnerComplimentary = isAuthoritativeComplimentaryTenant(runnerResto);
-    if (!isRunnerComplimentary && runnerProfile.service_model !== 'hotel') {
+    const runnerOverrides = parseFeatureOverrides(runnerResto.feature_overrides);
+    const hasRunnerOverride = Object.prototype.hasOwnProperty.call(runnerOverrides, 'seat_runner_dispatch_enabled');
+    if (hasRunnerOverride && !runnerOverrides.seat_runner_dispatch_enabled) {
+      return res.status(403).json({
+        error: 'feature_not_in_plan',
+        message: 'Seat Runner Dispatch is not enabled on your current plan or venue settings.'
+      });
+    }
+    if (!hasRunnerOverride && !isRunnerComplimentary && runnerProfile.service_model !== 'hotel') {
       let spRow = {};
       try {
         spRow = (await fetchSaasPlanForResto(query, runnerResto)) || {};

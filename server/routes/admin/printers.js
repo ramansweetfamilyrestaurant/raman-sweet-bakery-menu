@@ -19,7 +19,7 @@ router.get('/printers', authenticateToken, requireActiveSubscription, async (req
     }
 
     const [restoRows, printerRows] = await Promise.all([
-      query('SELECT id, name, plan_tier, subscription_type, mandate_status, printer_mode, auto_print_kot, auto_print_bill, printer_paper_width FROM restaurants WHERE id = $1', [targetId]),
+      query('SELECT id, name, plan_tier, subscription_type, mandate_status, feature_overrides, printer_mode, auto_print_kot, auto_print_bill, printer_paper_width FROM restaurants WHERE id = $1', [targetId]),
       query('SELECT id, role, name, connection_type, target_address, paper_width, auto_print_kot, auto_print_bill, active FROM restaurant_printers WHERE restaurant_id = $1 ORDER BY id ASC', [targetId])
     ]);
 
@@ -76,7 +76,7 @@ const handleSavePrinters = async (req, res) => {
     const { printer_mode, auto_print_kot, auto_print_bill, printer_paper_width, printers } = req.body || {};
 
     const restoRows = await query(
-      'SELECT id, plan_tier, subscription_type, mandate_status, printer_mode, auto_print_kot, auto_print_bill, printer_paper_width FROM restaurants WHERE id = $1',
+      'SELECT id, plan_tier, subscription_type, mandate_status, feature_overrides, printer_mode, auto_print_kot, auto_print_bill, printer_paper_width FROM restaurants WHERE id = $1',
       [targetId]
     );
     if (!restoRows || restoRows.length === 0) {
@@ -355,7 +355,7 @@ router.post('/printers/test', authenticateToken, requireManagerOrOwnerRole, requ
     const cleanRole = rawRole;
     const cleanWidth = paper_width === '58mm' ? '58mm' : '80mm';
 
-    const restoRows = await query('SELECT name, address, phone, gstin_number, fssai_lic_no, currency_symbol, plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query('SELECT name, address, phone, gstin_number, fssai_lic_no, currency_symbol, plan_tier, subscription_type, mandate_status, feature_overrides FROM restaurants WHERE id = $1', [targetId]);
     if (!restoRows || restoRows.length === 0) {
       return res.status(404).json({ error: 'Restaurant not found' });
     }

@@ -2,7 +2,7 @@ import express from 'express';
 import { query } from '../../db.js';
 import { authenticateToken, requireActiveSubscription } from '../../middleware/auth.js';
 import { aiReviewReplyRateLimiter } from '../../middleware/rateLimiters.js';
-import { isAuthoritativeComplimentaryTenant } from '../../services/subscriptionState.js';
+import { isAuthoritativeComplimentaryTenant, parseFeatureOverrides } from '../../services/subscriptionState.js';
 
 const router = express.Router();
 
@@ -15,7 +15,7 @@ router.post('/generate-ai-review-reply', authenticateToken, requireActiveSubscri
     }
 
     const restoRows = await query(
-      'SELECT id, name, plan_tier, subscription_type, mandate_status, business_type FROM restaurants WHERE id = $1',
+      'SELECT id, name, plan_tier, subscription_type, mandate_status, feature_overrides, business_type FROM restaurants WHERE id = $1',
       [targetId]
     );
     if (!restoRows || restoRows.length === 0) {
@@ -24,7 +24,17 @@ router.post('/generate-ai-review-reply', authenticateToken, requireActiveSubscri
     const resto = restoRows[0];
     const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
     const planTier = String(resto.plan_tier || 'basic').toLowerCase();
-    if (!isComplimentary) {
+    const aiOverrides = parseFeatureOverrides(resto.feature_overrides);
+    const hasAiOverride = Object.prototype.hasOwnProperty.call(aiOverrides, 'ai_review_enabled');
+    const isAiAllowedByOverride = hasAiOverride ? Boolean(aiOverrides.ai_review_enabled) : null;
+    if (isAiAllowedByOverride === false) {
+      return res.status(403).json({
+        error: 'feature_locked',
+        feature: 'ai_review_enabled',
+        message: 'AI Review Reply Assistant is not included in your current SaaS plan. Please upgrade your plan to generate AI replies.'
+      });
+    }
+    if (!hasAiOverride && !isComplimentary) {
       const planRows = await query('SELECT ai_review_enabled FROM saas_plans WHERE LOWER(key) = $1', [planTier]);
       const aiFlag = planRows?.[0]?.ai_review_enabled;
       const isAiAllowed = aiFlag === undefined || aiFlag === null

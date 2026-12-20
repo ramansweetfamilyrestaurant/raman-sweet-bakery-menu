@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { query } from '../../db.js';
 import { authenticateToken, requireActiveSubscription } from '../../middleware/auth.js';
 import { isFlagEnabled } from '../../utils/comboHelper.js';
+import { parseFeatureOverrides } from '../../services/subscriptionState.js';
 
 const router = express.Router();
 
@@ -29,11 +30,17 @@ function sanitizeWaiterRow(w) {
 
 async function assertWaiterAppPlanEnabled(req, res) {
   const targetId = req.user?.restaurant_id;
-  const rRows = await query('SELECT plan_tier FROM restaurants WHERE id = $1 LIMIT 1', [targetId]);
-  const planKey = String(rRows?.[0]?.plan_tier || 'pro').toLowerCase().trim();
-  const altKey = planKey === 'vip_ultra' ? 'vip_ultra_plan' : (planKey === 'vip_ultra_plan' ? 'vip_ultra' : planKey);
-  const pRows = await query('SELECT waiter_app_enabled FROM saas_plans WHERE LOWER(key) IN (LOWER($1), LOWER($2)) LIMIT 1', [planKey, altKey]);
-  const enabled = Boolean(pRows && pRows.length > 0 && isFlagEnabled(pRows[0].waiter_app_enabled, false));
+  const rRows = await query('SELECT plan_tier, feature_overrides FROM restaurants WHERE id = $1 LIMIT 1', [targetId]);
+  const wOverrides = parseFeatureOverrides(rRows?.[0]?.feature_overrides);
+  let enabled;
+  if (Object.prototype.hasOwnProperty.call(wOverrides, 'waiter_app_enabled')) {
+    enabled = Boolean(wOverrides.waiter_app_enabled);
+  } else {
+    const planKey = String(rRows?.[0]?.plan_tier || 'pro').toLowerCase().trim();
+    const altKey = planKey === 'vip_ultra' ? 'vip_ultra_plan' : (planKey === 'vip_ultra_plan' ? 'vip_ultra' : planKey);
+    const pRows = await query('SELECT waiter_app_enabled FROM saas_plans WHERE LOWER(key) IN (LOWER($1), LOWER($2)) LIMIT 1', [planKey, altKey]);
+    enabled = Boolean(pRows && pRows.length > 0 && isFlagEnabled(pRows[0].waiter_app_enabled, false));
+  }
   if (!enabled) {
     res.status(403).json({
       success: false,
