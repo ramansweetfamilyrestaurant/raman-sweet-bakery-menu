@@ -13,6 +13,9 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponErr, setCouponErr] = useState('');
   const [livePlans, setLivePlans] = useState([]);
+  const [billingCycle, setBillingCycle] = useState(() => {
+    try { return sessionStorage.getItem('selected_billing_cycle') === 'yearly' ? 'yearly' : 'monthly'; } catch { return 'monthly'; }
+  });
 
   useEffect(() => {
     let active = true;
@@ -40,14 +43,30 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
   useEffect(() => {
     setAppliedCoupon(null);
     setCouponErr('');
-  }, [planTier]);
+  }, [planTier, billingCycle]);
 
-  const resolvedPlanPrice = (planPrice !== undefined && planPrice !== null && !Number.isNaN(Number(planPrice)))
-    ? Number(planPrice)
-    : (liveDbPlan?.price !== undefined && liveDbPlan?.price !== null
-      ? Number(liveDbPlan.price)
-      : (planDetails?.price ?? Number(restoInfo?.plan_price) ?? 999));
+  const isSameCurrentPlan = normTier === String(restoInfo?.plan_tier || '').toLowerCase().trim();
+  const monthlyBasePrice = (isSameCurrentPlan && Number(restoInfo?.custom_plan_price) > 0)
+    ? Number(restoInfo.custom_plan_price)
+    : ((planPrice !== undefined && planPrice !== null && !Number.isNaN(Number(planPrice)))
+      ? Number(planPrice)
+      : (liveDbPlan?.price !== undefined && liveDbPlan?.price !== null
+        ? Number(liveDbPlan.price)
+        : (planDetails?.price ?? Number(restoInfo?.plan_price) ?? 999)));
+  const resolvedPlanPrice = billingCycle === 'yearly' ? monthlyBasePrice * 10 : monthlyBasePrice;
+  const cycleSuffix = billingCycle === 'yearly' ? '/ year' : '/ month';
+  const yearlyStrikePrice = monthlyBasePrice * 12;
+  const yearlySaveAmount = monthlyBasePrice * 2;
   const effectiveCheckoutPrice = appliedCoupon ? Number(appliedCoupon.final_price) : resolvedPlanPrice;
+  const isExpiredRenewal = Boolean(
+    restoInfo?.active === false ||
+    restoInfo?.billing_required ||
+    restoInfo?.is_expired ||
+    (restoInfo?.trial_ends_at && new Date(restoInfo.trial_ends_at).getTime() <= Date.now() && String(restoInfo?.subscription_type || '').toUpperCase() !== 'PAID')
+  );
+  const isOneTimeSwitchToMonthly = billingCycle === 'monthly' &&
+    String(restoInfo?.mandate_status || '').toLowerCase() === 'one_time' &&
+    Boolean(restoInfo?.plan_expires_at && new Date(restoInfo.plan_expires_at).getTime() > Date.now());
 
   const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
@@ -62,7 +81,7 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
           'Content-Type': 'application/json',
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
         },
-        body: JSON.stringify({ code, plan_tier: planTier })
+        body: JSON.stringify({ code, plan_tier: planTier, billing_cycle: billingCycle })
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.valid) {
@@ -90,18 +109,16 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
         throw new Error('Admin session token missing. Please log in again.');
       }
 
-      const isExpiredRenewal = Boolean(
-        restoInfo?.active === false ||
-        restoInfo?.billing_required ||
-        restoInfo?.is_expired ||
-        (restoInfo?.trial_ends_at && new Date(restoInfo.trial_ends_at).getTime() <= Date.now() && String(restoInfo?.subscription_type || '').toUpperCase() !== 'PAID')
-      );
+      // Hybrid Billing Flow:
+      // - Yearly: Direct Cashfree One-Time Payment Order (no RBI ₹15k e-mandate limit)
+      // - Monthly: ALWAYS Cashfree UPI AutoPay Mandate (automatic renewal ON)
+      const useOneTimeOrder = billingCycle === 'yearly';
 
-      if (isExpiredRenewal) {
+      if (useOneTimeOrder) {
         const orderRes = await createCashfreeRenewalOrder(
           planTier,
           authToken,
-          'monthly',
+          'yearly',
           appliedCoupon?.code
         );
         if (!orderRes?.success || !orderRes?.payment_session_id) {
@@ -136,8 +153,9 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
           verifyRes = await verifyCashfreeRenewalOrder(orderRes.order_id, authToken);
         }
         if (verifyRes?.paid) {
-          setStatusMsg(`✅ ₹${verifyRes.amount || orderRes.amount} Payment Successful!`);
-          if (onSuccess) onSuccess(verifyRes);
+          try { sessionStorage.removeItem('billing_intent'); } catch {}
+          setStatusMsg(`✅ ₹${verifyRes.amount || orderRes.amount} Yearly Payment Successful! 1 Year Access Active.`);
+          if (onSuccess) onSuccess({ ...verifyRes, mode: 'one_time_order', billing_cycle: 'yearly' });
           setLoading(false);
           return;
         }
@@ -146,7 +164,7 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
         return;
       }
 
-      const data = await createCashfreeSubscription(planTier, authToken, undefined, appliedCoupon?.code);
+      const data = await createCashfreeSubscription(planTier, authToken, undefined, appliedCoupon?.code, 'monthly');
 
       if (!data.configured) {
         setErrorMsg('⚠️ Cashfree payment gateway is not configured on the server. Please configure gateway credentials in Super Admin Settings.');
@@ -202,12 +220,13 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
               verifyRes = await verifyCashfreeSubscription(data.subscription_id, authToken);
             }
             if (verifyRes?.authorized) {
+              try { sessionStorage.removeItem('billing_intent'); } catch {}
               setStatusMsg(
                 verifyRes.mandate_status === 'bank_approval_pending'
                   ? '🟡 Bank approval is pending for your AutoPay mandate.'
-                  : '✅ Subscription authorized successfully!'
+                  : '✅ Monthly UPI AutoPay authorized successfully!'
               );
-              if (onSuccess) onSuccess(verifyRes);
+              if (onSuccess) onSuccess({ ...verifyRes, billing_cycle: 'monthly' });
               setLoading(false);
               return;
             }
@@ -306,14 +325,45 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
         {/* Content Body */}
         <div style={{ padding: '20px' }}>
 
-          {/* Mode Badge */}
-          <div style={{
-            display: 'inline-flex', alignItems: 'center', gap: '6px',
-            background: '#FEF3C7', border: '1px solid #F59E0B', color: '#B45309',
-            padding: '4px 10px', borderRadius: '20px', fontSize: '0.74rem', fontWeight: 800,
-            marginBottom: '14px'
-          }}>
-            <span>🔒 Secure AutoPay Billing Setup</span>
+          {/* Mode Badge + Monthly/Yearly Toggle */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
+            <div style={{
+              display: 'inline-flex', alignItems: 'center', gap: '6px',
+              background: billingCycle === 'yearly' ? '#ECFDF5' : '#FEF3C7',
+              border: `1px solid ${billingCycle === 'yearly' ? '#10B981' : '#F59E0B'}`,
+              color: billingCycle === 'yearly' ? '#047857' : '#B45309',
+              padding: '4px 10px', borderRadius: '20px', fontSize: '0.72rem', fontWeight: 800
+            }}>
+              <span>{billingCycle === 'yearly' ? '💳 One-Time Annual (No Auto-Debit)' : '🔒 Monthly UPI AutoPay'}</span>
+            </div>
+            <div style={{ display: 'inline-flex', background: '#F1F5F9', padding: '3px', borderRadius: '999px', border: '1px solid #CBD5E1' }}>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => setBillingCycle('monthly')}
+                style={{
+                  padding: '4px 10px', borderRadius: '999px', border: 'none', cursor: 'pointer',
+                  fontSize: '0.7rem', fontWeight: 800,
+                  background: billingCycle === 'monthly' ? '#167A55' : 'transparent',
+                  color: billingCycle === 'monthly' ? '#FFFFFF' : '#475569'
+                }}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => setBillingCycle('yearly')}
+                style={{
+                  padding: '4px 10px', borderRadius: '999px', border: 'none', cursor: 'pointer',
+                  fontSize: '0.7rem', fontWeight: 800,
+                  background: billingCycle === 'yearly' ? '#167A55' : 'transparent',
+                  color: billingCycle === 'yearly' ? '#FFFFFF' : '#167A55'
+                }}
+              >
+                Yearly · 2 MO FREE
+              </button>
+            </div>
           </div>
 
           {statusMsg && (
@@ -340,17 +390,27 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
 
           {/* Pricing & Trial Box */}
           <div style={{ background: '#F8FAFC', borderRadius: '16px', padding: '16px', border: '1px solid #E2E8F0', marginBottom: '16px' }}>
+            {billingCycle === 'yearly' && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                <span style={{ textDecoration: 'line-through', color: '#94A3B8', fontSize: '0.78rem', fontWeight: 700 }}>
+                  {sym}{yearlyStrikePrice.toLocaleString('en-IN')}/yr
+                </span>
+                <span style={{ fontSize: '0.64rem', fontWeight: 900, color: '#059669', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '1px 6px', borderRadius: '999px' }}>
+                  SAVE {sym}{yearlySaveAmount.toLocaleString('en-IN')}
+                </span>
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
               <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#334155' }}>
-                Selected Plan Rate:
+                {billingCycle === 'yearly' ? 'Annual One-Time Rate:' : 'Selected Plan Rate:'}
               </span>
               <span style={{ fontSize: '1.1rem', fontWeight: 900, color: '#0F172A' }}>
                 {appliedCoupon && (
                   <span style={{ textDecoration: 'line-through', color: '#94A3B8', fontSize: '0.88rem', marginRight: '6px' }}>
-                    {sym}{resolvedPlanPrice}
+                    {sym}{resolvedPlanPrice.toLocaleString('en-IN')}
                   </span>
                 )}
-                {sym}{effectiveCheckoutPrice} / month
+                {sym}{effectiveCheckoutPrice.toLocaleString('en-IN')} {cycleSuffix}
               </span>
             </div>
 
@@ -370,7 +430,7 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
                     padding: '7px 10px',
                     borderRadius: '8px',
                     border: '1px solid #CBD5E1',
-                    fontSize: '1rem',
+                    fontSize: '0.85rem',
                     fontWeight: 700,
                     textTransform: 'uppercase'
                   }}
@@ -413,9 +473,13 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
             }}>
               <Sparkles size={16} style={{ flexShrink: 0 }} />
               <span>
-                {(restoInfo?.active === false || restoInfo?.billing_required || restoInfo?.is_expired || (restoInfo?.trial_ends_at && new Date(restoInfo.trial_ends_at).getTime() <= Date.now() && String(restoInfo?.subscription_type || '').toUpperCase() !== 'PAID'))
-                  ? '⚡ Immediate Renewal — Your subscription activates right after Cashfree authorization.'
-                  : '🎁 Free trial period applies — no charges until your trial concludes. Auto-renew can be managed anytime from settings.'}
+                {billingCycle === 'yearly'
+                  ? `💳 Pay ${sym}${effectiveCheckoutPrice.toLocaleString('en-IN')} once for 365 days access (no auto-debit). Any remaining days stack on top & existing monthly AutoPay auto-cancels.`
+                  : isExpiredRenewal
+                    ? `⚡ Authorize Monthly UPI AutoPay — instant activation. First debit of ${sym}${effectiveCheckoutPrice} in ~24h, then monthly auto-renew.`
+                    : isOneTimeSwitchToMonthly
+                      ? `✅ Your current paid period stays active until ${new Date(restoInfo.plan_expires_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}. Monthly AutoPay (${sym}${effectiveCheckoutPrice}/mo) starts after that.`
+                      : '🎁 Free trial period applies — no charges until your trial concludes. Auto-renew can be managed anytime from settings.'}
               </span>
             </div>
           </div>
@@ -443,7 +507,15 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
             }}
           >
             <CreditCard size={18} />
-            <span>{loading ? 'Processing...' : 'Continue to Payment'}</span>
+            <span>
+              {loading
+                ? 'Processing...'
+                : billingCycle === 'yearly'
+                  ? `Pay ${sym}${effectiveCheckoutPrice.toLocaleString('en-IN')} (1 Year)`
+                  : isOneTimeSwitchToMonthly
+                    ? 'Enable Monthly UPI AutoPay'
+                    : 'Authorize Monthly AutoPay'}
+            </span>
             <ArrowRight size={18} />
           </button>
         </div>

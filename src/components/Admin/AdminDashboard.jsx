@@ -7225,8 +7225,12 @@ export default function AdminDashboard({
       {showPaymentModal && (() => {
         const modalPlanTier = paymentModalPlan || restaurantInfo?.plan_tier || 'pro';
         const isCurrentPlan = modalPlanTier.toLowerCase() === String(restaurantInfo?.plan_tier || '').toLowerCase();
-        const modalPlanPrice = (isCurrentPlan && restaurantInfo?.plan_price !== undefined && restaurantInfo?.plan_price !== null && Number(restaurantInfo.plan_price) > 0)
-          ? Number(restaurantInfo.plan_price)
+        const modalPlanPrice = isCurrentPlan
+          ? (Number(restaurantInfo?.custom_plan_price) > 0
+            ? Number(restaurantInfo.custom_plan_price)
+            : (restaurantInfo?.plan_price !== undefined && restaurantInfo?.plan_price !== null && Number(restaurantInfo.plan_price) > 0
+              ? Number(restaurantInfo.plan_price)
+              : null))
           : null;
         return (
           <PaymentModal
@@ -7236,11 +7240,16 @@ export default function AdminDashboard({
             planPrice={modalPlanPrice}
             currencySymbol={settingsForm.currency_symbol !== undefined && settingsForm.currency_symbol !== null ? settingsForm.currency_symbol : '₹'}
             onClose={() => {
+              try { sessionStorage.removeItem('billing_intent'); } catch {}
               setShowPaymentModal(false);
               setPaymentModalPlan(null);
             }}
-            onSuccess={() => {
-              setToastMessage('🎉 Cashfree Subscription Authorized! Mandate registered for automatic billing.');
+            onSuccess={(res) => {
+              try { sessionStorage.removeItem('billing_intent'); } catch {}
+              const isYearlyOneTime = res?.mode === 'one_time_order' || res?.billing_cycle === 'yearly';
+              setToastMessage(isYearlyOneTime
+                ? '🎉 Yearly Payment Successful! Your 1-year plan is now active (no auto-debit).'
+                : '🎉 Cashfree UPI AutoPay Authorized! Automatic monthly billing is active.');
               setTimeout(() => setToastMessage(''), 4000);
               loadData(true);
               setBillingRefreshSeq(seq => seq + 1);
