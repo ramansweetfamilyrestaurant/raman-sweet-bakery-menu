@@ -5001,30 +5001,30 @@ export default function AdminDashboard({
               ))}
             </div>
           </div>
-          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-            <div style={{ height: '62px', background: '#FFFFFF', borderBottom: '1px solid #E2E8F0', padding: '0 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div className="tq-skeleton" style={{ width: '180px', height: '18px', borderRadius: '8px' }} />
-              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                <div className="tq-skeleton" style={{ width: '96px', height: '30px', borderRadius: '9999px' }} />
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflowX: 'hidden' }}>
+            <div style={{ height: '62px', background: '#FFFFFF', borderBottom: '1px solid #E2E8F0', padding: '0 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', boxSizing: 'border-box' }}>
+              <div className="tq-skeleton" style={{ width: 'min(180px, 42vw)', height: '18px', borderRadius: '8px', flexShrink: 1 }} />
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexShrink: 0 }}>
+                <div className="tq-skeleton" style={{ width: '88px', height: '30px', borderRadius: '9999px' }} />
                 <div className="tq-skeleton" style={{ width: '32px', height: '32px', borderRadius: '50%' }} />
               </div>
             </div>
-            <div style={{ padding: '22px clamp(14px, 3vw, 26px)', display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '1360px', width: '100%', boxSizing: 'border-box' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px' }}>
+            <div style={{ padding: '20px clamp(14px, 3vw, 26px)', display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '1360px', width: '100%', boxSizing: 'border-box' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: '14px' }}>
                 {[0, 1, 2, 3].map(idx => (
-                  <div key={idx} style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div key={idx} style={{ background: '#FFFFFF', borderRadius: '16px', border: '1px solid #E2E8F0', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0, boxSizing: 'border-box' }}>
                     <div className="tq-skeleton" style={{ width: '48%', height: '12px' }} />
                     <div className="tq-skeleton" style={{ width: '62%', height: '24px' }} />
                     <div className="tq-skeleton" style={{ width: '36%', height: '10px' }} />
                   </div>
                 ))}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
-                <div style={{ background: '#FFFFFF', borderRadius: '18px', border: '1px solid #E2E8F0', padding: '20px', minHeight: '220px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: '16px' }}>
+                <div style={{ background: '#FFFFFF', borderRadius: '18px', border: '1px solid #E2E8F0', padding: '20px', minHeight: '220px', display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, boxSizing: 'border-box' }}>
                   <div className="tq-skeleton" style={{ width: '40%', height: '16px' }} />
                   <div className="tq-skeleton" style={{ width: '100%', height: '140px', borderRadius: '12px' }} />
                 </div>
-                <div style={{ background: '#FFFFFF', borderRadius: '18px', border: '1px solid #E2E8F0', padding: '20px', minHeight: '220px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ background: '#FFFFFF', borderRadius: '18px', border: '1px solid #E2E8F0', padding: '20px', minHeight: '220px', display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, boxSizing: 'border-box' }}>
                   <div className="tq-skeleton" style={{ width: '44%', height: '16px' }} />
                   <div className="tq-skeleton" style={{ width: '100%', height: '42px', borderRadius: '10px' }} />
                   <div className="tq-skeleton" style={{ width: '100%', height: '42px', borderRadius: '10px' }} />

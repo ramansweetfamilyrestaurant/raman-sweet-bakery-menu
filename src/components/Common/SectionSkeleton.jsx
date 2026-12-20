@@ -2,8 +2,8 @@ import React from 'react';
 
 export default function SectionSkeleton() {
   return (
-    <div style={{ padding: '18px 4px', display: 'flex', flexDirection: 'column', gap: '16px', width: '100%', boxSizing: 'border-box' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px' }}>
+    <div style={{ padding: '16px 12px', display: 'flex', flexDirection: 'column', gap: '16px', width: '100%', maxWidth: '100%', boxSizing: 'border-box', overflowX: 'hidden' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: '14px', width: '100%' }}>
         {[0, 1, 2, 3].map((idx) => (
           <div
             key={idx}
@@ -14,7 +14,9 @@ export default function SectionSkeleton() {
               padding: '16px',
               display: 'flex',
               flexDirection: 'column',
-              gap: '10px'
+              gap: '10px',
+              minWidth: 0,
+              boxSizing: 'border-box'
             }}
           >
             <div className="tq-skeleton" style={{ width: '46%', height: '11px' }} />
@@ -23,7 +25,7 @@ export default function SectionSkeleton() {
           </div>
         ))}
       </div>
-      <div style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E6E8EB', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E6E8EB', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0, boxSizing: 'border-box' }}>
         <div className="tq-skeleton" style={{ width: '28%', height: '16px' }} />
         <div className="tq-skeleton" style={{ width: '100%', height: '42px', borderRadius: '8px' }} />
         <div className="tq-skeleton" style={{ width: '100%', height: '42px', borderRadius: '8px' }} />
