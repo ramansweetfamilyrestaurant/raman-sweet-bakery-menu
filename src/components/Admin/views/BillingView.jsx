@@ -327,6 +327,8 @@ export default function BillingView({
   // Subscription Status Calculation (Factual Mapping)
   const rawStatus = (subData?.status || restaurantInfo?.subscription_status || 'active').toLowerCase();
   const resolvedMandateStatus = (subData?.mandate_status || restaurantInfo?.mandate_status || '').toLowerCase();
+  const isOneTimePaid = resolvedMandateStatus === 'one_time';
+  const isYearlyPlan = String(subData?.subscription?.billing_cycle || '').toLowerCase() === 'yearly' || isOneTimePaid;
   const isMandateActive = resolvedMandateStatus
     ? resolvedMandateStatus === 'active'
     : Boolean(restaurantInfo?.mandate_id);
@@ -374,8 +376,17 @@ export default function BillingView({
     if (rawStatus === 'cancelled' || subData?.cancel_requested_at) {
       return { label: 'Cancelled (Active Period)', bg: '#F1F5F9', color: '#475569', border: '#CBD5E1', icon: AlertCircle, desc: `Auto-renew is OFF. Plan access remains active until ${formattedRenewalDate}.` };
     }
-    return { label: 'Active', bg: '#EAF4EE', color: '#167A55', border: '#A7F3D0', icon: CheckCircle2, desc: `Subscription active. Renews automatically on ${formattedRenewalDate}.` };
-  }, [rawStatus, isComplimentary, subData, formattedRenewalDate, isLifetimeVip]);
+    return {
+      label: 'Active',
+      bg: '#EAF4EE',
+      color: '#167A55',
+      border: '#A7F3D0',
+      icon: CheckCircle2,
+      desc: isOneTimePaid || isYearlyPlan
+        ? `Annual one-time plan active until ${formattedRenewalDate}.`
+        : `Subscription active. Renews automatically on ${formattedRenewalDate}.`
+    };
+  }, [rawStatus, isComplimentary, subData, formattedRenewalDate, isLifetimeVip, isOneTimePaid, isYearlyPlan]);
 
   // Quota usage computations
   const isUnlimitedPlan = Boolean(
@@ -604,7 +615,7 @@ export default function BillingView({
     const rawPayRef = String(invoice.gateway_payment_id || '');
     const safePayRef = escapeHtml(rawPayRef);
     const derivedPayMethod = invoice.payment_method
-      || (rawPayRef.startsWith('ren_') ? 'Cashfree Online Payment' : 'AutoPay Mandate / Online UPI');
+      || (rawPayRef.startsWith('ren_') || rawPayRef.startsWith('yr_') ? 'Cashfree Online Payment' : 'AutoPay Mandate / Online UPI');
     const safePayMethod = escapeHtml(derivedPayMethod);
     const isYearlyCycle = String(invoice.payment_type || '').toLowerCase().includes('yearly');
     const safeCycleLabel = escapeHtml(isYearlyCycle ? 'Yearly' : 'Monthly');
@@ -1281,8 +1292,8 @@ export default function BillingView({
               {/* Price Display */}
               <div className="billing-hero-price-box" style={{ textAlign: 'right', background: '#F8FAFC', padding: '12px 18px', borderRadius: '14px', border: '1px solid #E2E8F0' }}>
                 <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#167A55', lineHeight: 1 }}>
-                  {isComplimentary ? `${sym}0` : `${sym}${formatPriceNumber(currentPlanPrice)}`}
-                  {!isComplimentary && <span style={{ fontSize: '0.80rem', fontWeight: 600, color: '#64748B' }}> / month</span>}
+                  {isComplimentary ? `${sym}0` : `${sym}${formatPriceNumber(isYearlyPlan ? Number(subData?.subscription?.amount || currentPlanPrice * 10) : currentPlanPrice)}`}
+                  {!isComplimentary && <span style={{ fontSize: '0.80rem', fontWeight: 600, color: '#64748B' }}> {isYearlyPlan ? '/ year' : '/ month'}</span>}
                 </div>
                 <span style={{ fontSize: '0.70rem', color: isComplimentary ? '#7E22CE' : '#64748B', display: 'block', marginTop: '4px', fontWeight: isComplimentary ? 800 : 600 }}>
                   {isComplimentary ? '🛡️ Super Admin Sponsored' : 'All-Inclusive (Tax Invoice Included)'}
@@ -1317,7 +1328,7 @@ export default function BillingView({
                 </span>
                 <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Clock size={14} color="#167A55" />
-                  <span>{isComplimentary ? 'Complimentary Access' : 'Monthly Recurring'}</span>
+                  <span>{isComplimentary ? 'Complimentary Access' : isYearlyPlan ? 'Yearly (One-Time)' : 'Monthly Recurring'}</span>
                 </div>
               </div>
 
@@ -1325,18 +1336,20 @@ export default function BillingView({
                 <span style={{ fontSize: '0.66rem', color: '#64748B', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   Auto-Renewal Mandate
                 </span>
-                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: isComplimentary ? '#64748B' : (autoRenewEnabled ? '#059669' : (isMandateActive ? '#DC2626' : '#D97706')), marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ fontSize: '0.88rem', fontWeight: 800, color: isComplimentary ? '#64748B' : (isOneTimePaid ? '#059669' : (autoRenewEnabled ? '#059669' : (isMandateActive ? '#DC2626' : '#D97706'))), marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <RefreshCw size={14} />
                   <span>
                     {isComplimentary
                       ? 'N/A (Sponsored)'
                       : (loading && !subData)
                         ? 'Checking...'
-                        : !isMandateActive
-                          ? 'Not Activated'
-                          : autoRenewEnabled
-                            ? 'Active (AutoPay)'
-                            : 'Paused (Manual)'}
+                        : isOneTimePaid
+                          ? 'One-Time Paid (No Auto-Debit)'
+                          : !isMandateActive
+                            ? 'Not Activated'
+                            : autoRenewEnabled
+                              ? 'Active (AutoPay)'
+                              : 'Paused (Manual)'}
                   </span>
                 </div>
               </div>
@@ -1442,7 +1455,7 @@ export default function BillingView({
                   </button>
                 )}
 
-                {!isMandateActive && !isComplimentary && typeof onOpenBillingModal === 'function' && (
+                {!isMandateActive && !isOneTimePaid && !isComplimentary && typeof onOpenBillingModal === 'function' && (
                   <button
                     type="button"
                     onClick={() => onOpenBillingModal(currentPlanTier)}
@@ -2076,7 +2089,7 @@ export default function BillingView({
 
                   {/* Action CTA */}
                   <div style={{ marginTop: '16px' }}>
-                    {isCurrent && !isMandateActive && !isComplimentary && typeof onOpenBillingModal === 'function' ? (
+                    {isCurrent && !isMandateActive && !isOneTimePaid && !isComplimentary && typeof onOpenBillingModal === 'function' ? (
                       <button
                         type="button"
                         onClick={() => onOpenBillingModal(plan.key)}

@@ -3436,8 +3436,12 @@ router.post('/change-plan', authenticateToken, requireOwnerRole, requireNonImper
 
     const nowISO = new Date().toISOString();
     const targetPrice = Number(targetPlan.price);
-    const currentPrice = Number(sub.amount || sub.plan_price || 0);
+    const currentPlanRows = await query('SELECT price FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [currentPlanKey]);
+    const currentPrice = Number(currentPlanRows[0]?.price ?? sub.amount ?? 0);
     const isHigherPrice = targetPrice > currentPrice;
+    const isYearlySub = String(sub.billing_cycle || '').toLowerCase() === 'yearly' || String(currentRestoForPlan.mandate_status || '').toLowerCase() === 'one_time';
+    const effectiveCyclePrice = isYearlySub ? targetPrice * 10 : targetPrice;
+    const effectiveCycleUnit = isYearlySub ? 'year' : 'month';
 
     // TRIAL: Immediate plan change for same/lower price; higher price schedules pending Cashfree re-auth
     if (sub.status === 'trialing' || sub.status === 'pending') {
@@ -3553,12 +3557,12 @@ router.post('/change-plan', authenticateToken, requireOwnerRole, requireNonImper
       effective: 'next_billing_cycle',
       from_plan: currentPlanKey,
       to_plan: targetPlanKey,
-      new_price: targetPrice,
+      new_price: effectiveCyclePrice,
       effective_at: effectiveAt,
       reauthorization_required: isHigherPrice,
       message: isHigherPrice
-        ? `Plan change scheduled. Your current ${currentPlanKey} plan continues until ${new Date(effectiveAt).toLocaleDateString('en-IN')}. ${targetPlan.name} (₹${targetPrice}/month) will take effect at your next billing cycle. Re-authorization may be prompted at renewal.`
-        : `Plan change scheduled. Your current ${currentPlanKey} plan continues until ${new Date(effectiveAt).toLocaleDateString('en-IN')}. ${targetPlan.name} (₹${targetPrice}/month) will activate from your next billing cycle.`
+        ? `Plan change scheduled. Your current ${currentPlanKey} plan continues until ${new Date(effectiveAt).toLocaleDateString('en-IN')}. ${targetPlan.name} (₹${effectiveCyclePrice}/${effectiveCycleUnit}) will take effect at your next billing cycle.`
+        : `Plan change scheduled. Your current ${currentPlanKey} plan continues until ${new Date(effectiveAt).toLocaleDateString('en-IN')}. ${targetPlan.name} (₹${effectiveCyclePrice}/${effectiveCycleUnit}) will activate from your next billing cycle.`
     });
   } catch (err) {
     console.error('Change plan error:', err);
