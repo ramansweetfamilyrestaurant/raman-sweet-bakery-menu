@@ -3147,7 +3147,9 @@ router.get('/reports/export-csv', authenticateToken, requireOwnerRole, async (re
           p.restaurant_name || '',
           p.description || (p.payment_type === 'authorization' ? 'AutoPay Mandate Auth' : 'Subscription Payment'),
           p.plan_name || p.plan_key || 'Subscription',
-          p.billing_cycle || (String(p.payment_type || '').includes('yearly') ? 'yearly' : 'monthly'),
+          String(p.payment_type || '').toLowerCase().includes('yearly')
+            ? 'yearly'
+            : (String(p.payment_type || '').toLowerCase().includes('monthly') ? 'monthly' : (p.billing_cycle || 'monthly')),
           p.payment_method || 'Cashfree',
           p.currency || 'INR',
           amt.toFixed(2),

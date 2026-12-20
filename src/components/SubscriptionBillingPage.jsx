@@ -780,10 +780,19 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         ) : (
           <>
             <h1 style={{ fontSize: '1.45rem', fontWeight: 900, color: '#FFFFFF', margin: '0 0 4px 0', letterSpacing: '-0.3px' }}>
-              Activate {calcDays}-Day Free Trial 🚀
+              {billingCycle === 'yearly'
+                ? 'Activate Yearly Plan (2 Months Free)'
+                : (activeResto?.mandate_status === 'one_time'
+                  ? 'Switch to Monthly UPI AutoPay'
+                  : `Activate ${calcDays}-Day Free Trial 🚀`)}
             </h1>
             <p style={{ fontSize: '0.84rem', color: '#A7F3D0', margin: '0 0 16px 0', lineHeight: 1.4 }}>
-              Account <strong>{activeResto?.name || localStorage.getItem('touchqr_admin_user') || 'Business'}</strong> ready! Authorize UPI AutoPay to start.
+              Account <strong>{activeResto?.name || localStorage.getItem('touchqr_admin_user') || 'Business'}</strong> ready!{' '}
+              {billingCycle === 'yearly'
+                ? 'One-time annual payment (no auto-debit).'
+                : (activeResto?.mandate_status === 'one_time'
+                  ? 'Current paid period stays intact — AutoPay begins after.'
+                  : 'Authorize UPI AutoPay to start.')}
             </p>
           </>
         )}
@@ -801,7 +810,10 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         }}>
           <button
             type="button"
-            onClick={() => setBillingCycle('monthly')}
+            onClick={() => {
+              setBillingCycle('monthly');
+              try { sessionStorage.setItem('selected_billing_cycle', 'monthly'); } catch {}
+            }}
             style={{
               padding: '6px 14px',
               borderRadius: '999px',
@@ -817,7 +829,10 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
           </button>
           <button
             type="button"
-            onClick={() => setBillingCycle('yearly')}
+            onClick={() => {
+              setBillingCycle('yearly');
+              try { sessionStorage.setItem('selected_billing_cycle', 'yearly'); } catch {}
+            }}
             style={{
               padding: '6px 14px',
               borderRadius: '999px',

@@ -631,7 +631,8 @@ export default function BillingView({
     const derivedPayMethod = invoice.payment_method
       || (rawPayRef.startsWith('ren_') || rawPayRef.startsWith('yr_') ? 'Cashfree Online Payment' : 'AutoPay Mandate / Online UPI');
     const safePayMethod = escapeHtml(derivedPayMethod);
-    const isYearlyCycle = String(invoice.payment_type || '').toLowerCase().includes('yearly');
+    const payTypeLow = String(invoice.payment_type || '').toLowerCase();
+    const isYearlyCycle = payTypeLow.includes('yearly') || (!payTypeLow.includes('monthly') && String(invoice.billing_cycle || '').toLowerCase() === 'yearly');
     const safeCycleLabel = escapeHtml(isYearlyCycle ? 'Yearly' : 'Monthly');
     const invDate = escapeHtml(parsedInvDate?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) || 'Recent');
     const bizName = escapeHtml(restaurantInfo?.name || 'Business Partner');
