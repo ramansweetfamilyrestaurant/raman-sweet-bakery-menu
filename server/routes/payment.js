@@ -1392,11 +1392,12 @@ const handleVerifyRenewalOrder = async (req, res) => {
       await query(
         `UPDATE subscriptions
          SET status = 'active',
+             billing_cycle = $4,
              current_period_start = CURRENT_TIMESTAMP,
              current_period_end = $1,
              updated_at = CURRENT_TIMESTAMP
          WHERE restaurant_id = $2 AND id = $3`,
-        [nextExpiresIso, restoId, payRow.subscription_id || 0]
+        [nextExpiresIso, restoId, payRow.subscription_id || 0, billingCycle]
       );
 
       await logPaymentAudit(restoId, 'CASHFREE_INSTANT_RENEWAL_PAID', {

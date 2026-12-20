@@ -362,9 +362,10 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         throw new Error('Admin session token missing. Please register or log in again.');
       }
 
-      console.log('[Cashfree Checkout] Initiating checkout for plan_tier:', planKey, billingCycle, isRenewalRequired ? 'INSTANT_RENEWAL_ORDER' : 'AUTOPAY_TRIAL', appliedCoupon ? `coupon: ${appliedCoupon.code}` : '');
+      const useOneTimeOrder = isRenewalRequired || billingCycle === 'yearly';
+      console.log('[Cashfree Checkout] Initiating checkout for plan_tier:', planKey, billingCycle, useOneTimeOrder ? 'INSTANT_ONE_TIME_ORDER' : 'AUTOPAY_TRIAL', appliedCoupon ? `coupon: ${appliedCoupon.code}` : '');
 
-      if (isRenewalRequired) {
+      if (useOneTimeOrder) {
         const orderRes = await createCashfreeRenewalOrder(
           planKey,
           authToken,
@@ -1016,7 +1017,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               </div>
             )}
 
-            {!isRenewalRequired ? (
+            {!(isRenewalRequired || billingCycle === 'yearly') ? (
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#86EFAC', fontWeight: 800 }}>
                   <span>Charge Today:</span>
@@ -1029,7 +1030,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
                 </div>
 
                 <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
-                  <span style={{ color: '#F1F5F9', fontWeight: 800 }}>{billingCycle === 'yearly' ? 'Annual Charge After Trial:' : 'Monthly Charge After Trial:'}</span>
+                  <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Monthly Charge After Trial:</span>
                   <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
                     ₹{effectiveMonthlyPrice}{cycleSuffix}
                   </span>
@@ -1037,7 +1038,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               </>
             ) : (
               <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
-                <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Plan Renewal Rate:</span>
+                <span style={{ color: '#F1F5F9', fontWeight: 800 }}>{billingCycle === 'yearly' ? 'Annual One-Time Total:' : 'Plan Renewal Rate:'}</span>
                 <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
                   ₹{effectiveMonthlyPrice}{cycleSuffix}
                 </span>
@@ -1055,7 +1056,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
             color: '#94A3B8',
             lineHeight: 1.6
           }}>
-            {!isRenewalRequired ? (
+            {!(isRenewalRequired || billingCycle === 'yearly') ? (
               <>
                 <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 PAYMENT TIMELINE:</div>
                 <div>🎁 <strong style={{ color: '#86EFAC' }}>Today → {formatDate(trialEnd)}</strong> — {calcDays}-Day Free Trial (₹0)</div>
@@ -1063,9 +1064,9 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               </>
             ) : (
               <>
-                <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 RENEWAL TIMELINE:</div>
-                <div>⚡ <strong style={{ color: '#86EFAC' }}>Today</strong> — Pay ₹{effectiveMonthlyPrice} now (Instant Activation + GST Invoice)</div>
-                <div>📅 <strong style={{ color: '#E2E8F0' }}>Validity</strong> — Active for {billingCycle === 'yearly' ? '365 days' : '30 days'} from today</div>
+                <div style={{ fontWeight: 800, color: '#DFBA67', marginBottom: '4px', fontSize: '0.72rem' }}>📋 {billingCycle === 'yearly' ? 'ONE-TIME ANNUAL PAYMENT:' : 'RENEWAL TIMELINE:'}</div>
+                <div>⚡ <strong style={{ color: '#86EFAC' }}>Today</strong> — Pay ₹{effectiveMonthlyPrice} once (Instant Activation + GST Invoice)</div>
+                <div>📅 <strong style={{ color: '#E2E8F0' }}>Validity</strong> — Active for {billingCycle === 'yearly' ? '365 days (no auto-debit)' : '30 days'} from today</div>
               </>
             )}
           </div>
