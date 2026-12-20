@@ -33,6 +33,7 @@ export default function TenantDetailsView({
   onToggleActive,
   onDelete,
   onCustomDomainUpdated,
+  onCustomDealUpdated,
   token,
   refreshKey = 0
 }) {
@@ -857,6 +858,12 @@ export default function TenantDetailsView({
                           custom_plan_price: parsedCp
                         } : prev.tenant
                       } : prev);
+                      if (typeof onCustomDealUpdated === 'function') {
+                        onCustomDealUpdated(tenant.id, {
+                          feature_overrides: { ...featureOverridesDraft },
+                          custom_plan_price: parsedCp
+                        });
+                      }
                       alert('Custom plan price & feature overrides saved successfully!');
                     } catch (err) {
                       alert(err?.message || 'Failed to save custom deal');

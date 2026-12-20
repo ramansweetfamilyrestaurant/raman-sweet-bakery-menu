@@ -757,8 +757,14 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       alert('Reset password must be at least 6 non-space characters.');
       return;
     }
+    const {
+      custom_domain_enabled: _omitCustomDomainEnabled,
+      feature_overrides: _omitFeatureOverrides,
+      custom_plan_price: _omitCustomPlanPrice,
+      ...safeEditFields
+    } = editModalData;
     const payload = {
-      ...editModalData,
+      ...safeEditFields,
       name: trimmedName,
       owner_username: trimmedOwnerUser,
       ...(trimmedResetPass ? { owner_password: trimmedResetPass } : { owner_password: '' })
@@ -5199,6 +5205,21 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
             onDelete={handleDeleteRestaurant}
             onCustomDomainUpdated={(id, nextVal) => {
               setRestaurants(prev => prev.map(item => Number(item.id) === Number(id) ? { ...item, custom_domain_enabled: nextVal } : item));
+            }}
+            onCustomDealUpdated={(id, deal) => {
+              setRestaurants(prev => prev.map(item => {
+                if (Number(item.id) !== Number(id)) return item;
+                const isVip = Boolean(item.is_vip || item.is_complimentary);
+                const nextMonthly = isVip ? 0 : (deal.custom_plan_price ? Number(deal.custom_plan_price) : Number(item.plan_price || 0));
+                const isYearly = String(item.billing_cycle || '').toLowerCase() === 'yearly';
+                return {
+                  ...item,
+                  feature_overrides: deal.feature_overrides,
+                  custom_plan_price: deal.custom_plan_price,
+                  effective_plan_price: nextMonthly,
+                  recurring_amount: isVip ? 0 : (isYearly ? nextMonthly * 10 : nextMonthly)
+                };
+              }));
             }}
             token={token}
           />

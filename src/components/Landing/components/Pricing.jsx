@@ -633,7 +633,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
               <span>Contact on WhatsApp</span>
             </button>
             <a
-              href="/contact-support"
+              href="/contact"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
