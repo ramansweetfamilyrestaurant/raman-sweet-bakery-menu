@@ -330,7 +330,8 @@ export default function BillingView({
   const rawStatus = (subData?.status || restaurantInfo?.subscription_status || 'active').toLowerCase();
   const resolvedMandateStatus = (subData?.mandate_status || restaurantInfo?.mandate_status || '').toLowerCase();
   const isOneTimePaid = resolvedMandateStatus === 'one_time';
-  const isYearlyPlan = String(subData?.subscription?.billing_cycle || '').toLowerCase() === 'yearly' || isOneTimePaid;
+  const subBillingCycle = String(subData?.subscription?.billing_cycle || '').toLowerCase();
+  const isYearlyPlan = subBillingCycle === 'yearly' || (isOneTimePaid && !subBillingCycle);
   const isMandateActive = resolvedMandateStatus
     ? resolvedMandateStatus === 'active'
     : Boolean(restaurantInfo?.mandate_id);
@@ -384,9 +385,11 @@ export default function BillingView({
       color: '#167A55',
       border: '#A7F3D0',
       icon: CheckCircle2,
-      desc: isOneTimePaid || isYearlyPlan
+      desc: isYearlyPlan
         ? `Annual one-time plan active until ${formattedRenewalDate}.`
-        : `Subscription active. Renews automatically on ${formattedRenewalDate}.`
+        : isOneTimePaid
+          ? `One-time monthly plan active until ${formattedRenewalDate}.`
+          : `Subscription active. Renews automatically on ${formattedRenewalDate}.`
     };
   }, [rawStatus, isComplimentary, subData, formattedRenewalDate, isLifetimeVip, isOneTimePaid, isYearlyPlan]);
 
@@ -1330,7 +1333,7 @@ export default function BillingView({
                 </span>
                 <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0F172A', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Clock size={14} color="#167A55" />
-                  <span>{isComplimentary ? 'Complimentary Access' : isYearlyPlan ? 'Yearly (One-Time)' : 'Monthly Recurring'}</span>
+                  <span>{isComplimentary ? 'Complimentary Access' : isYearlyPlan ? 'Yearly (One-Time)' : isOneTimePaid ? 'Monthly (One-Time)' : 'Monthly Recurring'}</span>
                 </div>
               </div>
 
