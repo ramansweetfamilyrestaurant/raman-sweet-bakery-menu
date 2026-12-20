@@ -3893,11 +3893,17 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
     }
 
     await ensureOrderColumns();
-    const { scope } = req.query;
+    const { scope, date } = req.query;
     let sql = "SELECT * FROM orders WHERE restaurant_id = $1 AND status NOT IN ('cancelled', 'rejected') AND (payment_status IS NULL OR payment_status != 'awaiting_pg')";
     const params = [targetId];
 
-    if (scope !== 'all') {
+    const cleanDate = typeof date === 'string' ? date.trim() : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+      const startISO = new Date(`${cleanDate}T00:00:00+05:30`).toISOString();
+      const endISO = new Date(`${cleanDate}T23:59:59.999+05:30`).toISOString();
+      sql += " AND created_at >= $2 AND created_at <= $3 ORDER BY id DESC LIMIT 500";
+      params.push(startISO, endISO);
+    } else if (scope !== 'all') {
       // Default live operations: all active orders + completed orders from today (since 12:00 AM Midnight)
       const now = new Date();
       const istDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);

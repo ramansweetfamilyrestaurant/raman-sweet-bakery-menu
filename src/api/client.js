@@ -687,7 +687,8 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 10000, errorMsg =
 const adminOrdersEtagCache = new Map();
 
 export async function fetchAdminOrders(token, scope = 'live', options = {}) {
-  const useEtag = Boolean(options?.useEtag);
+  const dateFilter = typeof options?.date === 'string' ? options.date.trim() : '';
+  const useEtag = Boolean(options?.useEtag) && !dateFilter;
   const cacheKey = `${token}::${scope}`;
   const headers = { Authorization: `Bearer ${token}` };
   if (useEtag && adminOrdersEtagCache.has(cacheKey)) {
@@ -696,7 +697,10 @@ export async function fetchAdminOrders(token, scope = 'live', options = {}) {
   const controller = new AbortController();
   const tid = setTimeout(() => controller.abort(), 10000);
   try {
-    const res = await fetch(`${API_BASE}/admin/orders?scope=${encodeURIComponent(scope)}`, {
+    const querySuffix = dateFilter
+      ? `scope=${encodeURIComponent(scope)}&date=${encodeURIComponent(dateFilter)}`
+      : `scope=${encodeURIComponent(scope)}`;
+    const res = await fetch(`${API_BASE}/admin/orders?${querySuffix}`, {
       headers,
       cache: 'no-store',
       signal: controller.signal

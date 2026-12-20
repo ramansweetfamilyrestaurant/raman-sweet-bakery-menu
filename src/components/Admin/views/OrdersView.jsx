@@ -36,7 +36,7 @@ import WaiterStaffManager from './WaiterStaffManager';
 import PlanLockedCard from '../components/PlanLockedCard';
 import { resolveBusinessProfile, getBusinessTerminology } from '../../../utils/businessTaxonomy';
 import { formatOrderLabel, resolveTakeawayToken } from '../../../utils/orderNumberHelper';
-import { fetchCinemaScreens, fetchCinemaSeats, verifyAdminOrderPayment, assignOrderRunner, refundAdminOrder, checkoutHotelRoom } from '../../../api/client';
+import { fetchAdminOrders, fetchCinemaScreens, fetchCinemaSeats, verifyAdminOrderPayment, assignOrderRunner, refundAdminOrder, checkoutHotelRoom } from '../../../api/client';
 import { isIntervalOrder, getOrderPaymentBadge, parseCinemaSeatLocation } from '../../../utils/cinemaOrderHelpers';
 import { triggerBillAction, safeParseModifiers, safeParseItems, calculateBillDetails } from '../../../utils/billingHelper';
 import { getCurrencySymbol, formatPriceNumber } from '../../../utils/currencyHelper';
@@ -332,11 +332,41 @@ const OrdersView = React.memo(function OrdersView({
     return () => { isMounted = false; };
   }, [isCinema, token]);
 
+  const getIstDateStr = (daysAgo = 0) => {
+    const d = new Date(Date.now() - daysAgo * 86400000);
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+  };
+  const [orderDateMode, setOrderDateMode] = useState('today'); // 'today' | 'yesterday' | 'custom'
+  const [customOrderDate, setCustomOrderDate] = useState(() => getIstDateStr(1));
+  const [pastOrders, setPastOrders] = useState([]);
+  const [loadingPastOrders, setLoadingPastOrders] = useState(false);
+
+  useEffect(() => {
+    if (orderDateMode === 'today' || !token) return;
+    const targetDate = orderDateMode === 'yesterday' ? getIstDateStr(1) : customOrderDate;
+    if (!targetDate) return;
+    let active = true;
+    setLoadingPastOrders(true);
+    fetchAdminOrders(token, 'date', { date: targetDate })
+      .then((rows) => {
+        if (active) setPastOrders(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => {
+        if (active) setPastOrders([]);
+      })
+      .finally(() => {
+        if (active) setLoadingPastOrders(false);
+      });
+    return () => { active = false; };
+  }, [orderDateMode, customOrderDate, token]);
+
+  const sourceOrdersList = orderDateMode === 'today' ? orders : pastOrders;
+
   const validOrders = useMemo(
-    () => (Array.isArray(orders) ? orders : [])
+    () => (Array.isArray(sourceOrdersList) ? sourceOrdersList : [])
       .filter(o => o.status !== 'rejected' && o.status !== 'cancelled')
       .map(o => (verifiedPaymentPatches[o.id] ? { ...o, ...verifiedPaymentPatches[o.id] } : o)),
-    [orders, verifiedPaymentPatches]
+    [sourceOrdersList, verifiedPaymentPatches]
   );
   const safeServiceRequests = useMemo(
     () => (Array.isArray(serviceRequests) ? serviceRequests : []),
@@ -2110,6 +2140,72 @@ const OrdersView = React.memo(function OrdersView({
                 <option value="whatsapp">WhatsApp Orders</option>
                 <option value="manual">Manual POS</option>
               </select>
+
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '3px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => setOrderDateMode('today')}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: orderDateMode === 'today' ? '#059669' : 'transparent',
+                    color: orderDateMode === 'today' ? '#FFFFFF' : '#475569',
+                    fontSize: '0.73rem',
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Today (Live)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrderDateMode('yesterday')}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: orderDateMode === 'yesterday' ? '#0F172A' : 'transparent',
+                    color: orderDateMode === 'yesterday' ? '#FFFFFF' : '#475569',
+                    fontSize: '0.73rem',
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Yesterday
+                </button>
+                <input
+                  type="date"
+                  max={getIstDateStr(0)}
+                  value={orderDateMode === 'custom' ? customOrderDate : (orderDateMode === 'yesterday' ? getIstDateStr(1) : getIstDateStr(0))}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val || val === getIstDateStr(0)) {
+                      setOrderDateMode('today');
+                    } else if (val === getIstDateStr(1)) {
+                      setOrderDateMode('yesterday');
+                    } else {
+                      setCustomOrderDate(val);
+                      setOrderDateMode('custom');
+                    }
+                  }}
+                  style={{
+                    padding: '3px 6px',
+                    borderRadius: '6px',
+                    border: orderDateMode === 'custom' ? '1px solid #0F172A' : '1px solid transparent',
+                    background: '#FFFFFF',
+                    color: '#0F172A',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                />
+                {loadingPastOrders && (
+                  <span style={{ fontSize: '0.70rem', color: '#059669', fontWeight: 700, padding: '0 6px' }}>
+                    Loading...
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
