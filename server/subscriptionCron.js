@@ -294,6 +294,22 @@ export async function checkExpiredSubscriptions() {
         console.warn('Cron renewal reminder notice:', renErr.message);
       }
     }
+
+    // === 7. Lightweight Ephemeral Table Retention Cleanup ===
+    try {
+      const scanCutoffIso = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+      const serviceReqCutoffIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+      const authCodeCutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+      await query('DELETE FROM qr_scan_events WHERE created_at < $1', [scanCutoffIso]);
+      await query(
+        "DELETE FROM service_requests WHERE LOWER(COALESCE(status, '')) IN ('resolved', 'completed', 'dismissed') AND created_at < $1",
+        [serviceReqCutoffIso]
+      );
+      await query('DELETE FROM auth_codes WHERE created_at < $1', [authCodeCutoffIso]);
+    } catch (retErr) {
+      console.warn('Cron ephemeral retention cleanup notice:', retErr.message);
+    }
   } catch (err) {
     console.error('Subscription cron error:', err.message);
   } finally {
