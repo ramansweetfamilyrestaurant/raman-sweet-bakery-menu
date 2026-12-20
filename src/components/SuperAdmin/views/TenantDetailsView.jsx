@@ -48,14 +48,41 @@ export default function TenantDetailsView({
   const [counterQrSaving, setCounterQrSaving] = useState(false);
   const [customDomainAllowed, setCustomDomainAllowed] = useState(false);
   const [customDomainSaving, setCustomDomainSaving] = useState(false);
+  const [featureOverridesDraft, setFeatureOverridesDraft] = useState({});
+  const [customPriceDraft, setCustomPriceDraft] = useState('');
+  const [customDealSaving, setCustomDealSaving] = useState(false);
   const domainMutationSeqRef = React.useRef(0);
   const counterMutationSeqRef = React.useRef(0);
+  const customDealMutationSeqRef = React.useRef(0);
+
+  const CUSTOM_OVERRIDE_FEATURES = [
+    { key: 'direct_ordering_enabled', label: 'Direct Table / Space QR Ordering' },
+    { key: 'counter_ordering_enabled', label: 'Counter Quick POS & Token Billing' },
+    { key: 'whatsapp_ordering_enabled', label: 'WhatsApp Direct Ordering' },
+    { key: 'kds_enabled', label: 'Kitchen Display System (KDS)' },
+    { key: 'waiter_app_enabled', label: 'Waiter Web App (PIN-Locked)' },
+    { key: 'bluetooth_kot_enabled', label: 'Bluetooth Thermal KOT Printing' },
+    { key: 'dual_printer_enabled', label: 'Dual Printer Routing' },
+    { key: 'gst_invoice_enabled', label: '5% GST Tax Billing' },
+    { key: 'analytics_export_enabled', label: 'Analytics CSV Export' },
+    { key: 'modifiers_enabled', label: 'Dish Modifiers & Add-ons' },
+    { key: 'google_reviews_enabled', label: 'Google Reviews Smart Redirect' },
+    { key: 'ai_review_enabled', label: 'AI Smart Review Assistant' },
+    { key: 'watermark_removal_enabled', label: 'White-Label (Remove TouchQR Watermark)' },
+    { key: 'staff_roles_enabled', label: 'Staff Roles & RBAC' },
+    { key: 'stories_enabled', label: 'Menu Stories & Highlights' },
+    { key: 'multi_language_enabled', label: 'Multi-Language Menu' },
+    { key: 'amenities_booking_enabled', label: 'Hotel Amenities & Housekeeping' },
+    { key: 'seat_runner_dispatch_enabled', label: 'Cinema Seat Runner Dispatch' },
+    { key: 'interval_rush_mode_enabled', label: 'Cinema Interval Rush Mode' }
+  ];
 
   useEffect(() => {
     let isCurrent = true;
     if (isOpen && resto?.id) {
       const seqDomainAtStart = domainMutationSeqRef.current;
       const seqCounterAtStart = counterMutationSeqRef.current;
+      const seqDealAtStart = customDealMutationSeqRef.current;
       setLoading(true);
       setFetchErr('');
       const authToken = token || safeStorageGet('saas_super_token') || safeStorageGet('touchqr_superadmin_token') || safeStorageGet('token') || safeStorageGet('saas_super_token', null, 'session') || safeStorageGet('touchqr_superadmin_token', null, 'session');
@@ -75,6 +102,12 @@ export default function TenantDetailsView({
             if (domainMutationSeqRef.current === seqDomainAtStart) {
               const rawDomainFlag = data?.tenant?.custom_domain_enabled ?? data?.restaurant?.custom_domain_enabled ?? resto?.custom_domain_enabled;
               setCustomDomainAllowed(Boolean(rawDomainFlag === 1 || rawDomainFlag === true || rawDomainFlag === '1' || String(rawDomainFlag || '').trim().toLowerCase() === 'true'));
+            }
+            if (customDealMutationSeqRef.current === seqDealAtStart) {
+              const rawOv = data?.tenant?.feature_overrides ?? resto?.feature_overrides ?? {};
+              setFeatureOverridesDraft(rawOv && typeof rawOv === 'object' ? { ...rawOv } : {});
+              const rawCp = data?.tenant?.custom_plan_price ?? resto?.custom_plan_price;
+              setCustomPriceDraft(rawCp !== undefined && rawCp !== null && Number(rawCp) > 0 ? String(rawCp) : '');
             }
           }
         })
@@ -750,6 +783,201 @@ export default function TenantDetailsView({
                 ? 'Saving...'
                 : (customDomainAllowed ? 'Disable Custom Domain' : 'Enable Custom Domain')}
             </button>
+          </div>
+
+          {/* Custom Plan Price & Per-Business Feature Overrides */}
+          <div style={{
+            background: '#FFFFFF',
+            borderRadius: '14px',
+            padding: '14px 16px',
+            border: '1px solid var(--sa-border)',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.03)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+              <div>
+                <strong style={{ fontSize: '0.84rem', color: 'var(--sa-text-main)', display: 'block' }}>
+                  🎛️ Custom Plan Price & Feature Overrides
+                </strong>
+                <span style={{ fontSize: '0.72rem', color: 'var(--sa-text-muted)' }}>
+                  Only for this business. Plan change (upgrade/downgrade) automatically resets custom deal.
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <button
+                  type="button"
+                  disabled={customDealSaving}
+                  onClick={() => { setFeatureOverridesDraft({}); setCustomPriceDraft(''); }}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #CBD5E1',
+                    background: '#F8FAFC',
+                    color: '#475569',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    cursor: customDealSaving ? 'wait' : 'pointer'
+                  }}
+                >
+                  Reset All
+                </button>
+                <button
+                  type="button"
+                  disabled={customDealSaving}
+                  onClick={async () => {
+                    if (!tenant?.id) return;
+                    const trimmedCp = String(customPriceDraft ?? '').trim();
+                    const parsedCp = trimmedCp === '' ? null : Number(trimmedCp);
+                    if (parsedCp !== null && (!Number.isFinite(parsedCp) || parsedCp < 1 || parsedCp > 1000000)) {
+                      alert('Please enter a valid custom monthly price between ₹1 and ₹10,00,000 (or leave blank for plan default).');
+                      return;
+                    }
+                    customDealMutationSeqRef.current += 1;
+                    setCustomDealSaving(true);
+                    try {
+                      const authToken = token || safeStorageGet('saas_super_token') || safeStorageGet('touchqr_superadmin_token') || safeStorageGet('token') || safeStorageGet('saas_super_token', null, 'session') || safeStorageGet('touchqr_superadmin_token', null, 'session');
+                      const payload = {
+                        feature_overrides: Object.keys(featureOverridesDraft).length > 0 ? featureOverridesDraft : null,
+                        custom_plan_price: parsedCp
+                      };
+                      const res = await fetch(`/api/superadmin/restaurants/${tenant.id}`, {
+                        method: 'PUT',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
+                        },
+                        body: JSON.stringify(payload)
+                      });
+                      const out = await res.json().catch(() => ({}));
+                      if (!res.ok) throw new Error(out.error || 'Failed to save custom deal');
+                      setT360Data(prev => prev ? {
+                        ...prev,
+                        tenant: prev.tenant ? {
+                          ...prev.tenant,
+                          feature_overrides: { ...featureOverridesDraft },
+                          custom_plan_price: parsedCp
+                        } : prev.tenant
+                      } : prev);
+                      alert('Custom plan price & feature overrides saved successfully!');
+                    } catch (err) {
+                      alert(err?.message || 'Failed to save custom deal');
+                    } finally {
+                      setCustomDealSaving(false);
+                    }
+                  }}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#059669',
+                    color: '#FFFFFF',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    cursor: customDealSaving ? 'wait' : 'pointer'
+                  }}
+                >
+                  {customDealSaving ? 'Saving...' : 'Save Custom Deal'}
+                </button>
+              </div>
+            </div>
+
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '10px',
+              background: '#F8FAFC',
+              padding: '10px 12px',
+              borderRadius: '10px',
+              border: '1px solid #E2E8F0',
+              marginBottom: '12px'
+            }}>
+              <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155' }}>
+                Custom Monthly Price (₹)
+              </label>
+              <input
+                type="number"
+                min="1"
+                max="1000000"
+                step="1"
+                value={customPriceDraft}
+                onChange={(e) => setCustomPriceDraft(e.target.value)}
+                placeholder="Blank = Plan default"
+                style={{
+                  width: '160px',
+                  padding: '6px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid #CBD5E1',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  color: '#0F172A'
+                }}
+              />
+              {Number(customPriceDraft) > 0 && (
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669' }}>
+                  Yearly (10×): ₹{(Number(customPriceDraft) * 10).toLocaleString('en-IN')}/yr
+                </span>
+              )}
+            </div>
+
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
+              gap: '8px'
+            }}>
+              {CUSTOM_OVERRIDE_FEATURES.map((feat) => {
+                const currentVal = Object.prototype.hasOwnProperty.call(featureOverridesDraft, feat.key)
+                  ? (featureOverridesDraft[feat.key] ? 'on' : 'off')
+                  : 'default';
+                const setMode = (mode) => {
+                  setFeatureOverridesDraft(prev => {
+                    const next = { ...prev };
+                    if (mode === 'default') delete next[feat.key];
+                    else next[feat.key] = (mode === 'on');
+                    return next;
+                  });
+                };
+                return (
+                  <div
+                    key={feat.key}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '5px',
+                      padding: '8px 10px',
+                      borderRadius: '9px',
+                      border: currentVal === 'on' ? '1px solid #6EE7B7' : currentVal === 'off' ? '1px solid #FCA5A5' : '1px solid #E2E8F0',
+                      background: currentVal === 'on' ? '#ECFDF5' : currentVal === 'off' ? '#FEF2F2' : '#FFFFFF'
+                    }}
+                  >
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#1E293B' }}>{feat.label}</span>
+                    <div style={{ display: 'flex', gap: '4px' }}>
+                      {['default', 'on', 'off'].map(m => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setMode(m)}
+                          style={{
+                            flex: 1,
+                            padding: '4px 6px',
+                            borderRadius: '6px',
+                            border: 'none',
+                            cursor: 'pointer',
+                            fontSize: '0.66rem',
+                            fontWeight: 800,
+                            background: currentVal === m
+                              ? (m === 'on' ? '#059669' : m === 'off' ? '#DC2626' : '#334155')
+                              : '#E2E8F0',
+                            color: currentVal === m ? '#FFFFFF' : '#475569'
+                          }}
+                        >
+                          {m === 'default' ? 'Default' : m === 'on' ? 'Force ON' : 'Force OFF'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {tenant.address && (

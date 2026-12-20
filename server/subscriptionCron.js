@@ -89,7 +89,7 @@ export async function checkExpiredSubscriptions() {
             [newPlan.id, Number(newPlan.price), nowISO, sub.id]
           );
           await query(
-            `UPDATE restaurants SET plan_tier = $1, plan_price = $2 WHERE id = $3`,
+            `UPDATE restaurants SET plan_tier = $1, plan_price = $2, custom_plan_price = NULL, feature_overrides = NULL WHERE id = $3`,
             [newPlan.key, Number(newPlan.price), sub.restaurant_id]
           );
           clearSubStatusCache(sub.restaurant_id);

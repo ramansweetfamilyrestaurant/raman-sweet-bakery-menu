@@ -30,7 +30,7 @@ import { query, runAutoDataSummarization, saveImageToDb, saveR2ImageToDb, getIma
 import { isR2Active, uploadImageToR2, deleteImageFromR2, getR2Diagnostics, purgeOrphanedR2Objects } from '../services/r2ImageService.js';
 import { ensurePhonePeColumns, encryptPhonePeSecret, getPhonePeConfigForRestaurant, initiatePhonePeRefund } from '../services/phonepe.js';
 import { authenticateToken, requireAdminRole, requireOwnerRole, requireManagerOrOwnerRole, requireActiveSubscription, checkSubscriptionStatus, clearSubStatusCache, clearTokenVersionCache, requireNonImpersonatedAdmin, revokeImpersonationSession } from '../middleware/auth.js';
-import { isAuthoritativeComplimentaryTenant, parseFlexibleDate, fetchSaasPlanForResto } from '../services/subscriptionState.js';
+import { isAuthoritativeComplimentaryTenant, parseFlexibleDate, fetchSaasPlanForResto, parseFeatureOverrides, applyFeatureOverrides, hasCustomPlanPrice } from '../services/subscriptionState.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { adminLoginRateLimiter, supportTicketCreateRateLimiter, supportTicketReplyRateLimiter, aiReviewReplyRateLimiter } from '../middleware/rateLimiters.js';
 import {
@@ -1134,7 +1134,7 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       ai_review_enabled: isComplimentary ? true : isValTrue(saasPlan.ai_review_enabled, true),
       stories_enabled: isComplimentary ? true : isValTrue(saasPlan.stories_enabled, true),
       gst_invoice_enabled: isComplimentary ? true : isValTrue(saasPlan.gst_invoice_enabled, true),
-      analytics_export_enabled: resolvePlanAnalyticsExport(isComplimentary, planRows && planRows.length > 0 ? planRows[0] : null),
+      analytics_export_enabled: resolvePlanAnalyticsExport(isComplimentary, Object.keys(saasPlan || {}).length > 0 ? saasPlan : (planRows && planRows.length > 0 ? planRows[0] : null)),
       multi_language_enabled: isComplimentary ? true : isValTrue(saasPlan.multi_language_enabled, true),
       watermark_removal_enabled: isValTrue(saasPlan.watermark_removal_enabled, false),
       custom_domain_enabled: Boolean(
@@ -1171,6 +1171,10 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       industry: saasPlan.industry || (tierKey.startsWith('hotel_') ? 'hotel' : tierKey.startsWith('cinema_') ? 'cinema' : 'restaurant'),
       allowed_themes: isComplimentary ? 'ALL' : (saasPlan.allowed_themes || (tierKey === 'basic' ? 'gold' : tierKey === 'pro' ? 'gold,emerald,crimson,navy' : 'ALL'))
     };
+    const resolvedFeatureOverrides = parseFeatureOverrides(r.feature_overrides);
+    const finalMatrixPermissions = applyFeatureOverrides(matrixPermissions, resolvedFeatureOverrides);
+    const effectiveCustomPlanPrice = hasCustomPlanPrice(r) ? Number(r.custom_plan_price) : null;
+    const effectiveDisplayPlanPrice = effectiveCustomPlanPrice !== null ? effectiveCustomPlanPrice : planPrice;
 
     const now = new Date();
     const expDate = parseFlexibleDate(r.trial_ends_at || sub?.trial_end || (subInfo.status === 'trialing' ? r.plan_expires_at : null));
@@ -1222,21 +1226,23 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       plan_tier: r.plan_tier || 'pro',
       industry: saasPlan.industry || (tierKey.startsWith('hotel_') ? 'hotel' : tierKey.startsWith('cinema_') ? 'cinema' : 'restaurant'),
       plan_name: isComplimentary ? (tierKey === 'enterprise' ? 'Enterprise VIP Access' : (saasPlan.name ? (saasPlan.name.includes('VIP') ? saasPlan.name : `${saasPlan.name} (VIP Access)`) : (tierKey === 'basic' ? 'Basic Plan (VIP Access)' : 'Pro Plan (VIP Access)'))) : (saasPlan.name || (tierKey === 'enterprise' ? 'Enterprise Plan' : tierKey === 'basic' ? 'Basic Plan' : 'Pro Plan')),
-      plan_price: isComplimentary ? 0 : planPrice,
+      plan_price: isComplimentary ? 0 : effectiveDisplayPlanPrice,
+      custom_plan_price: isComplimentary ? null : effectiveCustomPlanPrice,
+      feature_overrides: resolvedFeatureOverrides,
       subscription_type: r.subscription_type || (isComplimentary ? 'ADMIN_GRANTED' : 'PAID'),
       mandate_status: isComplimentary ? 'admin_granted' : mandateStatus,
       is_complimentary: Boolean(isComplimentary),
       is_vip: Boolean(isComplimentary),
-      whatsapp_enabled: matrixPermissions.whatsapp_enabled,
-      direct_ordering_enabled: matrixPermissions.direct_ordering_enabled,
-      counter_ordering_enabled: matrixPermissions.counter_ordering_enabled,
-      google_reviews_enabled: matrixPermissions.google_reviews_enabled,
-      kds_enabled: matrixPermissions.kds_enabled,
-      dual_printer_enabled: matrixPermissions.dual_printer_enabled,
-      waiter_app_enabled: matrixPermissions.waiter_app_enabled,
-      analytics_export_enabled: matrixPermissions.analytics_export_enabled,
-      max_combos: matrixPermissions.max_combos,
-      permissions: matrixPermissions,
+      whatsapp_enabled: finalMatrixPermissions.whatsapp_enabled,
+      direct_ordering_enabled: finalMatrixPermissions.direct_ordering_enabled,
+      counter_ordering_enabled: finalMatrixPermissions.counter_ordering_enabled,
+      google_reviews_enabled: finalMatrixPermissions.google_reviews_enabled,
+      kds_enabled: finalMatrixPermissions.kds_enabled,
+      dual_printer_enabled: finalMatrixPermissions.dual_printer_enabled,
+      waiter_app_enabled: finalMatrixPermissions.waiter_app_enabled,
+      analytics_export_enabled: finalMatrixPermissions.analytics_export_enabled,
+      max_combos: finalMatrixPermissions.max_combos,
+      permissions: finalMatrixPermissions,
       default_trial_days: defaultTrialDays,
       trial_started_at: r.trial_started_at,
       trial_ends_at: r.trial_ends_at || r.plan_expires_at,

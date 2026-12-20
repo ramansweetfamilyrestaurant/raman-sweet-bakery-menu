@@ -18,7 +18,7 @@ import {
 } from '../middleware/rateLimiters.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { registerPublicCacheInvalidator } from '../middleware/auth.js';
-import { isAuthoritativeComplimentaryTenant, resolveCanonicalSubscriptionState, fetchSaasPlanForResto } from '../services/subscriptionState.js';
+import { isAuthoritativeComplimentaryTenant, resolveCanonicalSubscriptionState, fetchSaasPlanForResto, parseFeatureOverrides } from '../services/subscriptionState.js';
 import { resolvePlanAllowedThemes } from '../config/themes.js';
 import { exchangeAuthCode } from '../services/authCodeService.js';
 import { calculateOfferPrice, roundOfferCurrency } from '../../src/utils/offerPricing.js';
@@ -186,30 +186,42 @@ function buildTenantFeaturePermissions(resto = {}, saasPlan = {}) {
       ? Number(saasPlan.max_combos)
       : (isUnlimited ? 9999 : (planTierKey === 'basic' ? 3 : 10)));
 
+  const featureOverrides = parseFeatureOverrides(resto.feature_overrides);
+  const overrideBool = (key, current) => Object.prototype.hasOwnProperty.call(featureOverrides, key) ? Boolean(featureOverrides[key]) : current;
+  const effWhatsapp = overrideBool('whatsapp_ordering_enabled', whatsappEnabled);
+  const effDirect = Object.prototype.hasOwnProperty.call(featureOverrides, 'direct_ordering_enabled')
+    ? (featureOverrides.direct_ordering_enabled ? isFieldTrue(resto.direct_ordering_enabled, true) : false)
+    : directOrderingEnabled;
+  const effCounter = Object.prototype.hasOwnProperty.call(featureOverrides, 'counter_ordering_enabled')
+    ? (featureOverrides.counter_ordering_enabled ? isFieldTrue(resto.counter_ordering_enabled, false) : false)
+    : effectiveCounterOrdering;
+  const effGstInv = overrideBool('gst_invoice_enabled', gstInvoiceEnabled);
+  const effGstActive = Boolean(effGstInv && isFieldTrue(resto.gst_enabled, false));
+
   return {
     isComplimentary,
     planTierKey,
     isUnlimited,
-    whatsappEnabled,
-    directOrderingEnabled,
-    effectiveCounterOrdering,
-    googleReviewsEnabled,
-    multiLanguageEnabled,
-    modifiersEnabled,
-    watermarkRemovalEnabled,
+    whatsappEnabled: effWhatsapp,
+    directOrderingEnabled: effDirect,
+    effectiveCounterOrdering: effCounter,
+    googleReviewsEnabled: overrideBool('google_reviews_enabled', googleReviewsEnabled),
+    multiLanguageEnabled: overrideBool('multi_language_enabled', multiLanguageEnabled),
+    modifiersEnabled: overrideBool('modifiers_enabled', modifiersEnabled),
+    watermarkRemovalEnabled: overrideBool('watermark_removal_enabled', watermarkRemovalEnabled),
     customDomainEnabled,
-    analyticsExportEnabled,
-    gstInvoiceEnabled,
-    aiReviewEnabled,
-    kdsEnabled,
-    bluetoothKotEnabled,
-    dualPrinterEnabled,
-    intervalRushModeEnabled,
-    seatRunnerDispatchEnabled,
+    analyticsExportEnabled: overrideBool('analytics_export_enabled', analyticsExportEnabled),
+    gstInvoiceEnabled: effGstInv,
+    aiReviewEnabled: overrideBool('ai_review_enabled', aiReviewEnabled),
+    kdsEnabled: overrideBool('kds_enabled', kdsEnabled),
+    bluetoothKotEnabled: overrideBool('bluetooth_kot_enabled', bluetoothKotEnabled),
+    dualPrinterEnabled: overrideBool('dual_printer_enabled', dualPrinterEnabled),
+    intervalRushModeEnabled: overrideBool('interval_rush_mode_enabled', intervalRushModeEnabled),
+    seatRunnerDispatchEnabled: overrideBool('seat_runner_dispatch_enabled', seatRunnerDispatchEnabled),
     seatsEnabled,
     screensEnabled,
     seatAssistanceEnabled,
-    effectiveGstActive,
+    effectiveGstActive: effGstActive,
     maxCombos
   };
 }
@@ -7303,6 +7315,10 @@ router.patch('/hotel-staff/requests/:id/done', async (req, res) => {
 // 🍽️ WAITER WEB APP API (Dine-In Verticals • Plan-Gated • Single-Device)
 // ======================================================================
 async function isWaiterAppAllowedForResto(resto = {}) {
+  const overrides = parseFeatureOverrides(resto?.feature_overrides);
+  if (Object.prototype.hasOwnProperty.call(overrides, 'waiter_app_enabled')) {
+    return Boolean(overrides.waiter_app_enabled);
+  }
   // Strictly controlled by Super Admin SaaS Plan checkbox (even for Complimentary/VIP).
   const planKey = String(resto.plan_tier || 'pro').toLowerCase().trim();
   const altKey = planKey === 'vip_ultra' ? 'vip_ultra_plan' : (planKey === 'vip_ultra_plan' ? 'vip_ultra' : planKey);

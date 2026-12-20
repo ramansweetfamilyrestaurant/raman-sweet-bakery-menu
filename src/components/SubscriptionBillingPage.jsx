@@ -143,6 +143,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               plan_tier: data.plan_tier || 'pro',
               plan_name: data.plan_name || 'Enterprise VIP Access',
               plan_price: data.plan_price !== undefined ? data.plan_price : 0,
+              custom_plan_price: data.custom_plan_price !== undefined ? data.custom_plan_price : null,
               subscription_type: data.subscription_type,
               mandate_status: data.mandate_status || 'pending',
               status: data.status,
@@ -558,7 +559,11 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
     || SAAS_PLANS[planKey]
     || visiblePlans[0]
     || SAAS_PLANS.pro;
-  const monthlyPrice = Number(currentPlan.price ?? 999);
+  const hasActiveCustomDeal = Number(activeResto?.custom_plan_price) > 0 &&
+    String(planKey || '').toLowerCase() === String(activeResto?.plan_tier || '').toLowerCase();
+  const monthlyPrice = hasActiveCustomDeal
+    ? Number(activeResto.custom_plan_price)
+    : Number(currentPlan.price ?? 999);
   const cycleBasePrice = billingCycle === 'yearly' ? monthlyPrice * 10 : monthlyPrice;
   const effectiveMonthlyPrice = appliedCoupon ? Number(appliedCoupon.final_price) : cycleBasePrice;
   const cycleSuffix = billingCycle === 'yearly' ? '/year' : '/month';

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, ArrowRight, Sparkles } from 'lucide-react';
+import { Check, ArrowRight, Sparkles, MessageCircle } from 'lucide-react';
 
 export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndustry: propIndustry, setSelectedIndustry: propSetIndustry, onSelectPlan }) {
   const [localIndustry, setLocalIndustry] = React.useState('restaurant'); // 'restaurant' | 'hotel' | 'cinema'
@@ -7,6 +7,16 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
   const setSelectedIndustry = propSetIndustry || setLocalIndustry;
   const [showMoreMap, setShowMoreMap] = React.useState({});
   const [billingCycle, setBillingCycle] = React.useState('monthly');
+  const [supportPhone, setSupportPhone] = React.useState('919876543210');
+
+  React.useEffect(() => {
+    fetch('/api/settings')
+      .then(res => res.json())
+      .then(data => {
+        if (data?.support_whatsapp) setSupportPhone(data.support_whatsapp);
+      })
+      .catch(() => {});
+  }, []);
 
   const toggleShowMore = (key) => {
     setShowMoreMap(prev => ({ ...prev, [key]: !prev[key] }));
@@ -573,8 +583,78 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
           })}
         </div>
 
+        {/* Custom Plan / Feature Mix Contact Strip */}
         <div style={{
           marginTop: '24px',
+          background: 'linear-gradient(135deg, #F0FDF4 0%, #ECFDF5 100%)',
+          border: '1.5px solid #A7F3D0',
+          borderRadius: '14px',
+          padding: '20px 22px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '16px'
+        }}>
+          <div style={{ maxWidth: '580px' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#059669', letterSpacing: '0.04em', textTransform: 'uppercase', marginBottom: '4px' }}>
+              Custom Plan
+            </div>
+            <h3 style={{ margin: '0 0 6px 0', fontSize: '1.15rem', fontWeight: 800, color: '#0F172A' }}>
+              Need a Custom Plan for Your Venue?
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.86rem', color: '#475569', lineHeight: 1.5 }}>
+              Pick only the features you need (KDS, Waiter App, Dual Printer, Custom Domain, White-Label) with custom limits & dedicated onboarding.
+            </p>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+            <button
+              type="button"
+              onClick={() => {
+                const cleanPhone = String(supportPhone || '919876543210').replace(/[^0-9]/g, '') || '919876543210';
+                const msg = encodeURIComponent(`Hi TouchQR Team, I need a custom plan (${selectedIndustry}) with specific features for my business.`);
+                window.open(`https://wa.me/${cleanPhone}?text=${msg}`, '_blank', 'noopener,noreferrer');
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '11px 18px',
+                borderRadius: '10px',
+                border: 'none',
+                background: '#167A55',
+                color: '#FFFFFF',
+                fontSize: '0.85rem',
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              <MessageCircle size={16} />
+              <span>Contact on WhatsApp</span>
+            </button>
+            <a
+              href="/contact-support"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '11px 16px',
+                borderRadius: '10px',
+                border: '1px solid #A7F3D0',
+                background: '#FFFFFF',
+                color: '#167A55',
+                fontSize: '0.85rem',
+                fontWeight: 700,
+                textDecoration: 'none'
+              }}
+            >
+              Send Enquiry <ArrowRight size={15} />
+            </a>
+          </div>
+        </div>
+
+        <div style={{
+          marginTop: '16px',
           background: '#FFFFFF',
           border: '1px solid #E6E8EB',
           borderRadius: '12px',

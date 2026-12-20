@@ -301,6 +301,8 @@ export default function BillingView({
   const isComplimentary = subData && subData.is_complimentary !== undefined
     ? Boolean(subData.is_complimentary)
     : Boolean(hasVipMarkers && !isVipExpired && resolvedCaps?.is_complimentary !== false);
+  const customPlanPriceVal = Number(subData?.custom_plan_price ?? restaurantInfo?.custom_plan_price ?? 0);
+  const hasCustomDeal = !isComplimentary && Number.isFinite(customPlanPriceVal) && customPlanPriceVal > 0;
 
   const currentPlanPrice = isComplimentary
     ? 0
@@ -1295,8 +1297,8 @@ export default function BillingView({
                   {isComplimentary ? `${sym}0` : `${sym}${formatPriceNumber(isYearlyPlan ? Number(subData?.subscription?.amount || currentPlanPrice * 10) : currentPlanPrice)}`}
                   {!isComplimentary && <span style={{ fontSize: '0.80rem', fontWeight: 600, color: '#64748B' }}> {isYearlyPlan ? '/ year' : '/ month'}</span>}
                 </div>
-                <span style={{ fontSize: '0.70rem', color: isComplimentary ? '#7E22CE' : '#64748B', display: 'block', marginTop: '4px', fontWeight: isComplimentary ? 800 : 600 }}>
-                  {isComplimentary ? '🛡️ Super Admin Sponsored' : 'All-Inclusive (Tax Invoice Included)'}
+                <span style={{ fontSize: '0.70rem', color: isComplimentary ? '#7E22CE' : (hasCustomDeal ? '#059669' : '#64748B'), display: 'block', marginTop: '4px', fontWeight: (isComplimentary || hasCustomDeal) ? 800 : 600 }}>
+                  {isComplimentary ? '🛡️ Super Admin Sponsored' : (hasCustomDeal ? '🎛️ Custom Deal Active' : 'All-Inclusive (Tax Invoice Included)')}
                 </span>
               </div>
             </div>
@@ -1926,6 +1928,35 @@ export default function BillingView({
               🔒 100% Secure AutoPay Mandate
             </span>
           </div>
+
+          {hasCustomDeal && (
+            <div style={{
+              background: '#FEF3C7',
+              border: '1px solid #FDE68A',
+              color: '#92400E',
+              borderRadius: '12px',
+              padding: '12px 16px',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px'
+            }}>
+              <span>
+                🎛️ <strong>Custom Deal Active ({sym}{formatPriceNumber(customPlanPriceVal)}/mo):</strong> Upgrading or downgrading to another standard plan will automatically reset your custom price & feature overrides to standard plan defaults.
+              </span>
+              <a
+                href={`https://wa.me/${sanitizedSupportPhone}?text=${encodeURIComponent(`Hi TouchQR Support, I want to modify my custom plan for ${restaurantInfo?.name || 'my business'}.`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: '#92400E', fontWeight: 900, textDecoration: 'underline', whiteSpace: 'nowrap' }}
+              >
+                Contact Support →
+              </a>
+            </div>
+          )}
 
           {/* 3-Column Plan Cards Grid */}
           <div className="plans-grid-container" style={{

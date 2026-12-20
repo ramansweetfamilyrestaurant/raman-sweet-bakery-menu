@@ -947,6 +947,8 @@ async function createTables(options = {}) {
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS plan_price NUMERIC DEFAULT 999;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS custom_domain VARCHAR(255);`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS custom_domain_enabled INT DEFAULT 0;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS feature_overrides TEXT DEFAULT NULL;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS custom_plan_price NUMERIC(10,2) DEFAULT NULL;`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS plan_expires_at VARCHAR(100);`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS whatsapp_number VARCHAR(50);`,
       `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS whatsapp_enabled INT DEFAULT 1;`,
@@ -2124,6 +2126,8 @@ async function createTables(options = {}) {
       if (!restoCols.some(c => c.name === 'gstin_number')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN gstin_number TEXT");
       if (!restoCols.some(c => c.name === 'custom_domain')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN custom_domain TEXT DEFAULT ''");
       if (!restoCols.some(c => c.name === 'custom_domain_enabled')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN custom_domain_enabled INTEGER DEFAULT 0");
+      if (!restoCols.some(c => c.name === 'feature_overrides')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN feature_overrides TEXT DEFAULT NULL");
+      if (!restoCols.some(c => c.name === 'custom_plan_price')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN custom_plan_price REAL DEFAULT NULL");
       if (!restoCols.some(c => c.name === 'total_tables')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN total_tables INTEGER DEFAULT 0");
       if (!restoCols.some(c => c.name === 'total_cabins')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN total_cabins INTEGER DEFAULT 0");
       if (!restoCols.some(c => c.name === 'total_rooms')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN total_rooms INTEGER DEFAULT 0");

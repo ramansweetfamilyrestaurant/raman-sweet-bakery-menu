@@ -1,6 +1,88 @@
 import { resolveBusinessProfile, getAvailableSpaceTypesForBusiness } from '../config/businessTaxonomy.js';
 import { classifyPlanTier, resolvePlanAllowedThemes } from '../config/themes.js';
 
+export const OVERRIDEABLE_FEATURE_KEYS = Object.freeze([
+  'direct_ordering_enabled',
+  'counter_ordering_enabled',
+  'whatsapp_ordering_enabled',
+  'kds_enabled',
+  'bluetooth_kot_enabled',
+  'dual_printer_enabled',
+  'waiter_app_enabled',
+  'gst_invoice_enabled',
+  'analytics_export_enabled',
+  'modifiers_enabled',
+  'google_reviews_enabled',
+  'ai_review_enabled',
+  'watermark_removal_enabled',
+  'staff_roles_enabled',
+  'stories_enabled',
+  'multi_language_enabled',
+  'amenities_booking_enabled',
+  'seat_runner_dispatch_enabled',
+  'interval_rush_mode_enabled'
+]);
+
+const OVERRIDEABLE_KEY_SET = new Set(OVERRIDEABLE_FEATURE_KEYS);
+
+export function parseFeatureOverrides(raw) {
+  if (!raw) return {};
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return {};
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return {};
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  const clean = {};
+  for (const [k, v] of Object.entries(parsed)) {
+    const normKey = k === 'whatsapp_enabled' ? 'whatsapp_ordering_enabled' : k;
+    if (!OVERRIDEABLE_KEY_SET.has(normKey)) continue;
+    if (v === true || v === 1 || v === '1' || String(v).toLowerCase() === 'true') {
+      clean[normKey] = true;
+    } else if (v === false || v === 0 || v === '0' || String(v).toLowerCase() === 'false') {
+      clean[normKey] = false;
+    }
+  }
+  return clean;
+}
+
+export function applyFeatureOverrides(baseObj = {}, rawOverrides = null, { numericFlags = false } = {}) {
+  const overrides = parseFeatureOverrides(rawOverrides);
+  const keys = Object.keys(overrides);
+  if (keys.length === 0) return baseObj;
+  const out = { ...baseObj };
+  for (const k of keys) {
+    const val = numericFlags ? (overrides[k] ? 1 : 0) : Boolean(overrides[k]);
+    out[k] = val;
+    if (k === 'whatsapp_ordering_enabled') {
+      out.whatsapp_enabled = val;
+    }
+  }
+  return out;
+}
+
+export function hasCustomPlanPrice(resto = {}) {
+  const val = resto?.custom_plan_price;
+  if (val === undefined || val === null || val === '') return false;
+  const num = Number(val);
+  return Number.isFinite(num) && num > 0;
+}
+
+export function resolveEffectiveMonthlyPrice(resto = {}, dbPlan = null, targetPlanKey = null) {
+  const catalogPrice = Number(dbPlan?.price ?? resto?.plan_price ?? 999);
+  const currentTier = String(resto?.plan_tier || '').toLowerCase().trim();
+  const reqTier = String(targetPlanKey || currentTier).toLowerCase().trim();
+  if (reqTier && currentTier && reqTier === currentTier && hasCustomPlanPrice(resto)) {
+    return Number(resto.custom_plan_price);
+  }
+  return catalogPrice;
+}
+
 /**
  * Maps a tenant's raw plan_tier + industry vertical to the canonical saas_plans.key
  * (matching SuperAdmin SaaS Plans Matrix grouping for Hotels, Cinemas & VIP tenants).
@@ -39,10 +121,11 @@ export async function fetchSaasPlanForResto(queryFn, resto = {}) {
     const preferEff = effKey.startsWith('hotel_') || effKey.startsWith('cinema_') || rawKey === 'vip' || rawKey === 'vip_ultra';
     const primaryKey = preferEff ? effKey : rawKey;
     const secondaryKey = preferEff ? rawKey : effKey;
-    return rows.find(p => String(p.key || '').toLowerCase() === primaryKey)
+    const basePlan = rows.find(p => String(p.key || '').toLowerCase() === primaryKey)
       || rows.find(p => String(p.key || '').toLowerCase() === secondaryKey)
       || rows[0]
       || {};
+    return applyFeatureOverrides(basePlan, resto?.feature_overrides, { numericFlags: true });
   } catch {
     return {};
   }
@@ -544,6 +627,15 @@ export function resolveAuthoritativeEntitlements({ resto, sub = null, saasPlan =
     staff_roles_enabled: isValTrue(plan.staff_roles_enabled, true),
     allowed_themes: resolvePlanAllowedThemes(plan, tierKey)
   };
+  const parsedOverrides = parseFeatureOverrides(resto?.feature_overrides);
+  for (const [ok, ov] of Object.entries(parsedOverrides)) {
+    if (Object.prototype.hasOwnProperty.call(capabilities, ok)) {
+      capabilities[ok] = Boolean(ov);
+    }
+    if (ok === 'whatsapp_ordering_enabled') {
+      capabilities.whatsapp_enabled = Boolean(ov);
+    }
+  }
 
   const feature_matrix = {
     counter_ordering_enabled: {

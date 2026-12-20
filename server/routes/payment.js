@@ -12,7 +12,7 @@ import { registrationRateLimiter, publicTrackingRateLimiter } from '../middlewar
 import { validateStrongPassword, verifyTurnstileToken, validateIndianMobile, validateEmailQuality, verifyGoogleIdToken, generateUniqueOwnerUsername } from '../utils/authSecurity.js';
 import { ensureOrderColumns } from './api.js';
 import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
-import { isAuthoritativeComplimentaryTenant, parseFlexibleDate } from '../services/subscriptionState.js';
+import { isAuthoritativeComplimentaryTenant, parseFlexibleDate, resolveEffectiveMonthlyPrice, hasCustomPlanPrice } from '../services/subscriptionState.js';
 import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
 import { sendPaymentSuccessEmail, sendPaymentFailedEmail, sendWelcomeEmail, sendSubscriptionCancelledEmail, sendNewSignupAlertEmail } from '../services/emailService.js';
 import { publishOrderLiveEvent } from '../utils/orderLiveBus.js';
@@ -145,11 +145,14 @@ router.post('/checkout-pre-register/validate-coupon', registrationRateLimiter, a
   try {
     const planKey = String(req.body?.plan_tier || 'pro').trim().toLowerCase();
     const billingCycle = String(req.body?.billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
-    const planRows = await query('SELECT price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
+    const planRows = await query('SELECT key, price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
     if (!planRows || planRows.length === 0) {
       return res.status(400).json({ valid: false, error: 'Selected plan not found.' });
     }
-    const monthlyBase = Number(planRows[0].price || 999);
+    const restoRows = req.user?.restaurant_id
+      ? await query('SELECT plan_tier, plan_price, custom_plan_price FROM restaurants WHERE id = $1 LIMIT 1', [req.user.restaurant_id])
+      : [];
+    const monthlyBase = resolveEffectiveMonthlyPrice(restoRows[0] || {}, planRows[0], planKey);
     const basePrice = billingCycle === 'yearly' ? monthlyBase * 10 : monthlyBase;
     const result = await resolveValidSaasCoupon(req.body?.code, basePrice);
     if (result.error) {
@@ -902,11 +905,14 @@ router.post('/validate-coupon', authenticateToken, requireOwnerRole, async (req,
   try {
     const planKey = String(req.body?.plan_tier || 'pro').trim().toLowerCase();
     const billingCycle = String(req.body?.billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
-    const planRows = await query('SELECT price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
+    const planRows = await query('SELECT key, price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
     if (!planRows || planRows.length === 0) {
       return res.status(400).json({ valid: false, error: 'Selected plan not found.' });
     }
-    const monthlyBase = Number(planRows[0].price || 999);
+    const restoRows = req.user?.restaurant_id
+      ? await query('SELECT plan_tier, plan_price, custom_plan_price FROM restaurants WHERE id = $1 LIMIT 1', [req.user.restaurant_id])
+      : [];
+    const monthlyBase = resolveEffectiveMonthlyPrice(restoRows[0] || {}, planRows[0], planKey);
     const basePrice = billingCycle === 'yearly' ? monthlyBase * 10 : monthlyBase;
     const result = await resolveValidSaasCoupon(req.body?.code, basePrice);
     if (result.error) {
@@ -983,7 +989,7 @@ const handleCreateSubscription = async (req, res) => {
       });
     }
 
-    const monthlyOriginalPrice = Number(dbPlan.price) || 999;
+    const monthlyOriginalPrice = resolveEffectiveMonthlyPrice(resto, dbPlan, requestedPlanKey);
     const originalPrice = billingCycle === 'yearly' ? monthlyOriginalPrice * 10 : monthlyOriginalPrice;
     let appliedCoupon = null;
     let checkoutPrice = originalPrice;
@@ -1355,7 +1361,7 @@ router.post('/create-renewal-order', authenticateToken, requireOwnerRole, async 
       });
     }
 
-    const monthlyOriginalPrice = Number(dbPlan.price) || 999;
+    const monthlyOriginalPrice = resolveEffectiveMonthlyPrice(resto, dbPlan, requestedPlanKey);
     const originalPrice = billingCycle === 'yearly' ? monthlyOriginalPrice * 10 : monthlyOriginalPrice;
     let checkoutPrice = originalPrice;
     if (coupon_code && String(coupon_code).trim()) {
@@ -1450,7 +1456,11 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
 
   const planRows = await q('SELECT id, name, price FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey.toLowerCase()]);
   const dbPlan = planRows[0];
-  const finalPlanPrice = Number(dbPlan?.price || payRow.amount || 499);
+  const isSwitchingPlan = String(resto?.plan_tier || '').toLowerCase().trim() !== String(planKey || '').toLowerCase().trim();
+  const effectiveMonthlyPrice = isSwitchingPlan
+    ? Number(dbPlan?.price || payRow.amount || 499)
+    : resolveEffectiveMonthlyPrice(resto, dbPlan, planKey);
+  const finalPlanPrice = effectiveMonthlyPrice;
   const subAmount = Number(payRow.amount || finalPlanPrice);
 
   await q(
@@ -1460,6 +1470,8 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
          plan_tier = $1,
          plan_price = $2,
          plan_expires_at = $3,
+         custom_plan_price = CASE WHEN $6::boolean THEN NULL ELSE custom_plan_price END,
+         feature_overrides = CASE WHEN $6::boolean THEN NULL ELSE feature_overrides END,
          mandate_status = CASE
            WHEN mandate_status = 'admin_granted' THEN 'admin_granted'
            WHEN $5 = 'yearly' THEN 'one_time'
@@ -1472,7 +1484,7 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
          trial_started_at = CASE WHEN $5 = 'yearly' THEN NULL ELSE trial_started_at END,
          trial_ends_at = CASE WHEN $5 = 'yearly' THEN NULL ELSE trial_ends_at END
      WHERE id = $4`,
-    [planKey, finalPlanPrice, nextExpiresIso, restoId, billingCycle]
+    [planKey, finalPlanPrice, nextExpiresIso, restoId, billingCycle, isSwitchingPlan]
   );
 
   let updatedSubs = [];
@@ -2172,7 +2184,7 @@ export const handleCashfreeWebhook = async (req, res) => {
           const payAmount = Number(data.payment_details?.payment_amount || data.payment_amount || data.plan_details?.plan_amount || 0);
           const planRows = await txQuery('SELECT * FROM saas_plans WHERE id = $1', [subDbRecord.plan_id || 2]);
           const currentPlan = planRows[0];
-          const expectedPrice = Number(currentPlan?.price || 499);
+          const expectedPrice = resolveEffectiveMonthlyPrice(currentRestoRow, currentPlan, currentPlan?.key);
           const rawPayType = String(data.payment_details?.payment_type || data.payment_details?.payment_group || '').toUpperCase();
           const isAuthTokenDebit = rawPayType === 'AUTH' || rawPayType === 'SUBSCRIPTION_AUTH' || (payAmount > 0 && payAmount <= 5 && expectedPrice >= 50 && ['pending', 'trialing', 'awaiting_charge'].includes(subDbRecord.status));
 
@@ -2265,7 +2277,7 @@ export const handleCashfreeWebhook = async (req, res) => {
                   WHERE gateway_subscription_id = $3
                 `, [schedPlan.id, Number(schedPlan.price), subscriptionId]);
                 await txQuery(`
-                  UPDATE restaurants SET plan_tier = $1, plan_price = CASE WHEN UPPER(COALESCE(subscription_type, 'PAID')) = 'ADMIN_GRANTED' THEN 0 ELSE $2 END WHERE id = $3
+                  UPDATE restaurants SET plan_tier = $1, plan_price = CASE WHEN UPPER(COALESCE(subscription_type, 'PAID')) = 'ADMIN_GRANTED' THEN 0 ELSE $2 END, custom_plan_price = NULL, feature_overrides = NULL WHERE id = $3
                 `, [schedPlan.key, Number(schedPlan.price), restoId]);
                 console.log(`✅ Paid upgrade confirmed and applied: tenant ${restoId} upgraded to ${schedPlan.key} (₹${schedPlan.price})`);
               }
@@ -3434,6 +3446,7 @@ router.post('/change-plan', authenticateToken, requireOwnerRole, requireNonImper
       return res.status(400).json({ error: 'Cancellation pending', message: 'Cannot change plan while cancellation is pending. Please reactivate first.' });
     }
 
+    const wasCustomDeal = hasCustomPlanPrice(currentRestoForPlan);
     const nowISO = new Date().toISOString();
     const targetPrice = Number(targetPlan.price);
     const currentPlanRows = await query('SELECT price FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [currentPlanKey]);
@@ -3492,7 +3505,7 @@ router.post('/change-plan', authenticateToken, requireOwnerRole, requireNonImper
       );
 
       await query(
-        `UPDATE restaurants SET plan_tier = $1, plan_price = $2 WHERE id = $3`,
+        `UPDATE restaurants SET plan_tier = $1, plan_price = $2, custom_plan_price = NULL, feature_overrides = NULL WHERE id = $3`,
         [targetPlan.key, targetPrice, targetRestoId]
       );
 
@@ -3560,9 +3573,10 @@ router.post('/change-plan', authenticateToken, requireOwnerRole, requireNonImper
       new_price: effectiveCyclePrice,
       effective_at: effectiveAt,
       reauthorization_required: isHigherPrice,
-      message: isHigherPrice
+      message: (isHigherPrice
         ? `Plan change scheduled. Your current ${currentPlanKey} plan continues until ${new Date(effectiveAt).toLocaleDateString('en-IN')}. ${targetPlan.name} (₹${effectiveCyclePrice}/${effectiveCycleUnit}) will take effect at your next billing cycle.`
-        : `Plan change scheduled. Your current ${currentPlanKey} plan continues until ${new Date(effectiveAt).toLocaleDateString('en-IN')}. ${targetPlan.name} (₹${effectiveCyclePrice}/${effectiveCycleUnit}) will activate from your next billing cycle.`
+        : `Plan change scheduled. Your current ${currentPlanKey} plan continues until ${new Date(effectiveAt).toLocaleDateString('en-IN')}. ${targetPlan.name} (₹${effectiveCyclePrice}/${effectiveCycleUnit}) will activate from your next billing cycle.`)
+        + (wasCustomDeal ? ' Your custom pricing & feature overrides will reset to standard plan defaults when the switch activates.' : '')
     });
   } catch (err) {
     console.error('Change plan error:', err);

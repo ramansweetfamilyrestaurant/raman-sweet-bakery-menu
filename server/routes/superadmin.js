@@ -12,7 +12,7 @@ import { isR2Active, uploadImageToR2, deleteImageFromR2 } from '../services/r2Im
 import { createCashfreeSubscriptionSession, getCashfreeConfigAsync } from '../services/cashfree.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { superAdminLoginRateLimiter, supportTicketReplyRateLimiter } from '../middleware/rateLimiters.js';
-import { resolveCanonicalSubscriptionState, isAuthoritativeComplimentaryTenant, resolveAuthoritativeEntitlements, resolveTenantSubscriptions } from '../services/subscriptionState.js';
+import { resolveCanonicalSubscriptionState, isAuthoritativeComplimentaryTenant, resolveAuthoritativeEntitlements, resolveTenantSubscriptions, parseFeatureOverrides } from '../services/subscriptionState.js';
 import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
 import { validateReplyInput, validateStatusTransition, VALID_STATUSES, VALID_PRIORITIES, VALID_CATEGORIES, normalizeCategory } from '../services/supportTicketService.js';
 import { fetchPlatformAuditLogs } from '../services/auditLogService.js';
@@ -159,6 +159,8 @@ function projectTenantSummary(r, sub, countMap, adminMap, planMap, paidSub = nul
     is_complimentary: isVip,
     is_vip: isVip,
     custom_domain_enabled: r.custom_domain_enabled === 1 || r.custom_domain_enabled === true || r.custom_domain_enabled === '1' || String(r.custom_domain_enabled || '').trim().toLowerCase() === 'true',
+    feature_overrides: parseFeatureOverrides(r.feature_overrides),
+    custom_plan_price: (r.custom_plan_price !== undefined && r.custom_plan_price !== null && Number(r.custom_plan_price) > 0) ? Number(r.custom_plan_price) : null,
     effective_plan_tier: effectivePlanTier,
     effective_plan_price: effectivePlanPrice,
     subscription_status: effectiveStatus,
@@ -525,6 +527,8 @@ router.get('/restaurants/:id/360', authenticateToken, requireSuperAdmin, async (
         location_initialized: Boolean(resto.location_initialized),
         custom_domain: resto.custom_domain || null,
         custom_domain_enabled: resto.custom_domain_enabled === 1 || resto.custom_domain_enabled === true || resto.custom_domain_enabled === '1' || String(resto.custom_domain_enabled || '').trim().toLowerCase() === 'true',
+        feature_overrides: parseFeatureOverrides(resto.feature_overrides),
+        custom_plan_price: (resto.custom_plan_price !== undefined && resto.custom_plan_price !== null && Number(resto.custom_plan_price) > 0) ? Number(resto.custom_plan_price) : null,
         business_category: profile.business_category || resolveBusinessCategoryFromType(profile.business_type),
         scan_count: resto.scan_count || 0,
         total_tables: Number(resto.total_tables || 0),
@@ -1224,7 +1228,8 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
       direct_ordering_enabled, google_reviews_enabled, theme_color, order_retention_days,
       custom_domain, owner_name, owner_email, business_type, service_model, business_category,
       total_tables, total_cabins, total_vip, total_rooms, total_seats, total_screens, counter_ordering_enabled,
-      table_verification_mode, seat_assistance_enabled, custom_domain_enabled
+      table_verification_mode, seat_assistance_enabled, custom_domain_enabled,
+      feature_overrides, custom_plan_price
     } = req.body || {};
 
     // Fetch existing restaurant FIRST for audit comparison & avoid TDZ ReferenceError
@@ -1236,6 +1241,29 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
 
     if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
       return res.status(400).json({ error: 'Restaurant name must be a non-empty string' });
+    }
+
+    const hasFeatureOverridesMutation = feature_overrides !== undefined;
+    let cleanFeatureOverridesJson = null;
+    if (hasFeatureOverridesMutation && feature_overrides !== null) {
+      if (typeof feature_overrides !== 'object' && typeof feature_overrides !== 'string') {
+        return res.status(400).json({ error: 'feature_overrides must be an object or JSON string' });
+      }
+      const parsedOv = parseFeatureOverrides(feature_overrides);
+      cleanFeatureOverridesJson = Object.keys(parsedOv).length > 0 ? JSON.stringify(parsedOv) : null;
+    }
+
+    const hasCustomPriceMutation = custom_plan_price !== undefined;
+    let cleanCustomPlanPrice = null;
+    if (hasCustomPriceMutation && custom_plan_price !== null && String(custom_plan_price).trim() !== '') {
+      if (typeof custom_plan_price === 'boolean') {
+        return res.status(400).json({ error: 'Custom plan price must be a positive number' });
+      }
+      const parsedCp = Number(custom_plan_price);
+      if (!Number.isFinite(parsedCp) || parsedCp < 1 || parsedCp > 1000000) {
+        return res.status(400).json({ error: 'Custom plan price must be between ₹1 and ₹10,00,000' });
+      }
+      cleanCustomPlanPrice = Math.round(parsedCp * 100) / 100;
     }
 
     let validPlanPrice = null;
@@ -1411,8 +1439,10 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
             counter_ordering_enabled = COALESCE($29, counter_ordering_enabled),
             table_verification_mode = COALESCE($30, table_verification_mode),
             seat_assistance_enabled = CASE WHEN $31::boolean THEN $32 ELSE seat_assistance_enabled END,
-            custom_domain_enabled = COALESCE($33, custom_domain_enabled)
-        WHERE id = $34
+            custom_domain_enabled = COALESCE($33, custom_domain_enabled),
+            feature_overrides = CASE WHEN $34::boolean THEN $35 ELSE feature_overrides END,
+            custom_plan_price = CASE WHEN $36::boolean THEN $37 ELSE custom_plan_price END
+        WHERE id = $38
       `, [
         (typeof name === 'string' && name.trim()) ? name.trim() : currentResto.name,
         tagline !== undefined ? tagline : (currentResto.tagline || ''),
@@ -1447,6 +1477,10 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
         hasSeatAssistanceMutation,
         cleanSeatAssistanceOverride,
         custom_domain_enabled !== undefined ? (custom_domain_enabled !== false && custom_domain_enabled !== 0 && custom_domain_enabled !== 'false' && custom_domain_enabled !== '0' ? 1 : 0) : null,
+        hasFeatureOverridesMutation,
+        cleanFeatureOverridesJson,
+        hasCustomPriceMutation,
+        cleanCustomPlanPrice,
         id
       ]);
 
