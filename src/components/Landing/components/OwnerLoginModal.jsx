@@ -134,35 +134,24 @@ export default function OwnerLoginModal({
 
         {/* Brand Icon & Header */}
         <div style={{ textAlign: 'center', marginBottom: '18px' }}>
-          {mode === 'forgot' ? (
-            <>
-              <div style={{
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                width: '48px', height: '48px', borderRadius: '12px',
-                background: '#EAF4EE', border: '1px solid #C6E3D5',
-                color: '#167A55', marginBottom: '10px'
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: mode === 'forgot' ? '10px' : '12px' }}>
+            <TqSquareBadge size={52} />
+          </div>
+          {mode === 'forgot' && (
+            <div style={{ marginBottom: '8px' }}>
+              <span style={{
+                display: 'inline-block',
+                padding: '3px 10px',
+                borderRadius: '999px',
+                background: '#EAF4EE',
+                border: '1px solid #C6E3D5',
+                color: '#167A55',
+                fontSize: '0.68rem',
+                fontWeight: 800,
+                letterSpacing: '0.06em'
               }}>
-                <Lock size={22} />
-              </div>
-              <div style={{ marginBottom: '8px' }}>
-                <span style={{
-                  display: 'inline-block',
-                  padding: '3px 10px',
-                  borderRadius: '999px',
-                  background: '#EAF4EE',
-                  border: '1px solid #C6E3D5',
-                  color: '#167A55',
-                  fontSize: '0.68rem',
-                  fontWeight: 800,
-                  letterSpacing: '0.06em'
-                }}>
-                  BUSINESS ADMIN
-                </span>
-              </div>
-            </>
-          ) : (
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
-              <TqSquareBadge size={52} />
+                BUSINESS ADMIN
+              </span>
             </div>
           )}
 
