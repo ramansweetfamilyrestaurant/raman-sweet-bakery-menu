@@ -87,6 +87,7 @@ export default function BillingView({
 
   // Active Internal Tab: 'overview' | 'plans' | 'history' | 'invoices'
   const [activeTab, setActiveTab] = useState('overview');
+  const [plansBillingCycle, setPlansBillingCycle] = useState('monthly');
 
   // Subscription & Billing Data State
   const [subData, setSubData] = useState(null);
@@ -546,7 +547,12 @@ export default function BillingView({
     }
     setChangingPlanKey(targetPlan.key);
 
-    const openCheckoutModal = (planKey) => {
+    const openCheckoutModal = (planKey, cycle = plansBillingCycle, intent = '') => {
+      try {
+        sessionStorage.setItem('selected_billing_cycle', cycle);
+        if (intent) sessionStorage.setItem('billing_intent', intent);
+        else sessionStorage.removeItem('billing_intent');
+      } catch {}
       if (typeof onOpenBillingModal === 'function') {
         onOpenBillingModal(planKey);
         return true;
@@ -559,19 +565,22 @@ export default function BillingView({
     };
 
     try {
-      // 1. If no active mandate on file, open Cashfree checkout modal directly
+      // 1. Yearly one-time checkout OR no active mandate on file -> open Cashfree checkout modal directly
+      if (plansBillingCycle === 'yearly') {
+        if (openCheckoutModal(targetPlan.key, 'yearly', 'switch_to_yearly')) return;
+      }
       if (!isMandateActive) {
-        if (openCheckoutModal(targetPlan.key)) return;
+        if (openCheckoutModal(targetPlan.key, plansBillingCycle, isOneTimePaid && plansBillingCycle === 'monthly' ? 'switch_to_autopay' : '')) return;
       }
 
-      // 2. If mandate exists, call server changePlan endpoint
+      // 2. If mandate exists on Monthly, call server changePlan endpoint
       const res = await changePlan(targetPlan.key, token);
       if (res && res.success) {
         if (res.reauthorization_required) {
           setActionSuccessMsg(`✓ Plan upgrade to ${targetPlan.name} scheduled! Opening Cashfree to authorize new amount...`);
           await loadBillingData(true);
           if (onRefreshInfo) onRefreshInfo();
-          openCheckoutModal(targetPlan.key);
+          openCheckoutModal(targetPlan.key, 'monthly', 'switch_to_autopay');
         } else {
           setActionSuccessMsg(`✓ Plan change to ${targetPlan.name} scheduled successfully!`);
           await loadBillingData(true);
@@ -823,7 +832,12 @@ export default function BillingView({
         amenities_booking_enabled: Boolean(amenitiesEnabled),
         interval_rush_mode_enabled: Boolean(intervalRushEnabled),
         seat_runner_dispatch_enabled: Boolean(runnerDispatchEnabled),
-        seat_assistance_enabled: Boolean(seatAssistanceEnabled)
+        seat_assistance_enabled: Boolean(seatAssistanceEnabled),
+        waiter_app_enabled: Boolean(p.waiter_app_enabled ?? feats.waiter_app_enabled ?? false),
+        dual_printer_enabled: Boolean(p.dual_printer_enabled ?? feats.dual_printer_enabled ?? isEnterprise),
+        bluetooth_kot_enabled: Boolean(p.bluetooth_kot_enabled ?? feats.bluetooth_kot_enabled ?? !isBasic),
+        gst_invoice_enabled: Boolean(p.gst_invoice_enabled ?? feats.gst_invoice_enabled ?? true),
+        watermark_removal_enabled: Boolean(p.watermark_removal_enabled ?? feats.watermark_removal_enabled ?? false)
       };
     };
     const raw = (plansCatalog.length > 0 ? plansCatalog : Object.values(SAAS_PLANS)).map(normalizePlanEntry);
@@ -1932,7 +1946,7 @@ export default function BillingView({
 
       {activeTab === 'plans' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {/* Header Note */}
+          {/* Header Note + Monthly/Yearly Toggle */}
           <div style={{
             background: '#FFFFFF',
             borderRadius: '16px',
@@ -1949,12 +1963,48 @@ export default function BillingView({
                 Choose the Right TouchQR Plan for Your Business
               </h2>
               <span style={{ fontSize: '0.74rem', color: '#64748B' }}>
-                Instant plan upgrades via secure Cashfree subscription mandate.
+                Monthly via Cashfree UPI AutoPay • Yearly via One-Time Payment (2 Months Free, no auto-debit).
               </span>
             </div>
-            <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 800, background: '#EAF4EE', padding: '3px 8px', borderRadius: '6px', border: '1px solid #A7F3D0' }}>
-              🔒 100% Secure AutoPay Mandate
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ display: 'inline-flex', background: '#F1F5F9', padding: '3px', borderRadius: '999px', border: '1px solid #CBD5E1' }}>
+                <button
+                  type="button"
+                  onClick={() => setPlansBillingCycle('monthly')}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: '999px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    background: plansBillingCycle === 'monthly' ? '#167A55' : 'transparent',
+                    color: plansBillingCycle === 'monthly' ? '#FFFFFF' : '#475569'
+                  }}
+                >
+                  Monthly (AutoPay)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlansBillingCycle('yearly')}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: '999px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    background: plansBillingCycle === 'yearly' ? '#167A55' : 'transparent',
+                    color: plansBillingCycle === 'yearly' ? '#FFFFFF' : '#167A55'
+                  }}
+                >
+                  Yearly · 2 MO FREE
+                </button>
+              </div>
+              <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 800, background: '#EAF4EE', padding: '4px 9px', borderRadius: '6px', border: '1px solid #A7F3D0' }}>
+                🔒 Secure Cashfree Billing
+              </span>
+            </div>
           </div>
 
           {hasCustomDeal && (
@@ -1986,10 +2036,10 @@ export default function BillingView({
             </div>
           )}
 
-          {/* 3-Column Plan Cards Grid */}
+          {/* Responsive Plan Cards Grid */}
           <div className="plans-grid-container" style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
             gap: '16px'
           }}>
             {masterPlans.map(plan => {
@@ -2000,6 +2050,10 @@ export default function BillingView({
               const isBasicTier = planKeyNorm.includes('basic');
               const currentTierPrice = masterPlans.find(p => (p.key || '').toLowerCase() === currentPlanTier)?.price || Number(restaurantInfo?.plan_price) || Number(subData?.subscription?.amount) || getPlanDetails(currentPlanTier)?.price || 0;
               const isUpgrade = !isCurrent && Number(plan.price) > Number(currentTierPrice);
+              const cardMonthlyBase = (isCurrent && hasCustomDeal) ? customPlanPriceVal : Number(plan.price || 0);
+              const cardCyclePrice = plansBillingCycle === 'yearly' ? cardMonthlyBase * 10 : cardMonthlyBase;
+              const cardYearlyStrike = cardMonthlyBase * 12;
+              const cardYearlySave = cardMonthlyBase * 2;
 
               return (
                 <div
@@ -2053,10 +2107,25 @@ export default function BillingView({
 
                     {/* Price */}
                     <div style={{ marginBottom: '16px', paddingBottom: '14px', borderBottom: '1px solid #F1F5F9' }}>
+                      {plansBillingCycle === 'yearly' && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.78rem', color: '#94A3B8', textDecoration: 'line-through', fontWeight: 700 }}>
+                            {sym}{formatPriceNumber(cardYearlyStrike)}/yr
+                          </span>
+                          <span style={{ fontSize: '0.64rem', fontWeight: 900, color: '#059669', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '1px 6px', borderRadius: '999px' }}>
+                            SAVE {sym}{formatPriceNumber(cardYearlySave)}
+                          </span>
+                        </div>
+                      )}
                       <span style={{ fontSize: '1.65rem', fontWeight: 900, color: '#167A55' }}>
-                        {sym}{formatPriceNumber(plan.price)}
+                        {sym}{formatPriceNumber(cardCyclePrice)}
                       </span>
-                      <span style={{ fontSize: '0.78rem', color: '#64748B', fontWeight: 600 }}> / month</span>
+                      <span style={{ fontSize: '0.78rem', color: '#64748B', fontWeight: 600 }}> {plansBillingCycle === 'yearly' ? '/ year' : '/ month'}</span>
+                      {isCurrent && hasCustomDeal && (
+                        <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', marginTop: '4px' }}>
+                          🎛️ Your Custom Deal Price
+                        </div>
+                      )}
                     </div>
 
                     {/* Features checklist (Vertical-Tailored) */}
@@ -2141,6 +2210,22 @@ export default function BillingView({
                             {plan.kds_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
                             <span style={{ color: plan.kds_enabled ? '#334155' : '#94A3B8' }}>Kitchen Display Screen (KDS)</span>
                           </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
+                            {plan.waiter_app_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
+                            <span style={{ color: plan.waiter_app_enabled ? '#334155' : '#94A3B8' }}>Waiter Web App (PIN-Locked)</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
+                            {plan.bluetooth_kot_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
+                            <span style={{ color: plan.bluetooth_kot_enabled ? '#334155' : '#94A3B8' }}>Bluetooth KOT Printing</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
+                            {plan.dual_printer_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
+                            <span style={{ color: plan.dual_printer_enabled ? '#334155' : '#94A3B8' }}>Dual Printer Routing</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
+                            {plan.watermark_removal_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
+                            <span style={{ color: plan.watermark_removal_enabled ? '#334155' : '#94A3B8' }}>White-Label (Remove Watermark)</span>
+                          </div>
                         </>
                       )}
                     </div>
@@ -2148,7 +2233,65 @@ export default function BillingView({
 
                   {/* Action CTA */}
                   <div style={{ marginTop: '16px' }}>
-                    {isCurrent && !isMandateActive && !isOneTimePaid && !isComplimentary && typeof onOpenBillingModal === 'function' ? (
+                    {isCurrent && !isComplimentary && plansBillingCycle === 'yearly' && !isYearlyPlan && typeof onOpenBillingModal === 'function' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            sessionStorage.setItem('selected_billing_cycle', 'yearly');
+                            sessionStorage.setItem('billing_intent', 'switch_to_yearly');
+                          } catch {}
+                          onOpenBillingModal(plan.key);
+                        }}
+                        style={{
+                          width: '100%',
+                          minHeight: '44px',
+                          borderRadius: '10px',
+                          border: 'none',
+                          background: '#167A55',
+                          color: '#FFFFFF',
+                          fontSize: '0.78rem',
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px'
+                        }}
+                      >
+                        <Sparkles size={15} />
+                        <span>Switch to Yearly (Save {sym}{formatPriceNumber(cardYearlySave)})</span>
+                      </button>
+                    ) : isCurrent && !isComplimentary && plansBillingCycle === 'monthly' && isYearlyPlan && typeof onOpenBillingModal === 'function' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            sessionStorage.setItem('selected_billing_cycle', 'monthly');
+                            sessionStorage.setItem('billing_intent', 'switch_to_autopay');
+                          } catch {}
+                          onOpenBillingModal(plan.key);
+                        }}
+                        style={{
+                          width: '100%',
+                          minHeight: '44px',
+                          borderRadius: '10px',
+                          border: '1.5px solid #0284C7',
+                          background: '#F0F9FF',
+                          color: '#0369A1',
+                          fontSize: '0.78rem',
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px'
+                        }}
+                      >
+                        <CreditCard size={15} />
+                        <span>Switch to Monthly AutoPay</span>
+                      </button>
+                    ) : isCurrent && !isMandateActive && !isOneTimePaid && !isComplimentary && typeof onOpenBillingModal === 'function' ? (
                       <button
                         type="button"
                         onClick={() => onOpenBillingModal(plan.key)}
@@ -2270,6 +2413,45 @@ export default function BillingView({
                 </div>
               );
             })}
+          </div>
+
+          {/* Custom Plan Request Box */}
+          <div style={{
+            background: '#F0FDF4',
+            border: '1px solid #A7F3D0',
+            borderRadius: '14px',
+            padding: '16px 20px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px'
+          }}>
+            <div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0F172A' }}>
+                Need a Custom Plan or Specific Features?
+              </div>
+              <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '2px' }}>
+                Request only the features you need (KDS, Waiter App, Dual Printer, Custom Domain, White-Label) with tailored pricing.
+              </div>
+            </div>
+            <a
+              href={`https://wa.me/${sanitizedSupportPhone}?text=${encodeURIComponent(`Hi TouchQR Team, I want to request a custom plan for ${restaurantInfo?.name || 'my business'} (${targetIndustry}).`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                padding: '9px 16px',
+                borderRadius: '10px',
+                background: '#167A55',
+                color: '#FFFFFF',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                textDecoration: 'none',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              Contact on WhatsApp →
+            </a>
           </div>
 
           {/* Plan Change History */}

@@ -73,14 +73,19 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   const [billingCycle, setBillingCycle] = useState(() => {
     try { return sessionStorage.getItem('selected_billing_cycle') === 'yearly' ? 'yearly' : 'monthly'; } catch { return 'monthly'; }
   });
-  const isSwitchToAutopayRef = useRef(false);
-  if (!isSwitchToAutopayRef.current) {
-    try { isSwitchToAutopayRef.current = sessionStorage.getItem('billing_intent') === 'switch_to_autopay'; } catch {}
+  const billingIntentRef = useRef('');
+  if (!billingIntentRef.current) {
+    try { billingIntentRef.current = sessionStorage.getItem('billing_intent') || ''; } catch {}
   }
+  const isSwitchToAutopayRef = useRef(billingIntentRef.current === 'switch_to_autopay');
   const isReadyToLeaveBilling = (d) => {
     if (!isSubscriptionAllowedByPayload(d)) return false;
     // When switching from active one_time yearly -> Monthly AutoPay, wait until mandate actually becomes 'active'
-    if (isSwitchToAutopayRef.current && String(d?.mandate_status || '').toLowerCase() !== 'active') {
+    if (billingIntentRef.current === 'switch_to_autopay' && String(d?.mandate_status || '').toLowerCase() !== 'active') {
+      return false;
+    }
+    // When switching from active monthly -> Yearly one-time, wait until paidOneTime or mandate_status === 'one_time'
+    if (billingIntentRef.current === 'switch_to_yearly' && String(d?.mandate_status || '').toLowerCase() !== 'one_time') {
       return false;
     }
     return true;
@@ -322,6 +327,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
           .then(res => {
             if (res?.paid) {
               try { sessionStorage.removeItem('billing_intent'); } catch {}
+              billingIntentRef.current = '';
               isSwitchToAutopayRef.current = false;
               setPaidOneTime(true);
               setMandateActive(true);
@@ -436,6 +442,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
 
         if (verifyRes?.paid) {
           try { sessionStorage.removeItem('billing_intent'); } catch {}
+          billingIntentRef.current = '';
           isSwitchToAutopayRef.current = false;
           setPaidOneTime(true);
           setMandateActive(true);
@@ -1059,17 +1066,35 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
                   <span>₹0 (FREE TODAY)</span>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#94A3B8' }}>
-                  <span>Free Trial Period:</span>
-                  <span style={{ color: '#86EFAC', fontWeight: 800 }}>{calcDays} Days (Until {formatDate(trialEnd)})</span>
-                </div>
+                {activeResto?.mandate_status === 'one_time' && activeResto?.plan_expires_at && new Date(activeResto.plan_expires_at).getTime() > Date.now() ? (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#94A3B8' }}>
+                      <span>Current Paid Period:</span>
+                      <span style={{ color: '#86EFAC', fontWeight: 800 }}>Until {formatDate(new Date(activeResto.plan_expires_at))}</span>
+                    </div>
 
-                <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
-                  <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Monthly Charge After Trial:</span>
-                  <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
-                    ₹{effectiveMonthlyPrice}{cycleSuffix}
-                  </span>
-                </div>
+                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
+                      <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Monthly Charge After Period Ends:</span>
+                      <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
+                        ₹{effectiveMonthlyPrice}{cycleSuffix}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#94A3B8' }}>
+                      <span>Free Trial Period:</span>
+                      <span style={{ color: '#86EFAC', fontWeight: 800 }}>{calcDays} Days (Until {formatDate(trialEnd)})</span>
+                    </div>
+
+                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
+                      <span style={{ color: '#F1F5F9', fontWeight: 800 }}>Monthly Charge After Trial:</span>
+                      <span style={{ fontSize: '1.12rem', fontWeight: 900, color: '#FFD700' }}>
+                        ₹{effectiveMonthlyPrice}{cycleSuffix}
+                      </span>
+                    </div>
+                  </>
+                )}
               </>
             ) : (
               <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', alignItems: 'center' }}>
