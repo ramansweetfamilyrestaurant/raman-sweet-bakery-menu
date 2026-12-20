@@ -1,4 +1,4 @@
-import { query } from './db.js';
+import { query, runAutoDataSummarization, purgeCancelledOrdersOlderThan3Mins } from './db.js';
 import { clearSubStatusCache } from './middleware/auth.js';
 import { parseFlexibleDate } from './services/subscriptionState.js';
 import { sendTrialReminderEmail, sendUpcomingRenewalReminderEmail, isEmailConfigured } from './services/emailService.js';
@@ -314,6 +314,55 @@ export async function checkExpiredSubscriptions() {
       await query('DELETE FROM auth_codes WHERE expires_at < $1 OR created_at < $1', [tokenCutoffIso]);
     } catch (retErr) {
       console.warn('Cron ephemeral retention cleanup notice:', retErr.message);
+    }
+
+    // === 8. Automated Orders Retention & Daily Sales Summarization (Per-Plan) ===
+    try {
+      await purgeCancelledOrdersOlderThan3Mins().catch(() => {});
+
+      const minOrderCutoffIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+      const candidateRestos = await query(
+        `SELECT r.id, r.plan_tier, r.subscription_type, r.mandate_status,
+                r.order_retention_days AS resto_retention_days,
+                sp.order_retention_days AS plan_retention_days
+         FROM restaurants r
+         LEFT JOIN saas_plans sp ON LOWER(sp.key) = LOWER(r.plan_tier)
+         WHERE EXISTS (
+           SELECT 1 FROM orders o
+           WHERE o.restaurant_id = r.id AND o.created_at < $1
+         )
+         ORDER BY r.id ASC
+         LIMIT 25`,
+        [minOrderCutoffIso]
+      );
+
+      const cronBudgetStartMs = Date.now();
+      for (const r of (candidateRestos || [])) {
+        if (Date.now() - cronBudgetStartMs > 15000) break;
+        const tierKey = String(r.plan_tier || 'pro').toLowerCase();
+        const isComplimentary =
+          String(r.subscription_type || '').toUpperCase() === 'ADMIN_GRANTED' ||
+          String(r.mandate_status || '').toLowerCase() === 'admin_granted';
+        const isUnlimited =
+          isComplimentary ||
+          tierKey.includes('enterprise') ||
+          tierKey === 'vip' ||
+          tierKey === 'vip_ultra' ||
+          tierKey === 'vip_ultra_plan';
+        const rawDays = isUnlimited
+          ? 365
+          : (Number(r.plan_retention_days) > 0
+              ? Number(r.plan_retention_days)
+              : (Number(r.resto_retention_days) > 0
+                  ? Number(r.resto_retention_days)
+                  : (tierKey.includes('basic') ? 30 : 90)));
+        const retentionDays = Math.min(3650, Math.max(30, Math.round(rawDays)));
+        await runAutoDataSummarization(retentionDays, r.id).catch((sumErr) => {
+          console.warn(`Cron order summarization notice (resto ${r.id}):`, sumErr?.message || sumErr);
+        });
+      }
+    } catch (ordRetErr) {
+      console.warn('Cron orders retention notice:', ordRetErr.message);
     }
   } catch (err) {
     console.error('Subscription cron error:', err.message);
