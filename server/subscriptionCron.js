@@ -302,11 +302,8 @@ export async function checkExpiredSubscriptions() {
       const authCodeCutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
       await query('DELETE FROM qr_scan_events WHERE created_at < $1', [scanCutoffIso]);
-      await query(
-        "DELETE FROM service_requests WHERE LOWER(COALESCE(status, '')) IN ('resolved', 'completed', 'dismissed') AND created_at < $1",
-        [serviceReqCutoffIso]
-      );
-      await query('DELETE FROM auth_codes WHERE created_at < $1', [authCodeCutoffIso]);
+      await query('DELETE FROM service_requests WHERE created_at < $1', [serviceReqCutoffIso]);
+      await query('DELETE FROM auth_codes WHERE expires_at < $1 OR created_at < $1', [authCodeCutoffIso]);
     } catch (retErr) {
       console.warn('Cron ephemeral retention cleanup notice:', retErr.message);
     }
