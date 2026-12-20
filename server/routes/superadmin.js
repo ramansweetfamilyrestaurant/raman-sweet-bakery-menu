@@ -169,7 +169,11 @@ function projectTenantSummary(r, sub, countMap, adminMap, planMap, paidSub = nul
     underlying_subscription_status: hasUnderlyingPaidSub ? underlyingPaidSub.status : (isVip ? 'none' : (underlyingPaidSub ? underlyingPaidSub.status : (sub?.status || canonicalState.status))),
     access_until: effectiveAccessUntil,
     billing_cycle: sub?.billing_cycle || 'monthly',
-    recurring_amount: isVip ? 0 : effectivePlanPrice,
+    recurring_amount: isVip
+      ? 0
+      : (String(sub?.billing_cycle || '').toLowerCase() === 'yearly'
+        ? (Number(sub?.amount) >= effectivePlanPrice * 5 ? Number(sub.amount) : effectivePlanPrice * 10)
+        : effectivePlanPrice),
     cancel_requested_at: sub?.cancel_requested_at || null,
     auto_renew: effectiveAutoRenew,
     underlying_auto_renew: underlyingAutoRenew,
@@ -572,6 +576,8 @@ router.get('/restaurants/:id/360', authenticateToken, requireSuperAdmin, async (
         plan_name: entitlements.plan_name,
         plan_price: entitlements.plan_price,
         effective_plan_price: entitlements.plan_price,
+        billing_cycle: effectiveSub?.billing_cycle || sub?.billing_cycle || 'monthly',
+        amount: effectiveSub?.amount !== undefined && effectiveSub?.amount !== null ? Number(effectiveSub.amount) : null,
         subscription_type: canonicalState.isComplimentary ? 'ADMIN_GRANTED' : (resto.subscription_type === 'ADMIN_GRANTED' ? 'PAID' : (sub?.gateway === 'cashfree' ? 'CASHFREE_MANDATE' : (resto.subscription_type || 'PAID'))),
         status: isSuspended ? 'suspended' : canonicalState.status,
         underlying_subscription_status: paidSub ? paidSub.status : (canonicalState.isComplimentary ? 'none' : (sub?.status || resto.mandate_status || 'none')),

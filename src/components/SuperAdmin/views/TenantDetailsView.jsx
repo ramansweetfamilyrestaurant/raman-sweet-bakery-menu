@@ -1105,8 +1105,11 @@ export default function TenantDetailsView({
             {(() => {
               const isSubOneTime = String(sub.mandate_status || tenant.mandate_status || '').toLowerCase() === 'one_time';
               const isSubYearly = String(sub.billing_cycle || '').toLowerCase() === 'yearly';
-              const displayBasePrice = Number(tenant.custom_plan_price || sub.plan_price || 0);
-              const displayCyclePrice = isSubYearly ? displayBasePrice * 10 : displayBasePrice;
+              const hasExplicitCustomPrice = Number(tenant.custom_plan_price) > 0;
+              const displayBasePrice = hasExplicitCustomPrice ? Number(tenant.custom_plan_price) : Number(sub.plan_price || 0);
+              const displayCyclePrice = isSubYearly
+                ? (hasExplicitCustomPrice ? displayBasePrice * 10 : (Number(sub.amount) > 0 ? Number(sub.amount) : displayBasePrice * 10))
+                : displayBasePrice;
               return (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: '10px 0', borderBottom: '1px solid var(--sa-border)' }}>

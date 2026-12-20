@@ -1069,7 +1069,14 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   const paidTenants = restaurants.filter(r => calculateTenantMrr(r) > 0);
   const potentialMrr = restaurants
     .filter(r => r.active !== false && r.active !== 0 && r.active !== '0' && r.active !== 'false' && !isVipTenant(r) && !(r.plan_price !== null && r.plan_price !== undefined && r.plan_price !== '' && Number(r.plan_price) === 0))
-    .reduce((acc, r) => acc + (Number(r.recurring_amount) || Number(r.effective_plan_price) || Number(r.plan_price) || 0), 0);
+    .reduce((acc, r) => {
+      const cycle = String(r.billing_cycle || '').toLowerCase();
+      const monthlyBase = Number(r.effective_plan_price) || Number(r.plan_price) || 0;
+      const raw = monthlyBase > 0
+        ? monthlyBase
+        : (cycle.includes('year') ? (Number(r.recurring_amount) || 0) / 12 : (Number(r.recurring_amount) || 0));
+      return acc + raw;
+    }, 0);
 
   const escapeCsvCell = (value) => {
     const raw = String(value ?? '');
