@@ -84,8 +84,8 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
     if (billingIntentRef.current === 'switch_to_autopay' && String(d?.mandate_status || '').toLowerCase() !== 'active') {
       return false;
     }
-    // When switching from active monthly -> Yearly one-time, wait until paidOneTime or mandate_status === 'one_time'
-    if (billingIntentRef.current === 'switch_to_yearly' && String(d?.mandate_status || '').toLowerCase() !== 'one_time') {
+    // When switching to / upgrading on Yearly one-time, keep user on checkout until payment completes
+    if (billingIntentRef.current === 'switch_to_yearly' && !paidOneTime) {
       return false;
     }
     return true;
@@ -1270,7 +1270,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               fontSize: '0.86rem',
               marginBottom: '14px'
             }}>
-              {paidOneTime || billingCycle === 'yearly'
+              {paidOneTime || (billingCycle === 'yearly' && activeResto?.mandate_status === 'one_time')
                 ? `✅ Payment Successful • ${billingCycle === 'yearly' ? '1 Year Access Active (No Auto-Debit)' : 'Subscription Active'}`
                 : `✅ Mandate Authorized • ${isRenewalRequired ? 'Subscription Active' : `${calcDays}-Day Free Trial Active`}`}
             </div>

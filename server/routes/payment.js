@@ -1114,7 +1114,8 @@ const handleCreateSubscription = async (req, res) => {
       subscription_id: cfResult.subscription_id,
       customer_id: cfResult.customer_id,
       plan_key: dbPlan.key,
-      amount: dbPlan.price
+      amount: checkoutPrice,
+      billing_cycle: billingCycle
     });
 
     res.json({
@@ -1197,6 +1198,23 @@ async function activateAuthorizedSubscription({ restoId, restoRecord, subscripti
     WHERE restaurant_id = $2 AND gateway_subscription_id = $3 AND status IN ('pending', 'initialized', 'expired')
   `, [nextSubStatus, restoId, subscriptionId, autoDebit, preservedPeriodEnd]);
 
+  // Supersede prior non-VIP active/trialing rows (e.g. previous one_time yearly or replaced mandate)
+  // only once the new mandate is confirmed ACTIVE so a single authoritative active row remains.
+  if (isMandateActive) {
+    await query(`
+      UPDATE subscriptions
+      SET status = 'cancelled',
+          auto_renew = 0,
+          cancelled_at = COALESCE(cancelled_at, CURRENT_TIMESTAMP),
+          updated_at = CURRENT_TIMESTAMP
+      WHERE restaurant_id = $1
+        AND (gateway_subscription_id IS NULL OR gateway_subscription_id != $2)
+        AND UPPER(COALESCE(subscription_type, 'PAID')) != 'ADMIN_GRANTED'
+        AND LOWER(COALESCE(gateway, '')) != 'admin_granted'
+        AND status IN ('active', 'trialing', 'paused', 'payment_failed')
+    `, [restoId, subscriptionId]);
+  }
+
   return { mandateStatus, nextSubStatus, needsRenewalActivation };
 }
 
@@ -1223,7 +1241,7 @@ const handleVerifySubscription = async (req, res) => {
     );
 
     const restoRows = await query(
-      'SELECT id, mandate_id, trial_ends_at, plan_expires_at, mandate_status, subscription_type FROM restaurants WHERE id = $1',
+      'SELECT id, active, mandate_id, trial_ends_at, plan_expires_at, mandate_status, subscription_type FROM restaurants WHERE id = $1',
       [restoId]
     );
     const restoRecord = restoRows?.[0] || {};
@@ -2505,7 +2523,10 @@ export const handleCashfreeWebhook = async (req, res) => {
           // Let cron determine when access actually ends based on current_period_end/trial_ends_at
           await txQuery(`UPDATE subscriptions SET cancel_requested_at = COALESCE(cancel_requested_at, CURRENT_TIMESTAMP), auto_renew = 0, cancelled_at = CURRENT_TIMESTAMP WHERE gateway_subscription_id = $1`, [subscriptionId]);
           if (!isVipResto) {
-            await txQuery("UPDATE restaurants SET mandate_status = 'cancelled', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [restoId]);
+            await txQuery(
+              "UPDATE restaurants SET mandate_status = 'cancelled', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status NOT IN ('admin_granted', 'one_time')) AND (mandate_id IS NULL OR mandate_id = $2)",
+              [restoId, subscriptionId]
+            );
           }
           postCommitBillingEmail = {
             type: 'cancelled',
