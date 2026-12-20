@@ -509,7 +509,16 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
                   <p className="km-plan-desc">{plan.description}</p>
 
                   <div className="km-plan-price-wrap">
-                    {plan.original_price && (
+                    {billingCycle === 'yearly' ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '0.9rem', color: 'var(--km-muted)', textDecoration: 'line-through' }}>
+                          ₹{formatCurrency(Number(plan.price) * 12)}
+                        </span>
+                        <span style={{ background: '#16A34A', color: '#FFF', fontSize: '0.68rem', fontWeight: 900, padding: '2px 6px', borderRadius: '4px' }}>
+                          SAVE ₹{formatCurrency(Number(plan.price) * 2)}
+                        </span>
+                      </div>
+                    ) : plan.original_price && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
                         <span style={{ fontSize: '0.9rem', color: 'var(--km-muted)', textDecoration: 'line-through' }}>
                           ₹{formatCurrency(plan.original_price)}
