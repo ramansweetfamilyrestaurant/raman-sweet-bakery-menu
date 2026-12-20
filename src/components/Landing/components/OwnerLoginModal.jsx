@@ -149,39 +149,6 @@ export default function OwnerLoginModal({
           </p>
         </div>
 
-        {/* Mode Toggle Switcher */}
-        <div style={{
-          display: 'flex', background: '#F6F7F8', borderRadius: '10px',
-          padding: '4px', marginBottom: '20px', border: '1px solid #E6E8EB'
-        }}>
-          <button
-            type="button"
-            onClick={() => { setMode('login'); setErrMessage(''); setSuccessMessage(''); }}
-            style={{
-              flex: 1, padding: '8px 12px', border: 'none', borderRadius: '8px',
-              fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer',
-              background: mode === 'login' ? '#167A55' : 'transparent',
-              color: mode === 'login' ? '#FFFFFF' : '#667085',
-              transition: 'all 0.2s ease'
-            }}
-          >
-            Business Login
-          </button>
-          <button
-            type="button"
-            onClick={() => { setMode('forgot'); setErrMessage(''); setSuccessMessage(''); }}
-            style={{
-              flex: 1, padding: '8px 12px', border: 'none', borderRadius: '8px',
-              fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer',
-              background: mode === 'forgot' ? '#167A55' : 'transparent',
-              color: mode === 'forgot' ? '#FFFFFF' : '#667085',
-              transition: 'all 0.2s ease'
-            }}
-          >
-            Reset Password
-          </button>
-        </div>
-
         {/* Alert Notifications */}
         {successMessage && (
           <div style={{
@@ -269,6 +236,22 @@ export default function OwnerLoginModal({
                   Contact Support on WhatsApp
                 </a>
               </div>
+              <button
+                type="button"
+                onClick={() => { setMode('login'); setErrMessage(''); setSuccessMessage(''); }}
+                style={{
+                  width: '100%',
+                  padding: '8px',
+                  border: 'none',
+                  background: 'none',
+                  color: '#167A55',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                ← Back to Business Login
+              </button>
             </div>
           ) : (
             <div style={{ marginBottom: '20px' }}>
