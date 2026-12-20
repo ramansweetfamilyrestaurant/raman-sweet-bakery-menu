@@ -825,7 +825,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     const daysLeft = getDaysRemaining(r.access_until || r.plan_expires_at);
     const isExpired = (!isVip && daysLeft !== null && daysLeft <= 0) || r.subscription_status === 'expired';
     if (isExpired) return 'expired';
-    const isAutoRenewOff = (r.auto_renew === 0 || r.auto_renew === false || r.cancel_requested_at !== null || r.subscription_status === 'auto_renew_off');
+    const isOneTimePaid = String(r.mandate_status || '').toLowerCase() === 'one_time';
+    const isAutoRenewOff = (!isOneTimePaid && (r.auto_renew === 0 || r.auto_renew === false)) || r.cancel_requested_at !== null || r.subscription_status === 'auto_renew_off';
     if (isAutoRenewOff) return 'autorenew_off';
 
     // Awaiting First Recurring Payment (Paid plan mandate authorized on Cashfree, pre-first debit)

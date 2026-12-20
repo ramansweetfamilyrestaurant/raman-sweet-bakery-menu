@@ -210,7 +210,8 @@ export function matchesTenantStatusFilter(r, filter) {
   if (filter === 'failed') return isFailed;
 
   if (filter === 'cancelled') {
-    return !isVip && (Boolean(r.cancel_requested_at) || r.subscription_status === 'cancelled' || r.auto_renew === 0 || r.auto_renew === false);
+    const isOneTimePaid = String(r.mandate_status || '').toLowerCase() === 'one_time';
+    return !isVip && (Boolean(r.cancel_requested_at) || r.subscription_status === 'cancelled' || (!isOneTimePaid && (r.auto_renew === 0 || r.auto_renew === false)));
   }
 
   if (filter === 'scheduled') {
@@ -219,7 +220,8 @@ export function matchesTenantStatusFilter(r, filter) {
 
   if (filter === 'active') {
     const s = String(r.subscription_status || '').toLowerCase();
-    const isCancelRequested = Boolean(r.cancel_requested_at) || s === 'cancelled' || s === 'auto_renew_off' || r.auto_renew === 0 || r.auto_renew === false;
+    const isOneTimePaid = String(r.mandate_status || '').toLowerCase() === 'one_time';
+    const isCancelRequested = Boolean(r.cancel_requested_at) || s === 'cancelled' || s === 'auto_renew_off' || (!isOneTimePaid && (r.auto_renew === 0 || r.auto_renew === false));
     const isNonActiveLifecycle = ['pending', 'initialized', 'bank_approval_pending', 'awaiting_charge', 'authorized', 'pending_payment'].includes(s);
     return !isVip && !isTrial && !isExpired && !isFailed && !isCancelRequested && !isNonActiveLifecycle;
   }
@@ -291,7 +293,10 @@ export function formatTenantPlanDisplay(tenant) {
   const price = (tenant.effective_plan_price !== undefined && tenant.effective_plan_price !== null)
     ? tenant.effective_plan_price
     : (tenant.plan_price !== undefined && tenant.plan_price !== null ? tenant.plan_price : 999);
-  const secondaryLabel = `₹${price}/mo`;
+  const isYearlyTenant = String(tenant.billing_cycle || '').toLowerCase() === 'yearly';
+  const secondaryLabel = isYearlyTenant
+    ? `₹${(Number(tenant.recurring_amount) > 0 ? Number(tenant.recurring_amount) : Number(price) * 10).toLocaleString('en-IN')}/yr`
+    : `₹${price}/mo`;
 
   return {
     primaryLabel,

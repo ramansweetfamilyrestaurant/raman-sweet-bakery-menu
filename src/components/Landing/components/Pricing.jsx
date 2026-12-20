@@ -411,7 +411,9 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
           </div>
           <h2 className="km-title-lg">Simple, Industry-Tailored Pricing</h2>
           <p className="km-subtitle">
-            Every plan includes a <strong>{trialDays}-Day Free Trial</strong>. AutoPay mandate setup required · Cancel anytime before billing.
+            {billingCycle === 'yearly'
+              ? <>One-time annual payment (<strong>2 Months Free</strong>) · No auto-debit mandate required · Instant activation.</>
+              : <>Monthly plans include a <strong>{trialDays}-Day Free Trial</strong>. AutoPay mandate setup required · Cancel anytime before billing.</>}
           </p>
 
           {/* Industry Vertical Selector Tabs */}
@@ -576,7 +578,7 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
                   }}
                   style={{ width: '100%' }}
                 >
-                  Start {trialDays}-Day Free Trial <ArrowRight size={16} />
+                  {billingCycle === 'yearly' ? 'Get Yearly Plan (2 Mo Free)' : `Start ${trialDays}-Day Free Trial`} <ArrowRight size={16} />
                 </button>
               </div>
             );
@@ -668,7 +670,9 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
           color: '#667085'
         }}>
           <div>
-            <strong style={{ color: '#171A1F' }}>Transparent Billing:</strong> TouchQR subscription billing is handled securely via <strong style={{ color: '#171A1F' }}>Cashfree</strong> after your {trialDays}-day free trial.
+            <strong style={{ color: '#171A1F' }}>Transparent Billing:</strong> {billingCycle === 'yearly'
+              ? <>Yearly plans are a <strong style={{ color: '#171A1F' }}>one-time annual payment via Cashfree</strong> (2 months free, no auto-debit).</>
+              : <>Monthly plans include a <strong style={{ color: '#171A1F' }}>{trialDays}-day free trial</strong> via <strong style={{ color: '#171A1F' }}>Cashfree UPI AutoPay</strong>.</>}
           </div>
           <div>
             <strong style={{ color: '#171A1F' }}>Customer Food Orders:</strong> Settled directly to your own <strong style={{ color: '#171A1F' }}>PhonePe Merchant</strong> gateway or UPI ID (0% order commission).

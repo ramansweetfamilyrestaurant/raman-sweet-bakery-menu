@@ -95,7 +95,7 @@ app.use(cors({
         const hostNoWww = parsedOrigin.hostname.toLowerCase().replace(/^www\./, '').replace(/\.+$/, '');
         if (hostNoWww) {
           const domainMatch = await query(
-            "SELECT 1 FROM restaurants WHERE (LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2) AND LOWER(CAST(active AS TEXT)) IN ('1', 'true', 't') LIMIT 1",
+            "SELECT 1 FROM restaurants WHERE (LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2) AND LOWER(CAST(custom_domain_enabled AS TEXT)) IN ('1', 'true', 't') AND LOWER(CAST(active AS TEXT)) IN ('1', 'true', 't') LIMIT 1",
             [hostNoWww, `www.${hostNoWww}`]
           );
           const domainRows = domainMatch?.rows || domainMatch;
