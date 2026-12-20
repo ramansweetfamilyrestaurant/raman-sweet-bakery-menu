@@ -5134,7 +5134,13 @@ export default function AdminDashboard({
                           <span>
                             <strong>{plan.name}</strong>{plan.description ? ` — ${plan.description}` : ''}
                           </span>
-                          <strong style={{ color: '#DFBA67', flexShrink: 0 }}>₹{formatPriceNumber(plan.price)}/mo</strong>
+                          <strong style={{ color: '#DFBA67', flexShrink: 0 }}>
+                            ₹{formatPriceNumber(
+                              String(plan.key || '').toLowerCase() === String(restaurantInfo?.plan_tier || '').toLowerCase() && Number(restaurantInfo?.custom_plan_price) > 0
+                                ? Number(restaurantInfo.custom_plan_price)
+                                : plan.price
+                            )}/mo
+                          </strong>
                         </button>
                       );
                     });

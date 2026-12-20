@@ -1,6 +1,6 @@
 import { query, runAutoDataSummarization, purgeCancelledOrdersOlderThan3Mins } from './db.js';
 import { clearSubStatusCache } from './middleware/auth.js';
-import { parseFlexibleDate } from './services/subscriptionState.js';
+import { parseFlexibleDate, hasCustomPlanPrice } from './services/subscriptionState.js';
 import { sendTrialReminderEmail, sendUpcomingRenewalReminderEmail, isEmailConfigured } from './services/emailService.js';
 
 let isSubscriptionCronRunning = false;
@@ -256,9 +256,9 @@ export async function checkExpiredSubscriptions() {
       // === 6. Upcoming Paid Subscription Renewal Reminders (1-3 days before expiry, duplicate-guarded via audit_logs) ===
       try {
         const paidRestos = await query(`
-          SELECT id, name, slug, owner_email, plan_tier, plan_price, plan_expires_at, subscription_type
+          SELECT id, name, slug, owner_email, plan_tier, plan_price, custom_plan_price, mandate_status, plan_expires_at, subscription_type
           FROM restaurants
-          WHERE active = true
+          WHERE LOWER(CAST(active AS TEXT)) IN ('1', 'true', 't')
             AND owner_email IS NOT NULL AND TRIM(owner_email) != ''
             AND plan_expires_at IS NOT NULL
             AND UPPER(COALESCE(subscription_type, 'PAID')) != 'ADMIN_GRANTED'
@@ -276,14 +276,25 @@ export async function checkExpiredSubscriptions() {
           const lastSentAt = recentLogs?.[0]?.created_at ? parseFlexibleDate(recentLogs[0].created_at) : null;
           if (lastSentAt && lastSentAt.getTime() >= Date.now() - 14 * 86400 * 1000) continue;
 
+          const subRows = await query(
+            `SELECT billing_cycle FROM subscriptions WHERE restaurant_id = $1 AND status IN ('active', 'trialing') ORDER BY id DESC LIMIT 1`,
+            [r.id]
+          );
+          const isOneTime = String(r.mandate_status || '').toLowerCase() === 'one_time';
+          const isYearly = String(subRows?.[0]?.billing_cycle || '').toLowerCase() === 'yearly' || isOneTime;
+          const baseMonthly = hasCustomPlanPrice(r) ? Number(r.custom_plan_price) : Number(r.plan_price || 0);
+          const renewalAmount = isYearly ? Math.round(baseMonthly * 1000) / 100 : baseMonthly;
+
           const sendRes = await sendUpcomingRenewalReminderEmail({
             to: r.owner_email,
             businessName: r.name,
             slug: r.slug,
             daysRemaining: daysLeft,
             planName: String(r.plan_tier || 'TouchQR').toUpperCase(),
-            renewalAmount: Number(r.plan_price || 0),
-            renewalDate: r.plan_expires_at
+            renewalAmount,
+            renewalDate: r.plan_expires_at,
+            isOneTime,
+            billingCycle: isYearly ? 'yearly' : 'monthly'
           });
           if (sendRes?.sent) {
             await query(
