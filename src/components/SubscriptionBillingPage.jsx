@@ -321,6 +321,8 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         verifyCashfreeRenewalOrder(renewalOrderId, authToken)
           .then(res => {
             if (res?.paid) {
+              try { sessionStorage.removeItem('billing_intent'); } catch {}
+              isSwitchToAutopayRef.current = false;
               setPaidOneTime(true);
               setMandateActive(true);
               setErrorMsg('');
@@ -339,10 +341,13 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
     }
 
     if (verifiedParam === 'true') {
+      const wasAutopaySwitch = isSwitchToAutopayRef.current || activeResto?.mandate_status === 'one_time';
+      try { sessionStorage.removeItem('billing_intent'); } catch {}
+      isSwitchToAutopayRef.current = false;
       setMandateActive(true);
       setErrorMsg('');
       setPendingMsg('');
-      setStatusMsg(isRenewalRequired
+      setStatusMsg(isRenewalRequired || wasAutopaySwitch
         ? '✅ Cashfree Mandate Authorized Successfully! Subscription Active. Redirecting...'
         : `✅ Cashfree Mandate Authorized Successfully! ${calcDays}-Day Free Trial Active. Redirecting...`);
       localStorage.removeItem('pending_subscription_id');
@@ -430,6 +435,8 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         setVerifying(false);
 
         if (verifyRes?.paid) {
+          try { sessionStorage.removeItem('billing_intent'); } catch {}
+          isSwitchToAutopayRef.current = false;
           setPaidOneTime(true);
           setMandateActive(true);
           setErrorMsg('');
