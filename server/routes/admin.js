@@ -2107,12 +2107,15 @@ const handleUpdateSettings = async (req, res) => {
       ? (google_reviews_enabled !== false && google_reviews_enabled !== 0 && google_reviews_enabled !== '0' && google_reviews_enabled !== 'false' ? 1 : 0)
       : null;
     if (cleanGoogleReviewsEnabled === 1 && req.user?.role !== 'superadmin') {
-      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status, feature_overrides FROM restaurants WHERE id = $1', [targetId]);
       const currentResto = restoRows[0] || {};
+      const gOverrides = parseFeatureOverrides(currentResto.feature_overrides);
       const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
       const currentPlanTier = (currentResto.plan_tier || 'basic').toLowerCase();
-      let isGoogleReviewsAllowed = isComplimentary;
-      if (!isGoogleReviewsAllowed) {
+      let isGoogleReviewsAllowed = Object.prototype.hasOwnProperty.call(gOverrides, 'google_reviews_enabled')
+        ? Boolean(gOverrides.google_reviews_enabled)
+        : isComplimentary;
+      if (!Object.prototype.hasOwnProperty.call(gOverrides, 'google_reviews_enabled') && !isGoogleReviewsAllowed) {
         const planRows = await query('SELECT google_reviews_enabled FROM saas_plans WHERE LOWER(key) = $1', [currentPlanTier]);
         const planVal = planRows?.[0]?.google_reviews_enabled;
         isGoogleReviewsAllowed = (planVal !== undefined && planVal !== null)
@@ -2130,12 +2133,15 @@ const handleUpdateSettings = async (req, res) => {
 
     // 🏷️ AUTHORITATIVE SAAS PLAN GST INVOICING ENFORCEMENT
     if (resolvedGstEnabled === 1) {
-      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+      const restoRows = await query('SELECT plan_tier, subscription_type, mandate_status, feature_overrides FROM restaurants WHERE id = $1', [targetId]);
       const currentResto = restoRows[0] || {};
+      const gstOverrides = parseFeatureOverrides(currentResto.feature_overrides);
       const isComplimentary = isAuthoritativeComplimentaryTenant(currentResto);
       const currentPlanTier = (currentResto.plan_tier || 'basic').toLowerCase();
-      let isGstAllowed = isComplimentary;
-      if (!isGstAllowed) {
+      let isGstAllowed = Object.prototype.hasOwnProperty.call(gstOverrides, 'gst_invoice_enabled')
+        ? Boolean(gstOverrides.gst_invoice_enabled)
+        : isComplimentary;
+      if (!Object.prototype.hasOwnProperty.call(gstOverrides, 'gst_invoice_enabled') && !isGstAllowed) {
         const planRows = await query('SELECT gst_invoice_enabled FROM saas_plans WHERE LOWER(key) = $1', [currentPlanTier]);
         isGstAllowed = planRows && planRows.length > 0
           ? (planRows[0].gst_invoice_enabled === 1 || planRows[0].gst_invoice_enabled === true || planRows[0].gst_invoice_enabled === '1')
@@ -2158,24 +2164,28 @@ const handleUpdateSettings = async (req, res) => {
 
     const wantsKdsActive = cleanKdsScreenEnabled === 1 || (kds_pin !== undefined && kds_pin !== '' && kds_pin !== null);
     if (wantsKdsActive && req.user?.role !== 'superadmin') {
-      const kdsRestoRows = await query('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+      const kdsRestoRows = await query('SELECT plan_tier, subscription_type, mandate_status, feature_overrides FROM restaurants WHERE id = $1', [targetId]);
       const kdsResto = kdsRestoRows[0] || {};
+      const kdsOverrides = parseFeatureOverrides(kdsResto.feature_overrides);
       const isCompKds = isAuthoritativeComplimentaryTenant(kdsResto);
-      if (!isCompKds) {
+      let isKdsAllowed = Object.prototype.hasOwnProperty.call(kdsOverrides, 'kds_enabled')
+        ? Boolean(kdsOverrides.kds_enabled)
+        : isCompKds;
+      if (!Object.prototype.hasOwnProperty.call(kdsOverrides, 'kds_enabled') && !isCompKds) {
         const kdsTier = (kdsResto.plan_tier || 'basic').toLowerCase();
         const kdsPlanRows = await query('SELECT kds_enabled FROM saas_plans WHERE LOWER(key) = $1', [kdsTier]);
         const isUnlKds = kdsTier === 'enterprise' || kdsTier === 'vip_ultra' || kdsTier === 'vip_ultra_plan' || kdsTier === 'vip';
         const kdsPlanVal = kdsPlanRows?.[0]?.kds_enabled;
-        const isKdsAllowed = (kdsPlanVal !== undefined && kdsPlanVal !== null)
+        isKdsAllowed = (kdsPlanVal !== undefined && kdsPlanVal !== null)
           ? (kdsPlanVal === 1 || kdsPlanVal === true || kdsPlanVal === '1' || kdsPlanVal === 'true')
           : isUnlKds;
-        if (!isKdsAllowed) {
-          return res.status(403).json({
-            error: 'feature_locked',
-            feature: 'kds_enabled',
-            message: 'Kitchen Display System (KDS) is not included in your current SaaS plan. Please upgrade your plan to unlock KDS.'
-          });
-        }
+      }
+      if (!isKdsAllowed) {
+        return res.status(403).json({
+          error: 'feature_locked',
+          feature: 'kds_enabled',
+          message: 'Kitchen Display System (KDS) is not included in your current SaaS plan. Please upgrade your plan to unlock KDS.'
+        });
       }
     }
 
@@ -2893,16 +2903,21 @@ async function resolvePlanPrinterPermissions(queryFn, resto = {}) {
   );
   const planRow = planRows && planRows[0] ? planRows[0] : null;
   const fallbackTierAllowed = planTier.includes('enterprise') || planTier.includes('vip');
-  const isDualAllowed = isComplimentary
-    ? true
-    : (planRow && planRow.dual_printer_enabled !== undefined && planRow.dual_printer_enabled !== null
-      ? isFlagEnabled(planRow.dual_printer_enabled, false)
-      : fallbackTierAllowed);
-  const isBluetoothAllowed = isComplimentary
-    ? true
-    : (planRow && planRow.bluetooth_kot_enabled !== undefined && planRow.bluetooth_kot_enabled !== null
-      ? isFlagEnabled(planRow.bluetooth_kot_enabled, false)
-      : fallbackTierAllowed);
+  const prOverrides = parseFeatureOverrides(resto?.feature_overrides);
+  const isDualAllowed = Object.prototype.hasOwnProperty.call(prOverrides, 'dual_printer_enabled')
+    ? Boolean(prOverrides.dual_printer_enabled)
+    : (isComplimentary
+      ? true
+      : (planRow && planRow.dual_printer_enabled !== undefined && planRow.dual_printer_enabled !== null
+        ? isFlagEnabled(planRow.dual_printer_enabled, false)
+        : fallbackTierAllowed));
+  const isBluetoothAllowed = Object.prototype.hasOwnProperty.call(prOverrides, 'bluetooth_kot_enabled')
+    ? Boolean(prOverrides.bluetooth_kot_enabled)
+    : (isComplimentary
+      ? true
+      : (planRow && planRow.bluetooth_kot_enabled !== undefined && planRow.bluetooth_kot_enabled !== null
+        ? isFlagEnabled(planRow.bluetooth_kot_enabled, false)
+        : fallbackTierAllowed));
   return { isComplimentary, planTier, isDualAllowed: Boolean(isDualAllowed), isBluetoothAllowed: Boolean(isBluetoothAllowed) };
 }
 // GET /api/admin/printers - Retrieve printer configuration and plan permissions
@@ -3279,9 +3294,14 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
       ? isFlagEnabled(planRow.counter_ordering_enabled, false)
       : (planTierKey !== 'basic');
 
+    const posOverrides = parseFeatureOverrides(resto?.feature_overrides);
     // Super Admin SaaS Plan strictly controls Counter Quick POS access (decoupled from opt-in Counter QR standee).
-    const isPosAllowed = Boolean(isComplimentary || isPlanPosEnabled);
-    const isModifiersEnabled = isComplimentary || (planRow ? isFlagEnabled(planRow.modifiers_enabled, true) : true);
+    const isPosAllowed = Object.prototype.hasOwnProperty.call(posOverrides, 'counter_ordering_enabled')
+      ? Boolean(posOverrides.counter_ordering_enabled)
+      : Boolean(isComplimentary || isPlanPosEnabled);
+    const isModifiersEnabled = Object.prototype.hasOwnProperty.call(posOverrides, 'modifiers_enabled')
+      ? Boolean(posOverrides.modifiers_enabled)
+      : (isComplimentary || (planRow ? isFlagEnabled(planRow.modifiers_enabled, true) : true));
 
     if (!isPosAllowed) {
       return res.status(403).json({
@@ -4518,9 +4538,12 @@ router.patch('/orders/:id/status', authenticateToken, requireActiveSubscription,
               const gstFlag = restoGstRows && restoGstRows[0] ? restoGstRows[0].gst_enabled : false;
               let isPlanGstAllowed = true;
               try {
-                const restoPlanRows = await txQuery('SELECT plan_tier, subscription_type, mandate_status FROM restaurants WHERE id = $1', [targetId]);
+                const restoPlanRows = await txQuery('SELECT plan_tier, subscription_type, mandate_status, feature_overrides FROM restaurants WHERE id = $1', [targetId]);
                 const rp = restoPlanRows && restoPlanRows[0] ? restoPlanRows[0] : null;
-                if (rp && !isAuthoritativeComplimentaryTenant(rp)) {
+                const rpOverrides = parseFeatureOverrides(rp?.feature_overrides);
+                if (Object.prototype.hasOwnProperty.call(rpOverrides, 'gst_invoice_enabled')) {
+                  isPlanGstAllowed = Boolean(rpOverrides.gst_invoice_enabled);
+                } else if (rp && !isAuthoritativeComplimentaryTenant(rp)) {
                   const ptKey = String(rp.plan_tier || 'basic').toLowerCase().trim();
                   const altPtKey = ptKey === 'vip_ultra' ? 'vip_ultra_plan' : (ptKey === 'vip_ultra_plan' ? 'vip_ultra' : ptKey);
                   const spRows = await txQuery('SELECT gst_invoice_enabled FROM saas_plans WHERE LOWER(key) IN (LOWER($1), LOWER($2)) LIMIT 1', [ptKey, altPtKey]);
@@ -7293,11 +7316,14 @@ async function computeDayClosingReport(targetId, qDate = '') {
     const pRows = await query('SELECT gst_invoice_enabled FROM saas_plans WHERE LOWER(key) IN ($1, $2) LIMIT 1', [planTier, altTier]);
     planRow = (pRows?.rows || pRows)?.[0] || null;
   } catch (_) { }
-  const isPlanGstEnabled = isComplimentary
-    ? true
-    : (planRow
-      ? (planRow.gst_invoice_enabled === undefined || planRow.gst_invoice_enabled === null || planRow.gst_invoice_enabled === 1 || planRow.gst_invoice_enabled === true || planRow.gst_invoice_enabled === '1' || planRow.gst_invoice_enabled === 'true')
-      : true);
+  const sumGstOverrides = parseFeatureOverrides(resto?.feature_overrides);
+  const isPlanGstEnabled = Object.prototype.hasOwnProperty.call(sumGstOverrides, 'gst_invoice_enabled')
+    ? Boolean(sumGstOverrides.gst_invoice_enabled)
+    : (isComplimentary
+      ? true
+      : (planRow
+        ? (planRow.gst_invoice_enabled === undefined || planRow.gst_invoice_enabled === null || planRow.gst_invoice_enabled === 1 || planRow.gst_invoice_enabled === true || planRow.gst_invoice_enabled === '1' || planRow.gst_invoice_enabled === 'true')
+        : true));
 
   await ensureOrderColumns();
 

@@ -2262,7 +2262,8 @@ export const handleCashfreeWebhook = async (req, res) => {
               return { status: 'DUPLICATE_PAYMENT_IGNORED', message: 'Payment already processed' };
             }
 
-            // Check if there was a scheduled plan upgrade waiting for payment confirmation
+            // Check if there was a scheduled plan upgrade OR a direct subscription checkout for a different plan
+            let switchedPlanViaSub = false;
             if (subDbRecord.scheduled_plan_id) {
               const scheduledPlanRows = await txQuery('SELECT * FROM saas_plans WHERE id = $1', [subDbRecord.scheduled_plan_id]);
               const schedPlan = scheduledPlanRows[0];
@@ -2279,8 +2280,15 @@ export const handleCashfreeWebhook = async (req, res) => {
                 await txQuery(`
                   UPDATE restaurants SET plan_tier = $1, plan_price = CASE WHEN UPPER(COALESCE(subscription_type, 'PAID')) = 'ADMIN_GRANTED' THEN 0 ELSE $2 END, custom_plan_price = NULL, feature_overrides = NULL WHERE id = $3
                 `, [schedPlan.key, Number(schedPlan.price), restoId]);
+                switchedPlanViaSub = true;
                 console.log(`✅ Paid upgrade confirmed and applied: tenant ${restoId} upgraded to ${schedPlan.key} (₹${schedPlan.price})`);
               }
+            }
+            if (!switchedPlanViaSub && currentPlan?.key && currentRestoRow?.plan_tier && String(currentPlan.key).toLowerCase() !== String(currentRestoRow.plan_tier).toLowerCase() && payAmount >= Number(currentPlan.price || 0)) {
+              await txQuery(`
+                UPDATE restaurants SET plan_tier = $1, plan_price = CASE WHEN UPPER(COALESCE(subscription_type, 'PAID')) = 'ADMIN_GRANTED' THEN 0 ELSE $2 END, custom_plan_price = NULL, feature_overrides = NULL WHERE id = $3
+              `, [currentPlan.key, Number(currentPlan.price || 0), restoId]);
+              console.log(`✅ Direct subscription plan switch applied: tenant ${restoId} switched to ${currentPlan.key} (custom deal reset)`);
             }
 
             const paidAtISO = new Date().toISOString();

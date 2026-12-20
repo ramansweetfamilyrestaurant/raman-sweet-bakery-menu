@@ -12,7 +12,7 @@ import { isR2Active, uploadImageToR2, deleteImageFromR2 } from '../services/r2Im
 import { createCashfreeSubscriptionSession, getCashfreeConfigAsync } from '../services/cashfree.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { superAdminLoginRateLimiter, supportTicketReplyRateLimiter } from '../middleware/rateLimiters.js';
-import { resolveCanonicalSubscriptionState, isAuthoritativeComplimentaryTenant, resolveAuthoritativeEntitlements, resolveTenantSubscriptions, parseFeatureOverrides } from '../services/subscriptionState.js';
+import { resolveCanonicalSubscriptionState, isAuthoritativeComplimentaryTenant, resolveAuthoritativeEntitlements, resolveTenantSubscriptions, parseFeatureOverrides, hasCustomPlanPrice } from '../services/subscriptionState.js';
 import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
 import { validateReplyInput, validateStatusTransition, VALID_STATUSES, VALID_PRIORITIES, VALID_CATEGORIES, normalizeCategory } from '../services/supportTicketService.js';
 import { fetchPlatformAuditLogs } from '../services/auditLogService.js';
@@ -108,11 +108,13 @@ function projectTenantSummary(r, sub, countMap, adminMap, planMap, paidSub = nul
     ? (tierKey === "enterprise" ? "Enterprise VIP Access" : (basePlanName.includes("VIP") ? basePlanName : `${basePlanName} (VIP Access)`))
     : basePlanName;
 
-  const rawPrice = (r.plan_price !== undefined && r.plan_price !== null && r.plan_price !== '')
-    ? Number(r.plan_price)
-    : (effectiveSub && effectiveSub.amount !== undefined && effectiveSub.amount !== null && effectiveSub.amount !== ''
-        ? Number(effectiveSub.amount)
-        : (matchedPlan ? Number(matchedPlan.price) : 999));
+  const rawPrice = hasCustomPlanPrice(r)
+    ? Number(r.custom_plan_price)
+    : ((r.plan_price !== undefined && r.plan_price !== null && r.plan_price !== '')
+      ? Number(r.plan_price)
+      : (effectiveSub && effectiveSub.amount !== undefined && effectiveSub.amount !== null && effectiveSub.amount !== ''
+          ? Number(effectiveSub.amount)
+          : (matchedPlan ? Number(matchedPlan.price) : 999)));
 
   const effectivePlanPrice = isVip ? 0 : (isNaN(rawPrice) ? 999 : rawPrice);
   const effectivePlanTier = tierKey;
@@ -549,7 +551,9 @@ router.get('/restaurants/:id/360', authenticateToken, requireSuperAdmin, async (
           ? null
           : !(resto.seat_assistance_enabled === 0 || resto.seat_assistance_enabled === false || resto.seat_assistance_enabled === '0' || resto.seat_assistance_enabled === 'false'),
         plan_tier: resto.plan_tier || 'pro',
-        plan_price: resto.plan_price !== undefined && resto.plan_price !== null ? Number(resto.plan_price) : entitlements.plan_price,
+        plan_price: hasCustomPlanPrice(resto)
+          ? Number(resto.custom_plan_price)
+          : (resto.plan_price !== undefined && resto.plan_price !== null ? Number(resto.plan_price) : entitlements.plan_price),
         plan_expires_at: resto.plan_expires_at || null,
         trial_ends_at: resto.trial_ends_at || null,
         is_vip: canonicalState.isComplimentary,

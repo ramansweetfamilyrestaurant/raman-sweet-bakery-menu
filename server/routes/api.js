@@ -105,6 +105,10 @@ function formatCreatedAtParam(ms) {
 }
 
 function resolveEffectiveDirectOrdering(resto = {}, planPermissions = {}) {
+  const overrides = parseFeatureOverrides(resto?.feature_overrides);
+  if (Object.prototype.hasOwnProperty.call(overrides, 'direct_ordering_enabled')) {
+    return Boolean(overrides.direct_ordering_enabled);
+  }
   if (resto.direct_ordering_enabled === 0 || resto.direct_ordering_enabled === false || resto.direct_ordering_enabled === '0' || resto.direct_ordering_enabled === 'false') {
     return false;
   }
@@ -190,7 +194,7 @@ function buildTenantFeaturePermissions(resto = {}, saasPlan = {}) {
   const overrideBool = (key, current) => Object.prototype.hasOwnProperty.call(featureOverrides, key) ? Boolean(featureOverrides[key]) : current;
   const effWhatsapp = overrideBool('whatsapp_ordering_enabled', whatsappEnabled);
   const effDirect = Object.prototype.hasOwnProperty.call(featureOverrides, 'direct_ordering_enabled')
-    ? (featureOverrides.direct_ordering_enabled ? isFieldTrue(resto.direct_ordering_enabled, true) : false)
+    ? Boolean(featureOverrides.direct_ordering_enabled)
     : directOrderingEnabled;
   const effCounter = Object.prototype.hasOwnProperty.call(featureOverrides, 'counter_ordering_enabled')
     ? (featureOverrides.counter_ordering_enabled ? isFieldTrue(resto.counter_ordering_enabled, false) : false)
@@ -4235,6 +4239,11 @@ function parseOrderItemsSafe(rawItems) {
 
 async function resolveEffectiveGstEnabled(resto) {
   let planGstEnabled = true;
+  const gstOverrides = parseFeatureOverrides(resto?.feature_overrides);
+  if (Object.prototype.hasOwnProperty.call(gstOverrides, 'gst_invoice_enabled')) {
+    planGstEnabled = Boolean(gstOverrides.gst_invoice_enabled);
+    return Boolean(planGstEnabled && isFlagEnabled(resto?.gst_enabled, false));
+  }
   try {
     const planKey = String(resto?.plan_tier || 'pro').trim().toLowerCase();
     const altPlanKey = planKey === 'vip_ultra' ? 'vip_ultra_plan' : (planKey === 'vip_ultra_plan' ? 'vip_ultra' : planKey);
@@ -5532,7 +5541,16 @@ export async function verifyKdsTenantAndEntitlement(restoOrSlug, queryFn = query
     return { authorized: false, status: 403, error: 'SUBSCRIPTION_EXPIRED', message: 'Subscription has expired or is inactive.' };
   }
 
-  // 4. For complimentary/VIP, check if their granted plan includes KDS
+  // 4. Per-business override takes precedence (even for VIP/Basic)
+  const kdsOverrides = parseFeatureOverrides(resto?.feature_overrides);
+  if (Object.prototype.hasOwnProperty.call(kdsOverrides, 'kds_enabled')) {
+    if (!kdsOverrides.kds_enabled) {
+      return { authorized: false, status: 403, error: 'KDS_DISABLED', message: 'Kitchen Display System (KDS) is disabled for this outlet.' };
+    }
+    return { authorized: true, resto };
+  }
+
+  // 4b. For complimentary/VIP, check if their granted plan includes KDS
   const planTierKey = resto.plan_tier ? String(resto.plan_tier).trim().toLowerCase() : '';
   const isEnterpriseOrVipUltra = (planTierKey.includes('enterprise') || planTierKey === 'vip_ultra' || planTierKey === 'vip_ultra_plan' || planTierKey === 'vip');
   const isComplimentary = isAuthoritativeComplimentaryTenant(resto);
