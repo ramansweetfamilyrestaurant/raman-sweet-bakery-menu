@@ -288,7 +288,7 @@ export function resolveCanonicalSubscriptionState({ resto, sub, now = new Date()
           badge: { label: 'Auto-Renew Off (Active until period end)', color: '#F97316', icon: '🟠' }
         };
       }
-    } else if (resto.mandate_status === 'active') {
+    } else if (resto.mandate_status === 'active' || resto.mandate_status === 'one_time') {
       const hasValidPeriod = periodEnd ? (periodEnd >= now || isPlanActive) : (!resto.plan_expires_at || isPlanActive);
       if (hasValidPeriod) {
         return {
@@ -334,9 +334,9 @@ export function resolveCanonicalSubscriptionState({ resto, sub, now = new Date()
     }
   }
 
-  // 8. General Plan Active — ONLY if confirmed mandate_status === 'active'
+  // 8. General Plan Active — ONLY if confirmed mandate_status === 'active' or paid 'one_time' annual order
   // Failed, rejected, cancelled, missing, unknown, or pending mandates NEVER grant active paid status!
-  if (isPlanActive && resto.mandate_status === 'active') {
+  if (isPlanActive && (resto.mandate_status === 'active' || resto.mandate_status === 'one_time')) {
     return {
       status: SUBSCRIPTION_STATES.ACTIVE,
       active: true,

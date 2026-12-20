@@ -65,11 +65,14 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   const [pendingMsg, setPendingMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [mandateActive, setMandateActive] = useState(false);
+  const [paidOneTime, setPaidOneTime] = useState(false);
   const [couponInput, setCouponInput] = useState('');
   const [couponChecking, setCouponChecking] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponErr, setCouponErr] = useState('');
-  const [billingCycle, setBillingCycle] = useState('monthly');
+  const [billingCycle, setBillingCycle] = useState(() => {
+    try { return sessionStorage.getItem('selected_billing_cycle') === 'yearly' ? 'yearly' : 'monthly'; } catch { return 'monthly'; }
+  });
   const [linkCopied, setLinkCopied] = useState(false);
 
   useEffect(() => {
@@ -302,6 +305,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         verifyCashfreeRenewalOrder(renewalOrderId, authToken)
           .then(res => {
             if (res?.paid) {
+              setPaidOneTime(true);
               setMandateActive(true);
               setErrorMsg('');
               setPendingMsg('');
@@ -407,6 +411,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
         setVerifying(false);
 
         if (verifyRes?.paid) {
+          setPaidOneTime(true);
           setMandateActive(true);
           setErrorMsg('');
           setPendingMsg('');
@@ -1198,7 +1203,9 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               fontSize: '0.86rem',
               marginBottom: '14px'
             }}>
-              ✅ Mandate Authorized • {isRenewalRequired ? 'Subscription Active' : `${calcDays}-Day Free Trial Active`}
+              {paidOneTime || billingCycle === 'yearly'
+                ? `✅ Payment Successful • ${billingCycle === 'yearly' ? '1 Year Access Active (No Auto-Debit)' : 'Subscription Active'}`
+                : `✅ Mandate Authorized • ${isRenewalRequired ? 'Subscription Active' : `${calcDays}-Day Free Trial Active`}`}
             </div>
 
             <button
@@ -1246,7 +1253,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               }}
             >
               <ShieldCheck size={20} />
-              <span>{authorizing ? 'Opening Cashfree...' : isRenewalRequired ? '🚀 Renew Plan & Continue' : `🚀 Authorize UPI AutoPay & Activate ${calcDays}-Day Trial`}</span>
+              <span>{authorizing ? 'Opening Cashfree...' : billingCycle === 'yearly' ? `💳 Pay ₹${Number(effectiveMonthlyPrice || 0).toLocaleString('en-IN')} One-Time (1 Year Access)` : isRenewalRequired ? '🚀 Renew Plan & Continue' : `🚀 Authorize UPI AutoPay & Activate ${calcDays}-Day Trial`}</span>
             </button>
 
             {isRenewalRequired && (

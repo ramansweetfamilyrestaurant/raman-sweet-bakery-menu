@@ -382,30 +382,66 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       checkoutCyclePrice = cRes.final_price;
     }
 
-    // 3. Create Cashfree Subscription Session WITHOUT touching restaurants or admins tables!
+    // 3. Branch by billing cycle:
+    //    - Yearly: Direct Cashfree One-Time Payment Order (no RBI ₹15k UPI e-mandate limit, 365 days access)
+    //    - Monthly: Cashfree Subscription Session (UPI AutoPay Mandate + Free Trial)
     const tempRestoId = Math.floor(100000 + Math.random() * 900000);
-    const cfResult = await createCashfreeSubscriptionSession({
-      restaurantId: tempRestoId,
-      planKey: dbPlan.key,
-      planName: dbPlan.name,
-      planPrice: checkoutCyclePrice,
-      trialEndISO,
-      customerName: (owner_name || name).trim(),
-      customerPhone: cleanPhone,
-      customerEmail: cleanOwnerEmail || undefined,
-      returnUrl,
-      billingCycle
-    });
+    const isYearlyOneTime = billingCycle === 'yearly';
+    let cfOrder = null;
+    let cfResult = null;
+    let yearlyOrderId = null;
 
-    if (!cfResult.configured || !cfResult.success) {
-      return res.status(400).json({
-        error: cfResult.message || 'Payment Gateway is currently unavailable. Please contact support.'
+    if (isYearlyOneTime) {
+      if (checkoutCyclePrice <= 0) {
+        return res.status(400).json({ error: 'Yearly payment amount must be greater than ₹0.' });
+      }
+      yearlyOrderId = `yr_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+      const yearlyReturnUrl = `${baseUrl}/api/payment/register-return?reg_id=${regId}&order_id=${encodeURIComponent(yearlyOrderId)}`;
+      cfOrder = await createCashfreeOrderSession({
+        orderId: yearlyOrderId,
+        orderAmount: checkoutCyclePrice,
+        customerId: `cust_${tempRestoId}`,
+        customerName: (owner_name || name).trim(),
+        customerPhone: cleanPhone,
+        customerEmail: cleanOwnerEmail || 'owner@touchqr.in',
+        returnUrl: yearlyReturnUrl,
+        orderNote: `TouchQR ${dbPlan.name} (Yearly One-Time Plan)`
       });
+
+      if (!cfOrder.success || !cfOrder.payment_session_id) {
+        return res.status(400).json({
+          error: cfOrder.message || 'Payment Gateway is currently unavailable. Please contact support.'
+        });
+      }
+    } else {
+      cfResult = await createCashfreeSubscriptionSession({
+        restaurantId: tempRestoId,
+        planKey: dbPlan.key,
+        planName: dbPlan.name,
+        planPrice: checkoutCyclePrice,
+        trialEndISO,
+        customerName: (owner_name || name).trim(),
+        customerPhone: cleanPhone,
+        customerEmail: cleanOwnerEmail || undefined,
+        returnUrl,
+        billingCycle
+      });
+
+      if (!cfResult.configured || !cfResult.success) {
+        return res.status(400).json({
+          error: cfResult.message || 'Payment Gateway is currently unavailable. Please contact support.'
+        });
+      }
     }
 
     // Securely hash password before storing in pending registration
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(effectivePassword, salt);
+
+    const authoritativeGatewayRef = isYearlyOneTime ? yearlyOrderId : cfResult.subscription_id;
+    const authoritativeSessionId = isYearlyOneTime
+      ? cfOrder.payment_session_id
+      : (cfResult.subscription_session_id || cfResult.payment_session_id || null);
 
     const regPayload = {
       name: name.trim(),
@@ -416,9 +452,10 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       plan_tier: dbPlan.key,
       plan_price: checkoutCyclePrice,
       billing_cycle: billingCycle,
-      trial_days: trialDays,
-      subscription_id: cfResult.subscription_id,
-      customer_id: cfResult.customer_id,
+      trial_days: isYearlyOneTime ? 0 : trialDays,
+      ...(isYearlyOneTime ? { mode: 'one_time_order', order_id: yearlyOrderId, onboarding_mode: 'active', subscription_type: 'PAID' } : {}),
+      subscription_id: authoritativeGatewayRef,
+      customer_id: isYearlyOneTime ? `cust_${tempRestoId}` : cfResult.customer_id,
       business_type: cleanBizType,
       service_model: resolveBusinessCategoryFromType(cleanBizType),
       total_tables: reqTables,
@@ -444,15 +481,27 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
         passwordHash,
         dbPlan.key,
         dbPlan.price,
-        trialDays,
-        cfResult.subscription_id,
-        cfResult.subscription_session_id || cfResult.payment_session_id || null,
+        isYearlyOneTime ? 0 : trialDays,
+        authoritativeGatewayRef,
+        authoritativeSessionId,
         'pending',
         'checkout_started',
         expiresAt,
         cleanOwnerEmail
       ]
     );
+
+    if (isYearlyOneTime) {
+      return res.json({
+        success: true,
+        mode: 'one_time_order',
+        order_id: yearlyOrderId,
+        payment_session_id: cfOrder.payment_session_id,
+        amount: checkoutCyclePrice,
+        billing_cycle: 'yearly',
+        environment: cfOrder.environment || 'sandbox'
+      });
+    }
 
     res.json({
       success: true,
@@ -531,19 +580,38 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
   }
 
   const targetSubId = authoritativeSubId;
+  const isOneTimeOrder = regData.mode === 'one_time_order' || String(targetSubId).startsWith('yr_');
 
   // Server-side Cashfree API Verification
-  console.log('[REGISTRATION] verification started for subId:', targetSubId);
-  const cfStatus = await fetchCashfreeSubscriptionStatus(targetSubId);
+  console.log(`[REGISTRATION] verification started for ${isOneTimeOrder ? 'orderId' : 'subId'}:`, targetSubId);
+  const cfStatus = isOneTimeOrder
+    ? await fetchCashfreeOrderStatus(targetSubId)
+    : await fetchCashfreeSubscriptionStatus(targetSubId);
   console.log('[REGISTRATION] Cashfree API response status:', cfStatus);
 
-  const statusStr = (cfStatus.subscription_status || cfStatus.status || '').toUpperCase();
-  const isAuthorized = cfStatus.success && ['ACTIVE', 'BANK_APPROVAL_PENDING', 'COMPLETED'].includes(statusStr);
+  const statusStr = isOneTimeOrder
+    ? String(cfStatus.order_status || '').toUpperCase()
+    : (cfStatus.subscription_status || cfStatus.status || '').toUpperCase();
+  const isAuthorized = isOneTimeOrder
+    ? Boolean(cfStatus.success && statusStr === 'PAID')
+    : (cfStatus.success && ['ACTIVE', 'BANK_APPROVAL_PENDING', 'COMPLETED'].includes(statusStr));
 
   if (!isAuthorized) {
     console.warn(`[REGISTRATION] verification failed — status '${statusStr}' not authorized`);
     await preQuery("UPDATE pending_registrations SET status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE id = $1", [reg_id]);
-    throw new Error(`Subscription payment was not authorized (Status: ${statusStr || 'FAILED'})`);
+    throw new Error(isOneTimeOrder
+      ? `Yearly plan payment was not completed (Status: ${statusStr || 'FAILED'})`
+      : `Subscription payment was not authorized (Status: ${statusStr || 'FAILED'})`);
+  }
+
+  if (isOneTimeOrder && cfStatus.order_amount !== undefined && cfStatus.order_amount !== null) {
+    const expectedAmt = Number(regData.plan_price || 0);
+    const paidAmt = Number(cfStatus.order_amount);
+    if (expectedAmt > 0 && Number.isFinite(paidAmt) && paidAmt < expectedAmt - 0.5) {
+      console.warn(`[REGISTRATION] Security Alert: Yearly order amount mismatch! Expected ₹${expectedAmt}, received ₹${paidAmt}`);
+      await preQuery("UPDATE pending_registrations SET status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE id = $1", [reg_id]);
+      throw new Error('Payment amount mismatch for yearly plan registration.');
+    }
   }
 
   // Validate customer phone from Cashfree against registration data if present
@@ -595,13 +663,15 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
     const dbPlan = planRows[0] || { id: 2, key: 'pro', name: 'Pro Luxury Plan', price: 999 };
 
     const now = new Date();
-    const isTrialMode = (regData.subscription_type === 'TRIAL' || regData.onboarding_mode === 'trial' || (regData.trial_days && Number(regData.trial_days) > 0 && regData.onboarding_mode !== 'active'));
-    const subType = isTrialMode ? 'TRIAL' : 'PAID';
-    const subStatus = isTrialMode ? 'trialing' : 'awaiting_charge';
+    const isTrialMode = !isOneTimeOrder && (regData.subscription_type === 'TRIAL' || regData.onboarding_mode === 'trial' || (regData.trial_days && Number(regData.trial_days) > 0 && regData.onboarding_mode !== 'active'));
+    const subType = isOneTimeOrder ? 'PAID' : (isTrialMode ? 'TRIAL' : 'PAID');
+    const subStatus = isOneTimeOrder ? 'active' : (isTrialMode ? 'trialing' : 'awaiting_charge');
     const trialDays = isTrialMode ? (Number(regData.trial_days) || 16) : null;
     const trialStartedAt = isTrialMode ? now.toISOString() : null;
     const trialEndsAt = isTrialMode ? new Date(now.getTime() + (trialDays || 16) * 86400 * 1000).toISOString() : null;
-    const expiryDateISO = isTrialMode ? trialEndsAt : new Date(now.getTime() + 30 * 86400 * 1000).toISOString();
+    const expiryDateISO = isOneTimeOrder
+      ? new Date(now.getTime() + 365 * 86400 * 1000).toISOString()
+      : (isTrialMode ? trialEndsAt : new Date(now.getTime() + 30 * 86400 * 1000).toISOString());
     const nowISO = now.toISOString();
 
     const finProfile = resolveBusinessProfile({
@@ -611,8 +681,8 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
     const effectiveBiz = finProfile.business_type;
     const regCategory = finProfile.service_model;
 
-    const isMandateActive = (statusStr === 'ACTIVE' || statusStr === 'COMPLETED');
-    const mandateStatus = isMandateActive ? 'active' : 'bank_approval_pending';
+    const isMandateActive = !isOneTimeOrder && (statusStr === 'ACTIVE' || statusStr === 'COMPLETED');
+    const mandateStatus = isOneTimeOrder ? 'one_time' : (isMandateActive ? 'active' : 'bank_approval_pending');
     const autoDebitEnabled = isMandateActive ? 1 : 0;
     const qrSecret = generateRestaurantQrSecret();
     const cfCustomerId = cfStatus.customer_details?.customer_id || regData.customer_id || null;
@@ -621,6 +691,7 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
       ? 'QR_ONLY'
       : 'GPS_WITH_STAFF_FALLBACK';
 
+    const restoPlanPrice = isOneTimeOrder ? Number(dbPlan.price) : (regData.plan_price || dbPlan.price);
     const restoRes = await txQuery(`
       INSERT INTO restaurants (
         name, slug, tagline, logo, phone, address, opening_hours, plan_tier, plan_price, plan_expires_at, trial_started_at, trial_ends_at, whatsapp_number, theme_color, business_type, service_model, business_category, active, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats, mandate_status, mandate_id, auto_debit_enabled, onboarding_completed, location_initialized, owner_name, owner_email, gstin_number, subscription_type, qr_secret, table_verification_mode
@@ -629,7 +700,7 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
       regData.name, cleanSlug, regData.tagline || '100% Fresh & Authentic Food',
       '/images/default-logo.webp',
       regData.phone, regData.address || '', '8:00 AM - 10:30 PM',
-      dbPlan.key, regData.plan_price || dbPlan.price, expiryDateISO, trialStartedAt, trialEndsAt, regData.whatsapp_number || regData.phone, regData.theme_color || 'gold',
+      dbPlan.key, restoPlanPrice, expiryDateISO, trialStartedAt, trialEndsAt, regData.whatsapp_number || regData.phone, regData.theme_color || 'gold',
       effectiveBiz,
       regCategory,
       regCategory,
@@ -650,13 +721,28 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
 
     const newRestoId = restoRes[0]?.id || restoRes.lastInsertRowid;
 
-    await txQuery(`
+    const subAmount = isOneTimeOrder
+      ? Number(regData.plan_price || cfStatus.order_amount || Number(dbPlan.price) * 10)
+      : (regData.plan_price || dbPlan.price);
+    const subInsRes = await txQuery(`
       INSERT INTO subscriptions (
         restaurant_id, plan_id, gateway, gateway_subscription_id, gateway_customer_id, status, amount, currency, billing_cycle, trial_start, trial_end, current_period_start, current_period_end, subscription_type
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id
     `, [
-      newRestoId, dbPlan.id, 'cashfree', targetSubId || null, cfCustomerId, subStatus, regData.plan_price || dbPlan.price, 'INR', regData.billing_cycle || 'monthly', trialStartedAt, trialEndsAt, nowISO, expiryDateISO, subType
+      newRestoId, dbPlan.id, 'cashfree', targetSubId || null, cfCustomerId, subStatus, subAmount, 'INR', isOneTimeOrder ? 'yearly' : (regData.billing_cycle || 'monthly'), trialStartedAt, trialEndsAt, nowISO, expiryDateISO, subType
     ]);
+    const newSubId = subInsRes[0]?.id || subInsRes.lastInsertRowid || null;
+
+    let createdPaymentId = null;
+    if (isOneTimeOrder) {
+      const paidPayTag = `renewal:${dbPlan.key}:yearly`.slice(0, 50);
+      const payInsRes = await txQuery(
+        `INSERT INTO payments (restaurant_id, subscription_id, gateway, gateway_payment_id, amount, currency, status, payment_type, payment_method, description, paid_at)
+         VALUES ($1, $2, 'cashfree', $3, $4, 'INR', 'success', $5, 'Cashfree One-Time PG', $6, $7) RETURNING id`,
+        [newRestoId, newSubId, targetSubId, subAmount, paidPayTag, `${dbPlan.name} (Yearly One-Time Plan)`, nowISO]
+      );
+      createdPaymentId = payInsRes[0]?.id || payInsRes.lastInsertRowid || null;
+    }
 
     let hash = regRecord.password_hash || regData.password_hash;
     if (!hash && regData.owner_password) {
@@ -677,12 +763,20 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
       [newRestoId, cleanSlug, cleanOwnerUsername, mandateStatus, reg_id]
     );
 
-    return { newRestoId, cleanSlug, username: cleanOwnerUsername, can_claim_auth_code: true };
+    return { newRestoId, cleanSlug, username: cleanOwnerUsername, can_claim_auth_code: true, payment_id_to_invoice: createdPaymentId };
   };
 
   const result = outerTxQuery ? await runAtomicFinalize(outerTxQuery) : await withTransaction(runAtomicFinalize);
 
   console.log('[REGISTRATION] restaurant finalized successfully for:', result.cleanSlug);
+  if (!outerTxQuery && result?.payment_id_to_invoice) {
+    try {
+      const pRows = await query('SELECT * FROM payments WHERE id = $1 LIMIT 1', [result.payment_id_to_invoice]);
+      if (pRows[0]) await ensureInvoiceForPayment(pRows[0]);
+    } catch (invErr) {
+      console.warn('[REGISTRATION] Invoice generation warning:', invErr?.message || invErr);
+    }
+  }
   if (!outerTxQuery && result?.newRestoId) {
     (async () => {
       try {
@@ -718,7 +812,7 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
 // ALL /api/payment/register-return - Cashfree subscription return callback for pre-registration (supports GET & POST)
 router.all('/register-return', registrationRateLimiter, async (req, res) => {
   const reg_id = req.query.reg_id || req.body?.reg_id || req.query.reg_token || req.body?.reg_token;
-  const inputSubId = req.query.subscription_id || req.query.sub_id || req.body?.subscription_id || req.body?.sub_id;
+  const inputSubId = req.query.subscription_id || req.query.sub_id || req.body?.subscription_id || req.body?.sub_id || req.query.order_id || req.body?.order_id;
   const baseUrl = getAppBaseUrl(req);
   const isSuperAdminOrigin = typeof reg_id === 'string' && reg_id.startsWith('reg_sa_');
 
@@ -1321,6 +1415,140 @@ router.post('/create-renewal-order', authenticateToken, requireOwnerRole, async 
   }
 });
 
+async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
+  const restoId = payRow.restaurant_id;
+  // Parse renewal:<planKey>:<billingCycle>
+  const parts = String(payRow.payment_type || '').split(':');
+  const planKey = parts[1] || 'pro';
+  const billingCycle = parts[2] === 'yearly' ? 'yearly' : 'monthly';
+  const addDays = billingCycle === 'yearly' ? 365 : 30;
+
+  const expectedAmt = Number(payRow.amount || 0);
+  if (cfOrder?.order_amount !== undefined && cfOrder?.order_amount !== null && expectedAmt > 0) {
+    const paidAmt = Number(cfOrder.order_amount);
+    if (Number.isFinite(paidAmt) && paidAmt < expectedAmt - 0.5) {
+      await logPaymentAudit(restoId, 'RENEWAL_ORDER_AMOUNT_MISMATCH', { order_id: orderId, expected: expectedAmt, received: paidAmt }, q);
+      return { applied: false, amount_mismatch: true, planKey, billingCycle };
+    }
+  }
+
+  const restoRows = await q('SELECT * FROM restaurants WHERE id = $1', [restoId]);
+  const resto = restoRows[0];
+  const currentExpMs = resto?.plan_expires_at ? new Date(resto.plan_expires_at).getTime() : 0;
+  const baseMs = Math.max(Date.now(), Number.isFinite(currentExpMs) ? currentExpMs : 0);
+  const nextExpiresIso = new Date(baseMs + addDays * 86400 * 1000).toISOString();
+
+  const updatedPay = await q(
+    `UPDATE payments SET status = 'success', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $1 AND LOWER(COALESCE(status, '')) != 'success' RETURNING id`,
+    [payRow.id]
+  );
+
+  if (!updatedPay || updatedPay.length === 0) {
+    return { applied: false, already_processed: true, planKey, billingCycle, nextExpiresIso, resto };
+  }
+
+  const planRows = await q('SELECT id, name, price FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey.toLowerCase()]);
+  const dbPlan = planRows[0];
+  const finalPlanPrice = Number(dbPlan?.price || payRow.amount || 499);
+  const subAmount = Number(payRow.amount || finalPlanPrice);
+
+  await q(
+    `UPDATE restaurants
+     SET active = true,
+         subscription_type = 'PAID',
+         plan_tier = $1,
+         plan_price = $2,
+         plan_expires_at = $3,
+         mandate_status = CASE
+           WHEN mandate_status = 'admin_granted' THEN 'admin_granted'
+           WHEN $5 = 'yearly' THEN 'one_time'
+           ELSE mandate_status
+         END,
+         auto_debit_enabled = CASE
+           WHEN $5 = 'yearly' THEN 0
+           ELSE auto_debit_enabled
+         END,
+         trial_started_at = CASE WHEN $5 = 'yearly' THEN NULL ELSE trial_started_at END,
+         trial_ends_at = CASE WHEN $5 = 'yearly' THEN NULL ELSE trial_ends_at END
+     WHERE id = $4`,
+    [planKey, finalPlanPrice, nextExpiresIso, restoId, billingCycle]
+  );
+
+  let updatedSubs = [];
+  if (payRow.subscription_id) {
+    updatedSubs = await q(
+      `UPDATE subscriptions
+       SET status = 'active',
+           plan_id = COALESCE($5, plan_id),
+           amount = $6,
+           billing_cycle = $4,
+           trial_start = CASE WHEN $4 = 'yearly' THEN NULL ELSE trial_start END,
+           trial_end = CASE WHEN $4 = 'yearly' THEN NULL ELSE trial_end END,
+           current_period_start = CURRENT_TIMESTAMP,
+           current_period_end = $1,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE restaurant_id = $2 AND id = $3
+       RETURNING id`,
+      [nextExpiresIso, restoId, payRow.subscription_id, billingCycle, dbPlan?.id || null, subAmount]
+    );
+  }
+  if (!updatedSubs || updatedSubs.length === 0) {
+    const latestSubRows = await q(
+      `SELECT id FROM subscriptions WHERE restaurant_id = $1 ORDER BY ${SUBSCRIPTION_PRIORITY_ORDER} LIMIT 1`,
+      [restoId]
+    );
+    if (latestSubRows && latestSubRows[0]?.id) {
+      await q(
+        `UPDATE subscriptions
+         SET status = 'active',
+             plan_id = COALESCE($5, plan_id),
+             amount = $6,
+             billing_cycle = $4,
+             trial_start = CASE WHEN $4 = 'yearly' THEN NULL ELSE trial_start END,
+             trial_end = CASE WHEN $4 = 'yearly' THEN NULL ELSE trial_end END,
+             current_period_start = CURRENT_TIMESTAMP,
+             current_period_end = $1,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE restaurant_id = $2 AND id = $3`,
+        [nextExpiresIso, restoId, latestSubRows[0].id, billingCycle, dbPlan?.id || null, subAmount]
+      );
+    } else {
+      await q(
+        `INSERT INTO subscriptions (
+           restaurant_id, plan_id, gateway, gateway_subscription_id, gateway_customer_id,
+           status, amount, currency, billing_cycle, trial_start, trial_end,
+           current_period_start, current_period_end, subscription_type
+         ) VALUES ($1, $2, 'cashfree', $3, $4, 'active', $5, 'INR', $6, NULL, NULL, CURRENT_TIMESTAMP, $7, 'PAID')`,
+        [restoId, dbPlan?.id || null, orderId, `cust_${restoId}`, subAmount, billingCycle, nextExpiresIso]
+      );
+    }
+  }
+
+  await logPaymentAudit(restoId, 'CASHFREE_INSTANT_RENEWAL_PAID', {
+    order_id: orderId,
+    cf_order_id: cfOrder?.cf_order_id || null,
+    amount: Number(payRow.amount || 0),
+    plan_tier: planKey,
+    billing_cycle: billingCycle,
+    next_expires_at: nextExpiresIso
+  }, q);
+
+  clearSubStatusCache(restoId);
+
+  return {
+    applied: true,
+    paymentId: payRow.id,
+    resto,
+    planName: dbPlan?.name || planKey.toUpperCase(),
+    planKey,
+    billingCycle,
+    nextExpiresIso,
+    amount: Number(payRow.amount || 0),
+    cfOrderId: cfOrder?.cf_order_id || orderId
+  };
+}
+
 const handleVerifyRenewalOrder = async (req, res) => {
   try {
     const restoId = req.user?.restaurant_id;
@@ -1355,73 +1583,23 @@ const handleVerifyRenewalOrder = async (req, res) => {
       return res.json({ success: true, paid: false, order_id: orderId, order_status: orderStatus });
     }
 
-    // Parse renewal:<planKey>:<billingCycle>
-    const parts = String(payRow.payment_type || '').split(':');
-    const planKey = parts[1] || 'pro';
-    const billingCycle = parts[2] === 'yearly' ? 'yearly' : 'monthly';
-    const addDays = billingCycle === 'yearly' ? 365 : 30;
+    const applied = await applyPaidRenewalOrder({ orderId, cfOrder, payRow, q: query });
+    if (applied.amount_mismatch) {
+      return res.status(400).json({ success: false, paid: false, error: 'AMOUNT_MISMATCH', message: 'Paid order amount does not match the plan amount.' });
+    }
 
-    const restoRows = await query('SELECT * FROM restaurants WHERE id = $1', [restoId]);
-    const resto = restoRows[0];
-    const currentExpMs = resto?.plan_expires_at ? new Date(resto.plan_expires_at).getTime() : 0;
-    const baseMs = Math.max(Date.now(), Number.isFinite(currentExpMs) ? currentExpMs : 0);
-    const nextExpiresIso = new Date(baseMs + addDays * 86400 * 1000).toISOString();
-
-    const updatedPay = await query(
-      `UPDATE payments SET status = 'success', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $1 AND status != 'success' RETURNING id`,
-      [payRow.id]
-    );
-
-    if (updatedPay && updatedPay.length > 0) {
-      const planRows = await query('SELECT id, name, price FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey.toLowerCase()]);
-      const dbPlan = planRows[0];
-      const finalPlanPrice = Number(dbPlan?.price || payRow.amount || 499);
-
-      await query(
-        `UPDATE restaurants
-         SET active = true,
-             subscription_type = 'PAID',
-             plan_tier = $1,
-             plan_price = $2,
-             plan_expires_at = $3
-         WHERE id = $4`,
-        [planKey, finalPlanPrice, nextExpiresIso, restoId]
-      );
-
-      await query(
-        `UPDATE subscriptions
-         SET status = 'active',
-             billing_cycle = $4,
-             current_period_start = CURRENT_TIMESTAMP,
-             current_period_end = $1,
-             updated_at = CURRENT_TIMESTAMP
-         WHERE restaurant_id = $2 AND id = $3`,
-        [nextExpiresIso, restoId, payRow.subscription_id || 0, billingCycle]
-      );
-
-      await logPaymentAudit(restoId, 'CASHFREE_INSTANT_RENEWAL_PAID', {
-        order_id: orderId,
-        cf_order_id: cfOrder.cf_order_id,
-        amount: Number(payRow.amount || 0),
-        plan_tier: planKey,
-        billing_cycle: billingCycle,
-        next_expires_at: nextExpiresIso
-      });
-
-      const refreshedPayRows = await query('SELECT * FROM payments WHERE id = $1 LIMIT 1', [payRow.id]);
+    if (applied.applied) {
+      const refreshedPayRows = await query('SELECT * FROM payments WHERE id = $1 LIMIT 1', [applied.paymentId]);
       const createdInv = refreshedPayRows[0] ? await ensureInvoiceForPayment(refreshedPayRows[0]) : null;
 
-      clearSubStatusCache(restoId);
-
-      if (resto?.owner_email) {
+      if (applied.resto?.owner_email) {
         sendPaymentSuccessEmail({
-          to: resto.owner_email,
-          businessName: resto.name,
-          planName: dbPlan?.name || planKey.toUpperCase(),
-          amount: Number(payRow.amount || 0),
-          paymentId: cfOrder.cf_order_id || orderId,
-          nextBillingDate: nextExpiresIso,
+          to: applied.resto.owner_email,
+          businessName: applied.resto.name,
+          planName: applied.planName,
+          amount: applied.amount,
+          paymentId: applied.cfOrderId,
+          nextBillingDate: applied.nextExpiresIso,
           invoiceNumber: createdInv?.invoice_number || '',
           receiptNumber: createdInv?.receipt_number || '',
           gstAmount: Number(createdInv?.gst_amount || 0)
@@ -1434,8 +1612,9 @@ const handleVerifyRenewalOrder = async (req, res) => {
       paid: true,
       order_id: orderId,
       amount: Number(payRow.amount || 0),
-      plan_tier: planKey,
-      plan_expires_at: nextExpiresIso
+      plan_tier: applied.planKey,
+      billing_cycle: applied.billingCycle,
+      plan_expires_at: applied.nextExpiresIso
     });
   } catch (err) {
     console.error('Verify renewal order error:', err);
@@ -1634,6 +1813,9 @@ export const handleCashfreeWebhook = async (req, res) => {
   const subscriptionId = data.subscription_details?.subscription_id || data.subscription_id || data.order_tags?.subscription_id || null;
   const gatewayOrderId = data.order?.order_id || data.order_id || null;
   const isCustomerOrderWebhook = Boolean(gatewayOrderId && String(gatewayOrderId).startsWith('tq_cust_'));
+  const isRenewalOrderWebhook = Boolean(gatewayOrderId && String(gatewayOrderId).startsWith('ren_'));
+  const isYearlyRegOrderWebhook = Boolean(gatewayOrderId && String(gatewayOrderId).startsWith('yr_'));
+  const isOneTimeOrderWebhook = isCustomerOrderWebhook || isRenewalOrderWebhook || isYearlyRegOrderWebhook;
   const rawPaymentId = data.payment_details?.payment_id || data.payment_id || data.cf_payment_id || data.payment?.cf_payment_id || null;
   const paymentId = normalizeGatewayPaymentId(rawPaymentId);
 
@@ -1684,6 +1866,7 @@ export const handleCashfreeWebhook = async (req, res) => {
       let restoId = null;
       let postCommitCustomerOrderEvent = null;
       let postCommitBillingEmail = null;
+      let postCommitInvoicePaymentId = null;
 
       // Handle Customer Food/Concession Cashfree PG Webhooks (tq_cust_*)
       if (isCustomerOrderWebhook) {
@@ -1772,15 +1955,85 @@ export const handleCashfreeWebhook = async (req, res) => {
         }
       }
 
+      // Handle Renewal / Yearly One-Time SaaS Cashfree PG Webhooks (ren_*)
+      if (isRenewalOrderWebhook) {
+        const webhookPayStatus = String(data.payment?.payment_status || data.order?.order_status || '').toUpperCase();
+        const isSuccessRenewalWebhook =
+          eventType === 'PAYMENT_SUCCESS_WEBHOOK' ||
+          eventType === 'PAYMENT_SUCCESS' ||
+          webhookPayStatus === 'SUCCESS' ||
+          webhookPayStatus === 'PAID';
+        const renPayRows = await txQuery(
+          'SELECT * FROM payments WHERE gateway_payment_id = $1 ORDER BY id DESC LIMIT 1 FOR UPDATE',
+          [String(gatewayOrderId)]
+        );
+        const renPayRow = renPayRows?.[0] || null;
+        if (renPayRow) {
+          restoId = renPayRow.restaurant_id;
+          if (isSuccessRenewalWebhook) {
+            const webhookOrderAmt = data.order?.order_amount ?? data.payment?.payment_amount;
+            const applied = await applyPaidRenewalOrder({
+              orderId: String(gatewayOrderId),
+              cfOrder: {
+                order_amount: webhookOrderAmt,
+                cf_order_id: data.payment?.cf_payment_id || data.order?.cf_order_id || gatewayOrderId
+              },
+              payRow: renPayRow,
+              q: txQuery
+            });
+            if (applied.applied) {
+              postCommitInvoicePaymentId = applied.paymentId;
+              postCommitBillingEmail = {
+                type: 'success',
+                restaurantId: restoId,
+                amount: applied.amount,
+                paymentId: applied.cfOrderId,
+                nextBillingDate: applied.nextExpiresIso
+              };
+            }
+          }
+        }
+      }
+
+      // Handle New Yearly One-Time Registration Cashfree PG Webhooks (yr_*)
+      if (isYearlyRegOrderWebhook) {
+        const webhookPayStatus = String(data.payment?.payment_status || data.order?.order_status || '').toUpperCase();
+        const isSuccessYrWebhook =
+          eventType === 'PAYMENT_SUCCESS_WEBHOOK' ||
+          eventType === 'PAYMENT_SUCCESS' ||
+          webhookPayStatus === 'SUCCESS' ||
+          webhookPayStatus === 'PAID';
+        if (isSuccessYrWebhook) {
+          const pendingRows = await txQuery(
+            'SELECT id FROM pending_registrations WHERE cashfree_subscription_id = $1 LIMIT 1',
+            [String(gatewayOrderId)]
+          );
+          if (pendingRows && pendingRows.length > 0) {
+            try {
+              await txQuery('SAVEPOINT sp_finalize_yr_reg');
+              const finalized = await finalizePendingRegistration(pendingRows[0].id, String(gatewayOrderId), txQuery);
+              await txQuery('RELEASE SAVEPOINT sp_finalize_yr_reg');
+              restoId = finalized.newRestoId;
+              if (finalized.payment_id_to_invoice) {
+                postCommitInvoicePaymentId = finalized.payment_id_to_invoice;
+              }
+            } catch (finErr) {
+              await txQuery('ROLLBACK TO SAVEPOINT sp_finalize_yr_reg').catch(() => { });
+              console.warn('[WEBHOOK] Yearly registration finalization notice:', finErr.message);
+            }
+          }
+        }
+      }
+
       // Resolve tenant restaurant EXCLUSIVELY by subscription_id mapping in database
       let subDbRecord = null;
-      if (!isCustomerOrderWebhook && subscriptionId) {
+      if (!isOneTimeOrderWebhook && subscriptionId) {
         const subRows = await txQuery('SELECT * FROM subscriptions WHERE gateway_subscription_id = $1 LIMIT 1 FOR UPDATE', [subscriptionId]);
         subDbRecord = subRows[0] || null;
         restoId = subDbRecord?.restaurant_id || null;
       }
 
-      if (!restoId && subscriptionId) {
+      if (!isOneTimeOrderWebhook && !restoId && subscriptionId) {
         console.warn(`⚠️ Webhook received for unmapped subscription_id: ${subscriptionId}. Checking pending_registrations...`);
         const escapedSubLike = String(subscriptionId).replace(/[\\%_]/g, '\\$&');
         const pendingRows = await txQuery(
@@ -2159,8 +2412,22 @@ export const handleCashfreeWebhook = async (req, res) => {
         clearSubStatusCache(restoId);
       }
 
-      return { status: 'PROCESSED', event_type: eventType, event_id: eventId, _postCommitCustomerOrderEvent: postCommitCustomerOrderEvent, _postCommitBillingEmail: postCommitBillingEmail };
+      return { status: 'PROCESSED', event_type: eventType, event_id: eventId, _postCommitCustomerOrderEvent: postCommitCustomerOrderEvent, _postCommitBillingEmail: postCommitBillingEmail, _postCommitInvoicePaymentId: postCommitInvoicePaymentId };
     });
+
+    if (result?._postCommitInvoicePaymentId) {
+      try {
+        const pRows = await query('SELECT * FROM payments WHERE id = $1 LIMIT 1', [result._postCommitInvoicePaymentId]);
+        const createdInv = pRows[0] ? await ensureInvoiceForPayment(pRows[0]) : null;
+        if (createdInv && result._postCommitBillingEmail && result._postCommitBillingEmail.type === 'success') {
+          result._postCommitBillingEmail.invoiceNumber = createdInv.invoice_number || '';
+          result._postCommitBillingEmail.receiptNumber = createdInv.receipt_number || '';
+          result._postCommitBillingEmail.gstAmount = Number(createdInv.gst_amount || 0);
+        }
+      } catch (invErr) {
+        console.warn('[WEBHOOK] Post-commit invoice warning:', invErr?.message || invErr);
+      }
+    }
 
     if (result?._postCommitBillingEmail) {
       const em = result._postCommitBillingEmail;
@@ -2216,7 +2483,7 @@ export const handleCashfreeWebhook = async (req, res) => {
         spaceNumber: ev.tableNumber || null
       });
     }
-    const { _postCommitCustomerOrderEvent, ...publicResult } = result || {};
+    const { _postCommitCustomerOrderEvent, _postCommitBillingEmail, _postCommitInvoicePaymentId, ...publicResult } = result || {};
     res.status(200).json({ success: true, ...publicResult });
   } catch (err) {
     console.error('Webhook processing error:', err);

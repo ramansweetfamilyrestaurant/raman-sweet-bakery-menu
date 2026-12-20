@@ -1217,7 +1217,7 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
       active: !billingRequired,
       is_allowed: !billingRequired,
       billing_required: billingRequired,
-      billing_setup: isExplicitlySuspended ? 'suspended' : (isComplimentary || mandateStatus === 'active' ? 'complete' : 'incomplete'),
+      billing_setup: isExplicitlySuspended ? 'suspended' : (isComplimentary || mandateStatus === 'active' || mandateStatus === 'one_time' ? 'complete' : 'incomplete'),
       grace_period_active: !isExplicitlySuspended && (Boolean(subInfo.inGracePeriod) || isGracePeriodActive),
       plan_tier: r.plan_tier || 'pro',
       industry: saasPlan.industry || (tierKey.startsWith('hotel_') ? 'hotel' : tierKey.startsWith('cinema_') ? 'cinema' : 'restaurant'),

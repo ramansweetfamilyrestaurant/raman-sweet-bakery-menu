@@ -52,7 +52,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
 
   const [trialDays, setTrialDays] = useState(16);
   const [plans, setPlans] = useState([]);
-  const [billingCycle, setBillingCycle] = useState('monthly');
+  const [billingCycle, setBillingCycle] = useState(() => {
+    try { return sessionStorage.getItem('selected_billing_cycle') === 'yearly' ? 'yearly' : 'monthly'; } catch { return 'monthly'; }
+  });
   const [couponInput, setCouponInput] = useState('');
   const [couponChecking, setCouponChecking] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -391,34 +393,45 @@ export default function RegisterPage({ onRegisterSuccess }) {
         return;
       }
 
-      const sessionId = data.subscription_session_id;
+      const isOneTimeOrder = data.mode === 'one_time_order';
+      const sessionId = isOneTimeOrder ? data.payment_session_id : data.subscription_session_id;
 
       // Ensure Cashfree SDK is loaded (reusing in-flight loader promise)
       const cfInstance = await ensureCashfreeLoaded();
 
-      // Mode B: Official Cashfree JS SDK v3 Subscriptions Checkout
+      // Mode B: Official Cashfree JS SDK v3 Checkout (One-Time Order for Yearly, Subscriptions Mandate for Monthly)
       if (sessionId && typeof cfInstance === 'function') {
         const cashfree = cfInstance({ mode: data.environment || 'sandbox' });
-        console.log('[Cashfree SDK] Opening subscription checkout for session:', sessionId);
+        console.log(`[Cashfree SDK] Opening ${isOneTimeOrder ? 'one-time order' : 'subscription'} checkout for session:`, sessionId);
 
         let checkoutResult = null;
-        const checkoutPayload = {
-          subsSessionId: sessionId,
-          subscriptionSessionId: sessionId,
-          redirectTarget: '_self'
-        };
-        if (typeof cashfree.subscriptionsCheckout === 'function') {
-          checkoutResult = await cashfree.subscriptionsCheckout(checkoutPayload);
-        } else if (typeof cashfree.checkout === 'function') {
-          checkoutResult = await cashfree.checkout(checkoutPayload);
+        if (isOneTimeOrder) {
+          if (typeof cashfree.checkout !== 'function') {
+            throw new Error('Cashfree payment SDK method unavailable. Please refresh and try again.');
+          }
+          checkoutResult = await cashfree.checkout({
+            paymentSessionId: sessionId,
+            redirectTarget: '_self'
+          });
         } else {
-          throw new Error('Cashfree payment SDK method unavailable. Please refresh and try again.');
+          const checkoutPayload = {
+            subsSessionId: sessionId,
+            subscriptionSessionId: sessionId,
+            redirectTarget: '_self'
+          };
+          if (typeof cashfree.subscriptionsCheckout === 'function') {
+            checkoutResult = await cashfree.subscriptionsCheckout(checkoutPayload);
+          } else if (typeof cashfree.checkout === 'function') {
+            checkoutResult = await cashfree.checkout(checkoutPayload);
+          } else {
+            throw new Error('Cashfree payment SDK method unavailable. Please refresh and try again.');
+          }
         }
 
         if (checkoutResult?.error) {
-          throw new Error(checkoutResult.error.message || 'Cashfree authorization was cancelled or failed.');
+          throw new Error(checkoutResult.error.message || (isOneTimeOrder ? 'Payment was cancelled or failed.' : 'Cashfree authorization was cancelled or failed.'));
         }
-        throw new Error('Checkout window did not complete redirect. Please retry mandate authorization.');
+        throw new Error(isOneTimeOrder ? 'Checkout window did not complete redirect. Please retry payment.' : 'Checkout window did not complete redirect. Please retry mandate authorization.');
       }
 
       throw new Error('Cashfree payment SDK unavailable. Please refresh the page and try again.');
@@ -1050,7 +1063,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 {couponErr && <div style={{ color: '#DC2626', fontSize: '0.72rem', fontWeight: 700, marginTop: '5px' }}>⚠️ {couponErr}</div>}
                 {appliedCoupon && (
                   <div style={{ color: '#059669', fontSize: '0.72rem', fontWeight: 800, marginTop: '5px' }}>
-                    ✅ Coupon <strong>{appliedCoupon.code}</strong> applied — After trial: ₹{appliedCoupon.final_price}/{billingCycle === 'yearly' ? 'yr' : 'mo'} (Saved ₹{appliedCoupon.discount_amount}!)
+                    ✅ Coupon <strong>{appliedCoupon.code}</strong> applied — {billingCycle === 'yearly' ? 'Pay today' : 'After trial'}: ₹{appliedCoupon.final_price}/{billingCycle === 'yearly' ? 'yr' : 'mo'} (Saved ₹{appliedCoupon.discount_amount}!)
                   </div>
                 )}
               </div>
@@ -1112,7 +1125,12 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 }}
               >
                 {loading ? (
-                  <span>Starting Trial... ⏳</span>
+                  <span>{billingCycle === 'yearly' ? 'Opening Payment... ⏳' : 'Starting Trial... ⏳'}</span>
+                ) : billingCycle === 'yearly' ? (
+                  <>
+                    <span>Pay & Activate 1-Year Plan</span>
+                    <ArrowRight size={18} />
+                  </>
                 ) : (
                   <>
                     <span>Start {trialDays || 16}-Day Free Trial</span>
@@ -1122,7 +1140,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
               </button>
             </div>
             <p style={{ margin: '4px 0 0 0', fontSize: '0.7rem', color: '#64748B', textAlign: 'center', lineHeight: 1.4 }}>
-              ₹0 plan charge during your {trialDays || 16}-day trial. Cancel anytime before renewal.
+              {billingCycle === 'yearly'
+                ? 'One-time annual payment (2 months free). No auto-debit mandate required.'
+                : `₹0 plan charge during your ${trialDays || 16}-day trial. Cancel anytime before renewal.`}
             </p>
               </>
             )}
