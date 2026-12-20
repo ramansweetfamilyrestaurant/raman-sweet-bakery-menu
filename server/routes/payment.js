@@ -377,11 +377,13 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
     const monthlyBasePrice = Number(dbPlan.price) || 999;
     const originalCyclePrice = billingCycle === 'yearly' ? monthlyBasePrice * 10 : monthlyBasePrice;
     let checkoutCyclePrice = originalCyclePrice;
+    let appliedPreRegCoupon = null;
     if (coupon_code && String(coupon_code).trim()) {
       const cRes = await resolveValidSaasCoupon(coupon_code, originalCyclePrice);
       if (cRes.error) {
         return res.status(400).json({ error: cRes.error });
       }
+      appliedPreRegCoupon = cRes;
       checkoutCyclePrice = cRes.final_price;
     }
 
@@ -435,6 +437,13 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
           error: cfResult.message || 'Payment Gateway is currently unavailable. Please contact support.'
         });
       }
+    }
+
+    if (appliedPreRegCoupon?.coupon?.id) {
+      await query(
+        'UPDATE saas_coupons SET used_count = COALESCE(used_count, 0) + 1 WHERE id = $1 AND (COALESCE(max_uses, 0) = 0 OR COALESCE(used_count, 0) < max_uses)',
+        [appliedPreRegCoupon.coupon.id]
+      ).catch(() => {});
     }
 
     // Securely hash password before storing in pending registration
@@ -1305,9 +1314,9 @@ const handleVerifySubscription = async (req, res) => {
         status: cfStatus.subscription_status
       });
     } else if (isTerminalFailure) {
-      // Fix F-02: Explicitly record terminal failure and disable auto debit while strictly preserving trial_ends_at
+      // Fix F-02: Explicitly record terminal failure and disable auto debit while strictly preserving active, one_time, VIP, and trial_ends_at
       await query(`
-        UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')
+        UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted', 'one_time'))
       `, [restoId]);
 
       await query(`
@@ -1405,11 +1414,13 @@ router.post('/create-renewal-order', authenticateToken, requireOwnerRole, async 
     const monthlyOriginalPrice = resolveEffectiveMonthlyPrice(resto, dbPlan, requestedPlanKey);
     const originalPrice = billingCycle === 'yearly' ? monthlyOriginalPrice * 10 : monthlyOriginalPrice;
     let checkoutPrice = originalPrice;
+    let appliedRenewalCoupon = null;
     if (coupon_code && String(coupon_code).trim()) {
       const cRes = await resolveValidSaasCoupon(coupon_code, originalPrice);
       if (cRes.error) {
         return res.status(400).json({ error: 'INVALID_COUPON', message: cRes.error });
       }
+      appliedRenewalCoupon = cRes;
       checkoutPrice = cRes.final_price;
     }
 
@@ -1436,6 +1447,13 @@ router.post('/create-renewal-order', authenticateToken, requireOwnerRole, async 
         error: cfRes.error || 'CASHFREE_ORDER_CREATE_ERROR',
         message: cfRes.message || 'Unable to create Cashfree payment order.'
       });
+    }
+
+    if (appliedRenewalCoupon?.coupon?.id) {
+      await query(
+        'UPDATE saas_coupons SET used_count = COALESCE(used_count, 0) + 1 WHERE id = $1 AND (COALESCE(max_uses, 0) = 0 OR COALESCE(used_count, 0) < max_uses)',
+        [appliedRenewalCoupon.coupon.id]
+      ).catch(() => {});
     }
 
     const paymentTypeTag = `renewal:${dbPlan.key}:${billingCycle}`.slice(0, 50);
@@ -1866,7 +1884,7 @@ const handleSubscriptionReturn = async (req, res) => {
       return res.redirect(303, `${baseRedirectUrl}?verified=false&status=TENANT_MISMATCH`);
     }
 
-    const restoRows = await query('SELECT slug, active, trial_ends_at, plan_expires_at FROM restaurants WHERE id = $1', [restoId]);
+    const restoRows = await query('SELECT slug, active, mandate_status, trial_ends_at, plan_expires_at FROM restaurants WHERE id = $1', [restoId]);
     const restoSlug = restoRows[0]?.slug;
 
     if (isAuthorized) {
@@ -1899,7 +1917,7 @@ const handleSubscriptionReturn = async (req, res) => {
     console.warn('[Cashfree Return] Mandate NOT authorized. Status:', subStatus, 'restoId:', restoId);
     if (isTerminalFailure) {
       await query(
-        "UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted'))",
+        "UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted', 'one_time'))",
         [restoId]
       );
       await query(
@@ -2149,6 +2167,16 @@ export const handleCashfreeWebhook = async (req, res) => {
                 nextBillingDate: applied.nextExpiresIso
               };
             }
+          } else if (
+            ['PAYMENT_FAILED_WEBHOOK', 'PAYMENT_USER_DROPPED_WEBHOOK', 'ORDER_EXPIRED_WEBHOOK'].includes(eventType) ||
+            ['FAILED', 'USER_DROPPED', 'EXPIRED', 'CANCELLED'].includes(webhookPayStatus)
+          ) {
+            const failReason = String(data.payment?.payment_message || data.error_details?.error_description || eventType || webhookPayStatus || 'Payment failed');
+            await txQuery(
+              `UPDATE payments SET status = 'FAILED', failure_reason = COALESCE($2, failure_reason), updated_at = CURRENT_TIMESTAMP
+               WHERE id = $1 AND LOWER(COALESCE(status, '')) = 'pending'`,
+              [renPayRow.id, failReason]
+            );
           }
         }
       }

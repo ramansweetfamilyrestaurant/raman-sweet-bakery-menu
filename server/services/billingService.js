@@ -258,7 +258,7 @@ export async function ensureInvoiceForPayment(paymentRow, txQuery = defaultQuery
   const planName = sub.plan_name || String(planKey).toUpperCase();
   const invNumber = formatFyCode('TQ-INV', paymentRow.id, issuedAt);
   const rcpNumber = formatFyCode('TQ-RCP', paymentRow.id, issuedAt);
-  const payMethod = paymentRow.payment_method || (String(paymentRow.gateway_payment_id || '').startsWith('ren_') ? 'Cashfree Online Payment' : 'AutoPay Mandate / Online UPI');
+  const payMethod = paymentRow.payment_method || (String(paymentRow.gateway_payment_id || '').startsWith('ren_') || String(paymentRow.gateway_payment_id || '').startsWith('yr_') ? 'Cashfree Online Payment' : 'AutoPay Mandate / Online UPI');
 
   await txQuery(
     `INSERT INTO billing_invoices (
