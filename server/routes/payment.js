@@ -1606,6 +1606,7 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
          plan_tier = $1,
          plan_price = $2,
          plan_expires_at = $3,
+         grace_period_expires_at = NULL,
          custom_plan_price = CASE WHEN $6::boolean THEN NULL ELSE custom_plan_price END,
          feature_overrides = CASE WHEN $6::boolean THEN NULL ELSE feature_overrides END,
          mandate_id = CASE WHEN $5 = 'yearly' THEN $7 ELSE mandate_id END,
@@ -1639,6 +1640,7 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
            plan_id = COALESCE($5, plan_id),
            amount = $6,
            billing_cycle = $4,
+           grace_period_expires_at = NULL,
            gateway_subscription_id = CASE WHEN $4 = 'yearly' THEN $7 ELSE gateway_subscription_id END,
            auto_renew = CASE WHEN $4 = 'yearly' THEN 0 ELSE auto_renew END,
            cancel_requested_at = CASE WHEN $4 = 'yearly' THEN NULL ELSE cancel_requested_at END,
@@ -1670,6 +1672,7 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
              plan_id = COALESCE($5, plan_id),
              amount = $6,
              billing_cycle = $4,
+             grace_period_expires_at = NULL,
              gateway_subscription_id = CASE WHEN $4 = 'yearly' THEN $7 ELSE gateway_subscription_id END,
              auto_renew = CASE WHEN $4 = 'yearly' THEN 0 ELSE auto_renew END,
              cancel_requested_at = CASE WHEN $4 = 'yearly' THEN NULL ELSE cancel_requested_at END,
@@ -2272,26 +2275,52 @@ export const handleCashfreeWebhook = async (req, res) => {
         const rawAuthStatus = data.authorization_details?.authorization_status || data.status || data.subscription_status || null;
         const authStatus = rawAuthStatus ? String(rawAuthStatus).toUpperCase() : null;
         if (authStatus === 'ACTIVE' || authStatus === 'SUCCESS') {
+          const isOneTimeSwitchWh = String(currentRestoRow?.mandate_status || '').toLowerCase() === 'one_time';
+          const currentExpWh = currentRestoRow?.plan_expires_at ? new Date(currentRestoRow.plan_expires_at).getTime() : 0;
+          const preservedEndWh = (isOneTimeSwitchWh && currentExpWh > Date.now()) ? currentRestoRow.plan_expires_at : null;
           if (restoId && !isVipResto) {
             await txQuery("UPDATE restaurants SET mandate_status = 'active', mandate_id = $1, auto_debit_enabled = 1 WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [subscriptionId, restoId]);
           }
-          const nextAuthSubStatus = resolveAuthorizedSubStatus(
+          const rawNextAuthSubStatus = resolveAuthorizedSubStatus(
             subDbRecord?.trial_end || currentRestoRow?.trial_ends_at,
             currentRestoRow?.plan_expires_at
           );
-          await txQuery("UPDATE subscriptions SET status = $1 WHERE gateway_subscription_id = $2 AND status = 'pending'", [nextAuthSubStatus, subscriptionId]);
-        } else if (authStatus === 'BANK_APPROVAL_PENDING') {
-          if (restoId && !isVipResto) {
-            await txQuery("UPDATE restaurants SET mandate_status = 'bank_approval_pending', mandate_id = $1, auto_debit_enabled = 0 WHERE id = $2 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [subscriptionId, restoId]);
+          const nextAuthSubStatus = isOneTimeSwitchWh ? 'active' : rawNextAuthSubStatus;
+          await txQuery(
+            `UPDATE subscriptions
+             SET status = $1, auto_renew = 1, cancel_requested_at = NULL,
+                 current_period_end = COALESCE($3, current_period_end),
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE gateway_subscription_id = $2 AND status = 'pending'`,
+            [nextAuthSubStatus, subscriptionId, preservedEndWh]
+          );
+          if (restoId) {
+            await txQuery(
+              `UPDATE subscriptions
+               SET status = 'cancelled', auto_renew = 0, cancelled_at = COALESCE(cancelled_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP
+               WHERE restaurant_id = $1
+                 AND (gateway_subscription_id IS NULL OR gateway_subscription_id != $2)
+                 AND UPPER(COALESCE(subscription_type, 'PAID')) != 'ADMIN_GRANTED'
+                 AND LOWER(COALESCE(gateway, '')) != 'admin_granted'
+                 AND status IN ('active', 'trialing', 'paused', 'payment_failed')`,
+              [restoId, subscriptionId]
+            );
           }
-          const nextAuthSubStatus = resolveAuthorizedSubStatus(
-            subDbRecord?.trial_end || currentRestoRow?.trial_ends_at,
-            currentRestoRow?.plan_expires_at
-          );
-          await txQuery("UPDATE subscriptions SET status = $1 WHERE gateway_subscription_id = $2 AND status = 'pending'", [nextAuthSubStatus, subscriptionId]);
+        } else if (authStatus === 'BANK_APPROVAL_PENDING') {
+          const isOneTimePendingWh = String(currentRestoRow?.mandate_status || '').toLowerCase() === 'one_time';
+          if (restoId && !isVipResto) {
+            await txQuery("UPDATE restaurants SET mandate_status = 'bank_approval_pending', mandate_id = $1, auto_debit_enabled = 0 WHERE id = $2 AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted', 'one_time'))", [subscriptionId, restoId]);
+          }
+          if (!isOneTimePendingWh) {
+            const nextAuthSubStatus = resolveAuthorizedSubStatus(
+              subDbRecord?.trial_end || currentRestoRow?.trial_ends_at,
+              currentRestoRow?.plan_expires_at
+            );
+            await txQuery("UPDATE subscriptions SET status = $1 WHERE gateway_subscription_id = $2 AND status = 'pending'", [nextAuthSubStatus, subscriptionId]);
+          }
         } else if (authStatus === 'FAILED' || authStatus === 'REJECTED' || authStatus === 'CANCELLED') {
           if (restoId && !isVipResto) {
-            await txQuery("UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [restoId]);
+            await txQuery("UPDATE restaurants SET mandate_status = 'failed', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted', 'one_time'))", [restoId]);
           }
         } else {
           console.warn(`[WEBHOOK] Authorization status unknown or missing: ${authStatus}. Entitlement will not be granted.`);
@@ -2320,7 +2349,10 @@ export const handleCashfreeWebhook = async (req, res) => {
           if (restoId) {
             await txQuery(`UPDATE subscriptions SET cancel_requested_at = COALESCE(cancel_requested_at, CURRENT_TIMESTAMP), auto_renew = 0, cancelled_at = CURRENT_TIMESTAMP WHERE gateway_subscription_id = $1`, [subscriptionId]);
             if (!isVipResto) {
-              await txQuery("UPDATE restaurants SET mandate_status = 'cancelled', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status != 'admin_granted')", [restoId]);
+              await txQuery(
+                "UPDATE restaurants SET mandate_status = 'cancelled', auto_debit_enabled = 0 WHERE id = $1 AND (mandate_status IS NULL OR mandate_status NOT IN ('admin_granted', 'one_time')) AND (mandate_id IS NULL OR mandate_id = $2)",
+                [restoId, subscriptionId]
+              );
             }
           }
         } else if (subStatus === 'PAUSED') {
@@ -2522,8 +2554,8 @@ export const handleCashfreeWebhook = async (req, res) => {
             [graceEndISO, subscriptionId]
           );
           await txQuery(
-            "UPDATE restaurants SET grace_period_expires_at = COALESCE(grace_period_expires_at, $1) WHERE id = $2",
-            [graceEndISO, restoId]
+            "UPDATE restaurants SET grace_period_expires_at = COALESCE(grace_period_expires_at, $1) WHERE id = $2 AND (mandate_status IS NULL OR mandate_status NOT IN ('admin_granted', 'one_time')) AND (mandate_id IS NULL OR mandate_id = $3)",
+            [graceEndISO, restoId, subscriptionId]
           );
           const failedAmt = Number(data.payment_details?.payment_amount || data.payment_amount || data.plan_details?.plan_amount || subDbRecord?.amount || 0);
           const failureReason = String(data.payment_details?.failure_reason || data.error_details?.error_description || 'Payment declined or failed');
