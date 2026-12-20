@@ -4670,8 +4670,33 @@ export default function App() {
 
   const handleLandingPasswordResetSubmit = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
+    const cleanId = loginSlugInput.trim();
+    if (!cleanId) {
+      setLoginErrMessage('Please enter your registered email, mobile number, or username.');
+      return;
+    }
+    setLandingLoginLoading(true);
+    setLoginErrMessage('');
     setLandingSuccessMessage('');
-    setLoginErrMessage('Self-service password reset is disabled for account security. Please contact TouchQR Support on WhatsApp or update your password from Dashboard Settings.');
+    try {
+      const res = await fetch('/api/admin/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: cleanId })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLoginErrMessage(data?.message || data?.error || 'Unable to send reset link. Please contact TouchQR Support on WhatsApp.');
+        return;
+      }
+      setLandingSuccessMessage(
+        data?.message || 'If an account matches that email, mobile, or username, a password reset link has been sent (valid for 15 minutes).'
+      );
+    } catch {
+      setLoginErrMessage('Network error requesting password reset.');
+    } finally {
+      setLandingLoginLoading(false);
+    }
   };
 
   useEffect(() => {

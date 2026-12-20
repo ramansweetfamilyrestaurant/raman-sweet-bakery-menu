@@ -144,7 +144,7 @@ export default function OwnerLoginModal({
 
           <p style={{ fontSize: '0.84rem', color: '#667085', margin: 0, lineHeight: 1.45 }}>
             {mode === 'forgot'
-              ? 'Enter your business slug or username to verify account recovery via Super Admin WhatsApp support.'
+              ? 'Enter your registered Email, Mobile, or Username to receive a 15-minute password reset link.'
               : 'Access your TouchQR digital ordering, operations & growth hub.'}
           </p>
         </div>
@@ -213,7 +213,7 @@ export default function OwnerLoginModal({
               required
               value={usernameInput}
               onChange={e => setUsernameInput(e.target.value)}
-              placeholder={mode === 'forgot' ? 'e.g. business-slug or admin' : 'e.g. 9876543210 or you@business.com'}
+              placeholder={mode === 'forgot' ? 'e.g. you@business.com or 9876543210' : 'e.g. 9876543210 or you@business.com'}
               style={{
                 width: '100%', padding: '11px 14px', borderRadius: '10px',
                 border: '1px solid #E6E8EB', background: '#FFFFFF',
@@ -223,42 +223,52 @@ export default function OwnerLoginModal({
           </div>
 
           {mode === 'forgot' ? (
-            <div style={{
-              background: '#EAF4EE',
-              border: '1px solid #C6E3D5',
-              borderRadius: '12px',
-              padding: '18px 16px',
-              textAlign: 'center',
-              marginBottom: '20px'
-            }}>
-              <div style={{ fontWeight: 800, color: '#167A55', fontSize: '0.94rem', marginBottom: '8px' }}>
-                Account Recovery Support
-              </div>
-              <p style={{ fontSize: '0.80rem', color: '#667085', lineHeight: 1.5, margin: '0 0 16px 0' }}>
-                For account protection and security, password recovery is verified directly via Super Admin support on WhatsApp. Click below to request credential assistance for your business.
-              </p>
-              <a
-                href={`https://wa.me/${(supportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my TouchQR business: ' + (usernameInput || ''))}`}
-                target="_blank"
-                rel="noopener noreferrer"
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '12px' }}>
+              <button
+                type="submit"
+                disabled={loading}
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  width: '100%',
-                  padding: '12px 16px',
-                  borderRadius: '10px',
+                  width: '100%', padding: '13px', borderRadius: '10px', border: 'none',
                   background: '#167A55',
-                  color: '#FFFFFF',
-                  fontWeight: 700,
-                  fontSize: '0.86rem',
-                  textDecoration: 'none',
-                  boxSizing: 'border-box'
+                  color: '#FFFFFF', fontSize: '0.95rem', fontWeight: 700, cursor: loading ? 'wait' : 'pointer'
                 }}
               >
-                Contact Support on WhatsApp
-              </a>
+                {loading ? 'Sending Reset Link...' : 'Send Reset Link'}
+              </button>
+              <div style={{
+                background: '#F8FAFC',
+                border: '1px solid #E2E8F0',
+                borderRadius: '12px',
+                padding: '12px 14px',
+                textAlign: 'center'
+              }}>
+                <p style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: 1.45, margin: '0 0 10px 0' }}>
+                  No email linked or need manual recovery?
+                </p>
+                <a
+                  href={`https://wa.me/${(supportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my TouchQR business: ' + (usernameInput || ''))}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: '10px',
+                    background: '#EAF4EE',
+                    border: '1px solid #C6E3D5',
+                    color: '#167A55',
+                    fontWeight: 700,
+                    fontSize: '0.82rem',
+                    textDecoration: 'none',
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  Contact Support on WhatsApp
+                </a>
+              </div>
             </div>
           ) : (
             <div style={{ marginBottom: '20px' }}>
