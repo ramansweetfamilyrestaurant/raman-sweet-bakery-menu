@@ -1102,37 +1102,55 @@ export default function TenantDetailsView({
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: '10px 0', borderBottom: '1px solid var(--sa-border)' }}>
-              <span style={{ color: 'var(--sa-text-muted)', fontWeight: 700 }}>Monthly Recurring Fee:</span>
-              <strong style={{ fontSize: '0.94rem' }}>{(isVipAuthoritative || isLifetime || Number(sub.plan_price) === 0) ? '₹0 / Complimentary' : `₹${sub.plan_price} / month`}</strong>
-            </div>
+            {(() => {
+              const isSubOneTime = String(sub.mandate_status || tenant.mandate_status || '').toLowerCase() === 'one_time';
+              const isSubYearly = String(sub.billing_cycle || '').toLowerCase() === 'yearly';
+              const displayBasePrice = Number(tenant.custom_plan_price || sub.plan_price || 0);
+              const displayCyclePrice = isSubYearly ? displayBasePrice * 10 : displayBasePrice;
+              return (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: '10px 0', borderBottom: '1px solid var(--sa-border)' }}>
+                    <span style={{ color: 'var(--sa-text-muted)', fontWeight: 700 }}>{isSubYearly ? 'Billing Fee (Yearly):' : 'Monthly Recurring Fee:'}</span>
+                    <strong style={{ fontSize: '0.94rem' }}>
+                      {(isVipAuthoritative || isLifetime || displayBasePrice === 0)
+                        ? '₹0 / Complimentary'
+                        : isSubYearly
+                          ? `₹${displayCyclePrice.toLocaleString('en-IN')} / year${isSubOneTime ? ' (One-Time)' : ''}`
+                          : `₹${displayBasePrice.toLocaleString('en-IN')} / month${isSubOneTime ? ' (One-Time)' : ''}`}
+                    </strong>
+                  </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: '10px 0', borderBottom: '1px solid var(--sa-border)' }}>
-              <span style={{ color: 'var(--sa-text-muted)', fontWeight: 700 }}>Subscription Type:</span>
-              <strong style={{ color: sub.is_complimentary ? '#7E22CE' : 'var(--sa-text-main)' }}>
-                {sub.is_complimentary ? '🎁 Complimentary VIP' : sub.subscription_type || 'PAID SAAS'}
-              </strong>
-            </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: '10px 0', borderBottom: '1px solid var(--sa-border)' }}>
+                    <span style={{ color: 'var(--sa-text-muted)', fontWeight: 700 }}>Subscription Type:</span>
+                    <strong style={{ color: sub.is_complimentary ? '#7E22CE' : (isSubYearly ? '#1D4ED8' : 'var(--sa-text-main)') }}>
+                      {sub.is_complimentary ? '🎁 Complimentary VIP' : isSubYearly ? '📅 Yearly (One-Time Paid)' : sub.subscription_type || 'PAID SAAS'}
+                    </strong>
+                  </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: '10px 0', borderBottom: '1px solid var(--sa-border)' }}>
-              <span style={{ color: 'var(--sa-text-muted)', fontWeight: 700 }}>Auto-Debit Mandate:</span>
-              <strong style={{ color: isVipAuthoritative ? 'var(--sa-text-muted)' : (sub.auto_renew ? '#15803D' : '#DC2626'), textAlign: 'right' }}>
-                {isVipAuthoritative
-                  ? (sub.has_underlying_paid_subscription && sub.underlying_subscription_status === 'active'
-                    ? `OFF (Underlying Paid: ${sub.underlying_auto_renew ? 'Active' : 'Disabled'})`
-                    : '❌ OFF (Not Applicable for VIP)')
-                  : (sub.auto_renew ? '✅ Active (Auto-Renew Enabled)' : '❌ Inactive (Auto-Renew Disabled)')}
-              </strong>
-            </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: '10px 0', borderBottom: '1px solid var(--sa-border)' }}>
+                    <span style={{ color: 'var(--sa-text-muted)', fontWeight: 700 }}>Auto-Debit Mandate:</span>
+                    <strong style={{ color: isVipAuthoritative ? 'var(--sa-text-muted)' : (isSubOneTime ? '#047857' : (sub.auto_renew ? '#15803D' : '#DC2626')), textAlign: 'right' }}>
+                      {isVipAuthoritative
+                        ? (sub.has_underlying_paid_subscription && sub.underlying_subscription_status === 'active'
+                          ? `OFF (Underlying Paid: ${sub.underlying_auto_renew ? 'Active' : 'Disabled'})`
+                          : '❌ OFF (Not Applicable for VIP)')
+                        : isSubOneTime
+                          ? '💳 One-Time Paid (No Auto-Debit)'
+                          : (sub.auto_renew ? '✅ Active (Auto-Renew Enabled)' : '❌ Inactive (Auto-Renew Disabled)')}
+                    </strong>
+                  </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: '10px 0', borderBottom: '1px solid var(--sa-border)' }}>
-              <span style={{ color: 'var(--sa-text-muted)', fontWeight: 700 }}>Trial Validity:</span>
-              <span style={{ fontWeight: 800 }}>
-                {sub.trial_start && sub.trial_end ? (
-                  `${formatSafeDate(sub.trial_start)} → ${formatSafeDate(sub.trial_end)}`
-                ) : 'Standard 16 Days Free Trial'}
-              </span>
-            </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: '10px 0', borderBottom: '1px solid var(--sa-border)' }}>
+                    <span style={{ color: 'var(--sa-text-muted)', fontWeight: 700 }}>Trial Validity:</span>
+                    <span style={{ fontWeight: 800 }}>
+                      {sub.trial_start && sub.trial_end
+                        ? `${formatSafeDate(sub.trial_start)} → ${formatSafeDate(sub.trial_end)}`
+                        : (isSubYearly && isSubOneTime ? 'No Trial (Direct Yearly Paid)' : 'Standard 16 Days Free Trial')}
+                    </span>
+                  </div>
+                </>
+              );
+            })()}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px', padding: '10px 0' }}>
               <span style={{ color: 'var(--sa-text-muted)', fontWeight: 700 }}>Access Expiry Date:</span>

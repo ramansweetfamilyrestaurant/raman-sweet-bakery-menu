@@ -863,6 +863,9 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
         String(r.custom_domain_enabled || '').trim().toLowerCase() === 'true'
       );
     }
+    if (filter === 'yearly') {
+      return String(r.billing_cycle || '').toLowerCase() === 'yearly';
+    }
     return getTenantStatus(r) === filter;
   };
 
@@ -899,6 +902,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     { id: 'expired', label: '🔴 Expired', count: restaurants.filter(r => matchesStatusFilter(r, 'expired')).length },
     { id: 'vip', label: '👑 VIP', count: restaurants.filter(r => matchesStatusFilter(r, 'vip')).length },
     { id: 'custom_domain', label: '🌐 Custom Domain', count: restaurants.filter(r => matchesStatusFilter(r, 'custom_domain')).length },
+    { id: 'yearly', label: '📅 Yearly', count: restaurants.filter(r => matchesStatusFilter(r, 'yearly')).length },
     { id: 'suspended', label: '⚫ Suspended', count: restaurants.filter(r => matchesStatusFilter(r, 'suspended')).length },
   ];
 
@@ -1562,6 +1566,25 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                             <span style={{ fontSize: '0.68rem', color: 'var(--sa-text-muted)', display: 'block' }}>
                               {planInfo.secondaryLabel}
                             </span>
+                            {(String(r.billing_cycle || '').toLowerCase() === 'yearly') && (
+                              <span style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                                marginTop: '3px',
+                                marginRight: '4px',
+                                padding: '1px 6px',
+                                borderRadius: '6px',
+                                background: '#EFF6FF',
+                                border: '1px solid #BFDBFE',
+                                color: '#1D4ED8',
+                                fontSize: '0.64rem',
+                                fontWeight: 800,
+                                whiteSpace: 'nowrap'
+                              }}>
+                                📅 Yearly {String(r.mandate_status || '').toLowerCase() === 'one_time' ? 'One-Time' : ''}
+                              </span>
+                            )}
                             {(r.custom_domain_enabled === true || r.custom_domain_enabled === 1 || r.custom_domain_enabled === '1' || String(r.custom_domain_enabled || '').trim().toLowerCase() === 'true') && (
                               <span style={{
                                 display: 'inline-flex',
@@ -1752,6 +1775,12 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                     <span style={{ background: '#F1F5F9', color: '#334155', border: '1px solid #CBD5E1', padding: '2px 7px', borderRadius: '6px', fontSize: '0.66rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                       <span>{bizMeta.icon}</span> {(bizMeta.label || 'Restaurant').replace(/\s*\(.*\)/, '')}
                     </span>
+
+                    {(String(r.billing_cycle || '').toLowerCase() === 'yearly') && (
+                      <span style={{ background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE', padding: '2px 7px', borderRadius: '6px', fontSize: '0.66rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap' }}>
+                        📅 Yearly {String(r.mandate_status || '').toLowerCase() === 'one_time' ? 'One-Time' : ''}
+                      </span>
+                    )}
 
                     {(r.custom_domain_enabled === true || r.custom_domain_enabled === 1 || r.custom_domain_enabled === '1' || String(r.custom_domain_enabled || '').trim().toLowerCase() === 'true') && (
                       <span style={{ background: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0', padding: '2px 7px', borderRadius: '6px', fontSize: '0.66rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '3px', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

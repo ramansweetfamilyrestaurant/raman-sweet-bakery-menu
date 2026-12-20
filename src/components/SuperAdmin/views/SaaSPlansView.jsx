@@ -640,8 +640,13 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
           </div>
 
           <div style={{ fontSize: '1.65rem', fontWeight: 900, color: 'var(--sa-primary)', marginBottom: '4px' }}>
-            ₹{Number(p.price || 0).toLocaleString()} <span style={{ fontSize: '0.80rem', color: 'var(--sa-text-muted)', fontWeight: 600 }}>/ month</span>
+            ₹{Number(p.price || 0).toLocaleString('en-IN')} <span style={{ fontSize: '0.80rem', color: 'var(--sa-text-muted)', fontWeight: 600 }}>/ month</span>
           </div>
+          {Number(p.price || 0) > 0 && (
+            <div style={{ fontSize: '0.73rem', fontWeight: 800, color: '#059669', marginBottom: '6px' }}>
+              📅 Yearly (10×): ₹{(Number(p.price) * 10).toLocaleString('en-IN')}/yr (2 Mo Free)
+            </div>
+          )}
 
           {p.original_price && Number(p.original_price) > Number(p.price) && (
             <div style={{ fontSize: '0.74rem', color: '#94A3B8', textDecoration: 'line-through', marginBottom: '8px' }}>
@@ -1179,9 +1184,14 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                     <td>
                       <div style={{ display: 'flex', flexDirection: 'column' }}>
                         <strong style={{ fontSize: '0.96rem', color: 'var(--sa-primary)', fontWeight: 900 }}>
-                          ₹{Number(p.price || 0).toLocaleString()}
+                          ₹{Number(p.price || 0).toLocaleString('en-IN')}
                         </strong>
                         <span style={{ fontSize: '0.68rem', color: '#94A3B8' }}>/ month</span>
+                        {Number(p.price || 0) > 0 && (
+                          <span style={{ fontSize: '0.66rem', color: '#059669', fontWeight: 800 }}>
+                            ₹{(Number(p.price) * 10).toLocaleString('en-IN')}/yr
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td>
@@ -1547,6 +1557,11 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                     onChange={e => setEditingPlan({ ...editingPlan, price: parseFloat(e.target.value) || 0 })}
                     className="sa-input"
                   />
+                  {Number(editingPlan.price || 0) > 0 && (
+                    <div style={{ fontSize: '0.70rem', fontWeight: 800, color: '#059669', marginTop: '4px' }}>
+                      Yearly (10×): ₹{(Number(editingPlan.price) * 10).toLocaleString('en-IN')}/yr (2 Mo Free)
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--sa-text-muted)', display: 'block', marginBottom: '4px' }}>BADGE / EMOJI</label>
@@ -1944,6 +1959,11 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                     className="sa-input"
                     aria-required="true"
                   />
+                  {Number(createForm.price || 0) > 0 && (
+                    <div style={{ fontSize: '0.70rem', fontWeight: 800, color: '#059669', marginTop: '4px' }}>
+                      Yearly (10×): ₹{(Number(createForm.price) * 10).toLocaleString('en-IN')}/yr (2 Mo Free)
+                    </div>
+                  )}
                 </div>
               </div>
 
