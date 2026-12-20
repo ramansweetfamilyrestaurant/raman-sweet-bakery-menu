@@ -1494,31 +1494,47 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
         id
       ]);
 
-      // Keep active subscriptions table record in sync with edited plan / price / expiry dates,
-      // without overwriting preserved paid subscription if tenant has an active admin-granted VIP pass or if updating to VIP
+      // Keep active subscriptions table record in sync ONLY for fields that actually changed,
+      // preserving yearly 10x amounts and custom deal prices during unrelated profile edits.
       const effectiveTier = effectiveUpdatedTier;
       const isVipTier = effectiveTier.includes('vip') || currentResto.subscription_type === 'ADMIN_GRANTED';
-      if (!isVipTier && ( (typeof plan_tier === 'string' && plan_tier.trim() !== '') || validPlanPrice !== null || plan_expires_at !== undefined || trial_ends_at !== undefined || trial_days !== undefined)) {
-        const effectivePrice = resolvedPlanPrice;
-        const targetPlanRows = await txQuery('SELECT id FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [effectiveTier]);
+      const prevTier = String(currentResto.plan_tier || 'pro').toLowerCase();
+      const planTierChanged = Boolean(requestedPlanTier && requestedPlanTier !== prevTier);
+      const prevPlanPrice = (currentResto.plan_price !== undefined && currentResto.plan_price !== null && currentResto.plan_price !== '' && !Number.isNaN(Number(currentResto.plan_price)))
+        ? Number(currentResto.plan_price)
+        : null;
+      const planPriceChanged = validPlanPrice !== null && validPlanPrice !== prevPlanPrice;
+      const planExpiryChanged = plan_expires_at !== undefined && (plan_expires_at || null) !== (currentResto.plan_expires_at || null);
+      const trialEndChanged = (trial_ends_at !== undefined || trial_days !== undefined) && (effectiveTrialEndsAt || null) !== (currentResto.trial_ends_at || null);
+
+      if (!isVipTier && (planTierChanged || planPriceChanged || planExpiryChanged || trialEndChanged)) {
+        const shouldUpdateSubAmount = planTierChanged || planPriceChanged;
+        const effectiveMonthlyPrice = Math.round(Number(resolvedPlanPrice) * 100) / 100;
+        const effectiveYearlyPrice = Math.round(Number(resolvedPlanPrice) * 1000) / 100;
+        const targetPlanRows = planTierChanged
+          ? await txQuery('SELECT id FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [effectiveTier])
+          : [];
         const targetPlanId = targetPlanRows.length > 0 ? targetPlanRows[0].id : null;
         const toValidIsoTimestamp = (val) => {
           if (!val || String(val).trim().toLowerCase() === 'lifetime') return null;
           const d = new Date(val);
           return isNaN(d.getTime()) ? null : d.toISOString();
         };
-        const clearPeriodEnd = plan_expires_at === null || plan_expires_at === '';
-        const syncPeriodEnd = plan_expires_at !== undefined ? toValidIsoTimestamp(plan_expires_at) : null;
-        const syncTrialEnd = (trial_ends_at !== undefined || trial_days !== undefined) ? toValidIsoTimestamp(effectiveTrialEndsAt) : null;
+        const clearPeriodEnd = planExpiryChanged && (plan_expires_at === null || plan_expires_at === '');
+        const syncPeriodEnd = planExpiryChanged ? toValidIsoTimestamp(plan_expires_at) : null;
+        const syncTrialEnd = trialEndChanged ? toValidIsoTimestamp(effectiveTrialEndsAt) : null;
         await txQuery(`
           UPDATE subscriptions
-          SET amount = $1,
+          SET amount = CASE
+                WHEN $7::boolean THEN CASE WHEN LOWER(COALESCE(billing_cycle, 'monthly')) IN ('yearly', 'annual') THEN $8 ELSE $1 END
+                ELSE amount
+              END,
               plan_id = COALESCE($2, plan_id),
               current_period_end = CASE WHEN $5::boolean THEN NULL ELSE COALESCE($3, current_period_end) END,
               trial_end = COALESCE($4, trial_end),
               updated_at = CURRENT_TIMESTAMP
           WHERE restaurant_id = $6 AND status IN ('active', 'trialing')
-        `, [effectivePrice, targetPlanId, syncPeriodEnd, syncTrialEnd, clearPeriodEnd, id]);
+        `, [effectiveMonthlyPrice, targetPlanId, syncPeriodEnd, syncTrialEnd, clearPeriodEnd, id, shouldUpdateSubAmount, effectiveYearlyPrice]);
       }
 
       if (cleanOwnerUser) {
