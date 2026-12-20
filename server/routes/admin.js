@@ -3931,7 +3931,13 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
          FROM orders
          WHERE restaurant_id = $1 AND status NOT IN ('cancelled', 'rejected')
            AND (payment_status IS NULL OR payment_status != 'awaiting_pg')
-           AND (status != 'completed' OR created_at >= $2)`,
+           AND (
+             created_at >= $2
+             OR (
+               status != 'completed'
+               AND NOT (COALESCE(is_settled, 0) = 1 AND LOWER(COALESCE(status, '')) = 'served')
+             )
+           )`,
         [targetId, midnightISO]
       );
       const sig = sigRows?.[0] || {};
@@ -3942,7 +3948,7 @@ router.get('/orders', authenticateToken, requireActiveSubscription, async (req, 
         return res.status(304).end();
       }
 
-      sql += " AND (status != 'completed' OR created_at >= $2)";
+      sql += " AND (created_at >= $2 OR (status != 'completed' AND NOT (COALESCE(is_settled, 0) = 1 AND LOWER(COALESCE(status, '')) = 'served')))";
       params.push(midnightISO);
       sql += " ORDER BY id DESC LIMIT 500";
     } else {
