@@ -594,7 +594,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
             borderRadius: '6px', padding: '5px 12px', fontSize: '0.75rem', fontWeight: 600,
             color: '#167A55', marginBottom: '16px'
           }}>
-            <Sparkles size={14} /> {trialDays ? `${trialDays}-Day ` : ''}Free Trial • ₹0 Due Today
+            <Sparkles size={14} /> {billingCycle === 'yearly' ? 'Yearly Plan • 2 Months Free (No Auto-Debit)' : `${trialDays ? `${trialDays}-Day ` : ''}Free Trial • ₹0 Due Today`}
           </div>
 
           <h1 style={{ fontSize: 'clamp(1.55rem, 6vw, 2.1rem)', fontWeight: 800, lineHeight: 1.2, marginBottom: '14px', letterSpacing: '-0.02em', color: '#171A1F' }}>
@@ -638,7 +638,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
               STEP {regStep} OF 2 · {regStep === 1 ? 'BUSINESS DETAILS' : 'CHOOSE PLAN'}
             </span>
             <span style={{ fontSize: '0.7rem', fontWeight: 600, color: '#167A55', background: '#EAF4EE', padding: '2px 8px', borderRadius: '6px', border: '1px solid #B7DEC8' }}>
-              {trialDays ? `${trialDays}-Day Free Trial` : 'Free Trial'}
+              {billingCycle === 'yearly' ? 'Yearly · 2 Mo Free' : (trialDays ? `${trialDays}-Day Free Trial` : 'Free Trial')}
             </span>
           </div>
           <div style={{ height: '4px', background: '#E6E8EB', borderRadius: '999px', overflow: 'hidden', marginBottom: '16px' }}>
@@ -649,7 +649,9 @@ export default function RegisterPage({ onRegisterSuccess }) {
             {regStep === 1 ? 'Create Business Account' : 'Select Your Plan'}
           </h2>
           <p style={{ fontSize: '0.78rem', color: '#64748B', margin: '0 0 16px 0' }}>
-            {regStep === 1 ? 'Quick 30-second setup · ₹0 due today' : `For ${formData.name || 'your business'} · Cancel anytime`}
+            {regStep === 1
+              ? (billingCycle === 'yearly' ? 'Quick 30-second setup · One-time annual billing' : 'Quick 30-second setup · ₹0 due today')
+              : `For ${formData.name || 'your business'} · ${billingCycle === 'yearly' ? 'No auto-debit' : 'Cancel anytime'}`}
           </p>
 
           {error && (
@@ -902,7 +904,10 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 <div style={{ display: 'inline-flex', background: '#F1F5F9', padding: '3px', borderRadius: '999px', border: '1px solid #CBD5E1' }}>
                   <button
                     type="button"
-                    onClick={() => setBillingCycle('monthly')}
+                    onClick={() => {
+                      setBillingCycle('monthly');
+                      try { sessionStorage.setItem('selected_billing_cycle', 'monthly'); } catch {}
+                    }}
                     style={{
                       padding: '4px 10px', borderRadius: '999px', border: 'none', cursor: 'pointer', fontSize: '0.68rem', fontWeight: 800,
                       background: billingCycle === 'monthly' ? '#167A55' : 'transparent',
@@ -913,7 +918,10 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setBillingCycle('yearly')}
+                    onClick={() => {
+                      setBillingCycle('yearly');
+                      try { sessionStorage.setItem('selected_billing_cycle', 'yearly'); } catch {}
+                    }}
                     style={{
                       padding: '4px 10px', borderRadius: '999px', border: 'none', cursor: 'pointer', fontSize: '0.68rem', fontWeight: 700,
                       background: billingCycle === 'yearly' ? '#167A55' : 'transparent',

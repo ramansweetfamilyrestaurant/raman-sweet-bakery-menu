@@ -1141,6 +1141,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       'Phone',
       'Email',
       'Plan Tier',
+      'Billing Cycle',
       'Plan Price (INR)',
       'Status',
       'Auto Renew',
@@ -1155,7 +1156,9 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       const daysLeft = getDaysRemaining(r.access_until || r.plan_expires_at);
       const planInfo = formatTenantPlanDisplay(r);
       const accessStr = isLifetime ? 'Lifetime' : (r.access_until || r.plan_expires_at || (daysLeft !== null ? `${daysLeft} days` : 'Active'));
-      const autoRenewStr = isVip ? 'OFF (VIP)' : (r.auto_renew === 0 || r.auto_renew === false ? 'OFF' : 'ON');
+      const isOneTimePaid = String(r.mandate_status || '').toLowerCase() === 'one_time';
+      const billingCycleLabel = String(r.billing_cycle || '').toLowerCase() === 'yearly' ? 'Yearly' : 'Monthly';
+      const autoRenewStr = isVip ? 'OFF (VIP)' : (isOneTimePaid ? 'One-Time (No Auto-Renew)' : (r.auto_renew === 0 || r.auto_renew === false ? 'OFF' : 'ON'));
 
       return [
         r.id,
@@ -1166,6 +1169,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
         r.phone || '',
         r.owner_email || '',
         planInfo.primaryLabel,
+        billingCycleLabel,
         r.effective_plan_price !== undefined ? r.effective_plan_price : (r.plan_price ?? 999),
         r.subscription_status || (isTenantActiveFlag(r.active) ? 'active' : 'suspended'),
         autoRenewStr,
@@ -1210,7 +1214,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     let msg = `Hi! TouchQR support check-in for "${shop}" — let us know if you need any help with your digital menu or QR setup!`;
     if (st === 'expired') {
       msg = `Hi! Your TouchQR trial/subscription for "${shop}" has ended. Your menu & data are safe — renew in 30 seconds here to unlock: ${billingLink}`;
-    } else if (daysLeft !== null && daysLeft > 0 && daysLeft <= 3 && !isVipTenant(r) && String(r?.mandate_status || '').toLowerCase() !== 'active') {
+    } else if (daysLeft !== null && daysLeft > 0 && daysLeft <= 3 && !isVipTenant(r) && !['active', 'one_time'].includes(String(r?.mandate_status || '').toLowerCase())) {
       msg = `Hi! Your TouchQR free trial for "${shop}" ends in ${daysLeft} day${daysLeft > 1 ? 's' : ''}. Authorize AutoPay here so your QR menu stays live: ${billingLink}`;
     } else if (Number(r?.dishes_count || 0) === 0) {
       msg = `Hi! Your TouchQR account for "${shop}" is ready. Would you like quick help uploading your menu items so customers can start scanning?`;
@@ -3053,7 +3057,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                         const isLifetime = isLifetimeVipTenant(r);
                         const daysLeft = getDaysRemaining(r.access_until || r.plan_expires_at);
                         const isExpired = (!isVip && daysLeft !== null && daysLeft <= 0) || r.subscription_status === 'expired';
-                        const isAutoRenewOff = isVip ? true : (r.auto_renew === 0 || r.auto_renew === false || r.cancel_requested_at !== null);
+                        const isOneTimePaid = String(r.mandate_status || '').toLowerCase() === 'one_time';
+                        const isAutoRenewOff = isVip ? true : (!isOneTimePaid && (r.auto_renew === 0 || r.auto_renew === false)) || r.cancel_requested_at !== null;
 
                         return (
                           <tr key={r.id}>
@@ -3117,6 +3122,13 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
                                   background: '#F3F4F6', color: '#4B5563', border: '1px solid #E5E7EB'
                                 }} title={r.has_underlying_paid_subscription && r.underlying_subscription_status === 'active' ? `Underlying Paid Auto-Renew: ${r.underlying_auto_renew ? 'ON' : 'OFF'}` : 'Complimentary VIP does not auto-renew'}>
                                   {r.has_underlying_paid_subscription && r.underlying_subscription_status === 'active' ? `OFF (Paid: ${r.underlying_auto_renew ? 'ON' : 'OFF'})` : 'OFF (N/A)'}
+                                </span>
+                              ) : isOneTimePaid ? (
+                                <span style={{
+                                  padding: '3px 8px', borderRadius: 'var(--sa-radius-full)', fontSize: '0.68rem', fontWeight: 800,
+                                  background: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0'
+                                }} title="One-time payment — no automatic bank debit">
+                                  💳 One-Time
                                 </span>
                               ) : (
                                 <span style={{
