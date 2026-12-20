@@ -183,7 +183,7 @@ export default function OwnerLoginModal({
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '16px' }}>
             <label htmlFor="owner-login-username" style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#171A1F', marginBottom: '6px', letterSpacing: '0.03em' }}>
-              {mode === 'forgot' ? 'BUSINESS SLUG OR USERNAME *' : 'MOBILE, EMAIL OR USERNAME *'}
+              MOBILE, EMAIL OR USERNAME *
             </label>
             <input
               id="owner-login-username"
@@ -252,22 +252,6 @@ export default function OwnerLoginModal({
                   Contact Support on WhatsApp
                 </a>
               </div>
-              <button
-                type="button"
-                onClick={() => { setMode('login'); setErrMessage(''); setSuccessMessage(''); }}
-                style={{
-                  width: '100%',
-                  padding: '8px',
-                  border: 'none',
-                  background: 'none',
-                  color: '#167A55',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  cursor: 'pointer'
-                }}
-              >
-                ← Back to Business Login
-              </button>
             </div>
           ) : (
             <div style={{ marginBottom: '20px' }}>
@@ -370,7 +354,7 @@ export default function OwnerLoginModal({
               window.history.pushState({}, '', '/register');
               window.dispatchEvent(new PopStateEvent('popstate'));
             }}
-            style={{ fontSize: '0.82rem', color: '#167A55', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+            style={{ fontSize: '0.82rem', color: '#167A55', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', whiteSpace: 'nowrap' }}
           >
             Start {dynamicTrialDays}-Day Free Trial →
           </a>
