@@ -1003,10 +1003,15 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
           <div style={{ minWidth: 0, flex: '1 1 220px' }}>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 900, color: 'var(--sa-text-main)', margin: 0, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <Layers size={18} color="var(--sa-primary)" style={{ flexShrink: 0 }} />
-              {selectedIndustry === 'restaurant' && '🍽️ Restaurant / Cafe Vertical (₹499 Basic · ₹999 Pro · ₹1,999 Enterprise)'}
-              {selectedIndustry === 'hotel' && '🏨 Hotel & Resort Vertical (₹999 Basic · ₹1,999 Pro · ₹3,499 Enterprise)'}
-              {selectedIndustry === 'cinema' && '🎬 Cinema & Multiplex Vertical (₹1,499 Basic · ₹2,999 Pro · ₹4,999 Enterprise)'}
-              {selectedIndustry === 'all' && `🌐 All Industry Plans Catalog (${plans.length} Tiers)`}
+              {(() => {
+                const liveSummary = displayedPlans
+                  .map(p => `₹${Number(p.price || 0).toLocaleString('en-IN')} ${String(p.name || p.key || '').replace(/\s*Plan$/i, '')}`)
+                  .join(' · ');
+                if (selectedIndustry === 'restaurant') return `🍽️ Restaurant / Cafe Vertical${liveSummary ? ` (${liveSummary})` : ''}`;
+                if (selectedIndustry === 'hotel') return `🏨 Hotel & Resort Vertical${liveSummary ? ` (${liveSummary})` : ''}`;
+                if (selectedIndustry === 'cinema') return `🎬 Cinema & Multiplex Vertical${liveSummary ? ` (${liveSummary})` : ''}`;
+                return `🌐 All Industry Plans Catalog (${plans.length} Tiers)`;
+              })()}
             </h3>
             <span style={{ fontSize: '0.76rem', color: 'var(--sa-text-muted)', fontWeight: 600 }}>
               {selectedIndustry === 'restaurant' && 'Dedicated Table Quotas, KDS Kitchen Chef Screens, Dual Printers & WhatsApp Customer Ordering.'}

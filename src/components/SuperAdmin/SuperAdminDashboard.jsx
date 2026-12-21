@@ -1194,7 +1194,8 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
       msg = `Hello ${resto.owner_username || resto.name},\nThis is TouchQR Billing Support regarding your account for *${resto.name}*.\n\nYour latest subscription renewal payment could not be processed. To keep your digital menu live and avoid order disruption, please update your payment method here: ${adminUrl}\n\nLet us know if you need any assistance!`;
     } else if (status === 'trial') {
       const daysLeft = getDaysRemaining(resto.trial_ends_at || resto.plan_expires_at);
-      msg = `Hello ${resto.owner_username || resto.name},\nYour 16-day free trial on TouchQR for *${resto.name}* has ${daysLeft !== null ? `${daysLeft} days remaining` : 'ended'}.\n\nTo continue accepting seamless QR orders and access all Pro features, activate your subscription here: ${adminUrl}\n\nThank you for choosing TouchQR!`;
+      const tDays = parseInt(paymentKeys?.default_trial_days, 10) || 16;
+      msg = `Hello ${resto.owner_username || resto.name},\nYour ${tDays}-day free trial on TouchQR for *${resto.name}* has ${daysLeft !== null ? `${daysLeft} days remaining` : 'ended'}.\n\nTo continue accepting seamless QR orders and access all Pro features, activate your subscription here: ${adminUrl}\n\nThank you for choosing TouchQR!`;
     } else {
       msg = `Hello ${resto.owner_username || resto.name},\nGreetings from TouchQR Support regarding your business *${resto.name}*.\nPlease feel free to contact us if you need help with your subscription or menu setup.\nAdmin Portal: ${adminUrl}`;
     }
@@ -5209,6 +5210,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
             resto={selectedTenant360}
             isOpen={Boolean(selectedTenant360)}
             refreshKey={tenant360RefreshTick}
+            defaultTrialDays={parseInt(paymentKeys?.default_trial_days, 10) || 16}
             onClose={() => setSelectedTenant360(null)}
             onImpersonate={handleImpersonate}
             onEdit={(r) => setEditModalData(r)}

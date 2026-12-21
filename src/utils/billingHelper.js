@@ -489,7 +489,7 @@ export function buildDayClosingSlipHtml({
         </style>
       </head>
       <body>
-        <div class="center bold" style="font-size: ${fontSizeHeader};">${escapeHtml((restaurant.name || 'RAMAN SWEET & BAKERY').toUpperCase())}</div>
+        <div class="center bold" style="font-size: ${fontSizeHeader};">${escapeHtml((restaurant.name || 'TouchQR Store').toUpperCase())}</div>
         <div class="center bold" style="margin: 2px 0;">${reportTitle}</div>
         <div class="center" style="font-size: 0.85em;">Date: ${escapeHtml(closingData.date || new Date().toISOString().slice(0, 10))} | ${escapeHtml(shiftName)}</div>
         ${restaurant.phone ? `<div class="center" style="font-size: 0.8em;">Tel: ${escapeHtml(restaurant.phone)}</div>` : ''}
@@ -655,7 +655,7 @@ export function buildDayClosingWhatsAppMessage({
       ? '🏨 *HOTEL NIGHT AUDIT & DAY CLOSING REPORT*'
       : '📊 *DAY CLOSING REPORT*';
 
-  let msg = `🏪 *${(restaurant.name || 'RAMAN SWEET & BAKERY').toUpperCase()}*\n`;
+  let msg = `🏪 *${(restaurant.name || 'TouchQR Store').toUpperCase()}*\n`;
   msg += `${reportHeader}\n`;
   msg += `📅 Date: ${closingData.date || new Date().toISOString().slice(0, 10)} (${shiftName})\n`;
   msg += `----------------------------------\n`;

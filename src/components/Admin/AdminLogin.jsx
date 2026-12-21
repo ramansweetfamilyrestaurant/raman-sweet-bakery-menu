@@ -18,6 +18,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [supportPhone, setSupportPhone] = useState('919876543210');
+  const [trialDays, setTrialDays] = useState(16);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
@@ -33,6 +34,8 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
       .then(res => res.json())
       .then(data => {
         if (data && data.support_whatsapp) setSupportPhone(data.support_whatsapp);
+        const td = parseInt(data?.default_trial_days, 10);
+        if (Number.isFinite(td) && td > 0) setTrialDays(td);
       })
       .catch(console.error);
   }, []);
@@ -564,7 +567,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 <div style={{ textAlign: 'center', paddingTop: '10px', borderTop: '1px solid #E6E8EB', fontSize: '0.8rem', color: '#667085', fontWeight: 600 }}>
                   New to TouchQR?{' '}
                   <a href="/register" style={{ color: '#167A55', fontWeight: 700, textDecoration: 'none' }}>
-                    Start 16-day free trial →
+                    Start {trialDays}-day free trial →
                   </a>
                 </div>
               )}

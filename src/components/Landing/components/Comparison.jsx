@@ -7,7 +7,7 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
   const setSelectedIndustry = propOnSelectIndustry || propSetIndustry || setInternalIndustry;
 
   const [activeMobileTab, setActiveMobileTab] = useState('pro');
-  const [livePlanPrices, setLivePlanPrices] = useState({});
+  const [livePlansByKey, setLivePlansByKey] = useState({});
 
   useEffect(() => {
     let active = true;
@@ -15,13 +15,13 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
       .then(res => (res.ok ? res.json() : []))
       .then(list => {
         if (!active || !Array.isArray(list)) return;
-        const priceMap = {};
+        const planMap = {};
         list.forEach(p => {
-          if (p && p.key && p.price !== undefined && p.price !== null) {
-            priceMap[String(p.key).toLowerCase()] = Number(p.price);
+          if (p && p.key) {
+            planMap[String(p.key).toLowerCase()] = p;
           }
         });
-        setLivePlanPrices(priceMap);
+        setLivePlansByKey(planMap);
       })
       .catch(() => {});
     return () => { active = false; };
@@ -108,12 +108,63 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
 
   const currentData = industryData[selectedIndustry] || industryData.restaurant;
   const planTabs = currentData.planTabs.map(tab => {
-    const livePrice = livePlanPrices[String(tab.key || '').toLowerCase()];
-    return Number.isFinite(livePrice)
-      ? { ...tab, price: `₹${livePrice.toLocaleString('en-IN')}` }
-      : tab;
+    const livePlan = livePlansByKey[String(tab.key || '').toLowerCase()];
+    if (!livePlan) return tab;
+    const livePrice = Number(livePlan.price);
+    return {
+      ...tab,
+      label: livePlan.name ? String(livePlan.name).replace(/\s*Plan$/i, '') : tab.label,
+      ...(Number.isFinite(livePrice) ? { price: `₹${livePrice.toLocaleString('en-IN')}` } : {})
+    };
   });
-  const comparisonRows = currentData.rows;
+
+  const resolveLiveCell = (feature, planKey, fallbackVal) => {
+    const p = livePlansByKey[String(planKey || '').toLowerCase()];
+    if (!p) return fallbackVal;
+    const cap = (n, unit, unl) => (!Number.isFinite(Number(n)) ? fallbackVal : (Number(n) >= 9999 ? unl : `Up to ${Number(n)} ${unit}`));
+    switch (feature) {
+      case 'Dining Tables Capacity': return cap(p.max_tables, 'Tables', 'Unlimited Tables');
+      case 'Menu Items & Categories Limit': return cap(p.max_dishes, 'Items', 'Unlimited');
+      case 'Smart AI Google Reviews Booster': return p.ai_review_enabled ?? p.google_reviews_enabled ?? fallbackVal;
+      case 'WhatsApp Order Confirmations':
+      case 'WhatsApp Guest Order Updates':
+      case 'WhatsApp Order Ticket & Seat Updates': return p.whatsapp_ordering_enabled ?? p.whatsapp_enabled ?? fallbackVal;
+      case 'Direct Customer Table QR Ordering':
+      case 'Direct In-Room Ordering & Scheduled Delivery':
+      case 'In-Seat Direct Delivery (4-Digit Delivery Code)': return p.direct_ordering_enabled ?? fallbackVal;
+      case 'Live Kitchen Siren & KOT Tickets':
+      case 'Live Kitchen & Service KDS Screen':
+      case 'Live Concessions KDS Display Screen': return p.kds_enabled ?? fallbackVal;
+      case 'Thermal Printer Invoicing': return p.dual_printer_enabled ? 'Dual KOT (Kitchen+Counter)' : (p.bluetooth_kot_enabled ? 'Single KOT' : false);
+      case 'Thermal Printer Routing': return p.dual_printer_enabled ? 'Dual (Kitchen + Desk)' : (p.bluetooth_kot_enabled ? 'Single KOT' : false);
+      case 'Dual Dispatch Printers (Kitchen + Counter)': return p.dual_printer_enabled ?? fallbackVal;
+      case '5% GST Invoicing & Tax Management':
+      case 'GST F&B Invoicing & Tax Bills': return p.gst_invoice_enabled ?? fallbackVal;
+      case 'Thali & Combo Deals Limit':
+      case 'Popcorn & Beverage Combos': return cap(p.max_combos, '', 'Unlimited').trim();
+      case 'Guest Rooms Capacity': return cap(p.max_rooms, 'Rooms', 'Unlimited Rooms & Villas');
+      case 'Laundry & Amenity Concierge Requests': return p.amenities_booking_enabled ?? fallbackVal;
+      case 'Google Reviews & Guest Feedback': return p.google_reviews_enabled ?? fallbackVal;
+      case 'Multi-Language Support (EN + HI)': return p.multi_language_enabled ?? fallbackVal;
+      case 'Audi Screens & Seats Capacity': {
+        const s = Number(p.max_screens);
+        const seats = Number(p.max_seats);
+        if (!Number.isFinite(s) || !Number.isFinite(seats)) return fallbackVal;
+        if (s >= 9999 && seats >= 9999) return 'Unlimited Screens & Seats';
+        return `${s === 1 ? '1 Screen' : (s >= 9999 ? 'Unlimited Screens' : `Up to ${s} Screens`)} (${seats >= 9999 ? 'Unlimited' : seats} Seats)`;
+      }
+      case 'Cinema Runner Web App (Row-Wise + Double-Claim Lock)': return p.seat_runner_dispatch_enabled ?? fallbackVal;
+      case 'Auto-Fire Interval Rush Management': return p.interval_rush_mode_enabled ?? fallbackVal;
+      default: return fallbackVal;
+    }
+  };
+
+  const comparisonRows = currentData.rows.map(row => ({
+    ...row,
+    basic: resolveLiveCell(row.feature, planTabs[0].key, row.basic),
+    pro: resolveLiveCell(row.feature, planTabs[1].key, row.pro),
+    enterprise: resolveLiveCell(row.feature, planTabs[2].key, row.enterprise)
+  }));
 
   const handleSelectPlanCTA = (planKey) => {
     window.history.pushState({}, '', `/register?plan=${planKey}`);

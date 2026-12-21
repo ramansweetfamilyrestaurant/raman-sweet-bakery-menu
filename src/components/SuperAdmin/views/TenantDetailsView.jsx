@@ -35,7 +35,8 @@ export default function TenantDetailsView({
   onCustomDomainUpdated,
   onCustomDealUpdated,
   token,
-  refreshKey = 0
+  refreshKey = 0,
+  defaultTrialDays = 16
 }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [t360Data, setT360Data] = useState(null);
@@ -1155,7 +1156,7 @@ export default function TenantDetailsView({
                     <span style={{ fontWeight: 800 }}>
                       {sub.trial_start && sub.trial_end
                         ? `${formatSafeDate(sub.trial_start)} → ${formatSafeDate(sub.trial_end)}`
-                        : (isSubYearly && isSubOneTime ? 'No Trial (Direct Yearly Paid)' : 'Standard 16 Days Free Trial')}
+                        : (isSubYearly && isSubOneTime ? 'No Trial (Direct Yearly Paid)' : `Standard ${defaultTrialDays} Days Free Trial`)}
                     </span>
                   </div>
                 </>
