@@ -451,6 +451,38 @@
   line-height: 1.45;
 }
 
+/* ---------- Supported Businesses Grid ---------- */
+.tq-venues-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.tq-venue-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  text-align: left;
+  background: var(--tq-surface);
+  border: 1px solid var(--tq-line);
+  border-radius: 16px;
+  padding: 20px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tq-venue-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--tq-emerald);
+  box-shadow: var(--tq-shadow-sm);
+}
+
+.tq-venue-card.active {
+  border-color: var(--tq-emerald);
+  background: #F6FBF8;
+}
+
 /* ---------- Sections ---------- */
 .tq-section {
   padding: 72px 0;
@@ -1043,6 +1075,10 @@
     grid-template-columns: 1fr;
   }
 
+  .tq-venues-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .tq-floating-receipt {
     position: relative;
     right: auto;
@@ -1118,6 +1154,11 @@
   .tq-feature-rows {
     grid-template-columns: 1fr;
     gap: 18px;
+  }
+
+  .tq-venues-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
 
   .tq-segmented {

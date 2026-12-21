@@ -3,6 +3,7 @@ import { MotionConfig } from 'framer-motion';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import TrustStats from './components/TrustStats';
+import BusinessesGrid from './components/BusinessesGrid';
 import Features from './components/Features';
 import StandeePreview from './components/StandeePreview';
 import Pricing from './components/Pricing';
@@ -105,12 +106,20 @@ export default function LandingPage({
         {/* Editorial Split Hero */}
         <Hero
           trialDays={trialDays}
+          selectedIndustry={selectedIndustry}
+          onSelectIndustry={setSelectedIndustry}
           onStartTrial={() => handleStartTrial('')}
           onLiveDemo={handleLiveDemo}
         />
 
         {/* Quiet 4-Column Highlights Strip */}
         <TrustStats />
+
+        {/* Dedicated Supported Businesses Directory */}
+        <BusinessesGrid
+          selectedIndustry={selectedIndustry}
+          onSelectIndustry={setSelectedIndustry}
+        />
 
         {/* Unified Product Showcase + 3 Simple Steps */}
         <Features
