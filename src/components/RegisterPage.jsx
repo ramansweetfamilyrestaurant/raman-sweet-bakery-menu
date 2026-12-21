@@ -962,15 +962,15 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   price: fmtCyclePrice(p.price),
                   quota: (() => {
                     const ind = (p.industry || (p.key.startsWith('hotel') ? 'hotel' : p.key.startsWith('cinema') ? 'cinema' : 'restaurant')).toLowerCase();
-                    if (ind === 'hotel') return p.max_rooms && Number(p.max_rooms) < 1000 ? `${p.max_rooms} Rooms` : 'Unlimited';
+                    if (ind === 'hotel') return p.max_rooms && Number(p.max_rooms) < 9999 ? `${p.max_rooms} Rooms` : 'Unlimited';
                     if (ind === 'cinema') {
-                      const hasFiniteScreens = p.max_screens && Number(p.max_screens) < 100;
-                      const hasFiniteSeats = p.max_seats && Number(p.max_seats) < 5000;
+                      const hasFiniteScreens = p.max_screens && Number(p.max_screens) < 9999;
+                      const hasFiniteSeats = p.max_seats && Number(p.max_seats) < 9999;
                       if (hasFiniteScreens && hasFiniteSeats) return `${p.max_screens} Scrn · ${p.max_seats} Seats`;
                       if (hasFiniteScreens) return `${p.max_screens} Scrn`;
                       return 'Multiplex';
                     }
-                    return p.max_tables && Number(p.max_tables) < 1000 ? `${p.max_tables} Tbl` : 'Unlimited';
+                    return p.max_tables && Number(p.max_tables) < 9999 ? `${p.max_tables} Tbl` : 'Unlimited';
                   })(),
                   popular: p.key.endsWith('_pro') || p.key === 'pro'
                 })) : defaultFallbackPlans;

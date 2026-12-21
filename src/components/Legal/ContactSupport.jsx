@@ -332,7 +332,7 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
                 disabled={loading}
                 style={{
                   background: 'var(--km-green)',
-                  color: 'var(--km-gold)',
+                  color: '#FFFFFF',
                   border: 'none',
                   padding: '12px 24px',
                   minHeight: '46px',
