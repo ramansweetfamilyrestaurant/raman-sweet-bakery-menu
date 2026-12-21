@@ -6358,7 +6358,7 @@ router.get('/analytics/export/csv', authenticateToken, requireManagerOrOwnerRole
     }
 
     // Check SaaS plan entitlement for analytics_export_enabled (with subscription row parity)
-    const restoRows = await query('SELECT plan_tier, plan_price, plan_expires_at, name, currency_symbol, subscription_type, mandate_status, business_type, service_model FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query('SELECT plan_tier, plan_price, plan_expires_at, name, currency_symbol, subscription_type, mandate_status, feature_overrides, business_type, service_model FROM restaurants WHERE id = $1', [targetId]);
     const currentResto = restoRows[0] || {};
     const csvProfile = resolveBusinessProfile(currentResto);
     const exportSpaceHeader = csvProfile.service_model === 'cinema' ? 'Seat / Screen' : csvProfile.service_model === 'hotel' ? 'Room / Space' : 'Table / Space';
@@ -6612,7 +6612,7 @@ router.get('/analytics/export/xlsx', authenticateToken, requireManagerOrOwnerRol
     }
 
     // 1. Check SaaS plan entitlement for analytics_export_enabled
-    const restoRows = await query('SELECT plan_tier, plan_price, plan_expires_at, name, currency_symbol, subscription_type, mandate_status, business_type, service_model FROM restaurants WHERE id = $1', [targetId]);
+    const restoRows = await query('SELECT plan_tier, plan_price, plan_expires_at, name, currency_symbol, subscription_type, mandate_status, feature_overrides, business_type, service_model FROM restaurants WHERE id = $1', [targetId]);
     const currentResto = restoRows[0] || {};
     const xlsxProfile = resolveBusinessProfile(currentResto);
     const xlsxVenueLabel = xlsxProfile.service_model === 'cinema' ? 'Cinema / Multiplex' : xlsxProfile.service_model === 'hotel' ? 'Hotel / Property' : 'Restaurant Name';
@@ -7317,7 +7317,7 @@ async function computeDayClosingReport(targetId, qDate = '') {
   const targetDate = qDate ? String(qDate).trim() : getFormattedLocalDate(new Date());
 
   const restoRows = await query(
-    'SELECT id, name, phone, whatsapp_number, gst_enabled, gstin_number, currency_symbol, service_model, business_type, plan_tier FROM restaurants WHERE id = $1',
+    'SELECT id, name, phone, whatsapp_number, gst_enabled, gstin_number, currency_symbol, service_model, business_type, plan_tier, subscription_type, mandate_status, feature_overrides FROM restaurants WHERE id = $1',
     [targetId]
   );
   const resto = restoRows[0] || {};

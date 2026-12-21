@@ -1,3 +1,5 @@
+import { parseFeatureOverrides } from '../services/subscriptionState.js';
+
 /**
  * Shared Analytics & Sales Export Helpers
  * Centralizes IST date handling, period window resolution, formula-safe CSV escaping,
@@ -302,6 +304,10 @@ export function resolvePlanAnalyticsExport(isComplimentary, saasPlanRow) {
 
 export async function isAnalyticsExportAllowed(queryFn, isComplimentaryFn, resto) {
   if (!resto) return false;
+  const overrides = parseFeatureOverrides(resto?.feature_overrides);
+  if (Object.prototype.hasOwnProperty.call(overrides, 'analytics_export_enabled')) {
+    return Boolean(overrides.analytics_export_enabled);
+  }
   const isComplimentary = typeof isComplimentaryFn === 'function' && Boolean(isComplimentaryFn(resto));
   if (isComplimentary) {
     return true;

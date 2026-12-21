@@ -160,14 +160,14 @@ export default function TermsOfService({ onOpenLogin, onStartTrial }) {
       <section id="free-trial" className="km-legal-section">
         <h2 className="km-legal-h2">7. Free Trial Terms</h2>
         <p className="km-legal-p">
-          New accounts are eligible for a {trialDays}-Day Free Trial with ₹0 subscription plan fee during the trial period (a UPI/Card AutoPay mandate authorization is required during signup and may involve a refundable ₹1 verification charge per payment gateway rules). You may cancel anytime before the trial period expires to avoid recurring charges.
+          New monthly plan accounts are eligible for a {trialDays}-Day Free Trial with ₹0 subscription plan fee during the trial period (a UPI/Card AutoPay mandate authorization is required during signup and may involve a refundable ₹1 verification charge per payment gateway rules). You may cancel anytime before the trial period expires to avoid recurring charges. Annual (yearly) plans are direct prepaid one-time purchases (2 months free, no free trial and no auto-debit).
         </p>
       </section>
 
       <section id="billing" className="km-legal-section">
-        <h2 className="km-legal-h2">8. Billing & Automated Payments</h2>
+        <h2 className="km-legal-h2">8. Billing &amp; Automated Payments</h2>
         <p className="km-legal-p">
-          Subscription payments are processed periodically via authorized payment gateways (e.g. Cashfree Payments or UPI mandate). By activating a paid plan, you authorize automated recurring charges according to your selected billing cycle.
+          Subscription payments are processed via authorized payment gateways (e.g. Cashfree Payments or UPI mandate). Monthly plans operate on automated recurring charges until cancelled; yearly plans are billed once upfront for 365 days with no automatic renewal debit.
         </p>
       </section>
 

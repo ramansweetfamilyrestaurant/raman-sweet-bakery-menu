@@ -685,7 +685,7 @@ router.get('/restaurants/:id/360', authenticateToken, requireSuperAdmin, async (
       security: {
         account_status: !isSuspended ? 'ACTIVE' : 'SUSPENDED',
         impersonation_allowed: true,
-        mandate_active: resto.mandate_status === 'active' || (sub && sub.status === 'active'),
+        mandate_active: resto.mandate_status === 'active' || (!['one_time', 'admin_granted'].includes(String(resto.mandate_status || '').toLowerCase()) && Boolean(sub && sub.status === 'active')),
         auto_renew_enabled: sub?.auto_renew !== undefined ? (sub.auto_renew === 1 || sub.auto_renew === true || sub.auto_renew === '1') : (resto.auto_debit_enabled === 1),
         last_impersonation: null
       },
