@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Crown, Zap, Rocket, Utensils, Building, Film } from 'lucide-react';
 
-export default function Comparison({ selectedIndustry: propIndustry, setSelectedIndustry: propSetIndustry, onSelectIndustry: propOnSelectIndustry }) {
+export default function Comparison({ selectedIndustry: propIndustry, setSelectedIndustry: propSetIndustry, onSelectIndustry: propOnSelectIndustry, billingCycle = 'monthly' }) {
   const [internalIndustry, setInternalIndustry] = useState('restaurant');
   const selectedIndustry = propIndustry || internalIndustry;
   const setSelectedIndustry = propOnSelectIndustry || propSetIndustry || setInternalIndustry;
@@ -55,7 +55,7 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
         { feature: 'Thermal Printer Invoicing', basic: false, pro: 'Single KOT', enterprise: 'Dual KOT (Kitchen+Counter)' },
         { feature: 'Table Floor Map & Occupancy Layout', basic: false, pro: false, enterprise: true },
         { feature: 'Staff Call Bell System', basic: false, pro: false, enterprise: true },
-        { feature: '5% GST Invoicing & Tax Management', basic: true, pro: true, enterprise: true },
+        { feature: 'GST Invoicing & Tax Management', basic: true, pro: true, enterprise: true },
         { feature: 'Thali & Combo Deals Limit', basic: 'Up to 3', pro: 'Up to 10', enterprise: 'Unlimited' },
         { feature: 'Direct Guest Feedback Form', basic: true, pro: true, enterprise: true },
         { feature: 'Priority WhatsApp & Call Support', basic: false, pro: false, enterprise: true }
@@ -106,15 +106,20 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
     }
   };
 
+  const isYearly = billingCycle === 'yearly';
   const currentData = industryData[selectedIndustry] || industryData.restaurant;
   const planTabs = currentData.planTabs.map(tab => {
     const livePlan = livePlansByKey[String(tab.key || '').toLowerCase()];
-    if (!livePlan) return tab;
-    const livePrice = Number(livePlan.price);
+    const rawFallbackPrice = Number(String(tab.price || '').replace(/[^0-9.]/g, ''));
+    const monthlyNum = livePlan && Number.isFinite(Number(livePlan.price)) ? Number(livePlan.price) : rawFallbackPrice;
+    const cyclePrice = Number.isFinite(monthlyNum) && monthlyNum > 0
+      ? (isYearly ? monthlyNum * 10 : monthlyNum)
+      : null;
     return {
       ...tab,
-      label: livePlan.name ? String(livePlan.name).replace(/\s*Plan$/i, '') : tab.label,
-      ...(Number.isFinite(livePrice) ? { price: `₹${livePrice.toLocaleString('en-IN')}` } : {})
+      label: livePlan?.name ? String(livePlan.name).replace(/\s*Plan$/i, '') : tab.label,
+      badge: livePlan?.badge || tab.badge,
+      price: cyclePrice !== null ? `₹${cyclePrice.toLocaleString('en-IN')}` : tab.price
     };
   });
 
@@ -131,14 +136,15 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
       case 'WhatsApp Order Ticket & Seat Updates': return p.whatsapp_ordering_enabled ?? p.whatsapp_enabled ?? fallbackVal;
       case 'Direct Customer Table QR Ordering':
       case 'Direct In-Room Ordering & Scheduled Delivery':
-      case 'In-Seat Direct Delivery (4-Digit Delivery Code)': return p.direct_ordering_enabled ?? fallbackVal;
+      case 'In-Seat Direct Delivery (4-Digit Delivery Code)':
+      case 'Table Floor Map & Occupancy Layout': return p.direct_ordering_enabled ?? fallbackVal;
       case 'Live Kitchen Siren & KOT Tickets':
       case 'Live Kitchen & Service KDS Screen':
       case 'Live Concessions KDS Display Screen': return p.kds_enabled ?? fallbackVal;
       case 'Thermal Printer Invoicing': return p.dual_printer_enabled ? 'Dual KOT (Kitchen+Counter)' : (p.bluetooth_kot_enabled ? 'Single KOT' : false);
       case 'Thermal Printer Routing': return p.dual_printer_enabled ? 'Dual (Kitchen + Desk)' : (p.bluetooth_kot_enabled ? 'Single KOT' : false);
       case 'Dual Dispatch Printers (Kitchen + Counter)': return p.dual_printer_enabled ?? fallbackVal;
-      case '5% GST Invoicing & Tax Management':
+      case 'GST Invoicing & Tax Management':
       case 'GST F&B Invoicing & Tax Bills': return p.gst_invoice_enabled ?? fallbackVal;
       case 'Thali & Combo Deals Limit':
       case 'Popcorn & Beverage Combos': return cap(p.max_combos, '', 'Unlimited').trim();
@@ -252,7 +258,7 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <div style={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--km-green)' }}>{activePlan.price}</div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--km-muted)' }}>/month</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--km-muted)' }}>{isYearly ? '/year' : '/month'}</div>
                 </div>
               </div>
 

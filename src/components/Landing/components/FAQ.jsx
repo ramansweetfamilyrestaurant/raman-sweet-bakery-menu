@@ -6,8 +6,8 @@ export default function FAQ({ trialDays = 16 }) {
 
   const faqItems = [
     {
-      q: `What is included in the ${trialDays}-Day Free Trial?`,
-      a: `You get full access to your selected plan's SaaS features for ${trialDays} days, including Digital QR Menu & Catalog Creation, Multi-Space Ordering (Tables, Rooms, Seats, Counters), Live Dispatch Siren Alarm, and Thermal Printing. Just authorize a quick UPI/Card AutoPay trial mandate (₹0 subscription fee during trial, cancel anytime).`
+      q: `What is included in the ${trialDays}-Day Free Trial & Yearly Plan?`,
+      a: `Monthly plans include a ${trialDays}-day free trial with full access to your selected plan's SaaS features — just authorize a quick UPI/Card AutoPay mandate (₹0 subscription fee during trial, cancel anytime). Prefer no auto-debit? Choose a Yearly plan as a one-time payment and get 2 months free (12 months access for the price of 10).`
     },
     {
       q: 'Do customers need to download an app to scan the QR Code?',
@@ -27,7 +27,7 @@ export default function FAQ({ trialDays = 16 }) {
     },
     {
       q: 'Can I change or upgrade my plan anytime?',
-      a: 'Absolutely. You can upgrade, downgrade, or switch between Basic, Pro, and Enterprise plans at any time directly from your owner dashboard.'
+      a: 'Absolutely. You can upgrade, downgrade, or switch between Monthly AutoPay and Yearly one-time plans across Restaurant, Hotel, or Cinema tiers anytime from your billing dashboard. Need a custom mix of features? Contact our team for a custom plan.'
     }
   ];
 

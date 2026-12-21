@@ -44,6 +44,7 @@ export default function LandingPage({
   onSubmitResetPassword = () => {}
 }) {
   const [selectedIndustry, setSelectedIndustry] = React.useState('restaurant'); // 'restaurant' | 'hotel' | 'cinema'
+  const [billingCycle, setBillingCycle] = React.useState('monthly'); // 'monthly' | 'yearly'
   const [platformLogoUrl, setPlatformLogoUrl] = React.useState(() => {
     let cached = '';
     try { cached = localStorage.getItem('touchqr_platform_logo_url') || ''; } catch {}
@@ -157,6 +158,8 @@ export default function LandingPage({
         trialDays={trialDays} 
         selectedIndustry={selectedIndustry}
         setSelectedIndustry={setSelectedIndustry}
+        billingCycle={billingCycle}
+        setBillingCycle={setBillingCycle}
         onSelectPlan={(key) => handleStartTrial(key)} 
       />
 
@@ -164,6 +167,7 @@ export default function LandingPage({
       <Comparison 
         selectedIndustry={selectedIndustry}
         onSelectIndustry={setSelectedIndustry}
+        billingCycle={billingCycle}
       />
 
       {/* Security, Billing Separation & Direct Contact */}

@@ -1,13 +1,15 @@
 import React from 'react';
 import { Check, ArrowRight, Sparkles, MessageCircle } from 'lucide-react';
 
-export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndustry: propIndustry, setSelectedIndustry: propSetIndustry, onSelectPlan }) {
+export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndustry: propIndustry, setSelectedIndustry: propSetIndustry, billingCycle: propBillingCycle, setBillingCycle: propSetBillingCycle, onSelectPlan }) {
   const [localIndustry, setLocalIndustry] = React.useState('restaurant'); // 'restaurant' | 'hotel' | 'cinema'
   const selectedIndustry = propIndustry || localIndustry;
   const setSelectedIndustry = propSetIndustry || setLocalIndustry;
   const [showMoreMap, setShowMoreMap] = React.useState({});
-  const [billingCycle, setBillingCycle] = React.useState('monthly');
-  const [supportPhone, setSupportPhone] = React.useState('919876543210');
+  const [localBillingCycle, setLocalBillingCycle] = React.useState('monthly');
+  const billingCycle = propBillingCycle || localBillingCycle;
+  const setBillingCycle = propSetBillingCycle || setLocalBillingCycle;
+  const [supportPhone, setSupportPhone] = React.useState('');
 
   React.useEffect(() => {
     fetch('/api/settings')
@@ -233,14 +235,14 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
     } else {
       // Build comprehensive, vertical-tailored feature list reflecting actual database capabilities
       if (isHotel) {
-        if (p.max_rooms && Number(p.max_rooms) < 999) {
+        if (p.max_rooms !== undefined && p.max_rooms !== null && Number(p.max_rooms) < 9999) {
           featuresList.push(`🏨 Capacity: Up to ${p.max_rooms} Guest Rooms`);
         } else {
           featuresList.push('🏨 Capacity: Unlimited Guest Rooms & Suites');
         }
         featuresList.push('In-Room Digital QR Directory & Room Service Menu');
         featuresList.push(
-          p.max_dishes && Number(p.max_dishes) < 1000 
+          p.max_dishes !== undefined && p.max_dishes !== null && Number(p.max_dishes) < 9999
             ? `Up to ${p.max_dishes} Menu & Amenity Items` 
             : 'Unlimited Menu Items & Amenities Catalog'
         );
@@ -275,14 +277,17 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
             : 'Priority Phone & WhatsApp Support'
         );
       } else if (isCinema) {
-        if (p.max_screens && Number(p.max_screens) < 99) {
-          featuresList.push(`🎬 Capacity: ${p.max_screens} Audi Screen${Number(p.max_screens) > 1 ? 's' : ''} · Up to ${p.max_seats || '800'} Seats`);
+        if (p.max_screens !== undefined && p.max_screens !== null && Number(p.max_screens) < 9999) {
+          const seatsLabel = (p.max_seats !== undefined && p.max_seats !== null && Number(p.max_seats) < 9999)
+            ? `Up to ${p.max_seats} Seats`
+            : 'Unlimited Seats';
+          featuresList.push(`🎬 Capacity: ${p.max_screens} Audi Screen${Number(p.max_screens) > 1 ? 's' : ''} · ${seatsLabel}`);
         } else {
           featuresList.push('🎬 Capacity: Unlimited Screens & Multiplex Auditoriums');
         }
         featuresList.push('Concessions, Popcorn & Canteen Digital QR Menu');
         featuresList.push(
-          p.max_dishes && Number(p.max_dishes) < 1000 
+          p.max_dishes !== undefined && p.max_dishes !== null && Number(p.max_dishes) < 9999
             ? `Up to ${p.max_dishes} F&B Items Catalog` 
             : 'Unlimited Concessions Items Catalog'
         );
@@ -305,23 +310,25 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
         if (p.gst_invoice_enabled) {
           featuresList.push('🧾 GST F&B Invoicing & Tax Bills');
         }
-        featuresList.push(
-          `🍿 Popcorn & Beverage Combos (${p.max_combos && Number(p.max_combos) > 50 ? 'Unlimited' : `Up to ${p.max_combos || 10}`})`
-        );
+        if (p.max_combos !== undefined && p.max_combos !== null && Number(p.max_combos) < 9999) {
+          featuresList.push(`🍿 Popcorn & Beverage Combos (Up to ${p.max_combos})`);
+        } else {
+          featuresList.push('🍿 Popcorn & Beverage Combos (Unlimited)');
+        }
         featuresList.push(
           p.key === 'cinema_enterprise' || p.key?.includes('enterprise')
             ? 'Priority VIP Multiplex Operations Support' 
             : 'Priority Phone & WhatsApp Support'
         );
       } else {
-        if (p.max_tables && Number(p.max_tables) < 999) {
+        if (p.max_tables !== undefined && p.max_tables !== null && Number(p.max_tables) < 9999) {
           featuresList.push(`🍽️ Capacity: Up to ${p.max_tables} Dine-In Tables`);
         } else {
           featuresList.push('🍽️ Capacity: Unlimited Dining Tables');
         }
         featuresList.push('Digital QR Menus, Catalogs & Luxury Themes');
         featuresList.push(
-          p.max_dishes && Number(p.max_dishes) < 1000 
+          p.max_dishes !== undefined && p.max_dishes !== null && Number(p.max_dishes) < 9999
             ? `Up to ${p.max_dishes} Items Catalog` 
             : 'Unlimited Items & Categories'
         );
@@ -352,9 +359,9 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
           featuresList.push('🌐 Multi-Language (English + Hindi)');
         }
         featuresList.push(
-          p.max_combos && Number(p.max_combos) > 100 
-            ? 'Unlimited Thali & Combo Deals' 
-            : `Up to ${p.max_combos || 10} Combo Deals`
+          p.max_combos !== undefined && p.max_combos !== null && Number(p.max_combos) < 9999
+            ? `Up to ${p.max_combos} Combo Deals`
+            : 'Unlimited Thali & Combo Deals'
         );
         featuresList.push(
           p.key === 'enterprise' || p.key?.includes('enterprise')
@@ -613,7 +620,12 @@ export default function Pricing({ publicPlans = [], trialDays = 16, selectedIndu
             <button
               type="button"
               onClick={() => {
-                const cleanPhone = String(supportPhone || '919876543210').replace(/[^0-9]/g, '') || '919876543210';
+                const cleanPhone = String(supportPhone || '').replace(/[^0-9]/g, '');
+                if (cleanPhone.length < 10) {
+                  window.history.pushState({}, '', '/contact');
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                  return;
+                }
                 const msg = encodeURIComponent(`Hi TouchQR Team, I need a custom plan (${selectedIndustry}) with specific features for my business.`);
                 window.open(`https://wa.me/${cleanPhone}?text=${msg}`, '_blank', 'noopener,noreferrer');
               }}
