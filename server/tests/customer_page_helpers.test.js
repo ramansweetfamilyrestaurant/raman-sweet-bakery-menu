@@ -300,7 +300,11 @@ async function runTests() {
 
   test('App.jsx and BillCompletedModal handle settled bills without Session Expired shock', () => {
     const appSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/App.jsx'), 'utf8');
-    assert.ok(appSrc.includes("import BillCompletedModal from './components/BillCompletedModal';"), 'App.jsx must import BillCompletedModal');
+    assert.ok(
+      appSrc.includes("import BillCompletedModal from './components/BillCompletedModal';") ||
+      appSrc.includes("lazyWithRetry(() => import('./components/BillCompletedModal'))"),
+      'App.jsx must import BillCompletedModal'
+    );
     const billIdx = appSrc.indexOf('if (isBillSettled) {');
     assert.notEqual(billIdx, -1, 'App.jsx must handle isBillSettled branch separately from cancelled/rejected');
     const billEndIdx = appSrc.indexOf('if (!isCancelledOrRejected)', billIdx);

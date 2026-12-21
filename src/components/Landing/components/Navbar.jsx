@@ -5,10 +5,14 @@ import { resolveImageUrl } from '../../../utils/imageHelper';
 import { TqSquareBadge } from '../../Common/TouchQrBrandLogo';
 import { LUXURY_EASE } from './motionPrimitives';
 
-export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
+export default function Navbar({ onOpenLogin, onStartTrial, logoUrl, onMobileMenuChange }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [logoErr, setLogoErr] = useState(false);
+
+  useEffect(() => {
+    onMobileMenuChange?.(mobileMenuOpen);
+  }, [mobileMenuOpen, onMobileMenuChange]);
 
   let cachedLogo = '';
   try { cachedLogo = localStorage.getItem('touchqr_platform_logo_url') || ''; } catch {}

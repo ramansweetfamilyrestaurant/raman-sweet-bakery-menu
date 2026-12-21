@@ -504,7 +504,9 @@ export function resolveStandeeSpec({
     ? 'DELIVER TO SEAT'
     : isHotel
       ? 'IN-ROOM DINING'
-      : 'SCAN TO ORDER & VIEW MENU';
+      : isCounter
+        ? 'TAKEAWAY / COUNTER'
+        : 'SCAN TO ORDER & VIEW MENU';
 
   const instructionEn = isCinema
     ? 'SCAN & ORDER SNACKS TO YOUR SEAT'
@@ -520,7 +522,9 @@ export function resolveStandeeSpec({
     ? 'बिना लाइन लगे, सीधे अपनी सीट पर मंगाएं'
     : isHotel
       ? ''
-      : 'QR स्कैन करें और अपना पसंदीदा खाना ऑर्डर करें';
+      : isCounter
+        ? 'पार्सल / काउंटर आर्डर करें'
+        : 'QR स्कैन करें और अपना पसंदीदा खाना ऑर्डर करें';
 
   const steps = isCinema
     ? [

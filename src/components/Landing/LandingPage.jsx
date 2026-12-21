@@ -46,6 +46,7 @@ export default function LandingPage({
 }) {
   const [selectedIndustry, setSelectedIndustry] = React.useState('restaurant'); // 'restaurant' | 'hotel' | 'cinema'
   const [billingCycle, setBillingCycle] = React.useState('monthly'); // 'monthly' | 'yearly'
+  const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const [platformLogoUrl, setPlatformLogoUrl] = React.useState(() => {
     let cached = '';
     try { cached = localStorage.getItem('touchqr_platform_logo_url') || ''; } catch {}
@@ -98,12 +99,13 @@ export default function LandingPage({
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="tq-landing">
+      <div className={`tq-landing${mobileNavOpen ? ' tq-nav-open' : ''}`}>
         {/* Clean Single-Row Sticky Header */}
         <Navbar
           onOpenLogin={() => setShowLoginModal(true)}
           onStartTrial={() => handleStartTrial('')}
           logoUrl={platformLogoUrl}
+          onMobileMenuChange={setMobileNavOpen}
         />
 
         {/* Editorial Split Hero */}

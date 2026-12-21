@@ -1186,6 +1186,11 @@
   transform: translateY(-2px);
 }
 
+.tq-nav-open .tq-wa-float {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1120px) {
   .tq-pricing-grid.has-4 {
