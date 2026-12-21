@@ -76,6 +76,7 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
         </button>
 
         <ul className="tq-nav-links">
+          <li><a href="#businesses" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('businesses'); }}>Businesses</a></li>
           <li><a href="#features" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Product</a></li>
           <li><a href="#hardware" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Hardware</a></li>
           <li><a href="#pricing" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a></li>
@@ -112,6 +113,7 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
             transition={{ duration: 0.2, ease: LUXURY_EASE }}
             style={{ overflow: 'hidden' }}
           >
+            <a href="#businesses" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('businesses'); }}>Businesses</a>
             <a href="#features" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Product</a>
             <a href="#hardware" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Hardware</a>
             <a href="#pricing" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a>

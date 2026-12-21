@@ -3,12 +3,15 @@ import { MotionConfig } from 'framer-motion';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import TrustStats from './components/TrustStats';
+import LiveOrderFlow from './components/LiveOrderFlow';
 import BusinessesGrid from './components/BusinessesGrid';
 import Features from './components/Features';
 import StandeePreview from './components/StandeePreview';
+import WhySwitch from './components/WhySwitch';
 import Pricing from './components/Pricing';
 import Comparison from './components/Comparison';
 import RoiCalculator from './components/RoiCalculator';
+import OwnerGuarantees from './components/OwnerGuarantees';
 import FAQ from './components/FAQ';
 import TrustSection from './components/TrustSection';
 import Footer from './components/Footer';
@@ -115,6 +118,9 @@ export default function LandingPage({
         {/* Quiet 4-Column Highlights Strip */}
         <TrustStats />
 
+        {/* 5-Second Auto-Playing Live Order Flow */}
+        <LiveOrderFlow selectedIndustry={selectedIndustry} />
+
         {/* Dedicated Supported Businesses Directory */}
         <BusinessesGrid
           selectedIndustry={selectedIndustry}
@@ -132,6 +138,9 @@ export default function LandingPage({
           selectedIndustry={selectedIndustry}
           onSelectIndustry={setSelectedIndustry}
         />
+
+        {/* 3-Column Cost Comparison: Paper vs Commission vs TouchQR */}
+        <WhySwitch publicPlans={publicPlans} selectedIndustry={selectedIndustry} />
 
         {/* Clean Flat Pricing */}
         <Pricing
@@ -158,6 +167,9 @@ export default function LandingPage({
           trialDays={trialDays}
           onStartTrial={() => handleStartTrial('')}
         />
+
+        {/* 3 Honest Owner Guarantees */}
+        <OwnerGuarantees />
 
         {/* 2-Column Unified FAQ */}
         <FAQ trialDays={trialDays} />
