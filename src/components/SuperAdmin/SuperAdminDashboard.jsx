@@ -140,7 +140,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
   // Security Credentials Modal State
   const [showSecurityModal, setShowSecurityModal] = useState(false);
   const [showWhatsappModal, setShowWhatsappModal] = useState(false);
-  const [masterWhatsapp, setMasterWhatsapp] = useState('919876543210');
+  const [masterWhatsapp, setMasterWhatsapp] = useState('');
   const [whatsappSaving, setWhatsappSaving] = useState(false);
   const [whatsappError, setWhatsappError] = useState('');
   const [toastMessage, setToastMessage] = useState('');
@@ -192,7 +192,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
     return {
       cashfree_app_id: '',
       cashfree_secret_key: '',
-      support_whatsapp: '919876543210',
+      support_whatsapp: '',
       default_trial_days: '16',
       platform_logo_url: cachedLogo
     };
@@ -237,7 +237,7 @@ export default function SuperAdminDashboard({ token, username, onLogout, onRetur
           webhook_evidence: (typeof data.webhook_evidence === 'object' && data.webhook_evidence !== null) ? data.webhook_evidence : { configured: Boolean(data._is_secret_configured), production_verified: false },
           db_status: data.db_status || prev.db_status || 'connected',
           r2_status: data.r2_status || prev.r2_status || 'active',
-          support_whatsapp: data.support_whatsapp || prev.support_whatsapp || '919876543210',
+          support_whatsapp: data.support_whatsapp || prev.support_whatsapp || '',
           default_trial_days: data.default_trial_days || prev.default_trial_days || '16',
           global_order_retention_days: data.global_order_retention_days || prev.global_order_retention_days || '90',
           platform_logo_url: logoUrlFromBackend !== undefined ? logoUrlFromBackend : prev.platform_logo_url

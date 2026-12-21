@@ -4,7 +4,7 @@ import { Mail, Phone, MessageSquare, Clock, CheckCircle, Send, MapPin } from 'lu
 
 export default function ContactSupport({ onOpenLogin, onStartTrial }) {
   const { merchantInfo, loadingMerchant, merchantError, hasSlug } = useMerchantLegalInfo('Contact Us');
-  const [supportWhatsapp, setSupportWhatsapp] = useState('919876543210');
+  const [supportWhatsapp, setSupportWhatsapp] = useState('');
   const [supportPhone, setSupportPhone] = useState('');
   const [supportEmail, setSupportEmail] = useState('support@touchqr.in');
   const [trialDays, setTrialDays] = useState(16);
@@ -75,8 +75,8 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
       setNetworkFallbackUsed(true);
     }
 
-    // 2. Build WhatsApp support inquiry URL
-    const targetPhone = (supportWhatsapp || supportPhone || '919876543210').replace(/[^0-9]/g, '') || '919876543210';
+    // 2. Build WhatsApp support inquiry URL only when a real support number is configured
+    const targetPhone = (supportWhatsapp || supportPhone || '').replace(/[^0-9]/g, '');
     const waText = `*New TouchQR Support Request*\n\n` +
       `👤 *Name:* ${formData.name}\n` +
       `📞 *Phone:* ${formData.phone}\n` +
@@ -84,13 +84,15 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
       `📌 *Topic:* ${formData.subject}\n\n` +
       `💬 *Message:* ${formData.message}`;
 
-    const waUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent(waText)}`;
+    const waUrl = targetPhone.length >= 10 ? `https://wa.me/${targetPhone}?text=${encodeURIComponent(waText)}` : '';
     setWaFallbackUrl(waUrl);
     setSubmitted(true);
     setLoading(false);
 
     if (!savedOnServer) {
-      setSubmitError('Could not reach support server directly — please continue via WhatsApp below so our team receives your message.');
+      setSubmitError(waUrl
+        ? 'Could not reach support server directly — please continue via WhatsApp below so our team receives your message.'
+        : 'Could not reach support server directly — please email us below so our team receives your message.');
     }
 
     // Auto-open WhatsApp chat with support team

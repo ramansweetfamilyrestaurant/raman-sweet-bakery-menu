@@ -50,7 +50,7 @@ router.get('/support/tickets', authenticateToken, async (req, res) => {
     const tickets = await query(sql, params);
     const totalPages = Math.ceil(total / limit) || 1;
 
-    let supportWhatsapp = '919876543210';
+    let supportWhatsapp = '';
     try {
       const swRow = await query("SELECT value FROM system_settings WHERE key = 'support_whatsapp'");
       if (swRow && swRow[0] && swRow[0].value) supportWhatsapp = swRow[0].value;

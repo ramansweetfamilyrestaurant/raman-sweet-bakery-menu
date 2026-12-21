@@ -17,7 +17,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  const [supportPhone, setSupportPhone] = useState('919876543210');
+  const [supportPhone, setSupportPhone] = useState('');
   const [trialDays, setTrialDays] = useState(16);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
@@ -388,14 +388,23 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
               </button>
               <div style={{ textAlign: 'center', fontSize: '0.76rem', color: '#667085' }}>
                 No email linked?{' '}
-                <a
-                  href={`https://wa.me/${(supportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my business: ' + (restaurantName || targetSlug || ''))}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: '#167A55', fontWeight: 700, textDecoration: 'none' }}
-                >
-                  WhatsApp Support →
-                </a>
+                {(() => {
+                  const cleanSp = String(supportPhone || '').replace(/[^0-9]/g, '');
+                  return cleanSp.length >= 10 ? (
+                    <a
+                      href={`https://wa.me/${cleanSp}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my business: ' + (restaurantName || targetSlug || ''))}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: '#167A55', fontWeight: 700, textDecoration: 'none' }}
+                    >
+                      WhatsApp Support →
+                    </a>
+                  ) : (
+                    <a href="/contact" style={{ color: '#167A55', fontWeight: 700, textDecoration: 'none' }}>
+                      Contact Support →
+                    </a>
+                  );
+                })()}
               </div>
             </div>
           ) : (

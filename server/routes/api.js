@@ -504,7 +504,7 @@ const PUBLIC_SETTINGS_WHITELIST = new Set([
 router.get('/settings', async (req, res) => {
   try {
     const rows = await query("SELECT key, value FROM system_settings WHERE key IN ('support_whatsapp', 'support_phone', 'support_email', 'default_trial_days', 'platform_logo_url')");
-    const settings = { support_whatsapp: '919876543210' };
+    const settings = { support_whatsapp: '' };
     (rows || []).forEach(r => {
       if (r && r.key && PUBLIC_SETTINGS_WHITELIST.has(r.key) && !isSensitiveSettingKey(r.key)) {
         settings[r.key] = r.value;
@@ -515,7 +515,7 @@ router.get('/settings', async (req, res) => {
   } catch (err) {
     console.error('Fetch public settings error:', err);
     res.setHeader('Cache-Control', 'no-store, must-revalidate');
-    res.json({ support_whatsapp: '919876543210' });
+    res.json({ support_whatsapp: '' });
   }
 });
 
@@ -523,10 +523,10 @@ router.get('/settings', async (req, res) => {
 router.get('/keys', async (req, res) => {
   try {
     const rows = await query("SELECT key, value FROM system_settings WHERE key = 'support_whatsapp'");
-    const supportNum = rows && rows[0]?.value ? rows[0].value : '919876543210';
+    const supportNum = rows && rows[0]?.value ? rows[0].value : '';
     res.json({ support_whatsapp: supportNum });
   } catch (_) {
-    res.json({ support_whatsapp: '919876543210' });
+    res.json({ support_whatsapp: '' });
   }
 });
 

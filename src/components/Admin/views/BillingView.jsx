@@ -67,7 +67,7 @@ export default function BillingView({
   token,
   capabilities,
   currencySymbol = '₹',
-  supportPhone = '919876543210',
+  supportPhone = '',
   refreshKey = 0,
   onUpgrade,
   onOpenBillingModal,
@@ -75,7 +75,7 @@ export default function BillingView({
   onRefreshInfo
 }) {
   const sym = getCurrencySymbol(settingsForm?.currency_symbol !== undefined ? settingsForm.currency_symbol : (restaurantInfo?.currency_symbol || currencySymbol));
-  const sanitizedSupportPhone = String(supportPhone || '919876543210').replace(/[^0-9]/g, '') || '919876543210';
+  const sanitizedSupportPhone = String(supportPhone || '').replace(/[^0-9]/g, '');
   const resolvedCaps = capabilities || resolveTenantCapabilities(restaurantInfo, settingsForm);
   const terminology = useMemo(() => getBusinessTerminology(restaurantInfo || settingsForm || {}), [restaurantInfo, settingsForm]);
 
@@ -1099,7 +1099,7 @@ export default function BillingView({
           {/* Need Help CTA */}
           <button
             type="button"
-            onClick={() => onNavigate ? onNavigate('support') : window.open(`https://wa.me/${sanitizedSupportPhone}`, '_blank')}
+            onClick={() => onNavigate ? onNavigate('support') : (sanitizedSupportPhone.length >= 10 ? window.open(`https://wa.me/${sanitizedSupportPhone}`, '_blank', 'noopener,noreferrer') : (window.location.href = '/contact'))}
             style={{
               height: '36px',
               padding: '0 14px',
@@ -1522,7 +1522,7 @@ export default function BillingView({
 
               <button
                 type="button"
-                onClick={() => onNavigate ? onNavigate('support') : window.open(`https://wa.me/${sanitizedSupportPhone}`, '_blank')}
+                onClick={() => onNavigate ? onNavigate('support') : (sanitizedSupportPhone.length >= 10 ? window.open(`https://wa.me/${sanitizedSupportPhone}`, '_blank', 'noopener,noreferrer') : (window.location.href = '/contact'))}
                 style={{
                   padding: '8px 14px',
                   borderRadius: '8px',
@@ -2027,7 +2027,7 @@ export default function BillingView({
                 🎛️ <strong>Custom Deal Active ({sym}{formatPriceNumber(customPlanPriceVal)}/mo):</strong> Upgrading or downgrading to another standard plan will automatically reset your custom price & feature overrides to standard plan defaults.
               </span>
               <a
-                href={`https://wa.me/${sanitizedSupportPhone}?text=${encodeURIComponent(`Hi TouchQR Support, I want to modify my custom plan for ${restaurantInfo?.name || 'my business'}.`)}`}
+                href={sanitizedSupportPhone.length >= 10 ? `https://wa.me/${sanitizedSupportPhone}?text=${encodeURIComponent(`Hi TouchQR Support, I want to modify my custom plan for ${restaurantInfo?.name || 'my business'}.`)}` : '/contact'}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{ color: '#92400E', fontWeight: 900, textDecoration: 'underline', whiteSpace: 'nowrap' }}
@@ -2437,7 +2437,7 @@ export default function BillingView({
               </div>
             </div>
             <a
-              href={`https://wa.me/${sanitizedSupportPhone}?text=${encodeURIComponent(`Hi TouchQR Team, I want to request a custom plan for ${restaurantInfo?.name || 'my business'} (${targetIndustry}).`)}`}
+              href={sanitizedSupportPhone.length >= 10 ? `https://wa.me/${sanitizedSupportPhone}?text=${encodeURIComponent(`Hi TouchQR Team, I want to request a custom plan for ${restaurantInfo?.name || 'my business'} (${targetIndustry}).`)}` : '/contact'}
               target="_blank"
               rel="noopener noreferrer"
               style={{

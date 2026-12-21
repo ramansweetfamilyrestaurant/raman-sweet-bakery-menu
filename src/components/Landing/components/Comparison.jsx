@@ -304,13 +304,13 @@ export default function Comparison({ selectedIndustry: propIndustry, setSelected
               <tr>
                 <th style={{ width: '37%' }}>Feature</th>
                 <th style={{ width: '21%', textAlign: 'center' }}>
-                  {planTabs[0].label} ({planTabs[0].price})
+                  {planTabs[0].label} ({planTabs[0].price}{isYearly ? '/yr' : '/mo'})
                 </th>
                 <th style={{ width: '21%', textAlign: 'center', color: '#D4AF37' }}>
-                  {planTabs[1].label} ({planTabs[1].price}) ★
+                  {planTabs[1].label} ({planTabs[1].price}{isYearly ? '/yr' : '/mo'}) ★
                 </th>
                 <th style={{ width: '21%', textAlign: 'center' }}>
-                  {planTabs[2].label} ({planTabs[2].price})
+                  {planTabs[2].label} ({planTabs[2].price}{isYearly ? '/yr' : '/mo'})
                 </th>
               </tr>
             </thead>

@@ -504,7 +504,7 @@ export default function AdminDashboard({
   const [combos, setCombos] = useState(() => getInitialAdminState('combos', []));
   const [comboModalData, setComboModalData] = useState(null);
   const [permissionsGranted, setPermissionsGranted] = useState(false);
-  const [masterSupportPhone, setMasterSupportPhone] = useState('919876543210');
+  const [masterSupportPhone, setMasterSupportPhone] = useState('');
   const [showOnboardingGuide, setShowOnboardingGuide] = useState(true);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showPrinterModal, setShowPrinterModal] = useState(false);
@@ -5174,7 +5174,7 @@ export default function AdminDashboard({
               )}
 
               <a
-                href={`https://wa.me/${(masterSupportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello Super Admin, my business subscription for '${restaurantInfo?.name || username}' has expired. Please renew my plan.`)}`}
+                href={String(masterSupportPhone || '').replace(/[^0-9]/g, '').length >= 10 ? `https://wa.me/${String(masterSupportPhone).replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello Super Admin, my business subscription for '${restaurantInfo?.name || username}' has expired. Please renew my plan.`)}` : '/contact'}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{
@@ -5647,7 +5647,7 @@ export default function AdminDashboard({
                   💳 Pay &amp; Renew Instant
                 </button>
                 <a
-                  href={`https://wa.me/${(masterSupportPhone || '919876543210').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello Super Admin, I want to renew/upgrade my business subscription plan for '${restaurantInfo?.name || 'my business'}'.`)}`}
+                  href={String(masterSupportPhone || '').replace(/[^0-9]/g, '').length >= 10 ? `https://wa.me/${String(masterSupportPhone).replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello Super Admin, I want to renew/upgrade my business subscription plan for '${restaurantInfo?.name || 'my business'}'.`)}` : '/contact'}
                   target="_blank"
                   rel="noopener noreferrer"
                   style={{

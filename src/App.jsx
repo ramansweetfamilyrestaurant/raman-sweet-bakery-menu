@@ -576,7 +576,7 @@ export default function App() {
   const [loginErrMessage, setLoginErrMessage] = useState('');
   const [landingSuccessMessage, setLandingSuccessMessage] = useState('');
   const [landingLoginLoading, setLandingLoginLoading] = useState(false);
-  const [masterSupportPhone, setMasterSupportPhone] = useState('919876543210');
+  const [masterSupportPhone, setMasterSupportPhone] = useState('');
   const [trialDays, setTrialDays] = useState(16);
   const [openFaqIndex, setOpenFaqIndex] = useState(null);
   const [isImpersonating, setIsImpersonating] = useState(() => {
