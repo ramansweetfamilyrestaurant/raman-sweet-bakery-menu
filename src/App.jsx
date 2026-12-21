@@ -4789,6 +4789,7 @@ export default function App() {
             loginLoading={landingLoginLoading}
             onSubmitLogin={handleLandingAdminLoginSubmit}
             onSubmitResetPassword={handleLandingPasswordResetSubmit}
+            onGoogleLogin={handleLandingGoogleLogin}
           />
         </Suspense>
       </ErrorBoundary>

@@ -235,9 +235,9 @@ export default function Pricing({
   const filteredCatalog = rawCatalog.filter(p => {
     const ind = (p.industry || 'restaurant').toLowerCase();
     const key = (p.key || '').toLowerCase();
-    return ind === selectedIndustry || key.startsWith(selectedIndustry);
+    return ind === selectedIndustry || key.startsWith(`${selectedIndustry}_`);
   });
-  const fallbackVerticalPlans = defaultPlans.filter(p => (p.industry || 'restaurant') === selectedIndustry || p.key.startsWith(selectedIndustry));
+  const fallbackVerticalPlans = defaultPlans.filter(p => (p.industry || 'restaurant') === selectedIndustry || p.key.startsWith(`${selectedIndustry}_`));
   const plansForDisplay = filteredCatalog.length > 0 ? filteredCatalog : (fallbackVerticalPlans.length > 0 ? fallbackVerticalPlans : defaultPlans.filter(p => ['basic', 'pro', 'enterprise'].includes(p.key)));
 
   const plansToRender = plansForDisplay.map((p, idx) => {
@@ -434,6 +434,7 @@ export default function Pricing({
     if (cleanPhone.length < 10) {
       window.history.pushState({}, '', '/contact');
       window.dispatchEvent(new PopStateEvent('popstate'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     const msg = encodeURIComponent(`Hi TouchQR Team, I need a custom plan (${selectedIndustry}) with specific features for my business.`);
@@ -531,7 +532,7 @@ export default function Pricing({
           </div>
         </div>
 
-        <div className="tq-pricing-grid">
+        <div className={`tq-pricing-grid${plansToRender.length >= 4 ? ' has-4' : ''}`}>
           {plansToRender.map((plan, index) => {
             const isExpanded = !!showMoreMap[plan.key];
             const visibleFeatures = isExpanded ? plan.features : plan.features.slice(0, 5);
@@ -716,7 +717,16 @@ export default function Pricing({
                 <MessageCircle size={15} />
                 <span>Contact on WhatsApp</span>
               </button>
-              <a href="/contact" className="tq-btn tq-btn-ghost">
+              <a
+                href="/contact"
+                className="tq-btn tq-btn-ghost"
+                onClick={(e) => {
+                  e.preventDefault();
+                  window.history.pushState({}, '', '/contact');
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              >
                 <span>Send Enquiry</span>
                 <ArrowRight size={15} />
               </a>

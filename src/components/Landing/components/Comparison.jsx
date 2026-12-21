@@ -252,6 +252,7 @@ export default function Comparison({
     try { sessionStorage.setItem('selected_billing_cycle', billingCycle); } catch {}
     window.history.pushState({}, '', `/register?plan=${encodeURIComponent(planKey)}`);
     window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const featColWidth = planTabs.length >= 4 ? '28%' : '37%';
@@ -331,7 +332,7 @@ export default function Comparison({
                 transition={{ duration: 0.32, ease: LUXURY_EASE }}
                 style={{ overflow: 'hidden' }}
               >
-                <div style={{ padding: '16px 24px 0', display: 'flex', justifyContent: 'center' }}>
+                <div style={{ padding: '16px 12px 0', display: 'flex', justifyContent: 'center' }}>
                   <div className="tq-segmented tq-segmented-light" role="tablist" aria-label="Comparison industry">
                     {INDUSTRY_TABS.map(tab => {
                       const Icon = tab.icon;

@@ -38,7 +38,8 @@ export default function LandingPage({
   setSuccessMessage = () => {},
   loginLoading = false,
   onSubmitLogin = () => {},
-  onSubmitResetPassword = () => {}
+  onSubmitResetPassword = () => {},
+  onGoogleLogin
 }) {
   const [selectedIndustry, setSelectedIndustry] = React.useState('restaurant'); // 'restaurant' | 'hotel' | 'cinema'
   const [billingCycle, setBillingCycle] = React.useState('monthly'); // 'monthly' | 'yearly'
@@ -85,6 +86,7 @@ export default function LandingPage({
     const url = planKey ? `/register?plan=${planKey}` : '/register';
     window.history.pushState({}, '', url);
     window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleLiveDemo = () => {
@@ -200,6 +202,7 @@ export default function LandingPage({
           loading={loginLoading}
           onSubmitLogin={onSubmitLogin}
           onSubmitResetPassword={onSubmitResetPassword}
+          onGoogleLogin={onGoogleLogin}
         />
       </div>
     </MotionConfig>
