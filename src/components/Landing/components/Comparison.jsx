@@ -235,6 +235,8 @@ export default function Comparison({
 
   const featColWidth = planTabs.length >= 4 ? '28%' : '37%';
   const planColWidth = `${Math.floor((100 - parseInt(featColWidth, 10)) / Math.max(planTabs.length, 1))}%`;
+  const currentMobilePlan = planTabs.find(t => t.key === activeMobileTab) || planTabs.find(t => t.popular) || planTabs[0];
+  const currentMobilePlanIdx = currentMobilePlan ? planTabs.findIndex(t => t.key === currentMobilePlan.key) : 0;
 
   return (
     <section id="compare" className="km-comparison-section">
@@ -315,7 +317,7 @@ export default function Comparison({
               <button
                 key={tab.key}
                 type="button"
-                className={`km-mobile-tab-btn ${activeMobileTab === tab.key ? 'active' : ''} ${tab.popular ? 'popular' : ''}`}
+                className={`km-mobile-tab-btn ${currentMobilePlan?.key === tab.key ? 'active' : ''} ${tab.popular ? 'popular' : ''}`}
                 onClick={() => setActiveMobileTab(tab.key)}
                 style={{ minWidth: planTabs.length >= 4 ? '92px' : undefined, flexShrink: planTabs.length >= 4 ? 0 : 1 }}
               >
@@ -329,8 +331,9 @@ export default function Comparison({
           </div>
 
           {/* Active Mobile Plan Feature Card */}
-          {planTabs.filter(t => t.key === activeMobileTab).map((activePlan) => {
-            const tabIdx = planTabs.findIndex(t => t.key === activePlan.key);
+          {currentMobilePlan && (() => {
+            const activePlan = currentMobilePlan;
+            const tabIdx = currentMobilePlanIdx;
             return (
               <div key={activePlan.key} className={`km-mobile-comparison-card ${activePlan.popular ? 'featured' : ''}`}>
                 <div className="km-mobile-card-header">
@@ -379,7 +382,7 @@ export default function Comparison({
                 </button>
               </div>
             );
-          })}
+          })()}
         </div>
 
         {/* 💻 Desktop Comparison Table (>= 768px) */}
