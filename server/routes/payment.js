@@ -1626,6 +1626,7 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
   );
 
   let updatedSubs = [];
+  let activeSubId = null;
   if (payRow.subscription_id) {
     if (billingCycle === 'yearly' && !previousMandateIdToCancel && prevMandateStatus !== 'admin_granted') {
       const oldSubRows = await q('SELECT gateway, gateway_subscription_id FROM subscriptions WHERE restaurant_id = $1 AND id = $2 LIMIT 1', [restoId, payRow.subscription_id]);
@@ -1653,6 +1654,7 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
        RETURNING id`,
       [nextExpiresIso, restoId, payRow.subscription_id, billingCycle, dbPlan?.id || null, subAmount, orderId]
     );
+    if (updatedSubs && updatedSubs[0]?.id) activeSubId = updatedSubs[0].id;
   }
   if (!updatedSubs || updatedSubs.length === 0) {
     const latestSubRows = await q(
@@ -1660,6 +1662,7 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
       [restoId]
     );
     if (latestSubRows && latestSubRows[0]?.id) {
+      activeSubId = latestSubRows[0].id;
       if (billingCycle === 'yearly' && !previousMandateIdToCancel && prevMandateStatus !== 'admin_granted') {
         const oldGwId = latestSubRows[0]?.gateway_subscription_id ? String(latestSubRows[0].gateway_subscription_id).trim() : '';
         if (latestSubRows[0]?.gateway === 'cashfree' && oldGwId && !oldGwId.startsWith('yr_') && !oldGwId.startsWith('ren_')) {
@@ -1685,15 +1688,53 @@ async function applyPaidRenewalOrder({ orderId, cfOrder, payRow, q = query }) {
         [nextExpiresIso, restoId, latestSubRows[0].id, billingCycle, dbPlan?.id || null, subAmount, orderId]
       );
     } else {
-      await q(
+      const insSubs = await q(
         `INSERT INTO subscriptions (
            restaurant_id, plan_id, gateway, gateway_subscription_id, gateway_customer_id,
            status, amount, currency, billing_cycle, auto_renew, trial_start, trial_end,
            current_period_start, current_period_end, subscription_type
-         ) VALUES ($1, $2, 'cashfree', $3, $4, 'active', $5, 'INR', $6, $8, NULL, NULL, CURRENT_TIMESTAMP, $7, 'PAID')`,
+         ) VALUES ($1, $2, 'cashfree', $3, $4, 'active', $5, 'INR', $6, $8, NULL, NULL, CURRENT_TIMESTAMP, $7, 'PAID')
+         RETURNING id`,
         [restoId, dbPlan?.id || null, orderId, `cust_${restoId}`, subAmount, billingCycle, nextExpiresIso, billingCycle === 'yearly' ? 0 : 1]
       );
+      if (insSubs && insSubs[0]?.id) activeSubId = insSubs[0].id;
     }
+  }
+
+  // When activating a yearly one-time purchase, supersede any other non-VIP active/trialing/paused rows
+  // and capture an older Cashfree recurring mandate ID if not already queued for cancellation.
+  if (billingCycle === 'yearly' && activeSubId) {
+    if (!previousMandateIdToCancel && prevMandateStatus !== 'admin_granted') {
+      const otherMandateRows = await q(
+        `SELECT gateway_subscription_id FROM subscriptions
+         WHERE restaurant_id = $1 AND id != $2
+           AND LOWER(COALESCE(gateway, '')) = 'cashfree'
+           AND UPPER(COALESCE(subscription_type, 'PAID')) != 'ADMIN_GRANTED'
+           AND status IN ('active', 'trialing', 'paused', 'payment_failed')
+         ORDER BY id DESC`,
+        [restoId, activeSubId]
+      );
+      for (const om of (otherMandateRows || [])) {
+        const omId = om?.gateway_subscription_id ? String(om.gateway_subscription_id).trim() : '';
+        if (omId && !omId.startsWith('yr_') && !omId.startsWith('ren_')) {
+          previousMandateIdToCancel = omId;
+          break;
+        }
+      }
+    }
+    await q(
+      `UPDATE subscriptions
+       SET status = 'cancelled',
+           auto_renew = 0,
+           cancelled_at = COALESCE(cancelled_at, CURRENT_TIMESTAMP),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE restaurant_id = $1
+         AND id != $2
+         AND UPPER(COALESCE(subscription_type, 'PAID')) != 'ADMIN_GRANTED'
+         AND LOWER(COALESCE(gateway, '')) != 'admin_granted'
+         AND status IN ('active', 'trialing', 'paused', 'payment_failed')`,
+      [restoId, activeSubId]
+    );
   }
 
   await logPaymentAudit(restoId, 'CASHFREE_INSTANT_RENEWAL_PAID', {
@@ -2473,7 +2514,10 @@ export const handleCashfreeWebhook = async (req, res) => {
             if (subDbRecord.scheduled_plan_id) {
               const scheduledPlanRows = await txQuery('SELECT * FROM saas_plans WHERE id = $1', [subDbRecord.scheduled_plan_id]);
               const schedPlan = scheduledPlanRows[0];
-              if (schedPlan && payAmount >= Number(schedPlan.price)) {
+              const isYearlySched = String(subDbRecord?.billing_cycle || '').toLowerCase() === 'yearly';
+              const schedMonthlyPrice = Number(schedPlan.price);
+              const schedCyclePrice = isYearlySched ? schedMonthlyPrice * 10 : schedMonthlyPrice;
+              if (schedPlan && payAmount >= schedCyclePrice) {
                 await txQuery(`
                   UPDATE subscriptions SET 
                     plan_id = $1,
@@ -2482,12 +2526,12 @@ export const handleCashfreeWebhook = async (req, res) => {
                     scheduled_plan_key = NULL,
                     plan_change_effective_at = NULL
                   WHERE gateway_subscription_id = $3
-                `, [schedPlan.id, Number(schedPlan.price), subscriptionId]);
+                `, [schedPlan.id, schedCyclePrice, subscriptionId]);
                 await txQuery(`
                   UPDATE restaurants SET plan_tier = $1, plan_price = CASE WHEN UPPER(COALESCE(subscription_type, 'PAID')) = 'ADMIN_GRANTED' THEN 0 ELSE $2 END, custom_plan_price = NULL, feature_overrides = NULL WHERE id = $3
-                `, [schedPlan.key, Number(schedPlan.price), restoId]);
+                `, [schedPlan.key, schedMonthlyPrice, restoId]);
                 switchedPlanViaSub = true;
-                console.log(`✅ Paid upgrade confirmed and applied: tenant ${restoId} upgraded to ${schedPlan.key} (₹${schedPlan.price})`);
+                console.log(`✅ Paid upgrade confirmed and applied: tenant ${restoId} upgraded to ${schedPlan.key} (₹${schedCyclePrice}${isYearlySched ? '/yr' : '/mo'})`);
               }
             }
             if (!switchedPlanViaSub && currentPlan?.key && currentRestoRow?.plan_tier && String(currentPlan.key).toLowerCase() !== String(currentRestoRow.plan_tier).toLowerCase() && payAmount >= Number(currentPlan.price || 0)) {
@@ -3733,7 +3777,7 @@ router.post('/change-plan', authenticateToken, requireOwnerRole, requireNonImper
       await query(
         `UPDATE subscriptions SET plan_id = $1, amount = $2, scheduled_plan_key = NULL, scheduled_plan_id = NULL, plan_change_effective_at = NULL, updated_at = $3
          WHERE id = $4`,
-        [targetPlan.id, targetPrice, nowISO, sub.id]
+        [targetPlan.id, effectiveCyclePrice, nowISO, sub.id]
       );
 
       await query(
@@ -3744,7 +3788,7 @@ router.post('/change-plan', authenticateToken, requireOwnerRole, requireNonImper
       await logPaymentAudit(targetRestoId, 'PLAN_CHANGED_TRIAL', {
         from_plan: currentPlanKey,
         to_plan: targetPlanKey,
-        new_price: targetPrice,
+        new_price: effectiveCyclePrice,
         effective: 'immediate',
         reauthorization_required: isHigherPrice,
         trial_end: sub.trial_ends_at || sub.plan_expires_at
@@ -3756,7 +3800,7 @@ router.post('/change-plan', authenticateToken, requireOwnerRole, requireNonImper
         toPlanKey: targetPlanKey,
         changeType: isHigherPrice ? 'upgrade' : 'downgrade',
         effectiveMode: 'immediate',
-        amount: targetPrice,
+        amount: effectiveCyclePrice,
         notes: 'Plan changed during free trial'
       });
       clearSubStatusCache(targetRestoId);
@@ -3766,10 +3810,10 @@ router.post('/change-plan', authenticateToken, requireOwnerRole, requireNonImper
         effective: 'immediate',
         from_plan: currentPlanKey,
         to_plan: targetPlanKey,
-        new_price: targetPrice,
+        new_price: effectiveCyclePrice,
         reauthorization_required: isHigherPrice,
         trial_ends_at: sub.trial_ends_at || sub.plan_expires_at,
-        message: `Plan changed to ${targetPlan.name}. Your trial continues unchanged. First charge after trial will be ₹${targetPrice}/month.`
+        message: `Plan changed to ${targetPlan.name}. Your trial continues unchanged. First charge after trial will be ₹${effectiveCyclePrice}/${effectiveCycleUnit}.`
       });
     }
 

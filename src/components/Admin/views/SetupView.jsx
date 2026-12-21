@@ -6605,8 +6605,9 @@ export default function SetupView({
       ? (isExplicitLifetime ? 'Complimentary Lifetime' : (formattedDate ? `Complimentary (Valid until ${formattedDate})` : 'Complimentary Lifetime'))
       : (formattedDate || 'Not Scheduled');
 
-    const autoRenewActive = !isComplimentary && (subData?.auto_renew === 1 || (subData?.auto_renew === undefined && subData?.mandate_status === 'active'));
-    const isCancelRequested = Boolean(subData?.cancel_requested_at || subData?.auto_renew === 0 || subData?.mandate_status === 'cancelled');
+    const isOneTimePaid = String(subData?.mandate_status || '').toLowerCase() === 'one_time';
+    const autoRenewActive = !isComplimentary && !isOneTimePaid && (subData?.auto_renew === 1 || (subData?.auto_renew === undefined && subData?.mandate_status === 'active'));
+    const isCancelRequested = Boolean(subData?.cancel_requested_at || (!isOneTimePaid && subData?.auto_renew === 0) || subData?.mandate_status === 'cancelled');
 
     const actualInvoices = (paymentHistory?.data && paymentHistory.data.length > 0)
       ? paymentHistory.data.map((pay) => ({

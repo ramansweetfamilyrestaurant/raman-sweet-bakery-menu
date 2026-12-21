@@ -2918,7 +2918,7 @@ export default function BillingView({
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', fontSize: '0.74rem', color: '#334155' }}>
                       <span style={{ minWidth: 0 }}>
-                        TouchQR {(selectedInvoice.plan_name || selectedInvoice.plan_key || currentPlanTier).toUpperCase()} ({selectedInvoice.billing_cycle || (String(selectedInvoice.payment_type || '').toLowerCase().includes('yearly') ? 'yearly' : 'monthly')})
+                        TouchQR {(selectedInvoice.plan_name || selectedInvoice.plan_key || currentPlanTier).toUpperCase()} ({String(selectedInvoice.payment_type || '').toLowerCase().includes('yearly') ? 'yearly' : String(selectedInvoice.payment_type || '').toLowerCase().includes('monthly') ? 'monthly' : (selectedInvoice.billing_cycle || 'monthly')})
                         {isGstDoc ? ` • SAC ${selectedInvoice.sac_code || '998314'}` : ''}
                       </span>
                       <strong style={{ color: '#0F172A', flexShrink: 0 }}>{sym}{formatPriceNumber(isGstDoc ? taxableVal : totalVal)}</strong>

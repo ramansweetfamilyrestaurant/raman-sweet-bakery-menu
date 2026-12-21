@@ -1424,6 +1424,14 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
     }
 
     const effectiveUpdatedTier = requestedPlanTier || String(currentResto.plan_tier || 'pro').toLowerCase();
+    const prevTier = String(currentResto.plan_tier || 'pro').toLowerCase();
+    const planTierChanged = Boolean(requestedPlanTier && requestedPlanTier !== prevTier);
+    // Switching a tenant's plan tier without explicitly supplying new custom deal values resets
+    // stale custom pricing and feature overrides from the previous tier.
+    const effectiveHasFeatureOverridesMutation = hasFeatureOverridesMutation || planTierChanged;
+    const effectiveCleanFeatureOverridesJson = hasFeatureOverridesMutation ? cleanFeatureOverridesJson : null;
+    const effectiveHasCustomPriceMutation = hasCustomPriceMutation || planTierChanged;
+    const effectiveCleanCustomPlanPrice = hasCustomPriceMutation ? cleanCustomPlanPrice : null;
     const resolvedPlanPrice = validPlanPrice !== null
       ? validPlanPrice
       : (requestedPlanTier && requestedPlanTier !== String(currentResto.plan_tier || 'pro').toLowerCase()
@@ -1498,10 +1506,10 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
         hasSeatAssistanceMutation,
         cleanSeatAssistanceOverride,
         custom_domain_enabled !== undefined ? (custom_domain_enabled !== false && custom_domain_enabled !== 0 && custom_domain_enabled !== 'false' && custom_domain_enabled !== '0' ? 1 : 0) : null,
-        hasFeatureOverridesMutation,
-        cleanFeatureOverridesJson,
-        hasCustomPriceMutation,
-        cleanCustomPlanPrice,
+        effectiveHasFeatureOverridesMutation,
+        effectiveCleanFeatureOverridesJson,
+        effectiveHasCustomPriceMutation,
+        effectiveCleanCustomPlanPrice,
         id
       ]);
 
@@ -1509,19 +1517,22 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
       // preserving yearly 10x amounts and custom deal prices during unrelated profile edits.
       const effectiveTier = effectiveUpdatedTier;
       const isVipTier = effectiveTier.includes('vip') || currentResto.subscription_type === 'ADMIN_GRANTED';
-      const prevTier = String(currentResto.plan_tier || 'pro').toLowerCase();
-      const planTierChanged = Boolean(requestedPlanTier && requestedPlanTier !== prevTier);
       const prevPlanPrice = (currentResto.plan_price !== undefined && currentResto.plan_price !== null && currentResto.plan_price !== '' && !Number.isNaN(Number(currentResto.plan_price)))
         ? Number(currentResto.plan_price)
         : null;
+      const prevCustomPrice = hasCustomPlanPrice(currentResto) ? Number(currentResto.custom_plan_price) : null;
+      const customPriceChanged = effectiveHasCustomPriceMutation && effectiveCleanCustomPlanPrice !== prevCustomPrice;
       const planPriceChanged = validPlanPrice !== null && validPlanPrice !== prevPlanPrice;
       const planExpiryChanged = plan_expires_at !== undefined && (plan_expires_at || null) !== (currentResto.plan_expires_at || null);
       const trialEndChanged = (trial_ends_at !== undefined || trial_days !== undefined) && (effectiveTrialEndsAt || null) !== (currentResto.trial_ends_at || null);
 
-      if (!isVipTier && (planTierChanged || planPriceChanged || planExpiryChanged || trialEndChanged)) {
-        const shouldUpdateSubAmount = planTierChanged || planPriceChanged;
-        const effectiveMonthlyPrice = Math.round(Number(resolvedPlanPrice) * 100) / 100;
-        const effectiveYearlyPrice = Math.round(Number(resolvedPlanPrice) * 1000) / 100;
+      if (!isVipTier && (planTierChanged || planPriceChanged || customPriceChanged || planExpiryChanged || trialEndChanged)) {
+        const shouldUpdateSubAmount = planTierChanged || planPriceChanged || customPriceChanged;
+        const effectiveSubMonthlyBase = effectiveHasCustomPriceMutation
+          ? (effectiveCleanCustomPlanPrice !== null ? effectiveCleanCustomPlanPrice : resolvedPlanPrice)
+          : (prevCustomPrice !== null ? prevCustomPrice : resolvedPlanPrice);
+        const effectiveMonthlyPrice = Math.round(Number(effectiveSubMonthlyBase) * 100) / 100;
+        const effectiveYearlyPrice = Math.round(Number(effectiveSubMonthlyBase) * 1000) / 100;
         const targetPlanRows = planTierChanged
           ? await txQuery('SELECT id FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [effectiveTier])
           : [];
