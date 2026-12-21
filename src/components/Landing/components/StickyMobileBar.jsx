@@ -8,7 +8,7 @@ export default function StickyMobileBar({ trialDays = 16, onOpenLogin, onStartTr
 
   useEffect(() => {
     const handleScroll = () => {
-      setVisible(window.scrollY > 350);
+      setVisible(window.scrollY > 420);
     };
     handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
@@ -23,17 +23,17 @@ export default function StickyMobileBar({ trialDays = 16, onOpenLogin, onStartTr
           initial={{ y: 80, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 80, opacity: 0 }}
-          transition={{ duration: 0.28, ease: LUXURY_EASE }}
+          transition={{ duration: 0.24, ease: LUXURY_EASE }}
         >
           <button
             type="button"
             onClick={onOpenLogin}
             className="tq-btn tq-btn-ghost-dark"
             aria-label="Owner Login"
-            style={{ flex: '0 0 auto', minHeight: '42px', padding: '9px 15px', fontSize: '0.82rem' }}
+            style={{ flex: '0 0 auto', minHeight: '40px', padding: '8px 14px', fontSize: '0.8rem' }}
           >
             <KeyRound size={14} />
-            <span>Login</span>
+            <span>Sign in</span>
           </button>
 
           <button
@@ -41,9 +41,9 @@ export default function StickyMobileBar({ trialDays = 16, onOpenLogin, onStartTr
             onClick={() => onStartTrial('')}
             className="tq-btn tq-btn-champagne"
             aria-label={`Start ${trialDays}-Day Free Trial`}
-            style={{ flex: 1, minHeight: '42px', padding: '9px 14px', fontSize: '0.82rem' }}
+            style={{ flex: 1, minHeight: '40px', padding: '8px 14px', fontSize: '0.8rem' }}
           >
-            <span>Start {trialDays}-Day Free Trial</span>
+            <span>Start {trialDays}-day free trial</span>
             <ArrowRight size={14} />
           </button>
         </motion.div>

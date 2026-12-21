@@ -1,103 +1,126 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Minus, HelpCircle } from 'lucide-react';
+import { Plus, Minus, ArrowRight } from 'lucide-react';
 import { Reveal, LUXURY_EASE } from './motionPrimitives';
 
 export default function FAQ({ trialDays = 16 }) {
   const [openIndex, setOpenIndex] = useState(0);
 
+  const navigateRoute = (path) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const faqItems = [
     {
-      q: `What is included in the ${trialDays}-Day Free Trial & Yearly Plan?`,
-      a: `Monthly plans include a ${trialDays}-day free trial with full access to your selected plan's SaaS features — just authorize a quick UPI/Card AutoPay mandate (₹0 subscription fee during trial, cancel anytime). Prefer no auto-debit? Choose a Yearly plan as a one-time payment and get 2 months free (12 months access for the price of 10).`
+      q: `How does the ${trialDays}-day free trial & yearly plan work?`,
+      a: `Monthly plans include a ${trialDays}-day free trial with full access — authorize a quick UPI AutoPay mandate (₹0 charged during trial, cancel anytime). Prefer no auto-debit? Choose a Yearly plan as a one-time payment and get 2 months free.`
     },
     {
-      q: 'Do customers need to download an app to scan the QR Code?',
-      a: 'No app download is required! Customers simply scan the QR code on a dining table, hotel room standee, cinema seat, or counter using their smartphone camera, and your digital menu opens directly in their browser.'
+      q: 'Do guests need to download an app to scan and order?',
+      a: 'No app download is required. Guests scan the QR code on their table, hotel room, or cinema seat with their phone camera and your menu opens straight in their browser.'
     },
     {
       q: 'Does TouchQR work for Hotels, Cinemas, and Bakeries too?',
-      a: 'Yes! TouchQR is natively engineered for multi-business operations. You can configure Dine-in Tables, Hotel Guest Rooms (24x7 in-room dining), Cinema Audi Seats (concession delivery), or Express Counters with portion or weight-based pricing (250g, 500g, 1kg).'
+      a: 'Yes. You can manage Dine-in Tables, Hotel Guest Rooms (24×7 room service + stay bill), Cinema Seats (interval snack delivery), and Bakery Counters with weight options like 250g, 500g, and 1kg.'
     },
     {
-      q: 'How does Live Ordering & Kitchen/Dispatch KOT work?',
-      a: 'When an order is placed, it immediately triggers an audio siren alert on your kitchen, room service, or concession dispatch screen and auto-prints a thermal receipt with complete itemization.'
+      q: 'Can I connect Bluetooth or USB thermal receipt printers?',
+      a: 'Yes. TouchQR supports standard 2-inch (58mm) and 3-inch (80mm) Bluetooth and USB thermal printers from mobile phones or desktop PCs for kitchen KOT slips and GST bills.'
     },
     {
-      q: 'Can I connect Bluetooth or USB Thermal Receipt Printers?',
-      a: 'Yes! TouchQR supports 2-inch and 3-inch Bluetooth and USB thermal printers directly from mobile phones or desktop PCs for fast order chits & GST billing.'
+      q: 'Where do customer food payments go?',
+      a: 'Directly to your own PhonePe Merchant account or UPI ID — TouchQR charges 0% commission on customer orders.'
     },
     {
-      q: 'Can I change or upgrade my plan anytime?',
-      a: 'Absolutely. You can upgrade, downgrade, or switch between Monthly AutoPay and Yearly one-time plans across Restaurant, Hotel, or Cinema tiers anytime from your billing dashboard. Need a custom mix of features? Contact our team for a custom plan.'
+      q: 'Can I upgrade, switch plans, or get a custom setup?',
+      a: 'Yes, you can upgrade, downgrade, or switch between Monthly and Yearly plans anytime from your billing dashboard, or contact our team for custom multi-outlet setups.'
     }
   ];
 
   return (
-    <section id="faq" className="tq-section tq-section-alt" style={{ paddingTop: '72px' }}>
+    <section id="faq" className="tq-section tq-section-soft">
       <div className="tq-container">
-        <Reveal>
-          <div className="tq-section-head">
-            <span className="tq-eyebrow">
-              <HelpCircle size={13} /> Frequently Asked Questions
-            </span>
-            <h2 className="tq-h2">
-              Everything you need to{' '}
-              <span className="tq-serif-italic" style={{ color: 'var(--tq-emerald-deep)' }}>know.</span>
+        <div className="tq-faq-split">
+          <Reveal>
+            <span className="tq-pill-badge">FAQ</span>
+            <h2 className="tq-h2" style={{ marginBottom: '12px' }}>
+              Questions owners ask
             </h2>
-            <p className="tq-lead">
-              Clear answers on billing, hardware, and multi-venue rollout.
+            <div style={{ width: '54px', height: '3px', borderRadius: '999px', background: 'var(--tq-emerald)', marginBottom: '14px' }} />
+            <p className="tq-lead" style={{ marginBottom: '20px' }}>
+              Clear answers on setup, printers, payments, and security.
             </p>
-          </div>
-        </Reveal>
+            <button
+              type="button"
+              onClick={() => navigateRoute('/security')}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                color: 'var(--tq-emerald)',
+                fontFamily: 'inherit',
+                fontSize: '0.86rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px'
+              }}
+            >
+              <span>Read security &amp; data protection</span>
+              <ArrowRight size={14} />
+            </button>
+          </Reveal>
 
-        <div className="tq-faq-list">
-          {faqItems.map((item, index) => {
-            const isOpen = openIndex === index;
-            return (
-              <div
-                key={index}
-                className={`tq-faq-item ${isOpen ? 'open' : ''}`}
-              >
-                <button
-                  type="button"
-                  className="tq-faq-q"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpenIndex(isOpen ? null : index)}
-                >
-                  <span>{item.q}</span>
-                  <span style={{
-                    width: '28px',
-                    height: '28px',
-                    borderRadius: '50%',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                    background: isOpen ? 'rgba(200, 164, 93, 0.16)' : 'var(--tq-ivory-soft)',
-                    color: isOpen ? 'var(--tq-champagne-deep)' : 'var(--tq-muted)'
-                  }}>
-                    {isOpen ? <Minus size={15} /> : <Plus size={15} />}
-                  </span>
-                </button>
-
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      key={`faq-${index}`}
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.26, ease: LUXURY_EASE }}
-                      style={{ overflow: 'hidden' }}
+          <Reveal delay={0.06}>
+            <div className="tq-faq-card">
+              {faqItems.map((item, index) => {
+                const isOpen = openIndex === index;
+                return (
+                  <div key={index} className="tq-faq-row">
+                    <button
+                      type="button"
+                      className="tq-faq-q"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenIndex(isOpen ? null : index)}
                     >
-                      <div className="tq-faq-a">{item.a}</div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            );
-          })}
+                      <span>{item.q}</span>
+                      <span style={{
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '50%',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        background: isOpen ? 'var(--tq-emerald-soft)' : 'var(--tq-ivory-soft)',
+                        color: isOpen ? 'var(--tq-emerald)' : 'var(--tq-muted)'
+                      }}>
+                        {isOpen ? <Minus size={14} /> : <Plus size={14} />}
+                      </span>
+                    </button>
+
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          key={`faq-${index}`}
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.24, ease: LUXURY_EASE }}
+                          style={{ overflow: 'hidden' }}
+                        >
+                          <div className="tq-faq-a">{item.a}</div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
+          </Reveal>
         </div>
       </div>
     </section>

@@ -31,8 +31,8 @@ export default function WhatsAppFloat() {
       onClick={handleOpenWhatsApp}
       title="Chat with TouchQR Support"
     >
-      <MessageCircle size={19} style={{ color: '#E8CF96' }} />
-      <span className="tq-wa-float-label">Chat with us</span>
+      <MessageCircle size={18} />
+      <span className="tq-wa-float-label">WhatsApp</span>
     </button>
   );
 }

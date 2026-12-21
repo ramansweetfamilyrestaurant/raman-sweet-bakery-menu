@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Menu, X, ArrowRight, UserCheck } from 'lucide-react';
+import { Menu, X, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { resolveImageUrl } from '../../../utils/imageHelper';
-import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
+import { TqSquareBadge } from '../../Common/TouchQrBrandLogo';
 import { LUXURY_EASE } from './motionPrimitives';
 
 export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
@@ -18,7 +18,7 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
   useEffect(() => { setLogoErr(false); }, [effectiveLogoUrl]);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 18);
+    const onScroll = () => setScrolled(window.scrollY > 12);
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -39,8 +39,8 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
   };
 
   return (
-    <div className="tq-nav-wrap">
-      <nav className={`tq-nav ${scrolled ? 'scrolled' : ''}`} aria-label="Primary Navigation">
+    <header className={`tq-nav-wrap ${scrolled ? 'scrolled' : ''}`}>
+      <nav className="tq-nav" aria-label="Primary Navigation">
         <button
           type="button"
           className="tq-brand"
@@ -51,14 +51,19 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
               key={resolvedUrl}
               src={resolvedUrl}
               alt="TouchQR Logo"
+              loading="eager"
+              fetchPriority="high"
+              decoding="sync"
               referrerPolicy="no-referrer"
               onError={() => setLogoErr(true)}
-              style={{ maxHeight: '34px', maxWidth: '132px', width: 'auto', height: 'auto', borderRadius: '8px', objectFit: 'contain', background: '#FFF', padding: '2px' }}
+              style={{ maxHeight: '32px', maxWidth: '128px', width: 'auto', height: 'auto', borderRadius: '8px', objectFit: 'contain' }}
             />
           ) : (
-            <TqSquareBadge size={32} />
+            <TqSquareBadge size={30} />
           )}
-          <TouchQrWordmark darkBg={false} className="tq-brand-text" />
+          <span className="tq-brand-wordmark">
+            Touch<span>QR</span>
+          </span>
         </button>
 
         <ul className="tq-nav-links">
@@ -70,11 +75,11 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
         </ul>
 
         <div className="tq-nav-actions">
-          <button type="button" className="tq-btn tq-btn-ghost tq-nav-login" onClick={onOpenLogin}>
-            <UserCheck size={15} /> Login
+          <button type="button" className="tq-btn tq-btn-ghost tq-nav-btn" onClick={onOpenLogin}>
+            Sign in
           </button>
-          <button type="button" className="tq-btn tq-btn-obsidian tq-nav-cta" onClick={onStartTrial}>
-            Start Free Trial <ArrowRight size={14} />
+          <button type="button" className="tq-btn tq-btn-forest tq-nav-btn" onClick={onStartTrial}>
+            Start free trial <ArrowRight size={14} />
           </button>
           <button
             type="button"
@@ -83,7 +88,7 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
             aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileMenuOpen}
           >
-            {mobileMenuOpen ? <X size={19} /> : <Menu size={19} />}
+            {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
         </div>
       </nav>
@@ -92,26 +97,27 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
         {mobileMenuOpen && (
           <motion.div
             className="tq-mobile-drawer"
-            initial={{ opacity: 0, y: -10, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ duration: 0.22, ease: LUXURY_EASE }}
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2, ease: LUXURY_EASE }}
+            style={{ overflow: 'hidden' }}
           >
-            <a href="#features" className="tq-nav-link" style={{ padding: '6px 4px' }} onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Product</a>
-            <a href="#hardware" className="tq-nav-link" style={{ padding: '6px 4px' }} onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Hardware</a>
-            <a href="#pricing" className="tq-nav-link" style={{ padding: '6px 4px' }} onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a>
-            <a href="#faq" className="tq-nav-link" style={{ padding: '6px 4px' }} onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a>
-            <a href="/contact" className="tq-nav-link" style={{ padding: '6px 4px' }} onClick={goContact}>Contact</a>
-            <div style={{ height: '1px', background: 'rgba(17,22,20,0.08)', margin: '4px 0' }} />
+            <a href="#features" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Product</a>
+            <a href="#hardware" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Hardware</a>
+            <a href="#pricing" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a>
+            <a href="#faq" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a>
+            <a href="/contact" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={goContact}>Contact</a>
+            <div style={{ height: '1px', background: 'var(--tq-line)', margin: '4px 0' }} />
             <button type="button" className="tq-btn tq-btn-ghost" onClick={() => { setMobileMenuOpen(false); onOpenLogin(); }}>
-              <UserCheck size={15} /> Owner Login
+              Sign in
             </button>
-            <button type="button" className="tq-btn tq-btn-obsidian" onClick={() => { setMobileMenuOpen(false); onStartTrial(); }}>
-              Start Free Trial <ArrowRight size={15} />
+            <button type="button" className="tq-btn tq-btn-forest" onClick={() => { setMobileMenuOpen(false); onStartTrial(); }}>
+              Start free trial <ArrowRight size={15} />
             </button>
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </header>
   );
 }

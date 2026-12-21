@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import {
   Check,
   ArrowRight,
-  Sparkles,
   MessageCircle,
   Utensils,
   Building2,
@@ -21,6 +20,13 @@ const INDUSTRY_TABS = [
   { id: 'hotel', label: 'Hotels & Resorts', icon: Building2 },
   { id: 'cinema', label: 'Cinemas & Multiplex', icon: Film }
 ];
+
+const cleanBadgeText = (rawBadge, fallback) => {
+  const stripped = String(rawBadge || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu, '')
+    .trim();
+  return stripped || fallback;
+};
 
 export default function Pricing({
   publicPlans = [],
@@ -63,169 +69,151 @@ export default function Pricing({
     {
       key: 'basic',
       industry: 'restaurant',
-      name: 'Basic Starter Plan',
+      name: 'Starter',
       price: 499,
-      original_price: 999,
-      discountTag: '50% OFF',
       badge: 'Basic',
-      description: 'Ideal for small cafes, sweet shops & bakeries starting digital QR menus.',
+      description: 'Ideal for cafes, sweet shops & bakeries starting digital QR menus.',
       features: [
-        'Digital QR Menu & Luxury Themes',
-        'Capacity: Up to 20 Dining Tables',
-        'Admin Dashboard & QR Standee Generator',
-        'Smart Google Reviews Collector',
-        'Up to 3 Combo Deals',
-        'Multi-Language (English + Hindi)'
+        'Digital QR menu & custom themes',
+        'Up to 20 dining tables',
+        'Print-ready QR table standees',
+        'Google Reviews booster',
+        'Up to 3 combo deals',
+        'English + Hindi menu switching'
       ],
       popular: false
     },
     {
       key: 'pro',
       industry: 'restaurant',
-      name: 'Pro Luxury Plan',
+      name: 'Pro',
       price: 999,
-      original_price: 1999,
-      discountTag: '50% OFF',
-      badge: 'Pro Choice',
-      description: 'Best for growing restaurants, cafes & diners looking to boost orders.',
+      badge: 'Most Popular',
+      description: 'For growing restaurants & diners boosting speed and repeat orders.',
       features: [
-        'Everything in Basic Plan',
-        'Capacity: Up to 100 Dining Tables',
-        'Smart AI Google Reviews Booster',
-        'WhatsApp Order Confirmations',
-        'GST Invoicing & Tax Management',
-        'Thermal Printing KOT (USB/Bluetooth)'
+        'Everything in Starter',
+        'Up to 100 dining tables',
+        'Smart AI Google Reviews booster',
+        'WhatsApp order confirmations',
+        'GST invoicing & tax bills',
+        'Thermal KOT printing (USB/Bluetooth)'
       ],
       popular: true
     },
     {
       key: 'enterprise',
       industry: 'restaurant',
-      name: 'Enterprise VIP Plan',
+      name: 'Enterprise',
       price: 1999,
-      original_price: 3999,
-      discountTag: '50% OFF',
-      badge: 'Enterprise',
-      description: 'Multi-outlet restaurant operations with live kitchen display, direct table QR ordering & sirens.',
+      badge: 'Full Suite',
+      description: 'Full dine-in automation with live kitchen display, floor map & dual printers.',
       features: [
-        'Everything in Pro Plan',
-        'Capacity: Unlimited Dining Tables',
-        'Direct Customer Table QR Ordering',
+        'Everything in Pro',
+        'Unlimited dining tables',
+        'Direct customer table ordering',
         'Live Kitchen Display Screen (KDS)',
-        'Dual Thermal Printers (Kitchen + Counter)',
-        'Live Interactive Table Floor Layout'
+        'Dual thermal printers (Kitchen + Counter)',
+        'Interactive table floor layout'
       ],
       popular: false
     },
     {
       key: 'hotel_basic',
       industry: 'hotel',
-      name: 'Hotel Basic (Room Directory)',
+      name: 'Hotel Starter',
       price: 999,
-      original_price: 1999,
-      discountTag: '50% OFF',
       badge: 'Basic',
-      description: 'In-Room digital menu viewing & hotel amenity service showcase.',
+      description: 'In-room digital menu viewing & hotel amenity showcase.',
       features: [
-        'In-Room Digital QR Menu & Stay Info (Wi-Fi, Check-in/out)',
-        'Capacity: Up to 20 Guest Rooms',
-        'Hotel Amenities, Laundry & Room Service Info',
-        'Multi-Language Guest Support (EN + HI)',
-        'Google Reviews & Guest Feedback'
+        'In-room QR menu & stay info (Wi-Fi, Check-in/out)',
+        'Up to 20 guest rooms',
+        'Laundry & amenity requests',
+        'English + Hindi guest support',
+        'Google Reviews & guest feedback'
       ],
       popular: false
     },
     {
       key: 'hotel_pro',
       industry: 'hotel',
-      name: 'Hotel Pro (In-Room QR Dining)',
+      name: 'Hotel Pro',
       price: 1999,
-      original_price: 3499,
-      discountTag: '43% OFF',
       badge: 'Most Popular',
-      description: 'Direct in-room guest ordering with room billing & kitchen dispatch.',
+      description: 'Direct in-room guest ordering with stay billing & kitchen dispatch.',
       features: [
-        'Everything in Hotel Basic',
-        'Capacity: Up to 60 Guest Rooms',
-        'Direct In-Room Ordering & Scheduled Delivery',
-        'Hotel Staff Web App (Room Service & Housekeeping)',
-        'Charge to Room (Stay Bill) & 1-Click Check-Out Receipt',
-        'Kitchen & Service Thermal Printing'
+        'Everything in Hotel Starter',
+        'Up to 60 guest rooms',
+        'Direct in-room ordering & scheduled delivery',
+        'Hotel Staff web app (Room Service & Housekeeping)',
+        'Charge to Room (Stay Bill) & check-out receipt',
+        'Kitchen & service thermal printing'
       ],
       popular: true
     },
     {
       key: 'hotel_enterprise',
       industry: 'hotel',
-      name: 'Hotel Enterprise (Resort & Dining)',
+      name: 'Resort Suite',
       price: 3499,
-      original_price: 5999,
-      discountTag: '42% OFF',
       badge: 'Resort Suite',
-      description: 'Full luxury hotel, resort, poolside & multi-restaurant suite.',
+      description: 'Unlimited rooms, villas, poolside & multi-restaurant operations.',
       features: [
         'Everything in Hotel Pro',
-        'Capacity: Unlimited Guest Rooms & Villas',
-        'PIN Staff App (Single-Device Lock + 1-Click Logout)',
-        'Kitchen Display System (KDS)',
-        'Dual / Multi-Department Printer Routing',
-        'Priority VIP Hospitality Manager'
+        'Unlimited guest rooms & villas',
+        'PIN staff app with single-device lock',
+        'Live Kitchen Display System (KDS)',
+        'Dual printer routing (Kitchen + Front Desk)',
+        'Priority hospitality manager'
       ],
       popular: false
     },
     {
       key: 'cinema_basic',
       industry: 'cinema',
-      name: 'Cinema Basic (Digital Canteen)',
+      name: 'Cinema Starter',
       price: 1499,
-      original_price: 2499,
-      discountTag: '40% OFF',
       badge: 'Basic',
-      description: 'Fast digital concessions counter QR menu for theatres.',
+      description: 'Fast concessions counter QR menu for theatres.',
       features: [
-        'Concessions & Canteen QR Menu',
-        'Capacity: 1 Audi Screen · Up to 200 Seats',
-        'Snacks, Popcorn & Beverages Showcase',
-        'Fast Counter Pickup QR Code',
-        'Daily Concessions Sales Reports'
+        'Concessions & canteen QR menu',
+        '1 Audi screen · Up to 200 seats',
+        'Snacks, popcorn & beverage catalog',
+        'Fast counter pickup QR code',
+        'Daily concessions sales reports'
       ],
       popular: false
     },
     {
       key: 'cinema_pro',
       industry: 'cinema',
-      name: 'Cinema Pro (In-Seat Ordering)',
+      name: 'Cinema Pro',
       price: 2999,
-      original_price: 4999,
-      discountTag: '40% OFF',
-      badge: 'Multiplex Choice',
+      badge: 'Most Popular',
       description: 'Direct in-seat delivery ordering with audi & row seat mapping.',
       features: [
-        'Everything in Cinema Basic',
-        'Capacity: Up to 3 Audi Screens · 800 Seats',
-        'In-Seat Ordering (4-Digit Delivery Code)',
-        'Cinema Runner Web App (Row-Wise + Double-Claim Lock)',
-        'Live Kitchen / Concessions KDS Display',
-        'Auto-Fire Interval Rush Management'
+        'Everything in Cinema Starter',
+        'Up to 3 Audi screens · 800 seats',
+        'In-seat ordering with 4-digit delivery code',
+        'Cinema Runner web app',
+        'Live concessions KDS display',
+        'Interval rush batching'
       ],
       popular: true
     },
     {
       key: 'cinema_enterprise',
       industry: 'cinema',
-      name: 'Cinema Enterprise (Multiplex Chain)',
+      name: 'Multiplex Suite',
       price: 4999,
-      original_price: 7999,
-      discountTag: '38% OFF',
       badge: 'Multiplex Suite',
       description: 'Unlimited auditoriums, concession stands, and VIP recliner dining.',
       features: [
         'Everything in Cinema Pro',
-        'Capacity: Unlimited Screens & Seats',
-        'PIN Runner App (Single-Device Lock + Not-at-Seat Alert)',
-        'VIP Luxury Lounge & Recliner Service',
-        'Dual / Multi-Counter Dispatch Printers',
-        'Priority Cinema Operations Support'
+        'Unlimited screens & seats',
+        'PIN runner app with single-device lock',
+        'VIP lounge & recliner service',
+        'Dual counter dispatch printers',
+        'Priority multiplex support'
       ],
       popular: false
     }
@@ -242,9 +230,6 @@ export default function Pricing({
 
   const plansToRender = plansForDisplay.map((p, idx) => {
     const priceNum = Number(p.price) || 0;
-    const origNum = p.original_price ? Number(p.original_price) : (priceNum > 0 ? Math.round(priceNum * 2) - 1 : 0);
-    const discountPct = (origNum > priceNum && origNum > 0) ? Math.round(((origNum - priceNum) / origNum) * 100) : 0;
-
     const ind = (p.industry || selectedIndustry || 'restaurant').toLowerCase();
     const isHotel = ind === 'hotel' || (p.key && p.key.startsWith('hotel_'));
     const isCinema = ind === 'cinema' || (p.key && p.key.startsWith('cinema_'));
@@ -258,159 +243,131 @@ export default function Pricing({
     } else if (isHotel) {
       featuresList.push(
         p.max_rooms !== undefined && p.max_rooms !== null && Number(p.max_rooms) < 9999
-          ? `Capacity: Up to ${p.max_rooms} Guest Rooms`
-          : 'Capacity: Unlimited Guest Rooms & Suites'
+          ? `Up to ${p.max_rooms} guest rooms`
+          : 'Unlimited guest rooms & suites'
       );
-      featuresList.push('In-Room Digital QR Directory & Room Service Menu');
+      featuresList.push('In-room QR menu & room service directory');
       featuresList.push(
         p.max_dishes !== undefined && p.max_dishes !== null && Number(p.max_dishes) < 9999
-          ? `Up to ${p.max_dishes} Menu & Amenity Items`
-          : 'Unlimited Menu Items & Amenities Catalog'
+          ? `Up to ${p.max_dishes} menu & amenity items`
+          : 'Unlimited menu & amenity items'
       );
       if (p.direct_ordering_enabled) {
-        featuresList.push('In-Room Guest QR Ordering & Room Delivery');
-        featuresList.push('Room Service Call & Butler Notification');
-        featuresList.push('Room, Suite & Floor Layout Manager');
+        featuresList.push('Direct in-room ordering & room delivery');
+        featuresList.push('Room service & housekeeping alerts');
       }
       if (p.ai_review_enabled || p.google_reviews_enabled) {
-        featuresList.push('TripAdvisor & Google Reviews AI Booster');
+        featuresList.push('Google & TripAdvisor reviews booster');
       }
       if (p.kds_enabled) {
-        featuresList.push('Kitchen & Room Service Live KDS Screen');
+        featuresList.push('Live Kitchen & Pantry KDS screen');
       }
       if (p.dual_printer_enabled) {
-        featuresList.push('Dual Routing Printers (Kitchen + Front Desk)');
+        featuresList.push('Dual printers (Kitchen + Front Desk)');
       } else if (p.bluetooth_kot_enabled) {
-        featuresList.push('Thermal Printing (USB/Bluetooth Room KOT)');
+        featuresList.push('Thermal printing (USB / Bluetooth KOT)');
       }
       if (p.whatsapp_enabled || p.whatsapp_ordering_enabled) {
-        featuresList.push('WhatsApp Guest Room Order Confirmations');
+        featuresList.push('WhatsApp guest order updates');
       }
       if (p.multi_language_enabled) {
-        featuresList.push('Multi-Language International Guest Support');
+        featuresList.push('English + Hindi guest menu');
       }
       if (p.gst_invoice_enabled) {
-        featuresList.push('Hotel Room Bill GST & Tax Folio Invoicing');
+        featuresList.push('Room folio & GST tax invoicing');
       }
-      featuresList.push(
-        p.key === 'hotel_enterprise' || p.key?.includes('enterprise')
-          ? 'Priority VIP Hospitality Account Manager'
-          : 'Priority Phone & WhatsApp Support'
-      );
     } else if (isCinema) {
       if (p.max_screens !== undefined && p.max_screens !== null && Number(p.max_screens) < 9999) {
         const seatsLabel = (p.max_seats !== undefined && p.max_seats !== null && Number(p.max_seats) < 9999)
-          ? `Up to ${p.max_seats} Seats`
-          : 'Unlimited Seats';
-        featuresList.push(`Capacity: ${p.max_screens} Audi Screen${Number(p.max_screens) > 1 ? 's' : ''} · ${seatsLabel}`);
+          ? `up to ${p.max_seats} seats`
+          : 'unlimited seats';
+        featuresList.push(`${p.max_screens} audi screen${Number(p.max_screens) > 1 ? 's' : ''} · ${seatsLabel}`);
       } else {
-        featuresList.push('Capacity: Unlimited Screens & Multiplex Auditoriums');
+        featuresList.push('Unlimited screens & auditoriums');
       }
-      featuresList.push('Concessions, Popcorn & Canteen Digital QR Menu');
+      featuresList.push('Concessions & canteen digital QR menu');
       featuresList.push(
         p.max_dishes !== undefined && p.max_dishes !== null && Number(p.max_dishes) < 9999
-          ? `Up to ${p.max_dishes} F&B Items Catalog`
-          : 'Unlimited Concessions Items Catalog'
+          ? `Up to ${p.max_dishes} snack & beverage items`
+          : 'Unlimited concessions catalog'
       );
       if (p.direct_ordering_enabled) {
-        featuresList.push('In-Seat Direct Delivery (Audi, Row & Seat QR)');
-        featuresList.push('Interval & Intermission Rush Fast Dispatch');
-        featuresList.push('Interactive Audi & Row Seat Layout Matrix');
+        featuresList.push('In-seat delivery (Audi, Row & Seat QR)');
+        featuresList.push('Interval rush order batching');
       }
       if (p.kds_enabled) {
-        featuresList.push('Live Concessions KDS Display Screen');
+        featuresList.push('Live concessions KDS screen');
       }
       if (p.dual_printer_enabled) {
-        featuresList.push('Dual Fast Dispatch Printers (Kitchen + Runner)');
+        featuresList.push('Dual printers (Kitchen + Runner)');
       } else if (p.bluetooth_kot_enabled) {
-        featuresList.push('Rapid Thermal KOT Receipt Printing');
+        featuresList.push('Thermal KOT receipt printing');
       }
       if (p.whatsapp_enabled || p.whatsapp_ordering_enabled) {
-        featuresList.push('WhatsApp Order Ticket & Seat Updates');
+        featuresList.push('WhatsApp order & seat updates');
       }
       if (p.gst_invoice_enabled) {
-        featuresList.push('GST F&B Invoicing & Tax Bills');
+        featuresList.push('GST F&B invoicing');
       }
-      featuresList.push(
-        p.max_combos !== undefined && p.max_combos !== null && Number(p.max_combos) < 9999
-          ? `Popcorn & Beverage Combos (Up to ${p.max_combos})`
-          : 'Popcorn & Beverage Combos (Unlimited)'
-      );
-      featuresList.push(
-        p.key === 'cinema_enterprise' || p.key?.includes('enterprise')
-          ? 'Priority VIP Multiplex Operations Support'
-          : 'Priority Phone & WhatsApp Support'
-      );
     } else {
       featuresList.push(
         p.max_tables !== undefined && p.max_tables !== null && Number(p.max_tables) < 9999
-          ? `Capacity: Up to ${p.max_tables} Dine-In Tables`
-          : 'Capacity: Unlimited Dining Tables'
+          ? `Up to ${p.max_tables} dining tables`
+          : 'Unlimited dining tables'
       );
-      featuresList.push('Digital QR Menus, Catalogs & Luxury Themes');
+      featuresList.push('Digital QR menu & print standees');
       featuresList.push(
         p.max_dishes !== undefined && p.max_dishes !== null && Number(p.max_dishes) < 9999
-          ? `Up to ${p.max_dishes} Items Catalog`
-          : 'Unlimited Items & Categories'
+          ? `Up to ${p.max_dishes} menu items`
+          : 'Unlimited items & categories'
       );
-      featuresList.push('Admin Dashboard & QR Standee Generator');
       if (p.ai_review_enabled || p.google_reviews_enabled) {
-        featuresList.push('Smart AI Google Reviews Booster');
+        featuresList.push('Smart Google Reviews booster');
       }
       if (p.direct_ordering_enabled) {
-        featuresList.push('Direct Customer Table QR Ordering');
-        featuresList.push('Live Dispatch Siren & Order Tickets');
-        featuresList.push('Live Interactive Table Floor Layout');
+        featuresList.push('Direct customer table QR ordering');
+        featuresList.push('Interactive table floor map');
       }
       if (p.kds_enabled) {
         featuresList.push('Live Kitchen Display Screen (KDS)');
       }
       if (p.dual_printer_enabled) {
-        featuresList.push('Dual Thermal Printers (Kitchen + Counter)');
+        featuresList.push('Dual thermal printers (Kitchen + Counter)');
       } else if (p.bluetooth_kot_enabled) {
-        featuresList.push('Thermal Printing (USB/Bluetooth KOT)');
+        featuresList.push('Thermal KOT printing (USB / Bluetooth)');
       }
       if (p.whatsapp_enabled || p.whatsapp_ordering_enabled) {
-        featuresList.push('WhatsApp Order Confirmations');
+        featuresList.push('WhatsApp order confirmations');
       }
       if (p.gst_invoice_enabled) {
-        featuresList.push('GST Invoice & Tax Management');
+        featuresList.push('GST invoicing & tax bills');
       }
       if (p.multi_language_enabled) {
-        featuresList.push('Multi-Language (English + Hindi)');
+        featuresList.push('English + Hindi bilingual menu');
       }
       featuresList.push(
         p.max_combos !== undefined && p.max_combos !== null && Number(p.max_combos) < 9999
-          ? `Up to ${p.max_combos} Combo Deals`
-          : 'Unlimited Thali & Combo Deals'
-      );
-      featuresList.push(
-        p.key === 'enterprise' || p.key?.includes('enterprise')
-          ? 'Priority VIP Account Manager'
-          : 'Priority Phone & WhatsApp Support'
+          ? `Up to ${p.max_combos} combo deals`
+          : 'Unlimited thali & combo deals'
       );
     }
 
-    let defaultBadge = 'Basic';
-    if (isPopular) {
-      defaultBadge = isHotel ? 'Most Popular' : (isCinema ? 'Multiplex Choice' : 'Pro Choice');
-    } else if (p.key?.includes('enterprise')) {
-      defaultBadge = isHotel ? 'Resort Suite' : (isCinema ? 'Multiplex Suite' : 'Enterprise');
-    }
+    const fallbackBadge = isPopular ? 'Most Popular' : (p.key?.includes('enterprise') ? 'Full Suite' : 'Starter');
+    const badgeLabel = cleanBadgeText(p.badge, fallbackBadge);
 
-    let defaultDesc = 'Full-featured digital QR menu & instant ordering system.';
+    let defaultDesc = 'Full digital QR menu and ordering workspace.';
     if (isHotel) {
       defaultDesc = p.key?.includes('enterprise')
-        ? 'Full luxury hotel, resort, poolside & multi-restaurant suite.'
-        : (isPopular ? 'Direct in-room guest ordering with room billing & kitchen dispatch.' : 'In-Room digital menu viewing & hotel amenity service showcase.');
+        ? 'Unlimited rooms, villas, and multi-restaurant operations.'
+        : (isPopular ? 'Direct in-room ordering with stay billing and kitchen dispatch.' : 'In-room digital menu viewing and hotel service showcase.');
     } else if (isCinema) {
       defaultDesc = p.key?.includes('enterprise')
-        ? 'Unlimited auditoriums, concession stands, and VIP recliner dining.'
-        : (isPopular ? 'Direct in-seat delivery ordering with audi & row seat mapping.' : 'Fast digital concessions counter QR menu for theatres.');
+        ? 'Unlimited auditoriums, concessions, and VIP lounge service.'
+        : (isPopular ? 'Direct in-seat ordering with audi & row seat delivery.' : 'Fast concessions counter QR menu for theatres.');
     } else {
       defaultDesc = p.key?.includes('enterprise')
-        ? 'Multi-outlet restaurant operations with live kitchen display, direct table QR ordering & sirens.'
-        : (isPopular ? 'Best for growing restaurants, cafes & diners looking to boost orders.' : 'Ideal for small cafes, sweet shops & bakeries starting digital QR menus.');
+        ? 'Multi-outlet operations with live kitchen display and direct table ordering.'
+        : (isPopular ? 'For growing restaurants & cafes boosting table speed.' : 'Ideal for cafes, sweet shops & bakeries starting QR menus.');
     }
 
     const BadgeIcon = isPopular ? Crown : (idx === 0 ? Zap : Rocket);
@@ -419,9 +376,7 @@ export default function Pricing({
       key: p.key,
       name: p.name,
       price: priceNum,
-      original_price: origNum > priceNum ? origNum : null,
-      discountTag: discountPct > 0 ? `${discountPct}% OFF` : null,
-      badge: p.badge || defaultBadge,
+      badge: badgeLabel,
       BadgeIcon,
       description: p.description || defaultDesc,
       features: featuresList,
@@ -442,27 +397,22 @@ export default function Pricing({
   };
 
   return (
-    <section id="pricing" className="tq-section tq-section-alt">
+    <section id="pricing" className="tq-section">
       <div className="tq-container">
         <Reveal>
-          <div className="tq-section-head" style={{ marginBottom: '28px' }}>
-            <span className="tq-eyebrow">
-              <Sparkles size={13} /> Transparent Pricing
-            </span>
-            <h2 className="tq-h2">
-              Honest plans for every{' '}
-              <span className="tq-serif-italic" style={{ color: 'var(--tq-emerald-deep)' }}>venue scale.</span>
-            </h2>
+          <div className="tq-section-head" style={{ marginBottom: '26px' }}>
+            <span className="tq-pill-badge">Transparent Pricing</span>
+            <h2 className="tq-h2">Flat pricing per venue — not per table or room.</h2>
             <p className="tq-lead">
               {billingCycle === 'yearly'
-                ? <>One-time annual payment (<strong>2 Months Free</strong>) · No auto-debit mandate required · Instant activation.</>
-                : <>Monthly plans include a <strong>{trialDays}-Day Free Trial</strong>. AutoPay mandate setup required · Cancel anytime before billing.</>}
+                ? <>Pay once a year and get <strong>2 months free</strong>. Instant activation with zero auto-debit.</>
+                : <>Every monthly plan starts with a <strong>{trialDays}-day free trial</strong>. Cancel anytime before billing.</>}
             </p>
           </div>
         </Reveal>
 
         <div className="tq-pricing-controls">
-          <div className="tq-segmented tq-segmented-light" role="tablist" aria-label="Select business vertical">
+          <div className="tq-segmented" role="tablist" aria-label="Select business vertical">
             {INDUSTRY_TABS.map(tab => {
               const Icon = tab.icon;
               const active = selectedIndustry === tab.id;
@@ -476,11 +426,7 @@ export default function Pricing({
                   className={`tq-seg-btn ${active ? 'active' : ''}`}
                 >
                   {active && (
-                    <motion.span
-                      layoutId="pricing-industry-pill"
-                      className="tq-seg-pill"
-                      transition={LUXURY_SPRING}
-                    />
+                    <motion.span layoutId="pricing-industry-pill" className="tq-seg-pill" transition={LUXURY_SPRING} />
                   )}
                   <Icon size={14} />
                   <span>{tab.label}</span>
@@ -489,18 +435,14 @@ export default function Pricing({
             })}
           </div>
 
-          <div className="tq-segmented tq-segmented-light" role="group" aria-label="Select billing cycle">
+          <div className="tq-segmented" role="group" aria-label="Select billing cycle">
             <button
               type="button"
               onClick={() => setBillingCycle('monthly')}
               className={`tq-seg-btn ${billingCycle === 'monthly' ? 'active' : ''}`}
             >
               {billingCycle === 'monthly' && (
-                <motion.span
-                  layoutId="pricing-cycle-pill"
-                  className="tq-seg-pill"
-                  transition={LUXURY_SPRING}
-                />
+                <motion.span layoutId="pricing-cycle-pill" className="tq-seg-pill" transition={LUXURY_SPRING} />
               )}
               <span>Monthly</span>
             </button>
@@ -510,21 +452,16 @@ export default function Pricing({
               className={`tq-seg-btn ${billingCycle === 'yearly' ? 'active' : ''}`}
             >
               {billingCycle === 'yearly' && (
-                <motion.span
-                  layoutId="pricing-cycle-pill"
-                  className="tq-seg-pill"
-                  transition={LUXURY_SPRING}
-                />
+                <motion.span layoutId="pricing-cycle-pill" className="tq-seg-pill" transition={LUXURY_SPRING} />
               )}
               <span>Yearly</span>
               <span style={{
                 padding: '2px 7px',
                 borderRadius: '999px',
                 fontSize: '0.64rem',
-                fontWeight: 800,
-                letterSpacing: '0.04em',
-                background: billingCycle === 'yearly' ? 'rgba(200, 164, 93, 0.25)' : 'rgba(14, 107, 75, 0.12)',
-                color: billingCycle === 'yearly' ? '#F3DCA5' : 'var(--tq-emerald-deep)'
+                fontWeight: 700,
+                background: billingCycle === 'yearly' ? 'rgba(200, 164, 93, 0.25)' : 'var(--tq-emerald-soft)',
+                color: billingCycle === 'yearly' ? '#F3DCA5' : 'var(--tq-emerald)'
               }}>
                 2 MO FREE
               </span>
@@ -541,12 +478,8 @@ export default function Pricing({
             const displayPrice = billingCycle === 'yearly' ? Number(plan.price) * 10 : plan.price;
 
             return (
-              <motion.div
+              <div
                 key={plan.key || `plan-${index}`}
-                layout
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.38, delay: index * 0.04 }}
                 className={`tq-price-card ${plan.popular ? 'featured' : ''}`}
               >
                 <div>
@@ -555,209 +488,131 @@ export default function Pricing({
                     <span>{plan.badge}</span>
                   </div>
 
-                  <h3 style={{
-                    margin: '0 0 6px',
-                    fontSize: '1.18rem',
-                    fontWeight: 800,
-                    letterSpacing: '-0.02em',
-                    color: plan.popular ? '#FAF8F3' : 'var(--tq-ink)'
-                  }}>
+                  <h3 style={{ margin: '0 0 6px', fontSize: '1.15rem', fontWeight: 700, color: 'var(--tq-ink)' }}>
                     {plan.name}
                   </h3>
-                  <p style={{
-                    margin: '0 0 18px',
-                    fontSize: '0.86rem',
-                    lineHeight: 1.5,
-                    color: plan.popular ? 'var(--tq-muted-light)' : 'var(--tq-muted)'
-                  }}>
+                  <p style={{ margin: '0 0 18px', fontSize: '0.84rem', lineHeight: 1.5, color: 'var(--tq-muted)' }}>
                     {plan.description}
                   </p>
 
-                  <div style={{ paddingBottom: '18px', borderBottom: plan.popular ? '1px solid rgba(255,255,255,0.10)' : '1px solid var(--tq-line)' }}>
-                    {billingCycle === 'yearly' ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                        <span className="tq-tabular" style={{
-                          fontSize: '0.86rem',
-                          color: plan.popular ? '#8BA096' : 'var(--tq-muted)',
-                          textDecoration: 'line-through'
-                        }}>
+                  <div style={{ marginBottom: '16px' }}>
+                    {billingCycle === 'yearly' && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                        <span className="tq-tabular" style={{ fontSize: '0.84rem', color: 'var(--tq-muted)', textDecoration: 'line-through' }}>
                           ₹{formatCurrency(Number(plan.price) * 12)}
                         </span>
                         <span style={{
-                          background: plan.popular ? 'rgba(16,185,129,0.18)' : 'rgba(14,107,75,0.10)',
-                          color: plan.popular ? '#6EE7B7' : 'var(--tq-emerald-deep)',
-                          fontSize: '0.66rem',
-                          fontWeight: 800,
-                          padding: '2px 7px',
+                          background: 'var(--tq-emerald-soft)',
+                          color: 'var(--tq-emerald)',
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          padding: '2px 8px',
                           borderRadius: '999px'
                         }}>
-                          SAVE ₹{formatCurrency(Number(plan.price) * 2)}
+                          Save ₹{formatCurrency(Number(plan.price) * 2)}
                         </span>
                       </div>
-                    ) : plan.original_price ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                        <span className="tq-tabular" style={{
-                          fontSize: '0.86rem',
-                          color: plan.popular ? '#8BA096' : 'var(--tq-muted)',
-                          textDecoration: 'line-through'
-                        }}>
-                          ₹{formatCurrency(plan.original_price)}
-                        </span>
-                        {plan.discountTag && (
-                          <span style={{
-                            background: plan.popular ? 'rgba(200,164,93,0.20)' : 'rgba(143,109,46,0.12)',
-                            color: plan.popular ? '#EED69E' : 'var(--tq-champagne-deep)',
-                            fontSize: '0.66rem',
-                            fontWeight: 800,
-                            padding: '2px 7px',
-                            borderRadius: '999px'
-                          }}>
-                            {plan.discountTag}
-                          </span>
-                        )}
-                      </div>
-                    ) : null}
+                    )}
 
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
-                      <span className="tq-price-amount" style={{ color: plan.popular ? '#FAF8F3' : 'var(--tq-obsidian)' }}>
-                        ₹{formatCurrency(displayPrice)}
-                      </span>
-                      <span style={{ fontSize: '0.86rem', color: plan.popular ? '#9EB0A8' : 'var(--tq-muted)', fontWeight: 600 }}>
+                      <span className="tq-price-amount">₹{formatCurrency(displayPrice)}</span>
+                      <span style={{ fontSize: '0.85rem', color: 'var(--tq-muted)', fontWeight: 500 }}>
                         {billingCycle === 'yearly' ? '/year' : '/month'}
                       </span>
                     </div>
                   </div>
 
+                  {/* CTA placed right under price (ZaikaQR scannability) */}
+                  <button
+                    type="button"
+                    className={`tq-btn ${plan.popular ? 'tq-btn-emerald' : 'tq-btn-forest'}`}
+                    onClick={() => {
+                      try { sessionStorage.setItem('selected_billing_cycle', billingCycle); } catch {}
+                      onSelectPlan?.(plan.key);
+                    }}
+                    style={{ width: '100%' }}
+                  >
+                    <span>{billingCycle === 'yearly' ? 'Choose yearly plan' : `Start ${trialDays}-day free trial`}</span>
+                    <ArrowRight size={15} />
+                  </button>
+
                   <ul className="tq-price-list">
                     {visibleFeatures.map((feat, fIdx) => (
                       <li key={fIdx} className="tq-price-item">
-                        <Check
-                          size={15}
-                          style={{
-                            flexShrink: 0,
-                            marginTop: '2px',
-                            color: plan.popular ? '#E8CF96' : 'var(--tq-emerald-deep)'
-                          }}
-                        />
+                        <Check size={15} style={{ flexShrink: 0, marginTop: '2px', color: 'var(--tq-emerald)' }} />
                         <span>{feat}</span>
                       </li>
                     ))}
                   </ul>
-
-                  {hasMore && (
-                    <button
-                      type="button"
-                      onClick={() => toggleShowMore(plan.key)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        background: 'none',
-                        border: 'none',
-                        color: plan.popular ? '#E8CF96' : 'var(--tq-emerald-deep)',
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        padding: '2px 0 18px',
-                        fontFamily: 'inherit'
-                      }}
-                    >
-                      {isExpanded ? (
-                        <>Hide Extra Features <ChevronUp size={14} /></>
-                      ) : (
-                        <>+ {plan.features.length - 5} More Features <ChevronDown size={14} /></>
-                      )}
-                    </button>
-                  )}
                 </div>
 
-                <button
-                  type="button"
-                  className={`tq-btn ${plan.popular ? 'tq-btn-champagne' : 'tq-btn-obsidian'}`}
-                  onClick={() => {
-                    try { sessionStorage.setItem('selected_billing_cycle', billingCycle); } catch {}
-                    onSelectPlan?.(plan.key);
-                  }}
-                  style={{ width: '100%' }}
-                >
-                  <span>{billingCycle === 'yearly' ? 'Get Yearly Plan (2 Mo Free)' : `Start ${trialDays}-Day Free Trial`}</span>
-                  <ArrowRight size={15} />
-                </button>
-              </motion.div>
+                {hasMore && (
+                  <button
+                    type="button"
+                    onClick={() => toggleShowMore(plan.key)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--tq-emerald)',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      padding: '4px 0 0',
+                      fontFamily: 'inherit',
+                      alignSelf: 'flex-start'
+                    }}
+                  >
+                    {isExpanded ? (
+                      <>Show less <ChevronUp size={14} /></>
+                    ) : (
+                      <>+ {plan.features.length - 5} more features <ChevronDown size={14} /></>
+                    )}
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>
 
-        <Reveal delay={0.08}>
-          <div className="tq-custom-strip">
-            <div style={{ maxWidth: '580px' }}>
-              <div style={{
-                fontSize: '0.72rem',
-                fontWeight: 800,
-                letterSpacing: '0.1em',
-                textTransform: 'uppercase',
-                color: 'var(--tq-champagne-deep)',
-                marginBottom: '4px'
-              }}>
-                Custom Hospitality Suite
-              </div>
-              <h3 style={{ margin: '0 0 6px', fontSize: '1.15rem', fontWeight: 800, color: 'var(--tq-ink)' }}>
-                Need a tailored plan for your venue?
-              </h3>
-              <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--tq-muted)', lineHeight: 1.55 }}>
-                Pick only the modules you need (KDS, Waiter App, Dual Printer, Custom Domain, White-Label) with custom limits &amp; dedicated onboarding.
-              </p>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-              <button
-                type="button"
-                onClick={handleCustomWhatsApp}
-                className="tq-btn tq-btn-obsidian"
-              >
-                <MessageCircle size={15} />
-                <span>Contact on WhatsApp</span>
-              </button>
-              <a
-                href="/contact"
-                className="tq-btn tq-btn-ghost"
-                onClick={(e) => {
-                  e.preventDefault();
-                  window.history.pushState({}, '', '/contact');
-                  window.dispatchEvent(new PopStateEvent('popstate'));
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-              >
-                <span>Send Enquiry</span>
-                <ArrowRight size={15} />
-              </a>
-            </div>
+        {/* Custom Plan Strip */}
+        <div className="tq-custom-strip">
+          <div style={{ maxWidth: '580px' }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: '1.05rem', fontWeight: 700, color: 'var(--tq-ink)' }}>
+              Running a multi-outlet chain or need custom features?
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--tq-muted)' }}>
+              Pick only the modules and table/room limits you need — with dedicated onboarding support.
+            </p>
           </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+            <button type="button" onClick={handleCustomWhatsApp} className="tq-btn tq-btn-forest">
+              <MessageCircle size={15} />
+              <span>Chat on WhatsApp</span>
+            </button>
+            <a
+              href="/contact"
+              className="tq-btn tq-btn-ghost"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState({}, '', '/contact');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            >
+              <span>Send enquiry</span>
+              <ArrowRight size={15} />
+            </a>
+          </div>
+        </div>
 
-          <div style={{
-            marginTop: '14px',
-            borderRadius: '16px',
-            border: '1px solid var(--tq-line)',
-            background: 'var(--tq-surface)',
-            padding: '15px 22px',
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '12px',
-            fontSize: '0.83rem',
-            color: 'var(--tq-muted)'
-          }}>
-            <div>
-              <strong style={{ color: 'var(--tq-ink)' }}>Transparent Billing:</strong>{' '}
-              {billingCycle === 'yearly'
-                ? <>Yearly plans are a <strong style={{ color: 'var(--tq-ink)' }}>one-time annual payment via Cashfree</strong> (2 months free, no auto-debit).</>
-                : <>Monthly plans include a <strong style={{ color: 'var(--tq-ink)' }}>{trialDays}-day free trial</strong> via <strong style={{ color: 'var(--tq-ink)' }}>Cashfree UPI AutoPay</strong>.</>}
-            </div>
-            <div>
-              <strong style={{ color: 'var(--tq-ink)' }}>Customer Food Orders:</strong> Settled directly to your own <strong style={{ color: 'var(--tq-ink)' }}>PhonePe Merchant</strong> gateway or UPI ID (0% order commission).
-            </div>
-          </div>
-        </Reveal>
+        <p style={{ margin: '14px 4px 0', fontSize: '0.8rem', color: 'var(--tq-muted)', textAlign: 'center' }}>
+          {billingCycle === 'yearly'
+            ? 'Yearly plans are a one-time Cashfree payment (no auto-debit). Food payments go directly to your PhonePe or UPI with 0% commission.'
+            : `Monthly plans include a ${trialDays}-day free trial via Cashfree UPI AutoPay. Food payments go directly to your PhonePe or UPI with 0% commission.`}
+        </p>
       </div>
     </section>
   );

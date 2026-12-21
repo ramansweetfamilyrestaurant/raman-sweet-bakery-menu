@@ -1,238 +1,210 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Flame, Smartphone, Star, Printer, BarChart3, Languages, Check, Shield } from 'lucide-react';
-import { Reveal, StaggerGrid, StaggerItem, LUXURY_SPRING } from './motionPrimitives';
+import React from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { QrCode, Flame, Receipt, Smartphone, Languages, Users, Utensils, Building2, Film, ArrowRight } from 'lucide-react';
+import { Reveal, LUXURY_EASE, LUXURY_SPRING } from './motionPrimitives';
 
-export default function Features() {
-  const [lang, setLang] = useState('en');
-  const [rating, setRating] = useState(5);
+const VENUE_PREVIEWS = {
+  restaurant: {
+    id: 'restaurant',
+    label: 'Restaurants & Cafes',
+    icon: Utensils,
+    ticketHeader: 'Table 04 · Dine-In',
+    ticketStatus: 'Preparing',
+    items: ['1× Paneer Tikka Masala', '2× Butter Garlic Naan', '1× Sweet Lassi'],
+    total: '₹690',
+    phoneTitle: 'Royal Spice Bistro',
+    phoneSub: 'Scan, pick portions & order'
+  },
+  hotel: {
+    id: 'hotel',
+    label: 'Hotels & Resorts',
+    icon: Building2,
+    ticketHeader: 'Room 302 · Room Service',
+    ticketStatus: 'Dispatched',
+    items: ['1× Club Sandwich', '2× Fresh Juice', 'Req: Extra Towels'],
+    total: '₹740',
+    phoneTitle: 'Grand Palace Suites',
+    phoneSub: 'Order to room or charge stay bill'
+  },
+  cinema: {
+    id: 'cinema',
+    label: 'Cinemas & Multiplex',
+    icon: Film,
+    ticketHeader: 'Audi 2 · Row E · Seat 14',
+    ticketStatus: 'Runner Assigned',
+    items: ['1× Caramel Popcorn Tub', '2× Cold Coffee'],
+    total: '₹590',
+    phoneTitle: 'Starview Multiplex',
+    phoneSub: 'Interval rush delivered to your seat'
+  }
+};
 
-  const steps = [
-    { num: '01', title: 'Register venue', desc: 'Pick Restaurant, Hotel, or Cinema in under a minute.' },
-    { num: '02', title: 'Add menu & spaces', desc: 'Upload dishes, portions, combos, rooms, or seats.' },
-    { num: '03', title: 'Print signed QR', desc: 'Export print-ready standees with HMAC security.' },
-    { num: '04', title: 'Serve live', desc: 'Instant alerts, KDS dispatch, thermal KOT & direct UPI.' }
+export default function Features({ selectedIndustry = 'restaurant', onSelectIndustry }) {
+  const activeKey = VENUE_PREVIEWS[selectedIndustry] ? selectedIndustry : 'restaurant';
+  const current = VENUE_PREVIEWS[activeKey];
+
+  const pillars = [
+    { icon: QrCode, title: 'Instant QR ordering', desc: 'Guests scan from their table, room, or seat — no app download.' },
+    { icon: Flame, title: 'Kitchen screen or paper KOT', desc: 'Sound alerts and live order tickets keep staff moving smoothly.' },
+    { icon: Receipt, title: 'GST bills & room folios', desc: 'Print clean thermal bills or add hotel orders to the guest stay bill.' },
+    { icon: Smartphone, title: 'Direct UPI payments', desc: 'Accept PhonePe & UPI directly into your account with zero fees.' },
+    { icon: Languages, title: 'Bilingual smart menus', desc: 'Switch between English & Hindi, plus 250g/500g/1kg bakery weights.' },
+    { icon: Users, title: 'Dedicated staff apps', desc: 'Separate PIN logins for Waiters, Kitchen, Hotel Staff, and Cinema Runners.' }
   ];
 
-  const menuSample = lang === 'en'
-    ? [
-        { name: 'Paneer Tikka Masala', meta: 'Half / Full', price: '₹280' },
-        { name: 'Butter Garlic Naan', meta: 'Fresh Tandoor', price: '₹75' }
-      ]
-    : [
-        { name: 'पनीर टिक्का मसाला', meta: 'हाफ / फुल', price: '₹280' },
-        { name: 'बटर गार्लिक नान', meta: 'ताज़ा तंदूर', price: '₹75' }
-      ];
+  const steps = [
+    { num: '1', title: 'Sign up in 2 minutes', desc: 'Choose Restaurant, Hotel, or Cinema and create your outlet workspace.' },
+    { num: '2', title: 'Add menu & print QR', desc: 'Upload items, set prices or portions, and download print-ready QR standees.' },
+    { num: '3', title: 'Start taking orders', desc: 'Guests scan & order while your kitchen and staff receive live alerts.' }
+  ];
 
   return (
-    <section id="features" className="tq-section">
-      <div className="tq-container">
-        <Reveal className="tq-section-head">
-          <span className="tq-eyebrow">Built for Real Floors</span>
-          <h2 className="tq-h2">
-            Every operation,{' '}
-            <span className="tq-serif-italic" style={{ color: '#0E6B4B' }}>orchestrated</span>{' '}
-            in one calm workspace.
-          </h2>
-          <p className="tq-lead">
-            From first QR scan to kitchen dispatch, waiter pickup, GST settlement, and Google Maps reviews — without juggling five disconnected tools.
-          </p>
-        </Reveal>
-
-        <StaggerGrid className="tq-bento">
-          {/* Card 1: Dark Feature Flagship (7 cols) */}
-          <StaggerItem className="tq-bento-card tq-bento-dark tq-bento-7">
-            <div>
-              <span className="tq-icon-badge tq-icon-badge-gold"><Flame size={19} /></span>
-              <h3 className="tq-bento-title" style={{ color: '#FAF8F3' }}>
-                Waiter, KDS, Hotel &amp; Runner Apps
-              </h3>
-              <p className="tq-bento-desc">
-                Dedicated browser-based apps with audio sirens, PIN sign-in, single-device lock, and real-time status handoffs — zero app-store installs.
-              </p>
-            </div>
-            <div className="tq-mini-queue">
-              <div className="tq-mini-ticket">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#FAF8F3', fontWeight: 700 }}>
-                  <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#F59E0B' }} />
-                  Table 04 · Paneer Masala ×1
-                </span>
-                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#FDE68A' }}>PREPARING</span>
-              </div>
-              <div className="tq-mini-ticket">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#FAF8F3', fontWeight: 700 }}>
-                  <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#60A5FA' }} />
-                  Room 302 · Club Sandwich ×2
-                </span>
-                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#93C5FD' }}>DISPATCHED</span>
-              </div>
-              <div className="tq-mini-ticket">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#FAF8F3', fontWeight: 700 }}>
-                  <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10B981' }} />
-                  Audi 2 / E-14 · Popcorn Tub ×1
-                </span>
-                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#6EE7B7' }}>READY</span>
-              </div>
-            </div>
-          </StaggerItem>
-
-          {/* Card 2: Bilingual Smart Menu (5 cols) */}
-          <StaggerItem className="tq-bento-card tq-bento-5">
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                <span className="tq-icon-badge"><Languages size={19} /></span>
-                <div className="tq-segmented tq-segmented-light" style={{ padding: '3px' }}>
-                  {['en', 'hi'].map(code => (
-                    <button
-                      key={code}
-                      type="button"
-                      className={`tq-seg-btn ${lang === code ? 'active' : ''}`}
-                      onClick={() => setLang(code)}
-                      style={{ padding: '4px 10px', fontSize: '0.72rem' }}
-                    >
-                      {lang === code && (
-                        <motion.span layoutId="bento-lang-pill" className="tq-seg-pill" transition={LUXURY_SPRING} />
-                      )}
-                      {code === 'en' ? 'EN' : 'हिंदी'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <h3 className="tq-bento-title">Bilingual Smart Menus</h3>
-              <p className="tq-bento-desc">
-                Half/full portions, bakery weights (250g/500g/1kg), and instant English ↔ Hindi switching.
-              </p>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {menuSample.map(item => (
-                <div
-                  key={item.name}
-                  style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    padding: '10px 12px', borderRadius: '12px',
-                    background: '#F6F5F0', border: '1px solid rgba(17,22,20,0.06)'
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#111614' }}>{item.name}</div>
-                    <div style={{ fontSize: '0.72rem', color: '#58635E' }}>{item.meta}</div>
+    <>
+      <section id="features" className="tq-section">
+        <div className="tq-container">
+          <div className="tq-showcase-grid">
+            {/* Left: Clean Multi-Device Product Preview */}
+            <Reveal>
+              <div className="tq-device-stage">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.74rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#5A6560' }}>
+                    Live Workspace View
+                  </span>
+                  <div className="tq-segmented" role="tablist" aria-label="Preview venue type" style={{ background: '#FFFFFF', padding: '3px' }}>
+                    {Object.values(VENUE_PREVIEWS).map(v => {
+                      const Icon = v.icon;
+                      const active = activeKey === v.id;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          className={`tq-seg-btn ${active ? 'active' : ''}`}
+                          onClick={() => onSelectIndustry?.(v.id)}
+                          style={{ padding: '5px 10px', fontSize: '0.74rem' }}
+                        >
+                          {active && (
+                            <motion.span layoutId="showcase-venue-pill" className="tq-seg-pill" transition={LUXURY_SPRING} />
+                          )}
+                          <Icon size={12} />
+                          <span>{v.id === 'restaurant' ? 'Dining' : v.id === 'hotel' ? 'Hotel' : 'Cinema'}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <strong className="tq-tabular" style={{ fontSize: '0.86rem', color: '#0E6B4B' }}>{item.price}</strong>
                 </div>
-              ))}
-            </div>
-          </StaggerItem>
 
-          {/* Card 3: Interactive Star Review Booster (4 cols) */}
-          <StaggerItem className="tq-bento-card tq-bento-4">
-            <div>
-              <span className="tq-icon-badge"><Star size={19} /></span>
-              <h3 className="tq-bento-title">Smart Review Routing</h3>
-              <p className="tq-bento-desc">
-                Happy guests go straight to Google Maps with AI-assisted drafts. Low ratings route privately to your inbox.
-              </p>
-            </div>
-            <div style={{ borderRadius: '14px', padding: '14px', background: '#F6F5F0', border: '1px solid rgba(17,22,20,0.07)' }}>
-              <div style={{ display: 'flex', gap: '4px', marginBottom: '8px' }}>
-                {[1, 2, 3, 4, 5].map(s => (
-                  <button
-                    key={s}
-                    type="button"
-                    aria-label={`Rate ${s} stars`}
-                    onClick={() => setRating(s)}
-                    style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: s <= rating ? '#C8A45D' : '#CBD5CE' }}
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={current.id}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.24, ease: LUXURY_EASE }}
                   >
-                    <Star size={18} fill={s <= rating ? '#C8A45D' : 'none'} />
-                  </button>
-                ))}
-              </div>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: rating >= 4 ? '#0E6B4B' : '#8F6D2E' }}>
-                {rating >= 4
-                  ? `${rating}-star guest → Google Maps prompt`
-                  : `${rating}-star feedback → Private owner alert`}
-              </div>
-            </div>
-          </StaggerItem>
+                    <div className="tq-device-tablet">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                        <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#111C17' }}>{current.ticketHeader}</span>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '3px 9px', borderRadius: '999px', background: '#EAF5F0', color: '#0E6B4B' }}>
+                          {current.ticketStatus}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', fontSize: '0.8rem', color: '#5A6560', paddingBottom: '10px', borderBottom: '1px solid var(--tq-line)' }}>
+                        {current.items.map(item => (
+                          <div key={item}>{item}</div>
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '10px', fontSize: '0.82rem' }}>
+                        <span style={{ color: '#5A6560' }}>Kitchen Display + Thermal KOT</span>
+                        <strong className="tq-tabular" style={{ color: '#111C17', fontSize: '0.95rem' }}>{current.total}</strong>
+                      </div>
+                    </div>
 
-          {/* Card 4: Thermal KOT & GST (4 cols) */}
-          <StaggerItem className="tq-bento-card tq-bento-4">
-            <div>
-              <span className="tq-icon-badge"><Printer size={19} /></span>
-              <h3 className="tq-bento-title">Thermal KOT &amp; GST Bills</h3>
-              <p className="tq-bento-desc">
-                USB &amp; Bluetooth ESC/POS printing, dual kitchen + counter routing, Charge-to-Room folios, and day-closing slips.
+                    <div className="tq-device-phone">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                        <div>
+                          <div style={{ fontSize: '0.68rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#E8CF96', fontWeight: 700 }}>
+                            Guest Browser Menu
+                          </div>
+                          <div style={{ fontSize: '0.96rem', fontWeight: 700, marginTop: '2px' }}>{current.phoneTitle}</div>
+                          <div style={{ fontSize: '0.78rem', color: '#A5B5AE', marginTop: '2px' }}>{current.phoneSub}</div>
+                        </div>
+                        <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '6px 11px', borderRadius: '999px', background: 'rgba(200, 164, 93, 0.2)', color: '#E8CF96', whiteSpace: 'nowrap' }}>
+                          0% Fee
+                        </span>
+                      </div>
+                    </div>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+            </Reveal>
+
+            {/* Right: Calm 2x3 Borderless Feature Grid */}
+            <Reveal delay={0.08}>
+              <span className="tq-pill-badge">Built for Real Hospitality</span>
+              <h2 className="tq-h2">
+                Everything your floor needs, without the clutter.
+              </h2>
+              <p className="tq-lead">
+                Whether you run a 10-table cafe, a 60-room hotel, or a multiplex canteen — one simple system keeps guests happy and orders accurate.
               </p>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.8rem', color: '#37423C', fontWeight: 600 }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><Check size={14} color="#0E6B4B" /> 58mm &amp; 80mm thermal rolls</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><Check size={14} color="#0E6B4B" /> Dual Kitchen + Billing routing</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><Check size={14} color="#0E6B4B" /> GST invoices &amp; hotel stay bills</span>
-            </div>
-          </StaggerItem>
 
-          {/* Card 5: Analytics & Direct UPI (4 cols) */}
-          <StaggerItem className="tq-bento-card tq-bento-4">
-            <div>
-              <span className="tq-icon-badge"><BarChart3 size={19} /></span>
-              <h3 className="tq-bento-title">Live Revenue Analytics</h3>
-              <p className="tq-bento-desc">
-                Daily revenue, peak hours, top dishes, and one-click CSV / Excel exports straight from your dashboard.
-              </p>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '6px', height: '48px', paddingTop: '6px' }} aria-hidden="true">
-              {[34, 52, 46, 68, 60, 84, 96].map((h, i) => (
-                <div
-                  key={i}
-                  style={{
-                    flex: 1,
-                    height: `${h}%`,
-                    borderRadius: '6px 6px 2px 2px',
-                    background: i === 6
-                      ? 'linear-gradient(180deg, #C8A45D, #8F6D2E)'
-                      : 'rgba(14, 107, 75, 0.22)'
-                  }}
-                />
-              ))}
-            </div>
-          </StaggerItem>
-
-          {/* Card 6: Wide Architecture Strip (12 cols) */}
-          <StaggerItem className="tq-bento-card tq-bento-12" style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: '20px', padding: '22px 26px', background: '#F6F5F0' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: '1 1 320px' }}>
-              <span className="tq-icon-badge"><Shield size={19} /></span>
-              <div>
-                <div style={{ fontSize: '0.96rem', fontWeight: 800, color: '#111614' }}>
-                  Zero commission · Direct PhonePe &amp; UPI settlements
-                </div>
-                <div style={{ fontSize: '0.84rem', color: '#58635E' }}>
-                  Every outlet runs isolated with GPS presence checks, HMAC-signed QR tokens, and server-side RBAC.
-                </div>
+              <div className="tq-feature-rows">
+                {pillars.map(item => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.title} className="tq-feature-row">
+                      <span className="tq-soft-icon"><Icon size={18} /></span>
+                      <div>
+                        <h3 style={{ margin: '0 0 3px', fontSize: '0.94rem', fontWeight: 700, color: 'var(--tq-ink)' }}>
+                          {item.title}
+                        </h3>
+                        <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--tq-muted)', lineHeight: 1.48 }}>
+                          {item.desc}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            </div>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.76rem', fontWeight: 700, color: '#071A12' }}>
-              <span style={{ padding: '6px 12px', borderRadius: '999px', background: '#FFF', border: '1px solid rgba(17,22,20,0.09)' }}>
-                <Smartphone size={12} style={{ verticalAlign: '-2px', marginRight: '4px' }} /> Zero App Download
-              </span>
-              <span style={{ padding: '6px 12px', borderRadius: '999px', background: '#FFF', border: '1px solid rgba(17,22,20,0.09)' }}>
-                <Check size={12} style={{ verticalAlign: '-2px', marginRight: '4px', color: '#0E6B4B' }} /> Multi-Space Ready
-              </span>
-            </div>
-          </StaggerItem>
-        </StaggerGrid>
+            </Reveal>
+          </div>
+        </div>
+      </section>
 
-        {/* Compact 4-Step Launch Timeline */}
-        <Reveal delay={0.08}>
-          <div className="tq-steps-strip">
-            {steps.map(s => (
-              <div key={s.num} className="tq-step-card">
-                <div className="tq-step-num">{s.num}</div>
-                <div style={{ fontSize: '0.94rem', fontWeight: 800, color: '#111614', margin: '6px 0 4px' }}>{s.title}</div>
-                <div style={{ fontSize: '0.82rem', color: '#58635E', lineHeight: 1.5 }}>{s.desc}</div>
-              </div>
+      {/* 3 Simple Steps */}
+      <section className="tq-section tq-section-soft" style={{ paddingTop: '56px', paddingBottom: '56px' }}>
+        <div className="tq-container">
+          <Reveal>
+            <div className="tq-section-head" style={{ marginBottom: '34px' }}>
+              <span className="tq-pill-badge">How It Works</span>
+              <h2 className="tq-h2">Go live in three simple steps.</h2>
+            </div>
+          </Reveal>
+
+          <div className="tq-steps-grid">
+            {steps.map((step, i) => (
+              <Reveal key={step.num} delay={i * 0.06}>
+                <div className="tq-step-card">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span className="tq-step-num tq-tabular">{step.num}</span>
+                    {i < steps.length - 1 && (
+                      <ArrowRight size={15} color="#9CA8A2" aria-hidden="true" />
+                    )}
+                  </div>
+                  <h3 style={{ margin: '0 0 6px', fontSize: '1rem', fontWeight: 700, color: 'var(--tq-ink)' }}>
+                    {step.title}
+                  </h3>
+                  <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--tq-muted)', lineHeight: 1.55 }}>
+                    {step.desc}
+                  </p>
+                </div>
+              </Reveal>
             ))}
           </div>
-        </Reveal>
-      </div>
-    </section>
+        </div>
+      </section>
+    </>
   );
 }

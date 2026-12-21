@@ -1,6 +1,6 @@
 import React from 'react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
-import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
+import { TqSquareBadge } from '../../Common/TouchQrBrandLogo';
 
 export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
   const [logoErr, setLogoErr] = React.useState(false);
@@ -41,8 +41,8 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
                   referrerPolicy="no-referrer"
                   onError={() => setLogoErr(true)}
                   style={{
-                    width: '32px',
-                    height: '32px',
+                    width: '30px',
+                    height: '30px',
                     borderRadius: '8px',
                     objectFit: 'contain',
                     background: '#FFF',
@@ -51,12 +51,14 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
                   }}
                 />
               ) : (
-                <TqSquareBadge size={32} />
+                <TqSquareBadge size={30} />
               )}
-              <TouchQrWordmark darkBg={true} className="tq-brand-text" />
+              <span className="tq-brand-wordmark tq-brand-wordmark-dark">
+                Touch<span>QR</span>
+              </span>
             </button>
-            <p style={{ margin: '0 0 12px', fontSize: '0.88rem', lineHeight: 1.6, color: '#9EB0A8', maxWidth: '300px' }}>
-              India’s Premier Smart QR Ordering &amp; Operations Platform for Restaurants, Hotels, Cinemas, Bakeries &amp; Retail.
+            <p style={{ margin: '0 0 10px', fontSize: '0.86rem', lineHeight: 1.6, color: '#9EB0A8', maxWidth: '290px' }}>
+              Smart QR Ordering &amp; Operations Platform for Restaurants, Hotels, Cinemas, Bakeries &amp; Retail.
             </p>
             <p style={{ margin: 0, fontSize: '0.8rem', color: '#D2DCD7', fontWeight: 600 }}>
               Owned &amp; Operated by <span style={{ color: '#E8CF96' }}>Raman Kumar</span>
@@ -66,11 +68,10 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
           <div>
             <h4 className="tq-footer-title">Product</h4>
             <ul className="tq-footer-links">
-              <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Smart QR Catalogs</a></li>
-              <li><a href="#hardware" onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Standees &amp; KOT Printing</a></li>
-              <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Live Dispatch &amp; KDS</a></li>
-              <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Smart Google Reviews</a></li>
-              <li><a href="#compare" onClick={(e) => { e.preventDefault(); scrollToSection('compare'); }}>Compare Plans</a></li>
+              <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>QR Ordering &amp; Staff Apps</a></li>
+              <li><a href="#hardware" onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Standees &amp; KOT Printers</a></li>
+              <li><a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a></li>
+              <li><a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a></li>
             </ul>
           </div>
 
@@ -79,8 +80,7 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
             <ul className="tq-footer-links">
               <li><button type="button" onClick={onOpenLogin}>Owner Login</button></li>
               <li><a href="/register" onClick={(e) => { e.preventDefault(); onStartTrial(); }}>Start Free Trial</a></li>
-              <li><a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>View Plans</a></li>
-              <li><a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a></li>
+              <li><a href="/contact" onClick={(e) => { e.preventDefault(); navigateRoute('/contact'); }}>Contact &amp; Support</a></li>
             </ul>
           </div>
 
@@ -91,7 +91,6 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
               <li><a href="/terms" onClick={(e) => { e.preventDefault(); navigateRoute('/terms'); }}>Terms of Service</a></li>
               <li><a href="/refund-policy" onClick={(e) => { e.preventDefault(); navigateRoute('/refund-policy'); }}>Refund &amp; Cancellation</a></li>
               <li><a href="/security" onClick={(e) => { e.preventDefault(); navigateRoute('/security'); }}>Security &amp; Data Protection</a></li>
-              <li><a href="/contact" onClick={(e) => { e.preventDefault(); navigateRoute('/contact'); }}>Contact &amp; Support</a></li>
             </ul>
           </div>
         </div>
@@ -101,7 +100,7 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
             © {new Date().getFullYear()} TouchQR. Owned &amp; Operated by Raman Kumar. All rights reserved.
           </div>
 
-          <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
             <button
               type="button"
               onClick={onOpenLogin}

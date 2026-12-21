@@ -1,16 +1,15 @@
 import React from 'react';
 import { MotionConfig } from 'framer-motion';
-import AnnouncementBar from './components/AnnouncementBar';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import TrustStats from './components/TrustStats';
 import Features from './components/Features';
 import StandeePreview from './components/StandeePreview';
-import RoiCalculator from './components/RoiCalculator';
 import Pricing from './components/Pricing';
 import Comparison from './components/Comparison';
-import TrustSection from './components/TrustSection';
+import RoiCalculator from './components/RoiCalculator';
 import FAQ from './components/FAQ';
+import TrustSection from './components/TrustSection';
 import Footer from './components/Footer';
 import OwnerLoginModal from './components/OwnerLoginModal';
 import StickyMobileBar from './components/StickyMobileBar';
@@ -96,47 +95,36 @@ export default function LandingPage({
   return (
     <MotionConfig reducedMotion="user">
       <div className="tq-landing">
-        {/* Top Announcement Bar */}
-        <AnnouncementBar
-          trialDays={trialDays}
-          onStartTrial={() => handleStartTrial('')}
-        />
-
-        {/* Floating Frosted Glass Navbar */}
+        {/* Clean Single-Row Sticky Header */}
         <Navbar
           onOpenLogin={() => setShowLoginModal(true)}
           onStartTrial={() => handleStartTrial('')}
           logoUrl={platformLogoUrl}
         />
 
-        {/* Editorial Split Hero + Interactive Mini-Demo */}
+        {/* Editorial Split Hero */}
         <Hero
           trialDays={trialDays}
-          selectedIndustry={selectedIndustry}
-          onSelectIndustry={setSelectedIndustry}
           onStartTrial={() => handleStartTrial('')}
           onLiveDemo={handleLiveDemo}
         />
 
-        {/* Trust & Proof Strip */}
-        <TrustStats trialDays={trialDays} />
+        {/* Quiet 4-Column Highlights Strip */}
+        <TrustStats />
 
-        {/* Asymmetric Interactive Bento + 4-Step Launch Timeline */}
-        <Features />
+        {/* Unified Product Showcase + 3 Simple Steps */}
+        <Features
+          selectedIndustry={selectedIndustry}
+          onSelectIndustry={setSelectedIndustry}
+        />
 
-        {/* Hardware & Standee Spotlight (Obsidian) */}
+        {/* Single Dark Mid-Band: Hardware & Standees */}
         <StandeePreview
           selectedIndustry={selectedIndustry}
           onSelectIndustry={setSelectedIndustry}
         />
 
-        {/* Commission Savings Calculator */}
-        <RoiCalculator
-          trialDays={trialDays}
-          onStartTrial={() => handleStartTrial('')}
-        />
-
-        {/* Live Database Pricing */}
+        {/* Clean Flat Pricing */}
         <Pricing
           publicPlans={publicPlans}
           trialDays={trialDays}
@@ -147,7 +135,7 @@ export default function LandingPage({
           onSelectPlan={(key) => handleStartTrial(key)}
         />
 
-        {/* Expandable Live Comparison Matrix */}
+        {/* Collapsible Plan Comparison Matrix */}
         <Comparison
           publicPlans={publicPlans}
           selectedIndustry={selectedIndustry}
@@ -156,17 +144,23 @@ export default function LandingPage({
           setBillingCycle={setBillingCycle}
         />
 
-        {/* Trust Pillars + Final Conversion Banner */}
+        {/* Light Takeaway Commission Calculator */}
+        <RoiCalculator
+          trialDays={trialDays}
+          onStartTrial={() => handleStartTrial('')}
+        />
+
+        {/* 2-Column Unified FAQ */}
+        <FAQ trialDays={trialDays} />
+
+        {/* Final Rounded Forest CTA Banner */}
         <TrustSection
           trialDays={trialDays}
           onStartTrial={() => handleStartTrial('')}
           onLiveDemo={handleLiveDemo}
         />
 
-        {/* Smooth Accordion FAQ */}
-        <FAQ trialDays={trialDays} />
-
-        {/* Deep Obsidian Footer */}
+        {/* Deep Forest Footer */}
         <Footer
           logoUrl={platformLogoUrl}
           onOpenLogin={() => setShowLoginModal(true)}
@@ -180,7 +174,7 @@ export default function LandingPage({
           onStartTrial={() => handleStartTrial('')}
         />
 
-        {/* Floating WhatsApp Quick-Chat (hidden when unconfigured) */}
+        {/* Floating WhatsApp Quick-Chat */}
         <WhatsAppFloat />
 
         {/* Owner Login & Password Reset Dialog Modal */}
