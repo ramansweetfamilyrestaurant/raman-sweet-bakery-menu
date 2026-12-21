@@ -1,12 +1,26 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Crown, Zap, Rocket, Utensils, Building, Film } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Crown,
+  Zap,
+  Rocket,
+  Utensils,
+  Building2,
+  Film,
+  Check,
+  Minus,
+  ChevronDown,
+  ChevronUp,
+  ArrowRight
+} from 'lucide-react';
+import { LUXURY_SPRING, LUXURY_EASE } from './motionPrimitives';
 
 const INDUSTRY_DATA = {
   restaurant: {
     planTabs: [
-      { key: 'basic', label: 'Basic', price: 499, badge: '⚡ BASIC' },
-      { key: 'pro', label: 'Pro', price: 999, badge: '👑 PRO CHOICE', popular: true },
-      { key: 'enterprise', label: 'Enterprise', price: 1999, badge: '🚀 ENTERPRISE' }
+      { key: 'basic', label: 'Basic', price: 499, badge: 'Basic' },
+      { key: 'pro', label: 'Pro', price: 999, badge: 'Pro Choice', popular: true },
+      { key: 'enterprise', label: 'Enterprise', price: 1999, badge: 'Enterprise' }
     ],
     rows: [
       { feature: 'Dining Tables Capacity', basic: 'Up to 20 Tables', pro: 'Up to 100 Tables', enterprise: 'Unlimited Tables' },
@@ -27,9 +41,9 @@ const INDUSTRY_DATA = {
   },
   hotel: {
     planTabs: [
-      { key: 'hotel_basic', label: 'Hotel Basic', price: 999, badge: '🏨 BASIC' },
-      { key: 'hotel_pro', label: 'Hotel Pro', price: 1999, badge: '👑 MOST POPULAR', popular: true },
-      { key: 'hotel_enterprise', label: 'Resort Suite', price: 3499, badge: '🏰 RESORT VIP' }
+      { key: 'hotel_basic', label: 'Hotel Basic', price: 999, badge: 'Basic' },
+      { key: 'hotel_pro', label: 'Hotel Pro', price: 1999, badge: 'Most Popular', popular: true },
+      { key: 'hotel_enterprise', label: 'Resort Suite', price: 3499, badge: 'Resort VIP' }
     ],
     rows: [
       { feature: 'Guest Rooms Capacity', basic: 'Up to 20 Rooms', pro: 'Up to 60 Rooms', enterprise: 'Unlimited Rooms & Villas' },
@@ -49,9 +63,9 @@ const INDUSTRY_DATA = {
   },
   cinema: {
     planTabs: [
-      { key: 'cinema_basic', label: 'Cinema Basic', price: 1499, badge: '🎬 BASIC' },
-      { key: 'cinema_pro', label: 'Cinema Pro', price: 2999, badge: '👑 MULTIPLEX CHOICE', popular: true },
-      { key: 'cinema_enterprise', label: 'Multiplex Suite', price: 4999, badge: '🌟 MULTIPLEX VIP' }
+      { key: 'cinema_basic', label: 'Cinema Basic', price: 1499, badge: 'Basic' },
+      { key: 'cinema_pro', label: 'Cinema Pro', price: 2999, badge: 'Multiplex Choice', popular: true },
+      { key: 'cinema_enterprise', label: 'Multiplex Suite', price: 4999, badge: 'Multiplex VIP' }
     ],
     rows: [
       { feature: 'Audi Screens & Seats Capacity', basic: '1 Screen (200 Seats)', pro: 'Up to 3 Screens (800 Seats)', enterprise: 'Unlimited Screens & Seats' },
@@ -69,6 +83,12 @@ const INDUSTRY_DATA = {
     ]
   }
 };
+
+const INDUSTRY_TABS = [
+  { id: 'restaurant', label: 'Restaurant & Cafe', icon: Utensils },
+  { id: 'hotel', label: 'Hotel & Resort', icon: Building2 },
+  { id: 'cinema', label: 'Cinema & Multiplex', icon: Film }
+];
 
 const getShortPlanLabel = (rawName, fallbackLabel) => {
   const cleaned = String(rawName || '')
@@ -138,6 +158,7 @@ export default function Comparison({
 
   const [fetchedPlans, setFetchedPlans] = useState([]);
   const [activeMobileTab, setActiveMobileTab] = useState('pro');
+  const [isOpen, setIsOpen] = useState(true);
 
   useEffect(() => {
     if (Array.isArray(publicPlans) && publicPlans.length > 0) return;
@@ -184,14 +205,14 @@ export default function Comparison({
         fallbackTab?.popular ||
         key === 'pro' || key === 'hotel_pro' || key === 'cinema_pro'
       );
-      const icon = popular ? <Crown size={14} /> : (idx === 0 ? <Zap size={14} /> : <Rocket size={14} />);
+      const Icon = popular ? Crown : (idx === 0 ? Zap : Rocket);
       return {
         key,
         label: getShortPlanLabel(livePlan?.name, fallbackTab?.label || key.toUpperCase()),
         badge: livePlan?.badge || fallbackTab?.badge || 'PLAN',
         price: cyclePrice !== null ? `₹${cyclePrice.toLocaleString('en-IN')}` : 'Custom',
         popular,
-        icon,
+        Icon,
         livePlan: livePlan || null
       };
     };
@@ -239,208 +260,295 @@ export default function Comparison({
   const currentMobilePlanIdx = currentMobilePlan ? planTabs.findIndex(t => t.key === currentMobilePlan.key) : 0;
 
   return (
-    <section id="compare" className="km-comparison-section">
-      <div className="km-container">
-        <div className="km-section-header" style={{ marginBottom: '20px' }}>
-          <h2 className="km-title-lg" style={{ fontSize: '1.8rem' }}>Compare Plan Features</h2>
-          <p className="km-subtitle" style={{ marginBottom: '16px' }}>
-            Choose the perfect tier for your business’s operational scale.
-          </p>
+    <section id="compare" className="tq-section" style={{ paddingTop: '24px', paddingBottom: '72px', background: 'var(--tq-ivory-soft)', borderBottom: '1px solid var(--tq-line)' }}>
+      <div className="tq-container">
+        <div className="tq-compare-wrap" style={{ marginTop: 0 }}>
+          <div style={{
+            padding: '22px 24px',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '16px',
+            borderBottom: isOpen ? '1px solid var(--tq-line)' : 'none',
+            background: 'var(--tq-surface)'
+          }}>
+            <div>
+              <h2 style={{ margin: '0 0 4px', fontSize: '1.3rem', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--tq-ink)' }}>
+                Compare Plan Features
+              </h2>
+              <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--tq-muted)' }}>
+                Live capability matrix synced with our active plan catalog.
+              </p>
+            </div>
 
-          {/* Industry Vertical Tabs */}
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap', margin: '0 auto 12px' }}>
-            {[
-              { id: 'restaurant', label: '🍽️ Restaurant & Cafe', icon: <Utensils size={14} /> },
-              { id: 'hotel', label: '🏨 Hotel & Resort', icon: <Building size={14} /> },
-              { id: 'cinema', label: '🎬 Cinema & Multiplex', icon: <Film size={14} /> }
-            ].map(tab => {
-              const isActive = selectedIndustry === tab.id;
-              return (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
+              <div className="tq-segmented tq-segmented-light" role="group" aria-label="Comparison billing cycle">
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => setSelectedIndustry(tab.id)}
-                  style={{
-                    padding: '8px 16px',
-                    borderRadius: '24px',
-                    border: isActive ? '1px solid #0A2315' : '1px solid #CBD5E1',
-                    background: isActive ? '#0A2315' : '#FFFFFF',
-                    color: isActive ? '#FDE68A' : '#334155',
-                    fontSize: '0.84rem',
-                    fontWeight: isActive ? 800 : 600,
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}
+                  onClick={() => setBillingCycle('monthly')}
+                  className={`tq-seg-btn ${!isYearly ? 'active' : ''}`}
+                  style={{ padding: '6px 13px', fontSize: '0.76rem' }}
                 >
-                  <span>{tab.label}</span>
+                  {!isYearly && (
+                    <motion.span layoutId="compare-cycle-pill" className="tq-seg-pill" transition={LUXURY_SPRING} />
+                  )}
+                  <span>Monthly</span>
                 </button>
-              );
-            })}
-          </div>
-
-          {/* Inline Monthly / Yearly Toggle (synced with Pricing section) */}
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#F1F5F9', padding: '4px', borderRadius: '999px', border: '1px solid #CBD5E1' }}>
-            <button
-              type="button"
-              onClick={() => setBillingCycle('monthly')}
-              style={{
-                padding: '5px 14px', borderRadius: '999px', border: 'none', cursor: 'pointer',
-                fontSize: '0.76rem', fontWeight: 800,
-                background: !isYearly ? '#0A2315' : 'transparent',
-                color: !isYearly ? '#FFFFFF' : '#475569'
-              }}
-            >
-              Monthly
-            </button>
-            <button
-              type="button"
-              onClick={() => setBillingCycle('yearly')}
-              style={{
-                padding: '5px 14px', borderRadius: '999px', border: 'none', cursor: 'pointer',
-                fontSize: '0.76rem', fontWeight: 800,
-                background: isYearly ? '#167A55' : 'transparent',
-                color: isYearly ? '#FFFFFF' : '#167A55'
-              }}
-            >
-              Yearly · 2 Mo Free
-            </button>
-          </div>
-        </div>
-
-        {/* 📱 Mobile Plan Comparison Tab Selector (< 768px) */}
-        <div className="km-mobile-comparison-container">
-          <div className="km-mobile-plan-tabs" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
-            {planTabs.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                className={`km-mobile-tab-btn ${currentMobilePlan?.key === tab.key ? 'active' : ''} ${tab.popular ? 'popular' : ''}`}
-                onClick={() => setActiveMobileTab(tab.key)}
-                style={{ minWidth: planTabs.length >= 4 ? '92px' : undefined, flexShrink: planTabs.length >= 4 ? 0 : 1 }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
-                  {tab.icon}
-                  <span>{tab.label}</span>
-                </div>
-                <div className="km-tab-price" style={{ whiteSpace: 'nowrap' }}>{tab.price}{unitShort}</div>
-              </button>
-            ))}
-          </div>
-
-          {/* Active Mobile Plan Feature Card */}
-          {currentMobilePlan && (() => {
-            const activePlan = currentMobilePlan;
-            const tabIdx = currentMobilePlanIdx;
-            return (
-              <div key={activePlan.key} className={`km-mobile-comparison-card ${activePlan.popular ? 'featured' : ''}`}>
-                <div className="km-mobile-card-header">
-                  <div>
-                    <span className="km-mobile-card-badge">{activePlan.badge}</span>
-                    <h3 style={{ fontSize: '1.2rem', fontWeight: 900, color: 'var(--km-text)', margin: '4px 0 0 0' }}>
-                      {activePlan.label}
-                    </h3>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--km-green)' }}>{activePlan.price}</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--km-muted)' }}>{unitLong}</div>
-                  </div>
-                </div>
-
-                <div className="km-mobile-feature-list">
-                  {comparisonRows.map((row, idx) => {
-                    const val = row.values[tabIdx];
-                    const isIncluded = typeof val === 'boolean' ? val : true;
-                    return (
-                      <div key={idx} className={`km-mobile-feature-row ${isIncluded ? 'included' : 'excluded'}`}>
-                        <div className="km-mobile-feat-name">{row.feature}</div>
-                        <div className="km-mobile-feat-status">
-                          {typeof val === 'boolean' ? (
-                            val ? (
-                              <span className="km-status-tag check">✓ Included</span>
-                            ) : (
-                              <span className="km-status-tag dash">— Not in {activePlan.label}</span>
-                            )
-                          ) : (
-                            <span className="km-status-tag val">{val}</span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
                 <button
                   type="button"
-                  className={activePlan.popular ? 'km-btn-primary km-btn-gold' : 'km-btn-primary'}
-                  onClick={() => handleSelectPlanCTA(activePlan.key)}
-                  style={{ width: '100%', marginTop: '16px', height: '48px', fontWeight: 900 }}
+                  onClick={() => setBillingCycle('yearly')}
+                  className={`tq-seg-btn ${isYearly ? 'active' : ''}`}
+                  style={{ padding: '6px 13px', fontSize: '0.76rem' }}
                 >
-                  Select {activePlan.label} ({activePlan.price}{unitShort}) →
+                  {isYearly && (
+                    <motion.span layoutId="compare-cycle-pill" className="tq-seg-pill" transition={LUXURY_SPRING} />
+                  )}
+                  <span>Yearly · 2 Mo Free</span>
                 </button>
               </div>
-            );
-          })()}
-        </div>
 
-        {/* 💻 Desktop Comparison Table (>= 768px) */}
-        <div className="km-desktop-table-wrapper">
-          <table className="km-table">
-            <thead>
-              <tr>
-                <th style={{ width: featColWidth }}>Feature</th>
-                {planTabs.map((tab) => (
-                  <th
-                    key={tab.key}
-                    style={{
-                      width: planColWidth,
-                      textAlign: 'center',
-                      color: tab.popular ? '#92400E' : undefined,
-                      background: tab.popular ? 'rgba(212,175,55,0.10)' : undefined
-                    }}
-                  >
-                    <div>{tab.label}{tab.popular ? ' ★' : ''}</div>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: tab.popular ? '#167A55' : '#475569', marginTop: '2px' }}>
-                      {tab.price}{unitShort}
-                    </div>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {comparisonRows.map((row, idx) => (
-                <tr key={idx}>
-                  <td style={{ fontWeight: 700, color: 'var(--km-text)' }}>{row.feature}</td>
-                  {row.values.map((val, cIdx) => {
-                    const isPop = planTabs[cIdx]?.popular;
+              <button
+                type="button"
+                className="tq-btn tq-btn-ghost"
+                onClick={() => setIsOpen(prev => !prev)}
+                aria-expanded={isOpen}
+                style={{ minHeight: '38px', padding: '7px 14px', fontSize: '0.8rem' }}
+              >
+                <span>{isOpen ? 'Hide Matrix' : 'Show Matrix'}</span>
+                {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              </button>
+            </div>
+          </div>
+
+          <AnimatePresence initial={false}>
+            {isOpen && (
+              <motion.div
+                key="compare-body"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.32, ease: LUXURY_EASE }}
+                style={{ overflow: 'hidden' }}
+              >
+                <div style={{ padding: '16px 24px 0', display: 'flex', justifyContent: 'center' }}>
+                  <div className="tq-segmented tq-segmented-light" role="tablist" aria-label="Comparison industry">
+                    {INDUSTRY_TABS.map(tab => {
+                      const Icon = tab.icon;
+                      const isActive = selectedIndustry === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          onClick={() => setSelectedIndustry(tab.id)}
+                          className={`tq-seg-btn ${isActive ? 'active' : ''}`}
+                          style={{ padding: '7px 14px', fontSize: '0.78rem' }}
+                        >
+                          {isActive && (
+                            <motion.span layoutId="compare-industry-pill" className="tq-seg-pill" transition={LUXURY_SPRING} />
+                          )}
+                          <Icon size={13} />
+                          <span>{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Mobile comparison (< 768px) */}
+                <div className="tq-compare-mobile">
+                  <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '12px' }}>
+                    {planTabs.map((tab) => {
+                      const active = currentMobilePlan?.key === tab.key;
+                      const Icon = tab.Icon;
+                      return (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => setActiveMobileTab(tab.key)}
+                          style={{
+                            flex: planTabs.length >= 4 ? '0 0 auto' : '1 1 0',
+                            minWidth: planTabs.length >= 4 ? '104px' : undefined,
+                            padding: '10px 10px',
+                            borderRadius: '12px',
+                            border: active ? '1.5px solid var(--tq-champagne)' : '1px solid var(--tq-line-strong)',
+                            background: active ? 'var(--tq-obsidian)' : '#FFFFFF',
+                            color: active ? '#FAF8F3' : 'var(--tq-ink)',
+                            fontFamily: 'inherit',
+                            cursor: 'pointer',
+                            textAlign: 'center',
+                            transition: 'all 0.2s ease'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '0.78rem', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                            <Icon size={12} style={{ color: active ? '#E8CF96' : 'var(--tq-champagne-deep)' }} />
+                            <span>{tab.label}</span>
+                          </div>
+                          <div className="tq-tabular" style={{ fontSize: '0.72rem', fontWeight: 600, color: active ? '#A8E6CE' : 'var(--tq-emerald-deep)', marginTop: '3px', whiteSpace: 'nowrap' }}>
+                            {tab.price}{unitShort}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {currentMobilePlan && (() => {
+                    const activePlan = currentMobilePlan;
+                    const tabIdx = currentMobilePlanIdx;
                     return (
-                      <td
-                        key={planTabs[cIdx]?.key || cIdx}
-                        style={{
-                          textAlign: 'center',
-                          background: isPop ? 'rgba(212,175,55,0.05)' : undefined
-                        }}
-                      >
-                        {typeof val === 'boolean' ? (
-                          val ? (
-                            <span className="km-table-check" style={{ color: isPop ? '#B45309' : '#167A55' }}>✓</span>
-                          ) : (
-                            <span style={{ color: '#94A3B8' }}>—</span>
-                          )
-                        ) : (
-                          <span style={{ fontWeight: isPop ? 800 : 700, color: cIdx > 0 ? 'var(--km-green)' : 'var(--km-text)' }}>
-                            {val}
-                          </span>
-                        )}
-                      </td>
+                      <div style={{
+                        borderRadius: '16px',
+                        border: activePlan.popular ? '1.5px solid rgba(200,164,93,0.65)' : '1px solid var(--tq-line)',
+                        background: activePlan.popular ? 'linear-gradient(175deg, #071A12 0%, #0D2B1F 100%)' : 'var(--tq-ivory)',
+                        color: activePlan.popular ? '#FAF8F3' : 'var(--tq-ink)',
+                        padding: '18px'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '14px', borderBottom: activePlan.popular ? '1px solid rgba(255,255,255,0.10)' : '1px solid var(--tq-line)' }}>
+                          <div>
+                            <div style={{ fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: activePlan.popular ? '#E8CF96' : 'var(--tq-champagne-deep)' }}>
+                              {activePlan.badge}
+                            </div>
+                            <h3 style={{ margin: '2px 0 0', fontSize: '1.15rem', fontWeight: 800 }}>
+                              {activePlan.label}
+                            </h3>
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <div className="tq-tabular" style={{ fontSize: '1.4rem', fontWeight: 800, color: activePlan.popular ? '#6EE7B7' : 'var(--tq-emerald-deep)' }}>
+                              {activePlan.price}
+                            </div>
+                            <div style={{ fontSize: '0.72rem', color: activePlan.popular ? '#9EB0A8' : 'var(--tq-muted)' }}>
+                              {unitLong}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0' }}>
+                          {comparisonRows.map((row, idx) => {
+                            const val = row.values[tabIdx];
+                            return (
+                              <div
+                                key={idx}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  gap: '12px',
+                                  padding: '10px 0',
+                                  borderBottom: idx === comparisonRows.length - 1 ? 'none' : (activePlan.popular ? '1px solid rgba(255,255,255,0.07)' : '1px solid var(--tq-line)'),
+                                  fontSize: '0.82rem'
+                                }}
+                              >
+                                <span style={{ color: activePlan.popular ? '#DCE5E0' : 'var(--tq-ink)', fontWeight: 500 }}>
+                                  {row.feature}
+                                </span>
+                                <span style={{ flexShrink: 0, textAlign: 'right', fontWeight: 700 }}>
+                                  {typeof val === 'boolean' ? (
+                                    val ? (
+                                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: activePlan.popular ? '#6EE7B7' : 'var(--tq-emerald-deep)' }}>
+                                        <Check size={14} /> Included
+                                      </span>
+                                    ) : (
+                                      <span style={{ color: activePlan.popular ? '#6C8077' : '#94A3B8' }}>
+                                        <Minus size={14} />
+                                      </span>
+                                    )
+                                  ) : (
+                                    <span style={{ color: activePlan.popular ? '#E8CF96' : 'var(--tq-emerald-deep)' }}>{val}</span>
+                                  )}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <button
+                          type="button"
+                          className={`tq-btn ${activePlan.popular ? 'tq-btn-champagne' : 'tq-btn-obsidian'}`}
+                          onClick={() => handleSelectPlanCTA(activePlan.key)}
+                          style={{ width: '100%', marginTop: '14px' }}
+                        >
+                          <span>Select {activePlan.label} ({activePlan.price}{unitShort})</span>
+                          <ArrowRight size={15} />
+                        </button>
+                      </div>
                     );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  })()}
+                </div>
+
+                {/* Desktop table (>= 768px) */}
+                <div className="tq-compare-table-scroll" style={{ marginTop: '18px' }}>
+                  <table className="tq-compare-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: featColWidth }}>Feature</th>
+                        {planTabs.map((tab) => (
+                          <th
+                            key={tab.key}
+                            style={{
+                              width: planColWidth,
+                              textAlign: 'center',
+                              color: tab.popular ? 'var(--tq-champagne-deep)' : undefined,
+                              background: tab.popular ? 'rgba(200,164,93,0.12)' : undefined
+                            }}
+                          >
+                            <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
+                              <span>{tab.label}</span>
+                              {tab.popular && <Crown size={13} />}
+                            </div>
+                            <div className="tq-tabular" style={{
+                              fontSize: '0.82rem',
+                              fontWeight: 700,
+                              color: tab.popular ? 'var(--tq-emerald-deep)' : 'var(--tq-muted)',
+                              marginTop: '3px'
+                            }}>
+                              {tab.price}{unitShort}
+                            </div>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {comparisonRows.map((row, idx) => (
+                        <tr key={idx}>
+                          <td style={{ fontWeight: 600, color: 'var(--tq-ink)' }}>{row.feature}</td>
+                          {row.values.map((val, cIdx) => {
+                            const isPop = planTabs[cIdx]?.popular;
+                            return (
+                              <td
+                                key={planTabs[cIdx]?.key || cIdx}
+                                style={{
+                                  textAlign: 'center',
+                                  background: isPop ? 'rgba(200,164,93,0.05)' : undefined
+                                }}
+                              >
+                                {typeof val === 'boolean' ? (
+                                  val ? (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: isPop ? 'var(--tq-champagne-deep)' : 'var(--tq-emerald-deep)' }}>
+                                      <Check size={17} strokeWidth={2.6} />
+                                    </span>
+                                  ) : (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#B0BAB5' }}>
+                                      <Minus size={15} />
+                                    </span>
+                                  )
+                                ) : (
+                                  <span style={{ fontWeight: isPop ? 700 : 600, color: cIdx > 0 ? 'var(--tq-emerald-deep)' : 'var(--tq-ink)' }}>
+                                    {val}
+                                  </span>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </section>

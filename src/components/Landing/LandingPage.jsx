@@ -1,14 +1,11 @@
 import React from 'react';
+import { MotionConfig } from 'framer-motion';
 import AnnouncementBar from './components/AnnouncementBar';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import TrustStats from './components/TrustStats';
-import ProblemSolution from './components/ProblemSolution';
-import CategoryStrip from './components/CategoryStrip';
 import Features from './components/Features';
-import HowItWorks from './components/HowItWorks';
 import StandeePreview from './components/StandeePreview';
-import ProductShowcase from './components/ProductShowcase';
 import RoiCalculator from './components/RoiCalculator';
 import Pricing from './components/Pricing';
 import Comparison from './components/Comparison';
@@ -95,130 +92,116 @@ export default function LandingPage({
   };
 
   return (
-    <div className="km-landing-wrapper">
-      {/* Top Announcement Bar */}
-      <AnnouncementBar 
-        trialDays={trialDays} 
-        onStartTrial={() => handleStartTrial('')} 
-      />
+    <MotionConfig reducedMotion="user">
+      <div className="tq-landing">
+        {/* Top Announcement Bar */}
+        <AnnouncementBar
+          trialDays={trialDays}
+          onStartTrial={() => handleStartTrial('')}
+        />
 
-      {/* Sticky Navigation Bar */}
-      <Navbar 
-        onOpenLogin={() => setShowLoginModal(true)} 
-        onStartTrial={() => handleStartTrial('')} 
-        logoUrl={platformLogoUrl}
-      />
+        {/* Floating Frosted Glass Navbar */}
+        <Navbar
+          onOpenLogin={() => setShowLoginModal(true)}
+          onStartTrial={() => handleStartTrial('')}
+          logoUrl={platformLogoUrl}
+        />
 
-      {/* Conversion Hero Section */}
-      <Hero 
-        trialDays={trialDays} 
-        onStartTrial={() => handleStartTrial('')} 
-        onLiveDemo={handleLiveDemo} 
-      />
+        {/* Editorial Split Hero + Interactive Mini-Demo */}
+        <Hero
+          trialDays={trialDays}
+          selectedIndustry={selectedIndustry}
+          onSelectIndustry={setSelectedIndustry}
+          onStartTrial={() => handleStartTrial('')}
+          onLiveDemo={handleLiveDemo}
+        />
 
-      {/* Trust & Value Strip */}
-      <TrustStats trialDays={trialDays} />
+        {/* Trust & Proof Strip */}
+        <TrustStats trialDays={trialDays} />
 
-      {/* Problem & Solution */}
-      <ProblemSolution />
+        {/* Asymmetric Interactive Bento + 4-Step Launch Timeline */}
+        <Features />
 
-      {/* Hospitality & Retail Solutions */}
-      <CategoryStrip 
-        selectedIndustry={selectedIndustry}
-        onSelectIndustry={setSelectedIndustry}
-      />
+        {/* Hardware & Standee Spotlight (Obsidian) */}
+        <StandeePreview
+          selectedIndustry={selectedIndustry}
+          onSelectIndustry={setSelectedIndustry}
+        />
 
-      {/* "Why TouchQR" Core Features */}
-      <Features />
+        {/* Commission Savings Calculator */}
+        <RoiCalculator
+          trialDays={trialDays}
+          onStartTrial={() => handleStartTrial('')}
+        />
 
-      {/* How It Works (3-Step Workflow) */}
-      <HowItWorks />
+        {/* Live Database Pricing */}
+        <Pricing
+          publicPlans={publicPlans}
+          trialDays={trialDays}
+          selectedIndustry={selectedIndustry}
+          setSelectedIndustry={setSelectedIndustry}
+          billingCycle={billingCycle}
+          setBillingCycle={setBillingCycle}
+          onSelectPlan={(key) => handleStartTrial(key)}
+        />
 
-      {/* Table QR Standee & Thermal KOT Hardware Preview */}
-      <StandeePreview 
-        selectedIndustry={selectedIndustry}
-        onSelectIndustry={setSelectedIndustry}
-      />
+        {/* Expandable Live Comparison Matrix */}
+        <Comparison
+          publicPlans={publicPlans}
+          selectedIndustry={selectedIndustry}
+          onSelectIndustry={setSelectedIndustry}
+          billingCycle={billingCycle}
+          setBillingCycle={setBillingCycle}
+        />
 
-      {/* Product Showcase Sections (Mobile Tab Switcher Enabled) */}
-      <ProductShowcase 
-        selectedIndustry={selectedIndustry}
-        onSelectIndustry={setSelectedIndustry}
-      />
+        {/* Trust Pillars + Final Conversion Banner */}
+        <TrustSection
+          trialDays={trialDays}
+          onStartTrial={() => handleStartTrial('')}
+          onLiveDemo={handleLiveDemo}
+        />
 
-      {/* Interactive Commission Savings Calculator */}
-      <RoiCalculator
-        trialDays={trialDays}
-        onStartTrial={() => handleStartTrial('')}
-      />
+        {/* Smooth Accordion FAQ */}
+        <FAQ trialDays={trialDays} />
 
-      {/* Dynamic Database SaaS Pricing */}
-      <Pricing 
-        publicPlans={publicPlans} 
-        trialDays={trialDays} 
-        selectedIndustry={selectedIndustry}
-        setSelectedIndustry={setSelectedIndustry}
-        billingCycle={billingCycle}
-        setBillingCycle={setBillingCycle}
-        onSelectPlan={(key) => handleStartTrial(key)} 
-      />
+        {/* Deep Obsidian Footer */}
+        <Footer
+          logoUrl={platformLogoUrl}
+          onOpenLogin={() => setShowLoginModal(true)}
+          onStartTrial={() => handleStartTrial('')}
+        />
 
-      {/* Plan Feature Comparison Table */}
-      <Comparison 
-        publicPlans={publicPlans}
-        selectedIndustry={selectedIndustry}
-        onSelectIndustry={setSelectedIndustry}
-        billingCycle={billingCycle}
-        setBillingCycle={setBillingCycle}
-      />
+        {/* Sticky Mobile Action Bar (< 768px) */}
+        <StickyMobileBar
+          trialDays={trialDays}
+          onOpenLogin={() => setShowLoginModal(true)}
+          onStartTrial={() => handleStartTrial('')}
+        />
 
-      {/* Security, Billing Separation & Direct Contact */}
-      <TrustSection 
-        trialDays={trialDays}
-        onStartTrial={() => handleStartTrial('')}
-      />
+        {/* Floating WhatsApp Quick-Chat (hidden when unconfigured) */}
+        <WhatsAppFloat />
 
-      {/* Accordion FAQ */}
-      <FAQ trialDays={trialDays} />
-
-      {/* SaaS Footer */}
-      <Footer 
-        logoUrl={platformLogoUrl}
-        onOpenLogin={() => setShowLoginModal(true)} 
-        onStartTrial={() => handleStartTrial('')} 
-      />
-
-      {/* High-Conversion Sticky Mobile Action Bar (< 768px) */}
-      <StickyMobileBar 
-        trialDays={trialDays}
-        onOpenLogin={() => setShowLoginModal(true)} 
-        onStartTrial={() => handleStartTrial('')} 
-      />
-
-      {/* Floating WhatsApp Quick-Chat Widget */}
-      <WhatsAppFloat />
-
-      {/* Owner Login & Password Reset Dialog Modal */}
-      <OwnerLoginModal
-        show={showLoginModal}
-        onClose={() => { setShowLoginModal(false); setLoginMode('login'); setLoginErrMessage(''); setSuccessMessage(''); setAdminPasswordInput(''); }}
-        mode={loginMode}
-        setMode={setLoginMode}
-        usernameInput={loginMode === 'forgot' ? loginSlugInput : adminUsernameInput}
-        setUsernameInput={loginMode === 'forgot' ? setLoginSlugInput : setAdminUsernameInput}
-        passwordInput={adminPasswordInput}
-        setPasswordInput={setAdminPasswordInput}
-        newPasswordInput={newPasswordInput}
-        setNewPasswordInput={setNewPasswordInput}
-        errMessage={loginErrMessage}
-        setErrMessage={setLoginErrMessage}
-        successMessage={successMessage}
-        setSuccessMessage={setSuccessMessage}
-        loading={loginLoading}
-        onSubmitLogin={onSubmitLogin}
-        onSubmitResetPassword={onSubmitResetPassword}
-      />
-    </div>
+        {/* Owner Login & Password Reset Dialog Modal */}
+        <OwnerLoginModal
+          show={showLoginModal}
+          onClose={() => { setShowLoginModal(false); setLoginMode('login'); setLoginErrMessage(''); setSuccessMessage(''); setAdminPasswordInput(''); }}
+          mode={loginMode}
+          setMode={setLoginMode}
+          usernameInput={loginMode === 'forgot' ? loginSlugInput : adminUsernameInput}
+          setUsernameInput={loginMode === 'forgot' ? setLoginSlugInput : setAdminUsernameInput}
+          passwordInput={adminPasswordInput}
+          setPasswordInput={setAdminPasswordInput}
+          newPasswordInput={newPasswordInput}
+          setNewPasswordInput={setNewPasswordInput}
+          errMessage={loginErrMessage}
+          setErrMessage={setLoginErrMessage}
+          successMessage={successMessage}
+          setSuccessMessage={setSuccessMessage}
+          loading={loginLoading}
+          onSubmitLogin={onSubmitLogin}
+          onSubmitResetPassword={onSubmitResetPassword}
+        />
+      </div>
+    </MotionConfig>
   );
 }
-

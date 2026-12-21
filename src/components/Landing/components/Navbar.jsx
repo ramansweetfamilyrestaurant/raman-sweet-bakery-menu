@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Menu, X, ArrowRight, UserCheck } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { resolveImageUrl } from '../../../utils/imageHelper';
 import { TqSquareBadge, TouchQrWordmark } from '../../Common/TouchQrBrandLogo';
+import { LUXURY_EASE } from './motionPrimitives';
 
 export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const [logoErr, setLogoErr] = useState(false);
 
   let cachedLogo = '';
@@ -12,87 +15,103 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
   const effectiveLogoUrl = typeof logoUrl === 'string' ? logoUrl.trim() : cachedLogo;
   const resolvedUrl = effectiveLogoUrl ? resolveImageUrl(effectiveLogoUrl) : '';
 
-  React.useEffect(() => {
-    setLogoErr(false);
-  }, [effectiveLogoUrl]);
+  useEffect(() => { setLogoErr(false); }, [effectiveLogoUrl]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 18);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const scrollToSection = (id) => {
     setMobileMenuOpen(false);
-    const element = document.getElementById(id);
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
-    }
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const goContact = (e) => {
+    if (e) e.preventDefault();
+    setMobileMenuOpen(false);
+    window.history.pushState({}, '', '/contact');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
-    <nav className="km-navbar">
-      <div className="km-container km-navbar-container">
+    <div className="tq-nav-wrap">
+      <nav className={`tq-nav ${scrolled ? 'scrolled' : ''}`} aria-label="Primary Navigation">
         <button
           type="button"
-          className="km-logo"
+          className="tq-brand"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left' }}
         >
           {resolvedUrl && !logoErr ? (
-            <img key={resolvedUrl} src={resolvedUrl} alt="TouchQR Logo" referrerPolicy="no-referrer" onError={() => setLogoErr(true)} style={{ maxHeight: '36px', maxWidth: '140px', width: 'auto', height: 'auto', borderRadius: '8px', objectFit: 'contain', background: '#FFF', padding: '2px', flexShrink: 0 }} />
+            <img
+              key={resolvedUrl}
+              src={resolvedUrl}
+              alt="TouchQR Logo"
+              referrerPolicy="no-referrer"
+              onError={() => setLogoErr(true)}
+              style={{ maxHeight: '34px', maxWidth: '132px', width: 'auto', height: 'auto', borderRadius: '8px', objectFit: 'contain', background: '#FFF', padding: '2px' }}
+            />
           ) : (
-            <TqSquareBadge size={36} />
+            <TqSquareBadge size={32} />
           )}
-          <TouchQrWordmark darkBg={false} className="km-logo-text" />
+          <TouchQrWordmark darkBg={false} className="tq-brand-text" />
         </button>
 
-        {/* Desktop Links */}
-        <ul className="km-nav-links">
-          <li><a href="#features" className="km-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Product</a></li>
-          <li><a href="#solutions" className="km-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('solutions'); }}>Solutions</a></li>
-          <li><a href="#pricing" className="km-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a></li>
-          <li><a href="#how-it-works" className="km-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('how-it-works'); }}>How It Works</a></li>
-          <li><a href="/contact" className="km-nav-link" onClick={(e) => { e.preventDefault(); setMobileMenuOpen(false); window.history.pushState({}, '', '/contact'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Contact</a></li>
+        <ul className="tq-nav-links">
+          <li><a href="#features" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Product</a></li>
+          <li><a href="#hardware" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Hardware</a></li>
+          <li><a href="#pricing" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a></li>
+          <li><a href="#faq" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a></li>
+          <li><a href="/contact" className="tq-nav-link" onClick={goContact}>Contact</a></li>
         </ul>
 
-        {/* Desktop Actions */}
-        <div className="km-nav-actions">
-          <button 
-            className="km-btn-secondary"
-            onClick={onOpenLogin}
-            style={{ padding: '8px 16px', fontSize: '0.86rem', minHeight: '40px' }}
-          >
-            <UserCheck size={16} /> Login
+        <div className="tq-nav-actions">
+          <button type="button" className="tq-btn tq-btn-ghost tq-nav-login" onClick={onOpenLogin}>
+            <UserCheck size={15} /> Login
           </button>
-
-          <button 
-            className="km-btn-primary km-nav-btn-trial"
-            onClick={onStartTrial}
-          >
+          <button type="button" className="tq-btn tq-btn-obsidian tq-nav-cta" onClick={onStartTrial}>
             Start Free Trial <ArrowRight size={14} />
           </button>
-
-          <button 
-            className="km-mobile-toggle"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label="Toggle menu"
+          <button
+            type="button"
+            className="tq-mobile-toggle"
+            onClick={() => setMobileMenuOpen(prev => !prev)}
+            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={mobileMenuOpen}
           >
-            {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
+            {mobileMenuOpen ? <X size={19} /> : <Menu size={19} />}
           </button>
         </div>
-      </div>
+      </nav>
 
-      {/* Mobile Drawer */}
-      <div className={`km-mobile-menu ${mobileMenuOpen ? 'open' : ''}`}>
-        <span className="km-nav-link" onClick={() => scrollToSection('features')}>Product</span>
-        <span className="km-nav-link" onClick={() => scrollToSection('solutions')}>Solutions</span>
-        <span className="km-nav-link" onClick={() => scrollToSection('pricing')}>Pricing</span>
-        <span className="km-nav-link" onClick={() => scrollToSection('how-it-works')}>How It Works</span>
-        <span className="km-nav-link" onClick={() => { setMobileMenuOpen(false); window.history.pushState({}, '', '/contact'); window.dispatchEvent(new PopStateEvent('popstate')); }}>Contact</span>
-        <hr style={{ border: 'none', borderTop: '1px solid var(--km-border)', margin: '8px 0' }} />
-        <button className="km-btn-secondary" onClick={() => { setMobileMenuOpen(false); onOpenLogin(); }}>
-          <UserCheck size={16} /> Login
-        </button>
-        <button className="km-btn-primary" onClick={() => { setMobileMenuOpen(false); onStartTrial(); }}>
-          Start Free Trial <ArrowRight size={16} />
-        </button>
-      </div>
-    </nav>
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            className="tq-mobile-drawer"
+            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.98 }}
+            transition={{ duration: 0.22, ease: LUXURY_EASE }}
+          >
+            <a href="#features" className="tq-nav-link" style={{ padding: '6px 4px' }} onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Product</a>
+            <a href="#hardware" className="tq-nav-link" style={{ padding: '6px 4px' }} onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Hardware</a>
+            <a href="#pricing" className="tq-nav-link" style={{ padding: '6px 4px' }} onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a>
+            <a href="#faq" className="tq-nav-link" style={{ padding: '6px 4px' }} onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a>
+            <a href="/contact" className="tq-nav-link" style={{ padding: '6px 4px' }} onClick={goContact}>Contact</a>
+            <div style={{ height: '1px', background: 'rgba(17,22,20,0.08)', margin: '4px 0' }} />
+            <button type="button" className="tq-btn tq-btn-ghost" onClick={() => { setMobileMenuOpen(false); onOpenLogin(); }}>
+              <UserCheck size={15} /> Owner Login
+            </button>
+            <button type="button" className="tq-btn tq-btn-obsidian" onClick={() => { setMobileMenuOpen(false); onStartTrial(); }}>
+              Start Free Trial <ArrowRight size={15} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
-

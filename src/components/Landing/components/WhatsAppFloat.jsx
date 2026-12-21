@@ -24,20 +24,15 @@ export default function WhatsAppFloat() {
   };
 
   return (
-    <div
-      className="km-whatsapp-float"
-      role="button"
-      tabIndex={0}
+    <button
+      type="button"
+      className="tq-wa-float"
       aria-label="Chat with TouchQR Support on WhatsApp"
       onClick={handleOpenWhatsApp}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOpenWhatsApp(); } }}
       title="Chat with TouchQR Support"
     >
-      <div className="km-whatsapp-pulse" />
-      <div className="km-whatsapp-icon">
-        <MessageCircle size={24} color="#FFFFFF" />
-      </div>
-      <span className="km-whatsapp-tooltip">Chat with Us 👋</span>
-    </div>
+      <MessageCircle size={19} style={{ color: '#E8CF96' }} />
+      <span className="tq-wa-float-label">Chat with us</span>
+    </button>
   );
 }

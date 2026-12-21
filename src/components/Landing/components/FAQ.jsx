@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Plus, Minus } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Plus, Minus, HelpCircle } from 'lucide-react';
+import { Reveal, LUXURY_EASE } from './motionPrimitives';
 
 export default function FAQ({ trialDays = 16 }) {
   const [openIndex, setOpenIndex] = useState(0);
@@ -32,41 +34,67 @@ export default function FAQ({ trialDays = 16 }) {
   ];
 
   return (
-    <section id="faq" className="km-faq-section">
-      <div className="km-container">
-        <div className="km-section-header">
-          <div className="km-badge">
-            <span>❓ FREQUENTLY ASKED QUESTIONS</span>
+    <section id="faq" className="tq-section tq-section-alt" style={{ paddingTop: '72px' }}>
+      <div className="tq-container">
+        <Reveal>
+          <div className="tq-section-head">
+            <span className="tq-eyebrow">
+              <HelpCircle size={13} /> Frequently Asked Questions
+            </span>
+            <h2 className="tq-h2">
+              Everything you need to{' '}
+              <span className="tq-serif-italic" style={{ color: 'var(--tq-emerald-deep)' }}>know.</span>
+            </h2>
+            <p className="tq-lead">
+              Clear answers on billing, hardware, and multi-venue rollout.
+            </p>
           </div>
-          <h2 className="km-title-lg">Everything You Need to Know</h2>
-          <p className="km-subtitle">
-            Got questions? We have answers. If you need further help, feel free to contact our team.
-          </p>
-        </div>
+        </Reveal>
 
-        <div className="km-faq-list">
+        <div className="tq-faq-list">
           {faqItems.map((item, index) => {
             const isOpen = openIndex === index;
             return (
-              <div 
-                key={index} 
-                className={`km-faq-item ${isOpen ? 'active' : ''}`}
+              <div
+                key={index}
+                className={`tq-faq-item ${isOpen ? 'open' : ''}`}
               >
                 <button
                   type="button"
-                  className="km-faq-question"
+                  className="tq-faq-q"
                   aria-expanded={isOpen}
                   onClick={() => setOpenIndex(isOpen ? null : index)}
                 >
                   <span>{item.q}</span>
-                  {isOpen ? <Minus size={18} color="#B45309" /> : <Plus size={18} color="#475569" />}
+                  <span style={{
+                    width: '28px',
+                    height: '28px',
+                    borderRadius: '50%',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    background: isOpen ? 'rgba(200, 164, 93, 0.16)' : 'var(--tq-ivory-soft)',
+                    color: isOpen ? 'var(--tq-champagne-deep)' : 'var(--tq-muted)'
+                  }}>
+                    {isOpen ? <Minus size={15} /> : <Plus size={15} />}
+                  </span>
                 </button>
 
-                {isOpen && (
-                  <div className="km-faq-answer">
-                    {item.a}
-                  </div>
-                )}
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      key={`faq-${index}`}
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.26, ease: LUXURY_EASE }}
+                      style={{ overflow: 'hidden' }}
+                    >
+                      <div className="tq-faq-a">{item.a}</div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             );
           })}
