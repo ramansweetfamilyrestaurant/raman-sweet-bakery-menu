@@ -586,7 +586,7 @@ router.get('/plans', async (req, res) => {
       modifiers_enabled: isValTrue(p.modifiers_enabled, true),
       staff_roles_enabled: isValTrue(p.staff_roles_enabled, true),
       audio_alarm_enabled: isValTrue(p.audio_alarm_enabled, true),
-      bluetooth_kot_enabled: isValTrue(p.bluetooth_kot_enabled, true),
+      bluetooth_kot_enabled: isValTrue(p.bluetooth_kot_enabled, false),
       ai_review_enabled: isValTrue(p.ai_review_enabled, true),
       multi_language_enabled: isValTrue(p.multi_language_enabled, true),
       watermark_removal_enabled: isValTrue(p.watermark_removal_enabled, false),

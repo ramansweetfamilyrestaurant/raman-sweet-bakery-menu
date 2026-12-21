@@ -1599,8 +1599,8 @@ export default function StandaloneKdsPage({ slug = '' }) {
             padding: '12px 14px', textAlign: 'left', fontSize: '0.76rem', color: '#64748B', lineHeight: 1.5, wordBreak: 'break-all', overflowWrap: 'anywhere'
           }}>
             <strong style={{ color: '#94A3B8', display: 'block', marginBottom: '4px' }}>Supported Kitchen URL Formats:</strong>
-            <div>• <code style={{ color: '#38BDF8' }}>touchqr.in/:restaurant-slug/kitchen</code></div>
-            <div>• <code style={{ color: '#38BDF8' }}>touchqr.in/kitchen?slug=:restaurant-slug</code></div>
+            <div>• <code style={{ color: '#38BDF8' }}>{typeof window !== 'undefined' ? window.location.host : 'touchqr.in'}/:restaurant-slug/kitchen</code></div>
+            <div>• <code style={{ color: '#38BDF8' }}>{typeof window !== 'undefined' ? window.location.host : 'touchqr.in'}/kitchen?slug=:restaurant-slug</code></div>
           </div>
 
           <button

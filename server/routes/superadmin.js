@@ -1852,7 +1852,7 @@ router.post('/restaurants/:id/revoke-free-access', authenticateToken, requireSup
         ? 'cinema_pro'
         : (revokeProfile.service_model === 'hotel' ? 'hotel_pro' : 'pro');
       const renewalTier = isGenericVipTier ? defaultVerticalTier : currentTierLower;
-      let catalogPrice = revokeProfile.service_model === 'cinema' ? 2499 : (revokeProfile.service_model === 'hotel' ? 1999 : 999);
+      let catalogPrice = revokeProfile.service_model === 'cinema' ? 2999 : (revokeProfile.service_model === 'hotel' ? 1999 : 999);
       try {
         const pRows = await query('SELECT price FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [renewalTier]);
         if (pRows && pRows[0] && Number(pRows[0].price) > 0) {
