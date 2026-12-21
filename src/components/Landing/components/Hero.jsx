@@ -8,6 +8,8 @@ const HERO_MEDIA = {
     id: 'restaurant',
     label: 'Dining',
     icon: Utensils,
+    h1Top: 'Run every table',
+    h1Accent: 'from one calm screen.',
     photo: '/images/landing/hero-hospitality.webp',
     alt: 'Hospitality host presenting TouchQR digital menu tablet',
     topTitle: 'Table 04 · Kitchen Order',
@@ -22,6 +24,8 @@ const HERO_MEDIA = {
     id: 'hotel',
     label: 'Hotel',
     icon: Building2,
+    h1Top: 'Run every room',
+    h1Accent: 'from one calm screen.',
     photo: '/images/landing/hotel-tent.webp',
     alt: 'Luxury hotel room bedside QR tent card for in-room dining',
     topTitle: 'Suite 302 · Room Service',
@@ -36,6 +40,8 @@ const HERO_MEDIA = {
     id: 'cinema',
     label: 'Cinema',
     icon: Film,
+    h1Top: 'Run every seat',
+    h1Accent: 'from one calm screen.',
     photo: '/images/landing/cinema-armrest.webp',
     alt: 'Multiplex cinema armrest QR sticker for in-seat snack ordering',
     topTitle: 'Audi 2 · Row E · Seat 14',
@@ -73,9 +79,9 @@ export default function Hero({ trialDays = 16, selectedIndustry = 'restaurant', 
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.05, ease: LUXURY_EASE }}
             >
-              Run every table
+              {current.h1Top}
               <br />
-              <span>from one calm screen.</span>
+              <span>{current.h1Accent}</span>
             </motion.h1>
 
             <motion.p
@@ -122,11 +128,11 @@ export default function Hero({ trialDays = 16, selectedIndustry = 'restaurant', 
             <AnimatePresence mode="wait">
               <motion.div
                 key={current.id}
-                initial={{ opacity: 0.4 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0.4 }}
+                className="tq-hero-media-inner"
+                initial={{ opacity: 0, scale: 0.99 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.99 }}
                 transition={{ duration: 0.22, ease: LUXURY_EASE }}
-                style={{ position: 'relative' }}
               >
                 <div className="tq-hero-arch">
                   <img

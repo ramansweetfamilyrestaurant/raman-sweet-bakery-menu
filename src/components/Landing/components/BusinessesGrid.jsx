@@ -47,9 +47,25 @@ const BUSINESSES = [
   }
 ];
 
+const DEFAULT_CARD_FOR_INDUSTRY = {
+  restaurant: 'restaurants',
+  hotel: 'hotels',
+  cinema: 'cinemas'
+};
+
 export default function BusinessesGrid({ selectedIndustry = 'restaurant', onSelectIndustry }) {
-  const handleSelect = (industry) => {
-    onSelectIndustry?.(industry);
+  const [selectedCardId, setSelectedCardId] = React.useState(DEFAULT_CARD_FOR_INDUSTRY[selectedIndustry] || 'restaurants');
+
+  React.useEffect(() => {
+    const activeBiz = BUSINESSES.find(b => b.id === selectedCardId);
+    if (!activeBiz || activeBiz.industry !== selectedIndustry) {
+      setSelectedCardId(DEFAULT_CARD_FOR_INDUSTRY[selectedIndustry] || 'restaurants');
+    }
+  }, [selectedIndustry, selectedCardId]);
+
+  const handleSelect = (biz) => {
+    setSelectedCardId(biz.id);
+    onSelectIndustry?.(biz.industry);
     const el = document.getElementById('features');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
@@ -70,13 +86,14 @@ export default function BusinessesGrid({ selectedIndustry = 'restaurant', onSele
         <div className="tq-venues-grid">
           {BUSINESSES.map((biz, idx) => {
             const Icon = biz.icon;
-            const isSelected = biz.industry === selectedIndustry && (biz.id === 'restaurants' || biz.id === 'hotels' || biz.id === 'cinemas');
+            const isSelected = biz.id === selectedCardId;
             return (
-              <Reveal key={biz.id} delay={idx * 0.03}>
+              <Reveal key={biz.id} delay={idx * 0.03} style={{ height: '100%' }}>
                 <button
                   type="button"
+                  aria-pressed={isSelected}
                   className={`tq-venue-card ${isSelected ? 'active' : ''}`}
-                  onClick={() => handleSelect(biz.industry)}
+                  onClick={() => handleSelect(biz)}
                   style={{ width: '100%', height: '100%' }}
                 >
                   <span className="tq-soft-icon">

@@ -19,7 +19,7 @@ const VENUE_PREVIEWS = {
     id: 'hotel',
     label: 'Hotels & Resorts',
     icon: Building2,
-    ticketHeader: 'Room 302 · Room Service',
+    ticketHeader: 'Suite 302 · Room Service',
     ticketStatus: 'Dispatched',
     items: ['1× Club Sandwich', '2× Fresh Juice', 'Req: Extra Towels'],
     total: '₹740',

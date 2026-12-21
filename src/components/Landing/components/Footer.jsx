@@ -68,6 +68,7 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
           <div>
             <h4 className="tq-footer-title">Product</h4>
             <ul className="tq-footer-links">
+              <li><a href="#businesses" onClick={(e) => { e.preventDefault(); scrollToSection('businesses'); }}>Businesses We Serve</a></li>
               <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>QR Ordering &amp; Staff Apps</a></li>
               <li><a href="#hardware" onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Standees &amp; KOT Printers</a></li>
               <li><a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a></li>
