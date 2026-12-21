@@ -76,7 +76,7 @@ export default function Hero({ trialDays = 16, onStartTrial, onLiveDemo }) {
                 src="/images/landing/hero-hospitality.webp"
                 alt="Hospitality host presenting TouchQR digital menu tablet"
                 loading="eager"
-                fetchPriority="high"
+                fetchpriority="high"
                 decoding="sync"
               />
             </div>

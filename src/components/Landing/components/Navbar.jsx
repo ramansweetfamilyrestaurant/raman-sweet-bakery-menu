@@ -24,6 +24,15 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
   const scrollToSection = (id) => {
     setMobileMenuOpen(false);
     const el = document.getElementById(id);
@@ -52,7 +61,7 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl }) {
               src={resolvedUrl}
               alt="TouchQR Logo"
               loading="eager"
-              fetchPriority="high"
+              fetchpriority="high"
               decoding="sync"
               referrerPolicy="no-referrer"
               onError={() => setLogoErr(true)}

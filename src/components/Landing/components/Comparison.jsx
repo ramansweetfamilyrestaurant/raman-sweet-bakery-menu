@@ -89,7 +89,7 @@ const INDUSTRY_TABS = [
 
 const cleanBadgeText = (rawBadge, fallback) => {
   const stripped = String(rawBadge || '')
-    .replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu, '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]/gu, '')
     .trim();
   return stripped || fallback;
 };
