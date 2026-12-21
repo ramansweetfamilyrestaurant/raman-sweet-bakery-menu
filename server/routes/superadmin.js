@@ -1341,7 +1341,18 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
 
     let cleanDomain = null;
     if (custom_domain !== undefined) {
-      cleanDomain = (custom_domain || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
+      cleanDomain = (custom_domain || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '').replace(/\.+$/, '');
+      if (cleanDomain) {
+        const blockedDomainRoots = ['touchqr.in', 'touchqr.com', 'touchqr.app', 'localhost', '127.0.0.1', 'onrender.com', 'vercel.app'];
+        const fqdnRegex = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+        if (!fqdnRegex.test(cleanDomain) || blockedDomainRoots.some(root => cleanDomain === root || cleanDomain.endsWith(`.${root}`))) {
+          return res.status(400).json({ error: 'Please enter a valid external custom domain (e.g. menu.yourrestaurant.com).' });
+        }
+        const domainCheck = await query('SELECT id FROM restaurants WHERE (LOWER(custom_domain) = $1 OR LOWER(custom_domain) = $2) AND id != $3', [cleanDomain, `www.${cleanDomain}`, id]);
+        if (domainCheck && domainCheck.length > 0) {
+          return res.status(400).json({ error: `Domain '${cleanDomain}' is already mapped to another restaurant!` });
+        }
+      }
     }
 
     let cleanBusinessType = undefined;
@@ -1557,11 +1568,17 @@ router.put('/restaurants/:id', authenticateToken, requireSuperAdmin, async (req,
     // Sync custom domain with Vercel Domains API if configured (non-blocking)
     const prevSaDomain = String(currentResto.custom_domain || '').trim().toLowerCase();
     const isDisablingDomain = custom_domain_enabled === false || custom_domain_enabled === 0 || custom_domain_enabled === 'false' || custom_domain_enabled === '0';
+    const isEnablingDomain = custom_domain_enabled === true || custom_domain_enabled === 1 || custom_domain_enabled === 'true' || custom_domain_enabled === '1';
+    const prevDomainEnabled = currentResto.custom_domain_enabled === 1 || currentResto.custom_domain_enabled === true || currentResto.custom_domain_enabled === '1' || String(currentResto.custom_domain_enabled || '').trim().toLowerCase() === 'true';
     if (isDisablingDomain && prevSaDomain) {
       removeVercelDomain(prevSaDomain).catch(() => {});
     } else if (cleanDomain !== null && cleanDomain !== prevSaDomain) {
-      if (cleanDomain) addVercelDomain(cleanDomain).catch(() => {});
+      if (cleanDomain && (isEnablingDomain || (prevDomainEnabled && !isDisablingDomain))) {
+        addVercelDomain(cleanDomain).catch(() => {});
+      }
       if (prevSaDomain) removeVercelDomain(prevSaDomain).catch(() => {});
+    } else if (isEnablingDomain && !prevDomainEnabled && prevSaDomain) {
+      addVercelDomain(prevSaDomain).catch(() => {});
     }
 
     // Invalidate subscription status & public catalog caches for immediate consistency

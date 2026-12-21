@@ -7416,7 +7416,7 @@ router.get('/waiter/roster', async (req, res) => {
   try {
     const slug = String(req.query?.slug || '').trim();
     if (!slug) return res.status(400).json({ error: 'missing_slug', message: 'Business slug is required.' });
-    const rows = await query('SELECT id, name, slug, plan_tier, subscription_type, mandate_status, active FROM restaurants WHERE LOWER(slug) = LOWER($1) LIMIT 1', [slug]);
+    const rows = await query('SELECT id, name, slug, plan_tier, subscription_type, mandate_status, feature_overrides, active FROM restaurants WHERE LOWER(slug) = LOWER($1) LIMIT 1', [slug]);
     const resto = rows?.[0] || null;
     if (!resto) return res.status(404).json({ error: 'restaurant_not_found', message: 'Business not found.' });
     const allowed = await isWaiterAppAllowedForResto(resto);

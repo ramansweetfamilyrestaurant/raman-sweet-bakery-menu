@@ -123,14 +123,14 @@ export default function RefundPolicy({ onOpenLogin, onStartTrial }) {
       <section id="free-trial" className="km-legal-section">
         <h2 className="km-legal-h2">1. {trialDays}-Day Free Trial Policy</h2>
         <p className="km-legal-p">
-          TouchQR provides a <strong>{trialDays}-Day Free Trial</strong> for all new accounts with ₹0 subscription plan charges during the trial window. Signup authorizes a recurring UPI/Card AutoPay mandate for post-trial billing (a standard refundable verification micro-charge may apply per payment gateway rules). You can cancel anytime from your dashboard before the trial expires with zero subscription fee billed.
+          TouchQR provides a <strong>{trialDays}-Day Free Trial</strong> for monthly plan accounts with ₹0 subscription plan charges during the trial window. Monthly signup authorizes a recurring UPI/Card AutoPay mandate for post-trial billing (a standard refundable verification micro-charge may apply per payment gateway rules). You can cancel anytime from your dashboard before the trial expires with zero subscription fee billed. Direct annual (yearly) plans are prepaid one-time purchases (2 months free, no free trial and no auto-debit).
         </p>
       </section>
 
       <section id="subscription-billing" className="km-legal-section">
         <h2 className="km-legal-h2">2. Subscription Billing Cycle</h2>
         <p className="km-legal-p">
-          TouchQR subscriptions (Basic, Pro, Enterprise) operate on a prepaid monthly or annual recurring cycle. Subscriptions are activated upon user confirmation and successful payment authorization via Cashfree Payments or UPI mandates.
+          TouchQR monthly subscriptions (Basic, Pro, Enterprise) operate on a recurring monthly AutoPay cycle via Cashfree Payments / UPI mandates. Annual (yearly) plans are billed as a one-time upfront payment for 365 days with no automatic renewal debit.
         </p>
       </section>
 
