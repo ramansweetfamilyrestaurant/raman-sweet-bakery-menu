@@ -636,6 +636,10 @@ export function resolveAuthoritativeEntitlements({ resto, sub = null, saasPlan =
     if (ok === 'whatsapp_ordering_enabled') {
       capabilities.whatsapp_enabled = Boolean(ov);
     }
+    if (ok === 'direct_ordering_enabled') {
+      if (isCinema) capabilities.cinema_ordering_enabled = Boolean(ov);
+      if (isHotel) capabilities.room_ordering_enabled = Boolean(ov);
+    }
   }
 
   const feature_matrix = {

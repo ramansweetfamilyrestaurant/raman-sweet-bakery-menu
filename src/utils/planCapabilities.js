@@ -201,6 +201,19 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
   const isHotel = bizProfile.service_model === 'hotel' || planTier.startsWith('hotel_');
   const isCinema = bizProfile.service_model === 'cinema' || planTier.startsWith('cinema_');
 
+  const rawOv = actualSub?.feature_overrides ?? actualResto?.feature_overrides ?? perms?.feature_overrides;
+  let ovObj = {};
+  if (rawOv && typeof rawOv === 'object' && !Array.isArray(rawOv)) {
+    ovObj = rawOv;
+  } else if (typeof rawOv === 'string' && rawOv.trim()) {
+    try {
+      const parsedOv = JSON.parse(rawOv);
+      if (parsedOv && typeof parsedOv === 'object' && !Array.isArray(parsedOv)) ovObj = parsedOv;
+    } catch {}
+  }
+  const hasOv = (k) => Object.prototype.hasOwnProperty.call(ovObj, k);
+  const resolveOv = (k, defFn) => (hasOv(k) ? Boolean(ovObj[k]) : defFn());
+
   return {
     plan_tier: planTier,
     plan_name: actualResto?.plan_name || actualSub?.plan_name || defaultPlanName,
@@ -211,12 +224,8 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
     business_type: bizProfile.business_type,
     service_model: bizProfile.service_model,
 
-    // Features (Option B: constrained to the granted plan tier)
-    direct_ordering_enabled: (() => {
-      const ov = actualResto?.feature_overrides || perms?.feature_overrides;
-      if (ov && typeof ov === 'object' && Object.prototype.hasOwnProperty.call(ov, 'direct_ordering_enabled')) {
-        return Boolean(ov.direct_ordering_enabled);
-      }
+    // Features (Option B: constrained to the granted plan tier, overridden by Super Admin feature_overrides)
+    direct_ordering_enabled: resolveOv('direct_ordering_enabled', () => {
       if (actualResto?.direct_ordering_enabled !== undefined && actualResto?.direct_ordering_enabled !== null) {
         if (actualResto.direct_ordering_enabled === 0 || actualResto.direct_ordering_enabled === false || actualResto.direct_ordering_enabled === '0' || actualResto.direct_ordering_enabled === 'false') {
           return false;
@@ -232,8 +241,8 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
         return isBoolTrue(actualResto.direct_ordering_enabled, false);
       }
       return isBasic && !isComplimentary ? false : isBoolTrue(perms?.direct_ordering_enabled, isUnlimitedPlan);
-    })(),
-    counter_ordering_enabled: (() => {
+    }),
+    counter_ordering_enabled: resolveOv('counter_ordering_enabled', () => {
       // 1. Authoritative SaaS plan permission from Super Admin (via permissions or matrixPermissions)
       // Must take precedence over restaurants.counter_ordering_enabled (which also gates opt-in Counter QR standee).
       if (perms?.counter_ordering_enabled !== undefined && perms?.counter_ordering_enabled !== null) {
@@ -257,21 +266,41 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
         return false;
       }
       return true;
-    })(),
-    whatsapp_ordering_enabled: isBoolTrue(actualResto?.whatsapp_ordering_enabled ?? perms?.whatsapp_ordering_enabled, !isBasic),
-    kds_enabled: isBasic ? false : isBoolTrue(actualResto?.kds_enabled ?? perms?.kds_enabled, isUnlimitedPlan || isHotel || isCinema),
-    bluetooth_kot_enabled: isBasic ? false : isBoolTrue(actualResto?.bluetooth_kot_enabled ?? perms?.bluetooth_kot_enabled, isUnlimitedPlan || isHotel || isCinema),
-    dual_printer_enabled: isBasic ? false : isBoolTrue(actualResto?.dual_printer_enabled ?? perms?.dual_printer_enabled, isUnlimitedPlan),
+    }),
+    whatsapp_ordering_enabled: resolveOv('whatsapp_ordering_enabled', () =>
+      isBoolTrue(perms?.whatsapp_ordering_enabled ?? perms?.whatsapp_enabled ?? actualResto?.whatsapp_ordering_enabled, !isBasic)
+    ),
+    kds_enabled: resolveOv('kds_enabled', () =>
+      isBasic ? false : isBoolTrue(perms?.kds_enabled ?? actualResto?.kds_enabled, isUnlimitedPlan || isHotel || isCinema)
+    ),
+    bluetooth_kot_enabled: resolveOv('bluetooth_kot_enabled', () =>
+      isBasic ? false : isBoolTrue(perms?.bluetooth_kot_enabled ?? actualResto?.bluetooth_kot_enabled, isUnlimitedPlan || isHotel || isCinema)
+    ),
+    dual_printer_enabled: resolveOv('dual_printer_enabled', () =>
+      isBasic ? false : isBoolTrue(perms?.dual_printer_enabled ?? actualResto?.dual_printer_enabled, isUnlimitedPlan)
+    ),
     custom_domain_enabled: isBoolTrue(
       perms?.custom_domain_enabled ?? actualSub?.custom_domain_enabled ?? actualResto?.custom_domain_enabled,
       false
     ),
-    waiter_app_enabled: (isHotel || isCinema) ? false : isBoolTrue(perms?.waiter_app_enabled ?? actualSub?.waiter_app_enabled ?? actualResto?.waiter_app_enabled, false),
-    cinema_ordering_enabled: isCinema && !isBasic ? isBoolTrue(perms?.cinema_ordering_enabled ?? actualResto?.cinema_ordering_enabled, isUnlimitedPlan || isCinema) : false,
-    room_ordering_enabled: isHotel && !isBasic ? isBoolTrue(perms?.room_ordering_enabled ?? actualResto?.room_ordering_enabled, isUnlimitedPlan || isHotel) : false,
-    amenities_booking_enabled: isHotel ? isBoolTrue(perms?.amenities_booking_enabled ?? actualResto?.amenities_booking_enabled, true) : false,
-    interval_rush_mode_enabled: (isCinema && !isBasic) ? isBoolTrue(perms?.interval_rush_mode_enabled ?? actualResto?.interval_rush_mode_enabled, true) : false,
-    seat_runner_dispatch_enabled: (isCinema && !isBasic) ? isBoolTrue(perms?.seat_runner_dispatch_enabled ?? actualResto?.seat_runner_dispatch_enabled, true) : false,
+    waiter_app_enabled: (isHotel || isCinema)
+      ? false
+      : resolveOv('waiter_app_enabled', () => isBoolTrue(perms?.waiter_app_enabled ?? actualSub?.waiter_app_enabled ?? actualResto?.waiter_app_enabled, false)),
+    cinema_ordering_enabled: isCinema
+      ? resolveOv('direct_ordering_enabled', () => isBasic ? false : isBoolTrue(perms?.cinema_ordering_enabled ?? actualResto?.cinema_ordering_enabled, isUnlimitedPlan || isCinema))
+      : false,
+    room_ordering_enabled: isHotel
+      ? resolveOv('direct_ordering_enabled', () => isBasic ? false : isBoolTrue(perms?.room_ordering_enabled ?? actualResto?.room_ordering_enabled, isUnlimitedPlan || isHotel))
+      : false,
+    amenities_booking_enabled: isHotel
+      ? resolveOv('amenities_booking_enabled', () => isBoolTrue(perms?.amenities_booking_enabled ?? actualResto?.amenities_booking_enabled, true))
+      : false,
+    interval_rush_mode_enabled: isCinema
+      ? resolveOv('interval_rush_mode_enabled', () => isBasic ? false : isBoolTrue(perms?.interval_rush_mode_enabled ?? actualResto?.interval_rush_mode_enabled, true))
+      : false,
+    seat_runner_dispatch_enabled: isCinema
+      ? resolveOv('seat_runner_dispatch_enabled', () => isBasic ? false : isBoolTrue(perms?.seat_runner_dispatch_enabled ?? actualResto?.seat_runner_dispatch_enabled, true))
+      : false,
     seat_assistance_enabled: (() => {
       const hasOverrideField = Boolean(actualResto && Object.prototype.hasOwnProperty.call(actualResto, 'seat_assistance_override'));
       if (hasOverrideField) {
@@ -310,20 +339,32 @@ export function resolveTenantCapabilities(restaurantInfo = {}, settingsForm = {}
       }
       return !isCinema;
     })(),
-    gst_invoice_enabled: isBoolTrue(actualResto?.gst_invoice_enabled ?? perms?.gst_invoice_enabled, true),
-    analytics_export_enabled: isComplimentary
-      ? true
-      : isBoolTrue(
-          actualSub?.analytics_export_enabled ??
-          actualSub?.permissions?.analytics_export_enabled ??
-          perms?.analytics_export_enabled ??
-          actualResto?.analytics_export_enabled,
-          true
-        ),
-    modifiers_enabled: isBoolTrue(actualResto?.modifiers_enabled ?? perms?.modifiers_enabled, true),
-    google_reviews_enabled: isBoolTrue(actualResto?.google_reviews_enabled ?? perms?.google_reviews_enabled, !isBasic),
-    ai_review_enabled: isBoolTrue(actualResto?.ai_review_enabled ?? perms?.ai_review_enabled, true),
-    watermark_removal_enabled: isBoolTrue(actualResto?.watermark_removal_enabled ?? perms?.watermark_removal_enabled, false),
+    gst_invoice_enabled: resolveOv('gst_invoice_enabled', () =>
+      isBoolTrue(perms?.gst_invoice_enabled ?? actualResto?.gst_invoice_enabled, true)
+    ),
+    analytics_export_enabled: resolveOv('analytics_export_enabled', () =>
+      isComplimentary
+        ? true
+        : isBoolTrue(
+            actualSub?.analytics_export_enabled ??
+            actualSub?.permissions?.analytics_export_enabled ??
+            perms?.analytics_export_enabled ??
+            actualResto?.analytics_export_enabled,
+            true
+          )
+    ),
+    modifiers_enabled: resolveOv('modifiers_enabled', () =>
+      isBoolTrue(perms?.modifiers_enabled ?? actualResto?.modifiers_enabled, true)
+    ),
+    google_reviews_enabled: resolveOv('google_reviews_enabled', () =>
+      isBoolTrue(perms?.google_reviews_enabled ?? actualResto?.google_reviews_enabled, !isBasic)
+    ),
+    ai_review_enabled: resolveOv('ai_review_enabled', () =>
+      isBoolTrue(perms?.ai_review_enabled ?? actualResto?.ai_review_enabled, true)
+    ),
+    watermark_removal_enabled: resolveOv('watermark_removal_enabled', () =>
+      isBoolTrue(perms?.watermark_removal_enabled ?? actualResto?.watermark_removal_enabled, false)
+    ),
     presence_verification_enabled: isBoolTrue(actualResto?.presence_verification_enabled ?? perms?.presence_verification_enabled, true),
     allowed_themes: isComplimentary ? 'ALL' : (actualResto?.allowed_themes || perms?.allowed_themes || (isBasic ? 'gold' : !isUnlimitedPlan ? 'gold,emerald,crimson,navy' : 'ALL')),
 
