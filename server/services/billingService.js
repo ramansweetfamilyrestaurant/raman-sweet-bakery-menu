@@ -240,7 +240,9 @@ export async function ensureInvoiceForPayment(paymentRow, txQuery = defaultQuery
     issuedAt
   });
 
-  const isYearly = payType.includes('yearly') || String(sub.billing_cycle || '').toLowerCase() === 'yearly';
+  const isYearly = payType.includes('yearly')
+    ? true
+    : (payType.includes('monthly') ? false : String(sub.billing_cycle || '').toLowerCase() === 'yearly');
   const billingCycle = isYearly ? 'yearly' : 'monthly';
   const periodStartDate = sub.current_period_start || issuedAt;
   let periodEndDate = sub.current_period_end || null;
@@ -254,8 +256,14 @@ export async function ensureInvoiceForPayment(paymentRow, txQuery = defaultQuery
     }
   }
 
-  const planKey = sub.plan_key || resto.plan_tier || 'pro';
-  const planName = sub.plan_name || String(planKey).toUpperCase();
+  const renMatch = payType.match(/^renewal:([^:]+):/);
+  const renPlanKey = renMatch?.[1] ? String(renMatch[1]).trim().toLowerCase() : '';
+  const planKey = renPlanKey || sub.plan_key || resto.plan_tier || 'pro';
+  let planName = sub.plan_name || String(planKey).toUpperCase();
+  if (renPlanKey && renPlanKey !== String(sub.plan_key || '').toLowerCase()) {
+    const pRows = await txQuery('SELECT name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [renPlanKey]).catch(() => []);
+    planName = pRows?.[0]?.name || String(renPlanKey).toUpperCase();
+  }
   const invNumber = formatFyCode('TQ-INV', paymentRow.id, issuedAt);
   const rcpNumber = formatFyCode('TQ-RCP', paymentRow.id, issuedAt);
   const payMethod = paymentRow.payment_method || (String(paymentRow.gateway_payment_id || '').startsWith('ren_') || String(paymentRow.gateway_payment_id || '').startsWith('yr_') ? 'Cashfree Online Payment' : 'AutoPay Mandate / Online UPI');

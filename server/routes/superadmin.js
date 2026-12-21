@@ -1795,11 +1795,17 @@ router.post('/restaurants/:id/revoke-free-access', authenticateToken, requireSup
 
     let postRevokeState = 'RENEWAL_REQUIRED';
 
+    const prevSubEndMs = prevSub?.current_period_end ? new Date(prevSub.current_period_end).getTime() : NaN;
+    const isPrevSubUnexpired = Boolean(!prevSub?.current_period_end || (Number.isFinite(prevSubEndMs) && prevSubEndMs > Date.now()));
     const isPaidSubActive = Boolean(
       prevSub &&
       (prevSub.subscription_type === 'PAID' || prevSub.gateway === 'cashfree') &&
-      prevSub.status === 'active'
+      prevSub.status === 'active' &&
+      isPrevSubUnexpired
     );
+    if (prevSub && prevSub.status === 'active' && !isPrevSubUnexpired) {
+      await query("UPDATE subscriptions SET status = 'expired', updated_at = $1 WHERE id = $2", [nowISO, prevSub.id]);
+    }
 
     if (isPaidSubActive) {
       postRevokeState = 'PAID_ACTIVE';

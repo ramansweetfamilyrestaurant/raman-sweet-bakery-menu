@@ -204,7 +204,7 @@ export async function checkExpiredSubscriptions() {
           WHERE LOWER(CAST(active AS TEXT)) IN ('1', 'true', 't')
             AND owner_email IS NOT NULL AND TRIM(owner_email) != ''
             AND trial_ends_at IS NOT NULL
-            AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted', 'revoked'))
+            AND (mandate_status IS NULL OR mandate_status NOT IN ('active', 'admin_granted', 'revoked', 'one_time'))
             AND (subscription_type IS NULL OR subscription_type != 'ADMIN_GRANTED')
         `);
 
@@ -277,10 +277,12 @@ export async function checkExpiredSubscriptions() {
           if (lastSentAt && lastSentAt.getTime() >= Date.now() - 14 * 86400 * 1000) continue;
 
           const subRows = await query(
-            `SELECT billing_cycle FROM subscriptions WHERE restaurant_id = $1 AND status IN ('active', 'trialing') ORDER BY id DESC LIMIT 1`,
+            `SELECT billing_cycle, auto_renew, cancel_requested_at FROM subscriptions WHERE restaurant_id = $1 AND status IN ('active', 'trialing') ORDER BY id DESC LIMIT 1`,
             [r.id]
           );
-          const isOneTime = String(r.mandate_status || '').toLowerCase() === 'one_time';
+          const mandateLow = String(r.mandate_status || '').toLowerCase();
+          const isOneTime = mandateLow === 'one_time';
+          const isAutoRenewDisabled = isOneTime || mandateLow === 'cancelled' || Boolean(subRows?.[0]?.cancel_requested_at) || Number(subRows?.[0]?.auto_renew) === 0;
           const isYearly = String(subRows?.[0]?.billing_cycle || '').toLowerCase() === 'yearly' || isOneTime;
           const baseMonthly = hasCustomPlanPrice(r) ? Number(r.custom_plan_price) : Number(r.plan_price || 0);
           const renewalAmount = isYearly ? Math.round(baseMonthly * 1000) / 100 : baseMonthly;
@@ -293,7 +295,7 @@ export async function checkExpiredSubscriptions() {
             planName: String(r.plan_tier || 'TouchQR').toUpperCase(),
             renewalAmount,
             renewalDate: r.plan_expires_at,
-            isOneTime,
+            isOneTime: isAutoRenewDisabled,
             billingCycle: isYearly ? 'yearly' : 'monthly'
           });
           if (sendRes?.sent) {

@@ -953,6 +953,12 @@ const handleCreateSubscription = async (req, res) => {
 
     const { plan_tier, return_url, coupon_code, billing_cycle } = req.body;
     const billingCycle = String(billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
+    if (billingCycle === 'yearly') {
+      return res.status(400).json({
+        error: 'YEARLY_ONE_TIME_ONLY',
+        message: 'Yearly plans use one-time payment checkout (no AutoPay mandate). Please use /api/payment/create-renewal-order.'
+      });
+    }
     const requestedPlanKey = (plan_tier || 'pro').toLowerCase().trim();
 
     // Fetch Restaurant & existing sub details first to validate vertical & VIP status
@@ -2435,6 +2441,10 @@ export const handleCashfreeWebhook = async (req, res) => {
           const rawPayType = String(data.payment_details?.payment_type || data.payment_details?.payment_group || '').toUpperCase();
           const isAuthTokenDebit = rawPayType === 'AUTH' || rawPayType === 'SUBSCRIPTION_AUTH' || (payAmount > 0 && payAmount <= 5 && expectedPrice >= 50 && ['pending', 'trialing', 'awaiting_charge'].includes(subDbRecord.status));
 
+          const isYearlyCycleWebhook = String(subDbRecord?.billing_cycle || '').toLowerCase() === 'yearly';
+          const expectedCharge = isYearlyCycleWebhook
+            ? (Number(subDbRecord?.amount || 0) >= expectedPrice * 8 ? Number(subDbRecord.amount) : expectedPrice * 10)
+            : expectedPrice;
           if (payAmount <= 0) {
             console.warn(`⚠️ Payment amount non-positive: ₹${payAmount}. Entitlement not granted.`);
             await logPaymentAudit(restoId, 'INVALID_PAYMENT_AMOUNT', { subscription_id: subscriptionId, received: payAmount }, txQuery);
@@ -2450,14 +2460,14 @@ export const handleCashfreeWebhook = async (req, res) => {
               VALUES ($1, $2, 'cashfree', $3, $4, 'INR', 'SUCCESS', 'authorization', $5)
             `, [restoId, subDbRecord.id, paymentId, payAmount, paidAtISO]);
             await logPaymentAudit(restoId, 'MANDATE_AUTH_DEBIT_RECORDED', { subscription_id: subscriptionId, payment_id: paymentId, amount: payAmount }, txQuery);
-          } else if (payAmount < expectedPrice) {
+          } else if (payAmount < expectedCharge) {
             // Discrepancy: paid amount is less than expected plan price
             // Record payment for reconciliation; do NOT grant higher tier entitlement, but preserve access for paid period
-            console.warn(`⚠️ Payment amount discrepancy: Received ₹${payAmount}, expected ₹${expectedPrice}. Reconciling for tenant.`);
+            console.warn(`⚠️ Payment amount discrepancy: Received ₹${payAmount}, expected ₹${expectedCharge}. Reconciling for tenant.`);
             await logPaymentAudit(restoId, 'PAYMENT_AMOUNT_MISMATCH', {
               subscription_id: subscriptionId,
               received: payAmount,
-              expected: expectedPrice,
+              expected: expectedCharge,
               reconciliation: 'preserved_paid_period_without_higher_tier'
             }, txQuery);
 
@@ -2478,11 +2488,8 @@ export const handleCashfreeWebhook = async (req, res) => {
             if (insertedMismatchRows[0]) await ensureInvoiceForPayment(insertedMismatchRows[0], txQuery);
 
             const now = new Date();
-            const isYearlySub = String(subDbRecord?.billing_cycle || '').toLowerCase() === 'yearly'
-              || (expectedPrice > 0 && Number(subDbRecord?.amount || 0) >= expectedPrice * 8);
-            const periodEnd = isYearlySub
-              ? new Date(new Date(now).setFullYear(now.getFullYear() + 1)).toISOString()
-              : addCalendarMonth(now);
+            // Never grant a full 1-year extension on a short/mismatched payment; cap reconciliation access to 1 calendar month.
+            const periodEnd = addCalendarMonth(now);
             const periodStart = now.toISOString();
 
             await txQuery(`
