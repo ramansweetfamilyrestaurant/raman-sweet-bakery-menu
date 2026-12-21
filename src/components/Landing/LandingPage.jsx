@@ -165,9 +165,11 @@ export default function LandingPage({
 
       {/* Plan Feature Comparison Table */}
       <Comparison 
+        publicPlans={publicPlans}
         selectedIndustry={selectedIndustry}
         onSelectIndustry={setSelectedIndustry}
         billingCycle={billingCycle}
+        setBillingCycle={setBillingCycle}
       />
 
       {/* Security, Billing Separation & Direct Contact */}
