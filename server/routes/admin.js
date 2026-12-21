@@ -3022,7 +3022,10 @@ async function resolveStaffPlanPolicy(targetId) {
     if (v === undefined || v === null) return def;
     return v === true || v === 1 || v === '1' || String(v).toLowerCase() === 'true';
   };
-  const staffRolesEnabled = isComplimentary ? true : isFlagTrue(saasPlan?.staff_roles_enabled, true);
+  const sOverrides = parseFeatureOverrides(resto?.feature_overrides);
+  const staffRolesEnabled = Object.prototype.hasOwnProperty.call(sOverrides, 'staff_roles_enabled')
+    ? Boolean(sOverrides.staff_roles_enabled)
+    : (isComplimentary ? true : isFlagTrue(saasPlan?.staff_roles_enabled, true));
   const rawMax = resto?.max_staff_accounts ?? saasPlan?.max_staff_accounts ?? 5;
   const parsedMax = parseInt(rawMax, 10);
   const maxStaffAccounts = isComplimentary
@@ -3610,8 +3613,10 @@ router.post('/pos-order', authenticateToken, requireActiveSubscription, async (r
     }
 
     subtotal = Math.round(subtotal * 100) / 100;
-    const isPlanGstEnabled = planRow ? isFlagEnabled(planRow.gst_invoice_enabled, true) : true;
-    const isEffectiveGst = Boolean((isComplimentary || isPlanGstEnabled) && isFlagEnabled(resto.gst_enabled, false));
+    const isPlanGstEnabled = Object.prototype.hasOwnProperty.call(posOverrides, 'gst_invoice_enabled')
+      ? Boolean(posOverrides.gst_invoice_enabled)
+      : (isComplimentary || (planRow ? isFlagEnabled(planRow.gst_invoice_enabled, true) : true));
+    const isEffectiveGst = Boolean(isPlanGstEnabled && isFlagEnabled(resto.gst_enabled, false));
     const taxBreakdown = calculateOrderTax(subtotal, isEffectiveGst);
 
     const cleanCustomerPhone = String(customer_phone || '').trim().substring(0, 30);
