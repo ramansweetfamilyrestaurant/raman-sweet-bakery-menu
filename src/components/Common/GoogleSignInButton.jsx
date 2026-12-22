@@ -16,19 +16,11 @@ export default function GoogleSignInButton({ onCredential, text = 'signin_with',
     if (!GOOGLE_CLIENT_ID || typeof window === 'undefined' || !containerRef.current || !wrapperRef.current) return undefined;
 
     let cancelled = false;
-    let lastRenderedWidth = 0;
-    let rafId = 0;
-    let resizeTimer = 0;
+    let rendered = false;
 
-    const renderBtn = (force = false) => {
-      if (cancelled || !containerRef.current || !wrapperRef.current || !window.google?.accounts?.id) return;
-      const rawWidth = wrapperRef.current.getBoundingClientRect().width || wrapperRef.current.clientWidth || 260;
-      const isCompact = rawWidth < 340;
-      const targetWidth = isCompact
-        ? Math.max(200, Math.min(250, Math.floor(rawWidth) - 24))
-        : Math.max(220, Math.min(320, Math.floor(rawWidth) - 16));
-      if (!force && lastRenderedWidth > 0 && Math.abs(targetWidth - lastRenderedWidth) < 20) return;
-      lastRenderedWidth = targetWidth;
+    const renderBtn = () => {
+      if (cancelled || rendered || !containerRef.current || !window.google?.accounts?.id) return;
+      rendered = true;
 
       containerRef.current.innerHTML = '';
       window.google.accounts.id.initialize({
@@ -44,50 +36,29 @@ export default function GoogleSignInButton({ onCredential, text = 'signin_with',
         size: 'large',
         text,
         shape: 'pill',
-        logo_alignment: 'center',
-        width: targetWidth
+        logo_alignment: 'center'
       });
     };
 
-    const scheduleRender = (force = false) => {
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => renderBtn(force));
-    };
-
-    const onResize = () => {
-      if (resizeTimer) clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => scheduleRender(false), 180);
-    };
-    window.addEventListener('resize', onResize);
-
     if (window.google?.accounts?.id) {
-      scheduleRender(true);
-    } else {
-      let script = document.querySelector('script[data-tq-gsi="1"]');
-      if (!script) {
-        script = document.createElement('script');
-        script.src = 'https://accounts.google.com/gsi/client';
-        script.async = true;
-        script.defer = true;
-        script.setAttribute('data-tq-gsi', '1');
-        document.head.appendChild(script);
-      }
-      const onLoad = () => scheduleRender(true);
-      script.addEventListener('load', onLoad);
-      return () => {
-        cancelled = true;
-        if (rafId) cancelAnimationFrame(rafId);
-        if (resizeTimer) clearTimeout(resizeTimer);
-        window.removeEventListener('resize', onResize);
-        script.removeEventListener('load', onLoad);
-      };
+      renderBtn();
+      return () => { cancelled = true; };
     }
 
+    let script = document.querySelector('script[data-tq-gsi="1"]');
+    if (!script) {
+      script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.setAttribute('data-tq-gsi', '1');
+      document.head.appendChild(script);
+    }
+    const onLoad = () => renderBtn();
+    script.addEventListener('load', onLoad);
     return () => {
       cancelled = true;
-      if (rafId) cancelAnimationFrame(rafId);
-      if (resizeTimer) clearTimeout(resizeTimer);
-      window.removeEventListener('resize', onResize);
+      script.removeEventListener('load', onLoad);
     };
   }, [text]);
 
