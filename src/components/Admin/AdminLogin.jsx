@@ -159,8 +159,8 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
     <div style={{
       minHeight: '100dvh',
       boxSizing: 'border-box',
-      background: '#F6F7F8',
-      fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+      background: 'linear-gradient(160deg, #FBF9F5 0%, #EAF5F0 100%)',
+      fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
@@ -170,12 +170,12 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
       overflowY: 'auto'
     }}>
       <div style={{
-        background: '#FFFFFF',
-        borderRadius: '16px',
+        background: '#FCFBF7',
+        borderRadius: '22px',
         width: '100%',
         maxWidth: '430px',
-        boxShadow: '0 8px 24px rgba(15, 23, 42, 0.06)',
-        border: '1px solid #E6E8EB',
+        boxShadow: '0 24px 60px -24px rgba(7, 26, 18, 0.18)',
+        border: '1px solid #DCD6CA',
         padding: 'clamp(24px, 5vw, 32px) clamp(18px, 5vw, 28px)',
         position: 'relative',
         zIndex: 2,
@@ -187,7 +187,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
             <TqSquareBadge size={52} />
           </div>
 
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '6px', background: '#EAF4EE', color: '#167A55', fontSize: '0.70rem', fontWeight: 800, letterSpacing: '0.08em', border: '1px solid #C6E3D5', marginBottom: '8px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', background: '#EAF5F0', color: '#0E6B4B', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.07em', border: '1px solid rgba(14, 107, 75, 0.18)', marginBottom: '10px' }}>
             BUSINESS ADMIN
           </div>
 
@@ -267,7 +267,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 autoComplete={mode === 'forgot' ? 'email' : 'username'}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder={mode === 'forgot' ? 'you@business.com or 9876543210' : 'e.g. 9876543210 or you@business.com'}
+                placeholder={mode === 'forgot' ? 'you@business.com or 9876543210' : '9876543210 or you@business.com'}
                 style={{
                   width: '100%',
                   height: '46px',
@@ -284,7 +284,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                   transition: 'border-color 0.15s ease, box-shadow 0.15s ease'
                 }}
                 onFocus={(e) => {
-                  e.target.style.borderColor = '#167A55';
+                  e.target.style.borderColor = '#0E6B4B';
                   e.target.style.boxShadow = '0 0 0 3px rgba(22, 122, 85, 0.14)';
                 }}
                 onBlur={(e) => {
@@ -308,7 +308,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                     placeholder="Min 8 chars (letter + number)"
                     required
                     style={{ width: '100%', height: '46px', padding: '10px 42px 10px 14px', borderRadius: '12px', border: '1.5px solid #CBD5E1', fontSize: '1rem', fontWeight: 600, boxSizing: 'border-box', outline: 'none', transition: 'border-color 0.15s ease, box-shadow 0.15s ease' }}
-                    onFocus={(e) => { e.target.style.borderColor = '#167A55'; e.target.style.boxShadow = '0 0 0 3px rgba(22, 122, 85, 0.14)'; }}
+                    onFocus={(e) => { e.target.style.borderColor = '#0E6B4B'; e.target.style.boxShadow = '0 0 0 3px rgba(22, 122, 85, 0.14)'; }}
                     onBlur={(e) => { e.target.style.borderColor = '#CBD5E1'; e.target.style.boxShadow = 'none'; }}
                   />
                   <button
@@ -335,7 +335,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 />
               </div>
               {confirmPassword && (
-                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: newPassword === confirmPassword ? '#167A55' : '#DC2626' }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: newPassword === confirmPassword ? '#0E6B4B' : '#DC2626' }}>
                   {newPassword === confirmPassword ? '✓ Passwords match' : '⚠️ Passwords do not match'}
                 </div>
               )}
@@ -347,7 +347,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                   height: '46px',
                   borderRadius: '10px',
                   border: 'none',
-                  background: '#167A55',
+                  background: '#0E6B4B',
                   color: '#FFFFFF',
                   fontWeight: 700,
                   fontSize: '0.94rem',
@@ -360,7 +360,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
               <button
                 type="button"
                 onClick={() => { setMode('forgot'); setError(''); setSuccessMsg(''); }}
-                style={{ background: 'none', border: 'none', color: '#167A55', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', padding: '4px' }}
+                style={{ background: 'none', border: 'none', color: '#0E6B4B', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', padding: '4px' }}
               >
                 Link expired? Request a new reset link →
               </button>
@@ -376,7 +376,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                   height: '46px',
                   borderRadius: '10px',
                   border: 'none',
-                  background: '#167A55',
+                  background: '#0E6B4B',
                   color: '#FFFFFF',
                   fontWeight: 700,
                   fontSize: '0.94rem',
@@ -395,12 +395,12 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                       href={`https://wa.me/${cleanSp}?text=${encodeURIComponent('Hello Super Admin, I am requesting password recovery assistance for my business: ' + (restaurantName || targetSlug || ''))}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      style={{ color: '#167A55', fontWeight: 700, textDecoration: 'none' }}
+                      style={{ color: '#0E6B4B', fontWeight: 700, textDecoration: 'none' }}
                     >
                       WhatsApp Support →
                     </a>
                   ) : (
-                    <a href="/contact" style={{ color: '#167A55', fontWeight: 700, textDecoration: 'none' }}>
+                    <a href="/contact" style={{ color: '#0E6B4B', fontWeight: 700, textDecoration: 'none' }}>
                       Contact Support →
                     </a>
                   );
@@ -426,7 +426,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                   type="button"
                   onClick={() => { setMode('forgot'); setError(''); setSuccessMsg(''); }}
                   style={{
-                    background: 'none', border: 'none', color: '#167A55',
+                    background: 'none', border: 'none', color: '#0E6B4B',
                     fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', padding: '2px 4px', lineHeight: 1.2
                   }}
                 >
@@ -459,7 +459,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                     transition: 'border-color 0.15s ease, box-shadow 0.15s ease'
                   }}
                   onFocus={(e) => {
-                    e.target.style.borderColor = '#167A55';
+                    e.target.style.borderColor = '#0E6B4B';
                     e.target.style.boxShadow = '0 0 0 3px rgba(22, 122, 85, 0.14)';
                   }}
                   onBlur={(e) => {
@@ -502,12 +502,14 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
                 width: '100%',
                 height: '46px',
                 marginTop: '4px',
-                borderRadius: '10px',
-                background: '#167A55',
-                color: '#FFFFFF',
+                borderRadius: '999px',
+                background: '#071A12',
+                color: '#FAF8F3',
                 border: 'none',
                 fontSize: '0.94rem',
-                fontWeight: 700,
+                fontWeight: 600,
+                fontFamily: 'inherit',
+                boxShadow: '0 10px 26px -12px rgba(7, 26, 18, 0.58)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -544,7 +546,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
               type="button"
               onClick={() => { setMode('login'); setError(''); setSuccessMsg(''); }}
               style={{
-                width: '100%', padding: '10px', color: '#167A55',
+                width: '100%', padding: '10px', color: '#0E6B4B',
                 fontSize: '0.84rem', fontWeight: 700, border: 'none', background: 'none', cursor: 'pointer'
               }}
             >
@@ -575,7 +577,7 @@ export default function AdminLogin({ onLoginSuccess, onCancel, restaurantName, t
               {!restaurantName && !targetSlug && mode === 'login' && (
                 <div style={{ textAlign: 'center', paddingTop: '10px', borderTop: '1px solid #E6E8EB', fontSize: '0.8rem', color: '#667085', fontWeight: 600 }}>
                   New to TouchQR?{' '}
-                  <a href="/register" style={{ color: '#167A55', fontWeight: 700, textDecoration: 'none' }}>
+                  <a href="/register" style={{ color: '#0E6B4B', fontWeight: 700, textDecoration: 'none' }}>
                     Start {trialDays}-day free trial →
                   </a>
                 </div>
