@@ -14,9 +14,9 @@ describe('Landing Page Multi-Industry Showcase & Hardware Audit', () => {
     assert.ok(content.includes('hotel:'), 'Must configure hotel vertical');
     assert.ok(content.includes('cinema:'), 'Must configure cinema vertical');
     assert.ok(content.includes('tq-segmented'), 'Must include segmented vertical tab strip');
-    assert.ok(content.includes('KOT #104'), 'Must include restaurant thermal receipt');
-    assert.ok(content.includes('ROOM SERVICE'), 'Must include hotel room service ticket');
-    assert.ok(content.includes('SEAT #3054'), 'Must include cinema concession runner slip');
+    assert.ok(content.includes('KOT #'), 'Must include thermal KOT receipt');
+    assert.ok(content.includes('Suite 302'), 'Must include hotel room service spots');
+    assert.ok(content.includes('Audi 2'), 'Must include cinema seat spots');
   });
 
   it('Features.jsx supports unified restaurant, hotel, and cinema preview switching', () => {
@@ -25,7 +25,7 @@ describe('Landing Page Multi-Industry Showcase & Hardware Audit', () => {
     const content = fs.readFileSync(featuresFilePath, 'utf8');
 
     assert.ok(content.includes('VENUE_PREVIEWS'), 'Must contain VENUE_PREVIEWS object');
-    assert.ok(content.includes('onSelectIndustry'), 'Must accept onSelectIndustry callback');
+    assert.ok(content.includes('onSelectPreviewVenue'), 'Must accept onSelectPreviewVenue callback');
     assert.ok(content.includes('restaurant:'), 'Must showcase restaurant dining');
     assert.ok(content.includes('hotel:'), 'Must showcase hotel room service');
     assert.ok(content.includes('cinema:'), 'Must showcase cinema seat concession delivery');

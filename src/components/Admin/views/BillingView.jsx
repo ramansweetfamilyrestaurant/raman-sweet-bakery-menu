@@ -87,7 +87,9 @@ export default function BillingView({
 
   // Active Internal Tab: 'overview' | 'plans' | 'history' | 'invoices'
   const [activeTab, setActiveTab] = useState('overview');
-  const [plansBillingCycle, setPlansBillingCycle] = useState('monthly');
+  const [plansBillingCycle, setPlansBillingCycle] = useState(() => {
+    try { return sessionStorage.getItem('selected_billing_cycle') === 'yearly' ? 'yearly' : 'monthly'; } catch { return 'monthly'; }
+  });
 
   // Subscription & Billing Data State
   const [subData, setSubData] = useState(null);
@@ -781,7 +783,6 @@ export default function BillingView({
       { name: 'Digital QR Code Menu', enabled: true, benefit: 'Browse items & photos on customer smartphones' },
       { name: 'Counter Quick POS & Instant Token Billing', enabled: Boolean(resolvedCaps?.counter_ordering_enabled), benefit: 'Cashier quick-billing, takeaway token generation (TK-01), and thermal bill printing' },
       { name: 'Direct Digital QR Ordering', enabled: Boolean(resolvedCaps?.direct_ordering_enabled), benefit: 'Customers place live orders directly from tables, rooms, or counters' },
-      { name: 'WhatsApp Direct Ordering', enabled: Boolean(resolvedCaps?.whatsapp_ordering_enabled), benefit: 'Receive structured orders directly on WhatsApp' },
       { name: 'Kitchen / Dispatch Display (KDS)', enabled: Boolean(resolvedCaps?.kds_enabled), benefit: 'Live preparation & packing screen with sound alerts' },
       { name: 'Bluetooth Thermal KOT & Receipt Printing', enabled: Boolean(resolvedCaps?.bluetooth_kot_enabled), benefit: 'Print 58mm/80mm tickets and final receipts' },
       ...(isHotel ? [{ name: 'Hotel Amenities & Toiletries Booking', enabled: Boolean(resolvedCaps?.amenities_booking_enabled), benefit: 'Guests can request room amenities, toiletries, and housekeeping' }] : []),
@@ -1312,7 +1313,7 @@ export default function BillingView({
               {/* Price Display */}
               <div className="billing-hero-price-box" style={{ textAlign: 'right', background: '#F8FAFC', padding: '12px 18px', borderRadius: '14px', border: '1px solid #E2E8F0' }}>
                 <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#167A55', lineHeight: 1 }}>
-                  {isComplimentary ? `${sym}0` : `${sym}${formatPriceNumber(isYearlyPlan ? Number(subData?.subscription?.amount || currentPlanPrice * 10) : currentPlanPrice)}`}
+                  {isComplimentary ? `${sym}0` : `${sym}${formatPriceNumber(isYearlyPlan ? Number(subData?.subscription?.amount || ((!hasCustomDeal && Number(masterPlans.find(p => (p.key || '').toLowerCase() === currentPlanTier)?.yearly_price) > 0) ? Number(masterPlans.find(p => (p.key || '').toLowerCase() === currentPlanTier).yearly_price) : currentPlanPrice * 10)) : currentPlanPrice)}`}
                   {!isComplimentary && <span style={{ fontSize: '0.80rem', fontWeight: 600, color: '#64748B' }}> {isYearlyPlan ? '/ year' : '/ month'}</span>}
                 </div>
                 <span style={{ fontSize: '0.70rem', color: isComplimentary ? '#7E22CE' : (hasCustomDeal ? '#059669' : '#64748B'), display: 'block', marginTop: '4px', fontWeight: (isComplimentary || hasCustomDeal) ? 800 : 600 }}>
@@ -1964,7 +1965,7 @@ export default function BillingView({
                 Choose the Right TouchQR Plan for Your Business
               </h2>
               <span style={{ fontSize: '0.74rem', color: '#64748B' }}>
-                Monthly via Cashfree UPI AutoPay • Yearly via One-Time Payment (2 Months Free, no auto-debit).
+                Monthly via Cashfree UPI AutoPay • Yearly via One-Time Payment (12 months validity, no auto-debit).
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
@@ -1999,7 +2000,7 @@ export default function BillingView({
                     color: plansBillingCycle === 'yearly' ? '#FFFFFF' : '#167A55'
                   }}
                 >
-                  Yearly · 2 MO FREE
+                  Yearly · 12 MO · SAVE
                 </button>
               </div>
               <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 800, background: '#EAF4EE', padding: '4px 9px', borderRadius: '6px', border: '1px solid #A7F3D0' }}>
@@ -2052,9 +2053,14 @@ export default function BillingView({
               const currentTierPrice = masterPlans.find(p => (p.key || '').toLowerCase() === currentPlanTier)?.price || Number(restaurantInfo?.plan_price) || Number(subData?.subscription?.amount) || getPlanDetails(currentPlanTier)?.price || 0;
               const isUpgrade = !isCurrent && Number(plan.price) > Number(currentTierPrice);
               const cardMonthlyBase = (isCurrent && hasCustomDeal) ? customPlanPriceVal : Number(plan.price || 0);
-              const cardCyclePrice = plansBillingCycle === 'yearly' ? cardMonthlyBase * 10 : cardMonthlyBase;
+              const customYearlyVal = Number(plan.yearly_price);
+              const cardYearlyTotal = (!isCurrent || !hasCustomDeal) && Number.isFinite(customYearlyVal) && customYearlyVal > 0
+                ? customYearlyVal
+                : cardMonthlyBase * 10;
+              const cardEffectiveMonthly = Math.max(1, Math.round(cardYearlyTotal / 12));
+              const cardCyclePrice = plansBillingCycle === 'yearly' ? cardEffectiveMonthly : cardMonthlyBase;
               const cardYearlyStrike = cardMonthlyBase * 12;
-              const cardYearlySave = cardMonthlyBase * 2;
+              const cardYearlySave = Math.max(0, cardYearlyStrike - cardYearlyTotal);
 
               return (
                 <div
@@ -2108,20 +2114,25 @@ export default function BillingView({
 
                     {/* Price */}
                     <div style={{ marginBottom: '16px', paddingBottom: '14px', borderBottom: '1px solid #F1F5F9' }}>
-                      {plansBillingCycle === 'yearly' && (
+                      {plansBillingCycle === 'yearly' && cardYearlySave > 0 && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
                           <span style={{ fontSize: '0.78rem', color: '#94A3B8', textDecoration: 'line-through', fontWeight: 700 }}>
-                            {sym}{formatPriceNumber(cardYearlyStrike)}/yr
+                            {sym}{formatPriceNumber(cardMonthlyBase)}/mo
                           </span>
                           <span style={{ fontSize: '0.64rem', fontWeight: 900, color: '#059669', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '1px 6px', borderRadius: '999px' }}>
-                            SAVE {sym}{formatPriceNumber(cardYearlySave)}
+                            SAVE {sym}{formatPriceNumber(cardYearlySave)}/yr
                           </span>
                         </div>
                       )}
                       <span style={{ fontSize: '1.65rem', fontWeight: 900, color: '#167A55' }}>
                         {sym}{formatPriceNumber(cardCyclePrice)}
                       </span>
-                      <span style={{ fontSize: '0.78rem', color: '#64748B', fontWeight: 600 }}> {plansBillingCycle === 'yearly' ? '/ year' : '/ month'}</span>
+                      <span style={{ fontSize: '0.78rem', color: '#64748B', fontWeight: 600 }}> / month</span>
+                      {plansBillingCycle === 'yearly' && (
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#334155', marginTop: '4px' }}>
+                          Billed {sym}{formatPriceNumber(cardYearlyTotal)} once for 12 months
+                        </div>
+                      )}
                       {isCurrent && hasCustomDeal && (
                         <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#059669', marginTop: '4px' }}>
                           🎛️ Your Custom Deal Price
@@ -2194,10 +2205,6 @@ export default function BillingView({
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
                             <Check size={14} color="#059669" strokeWidth={2.5} />
                             <span><strong>{plan.max_combos === 9999 ? 'Unlimited' : plan.max_combos}</strong> Combo Deals</span>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
-                            {plan.whatsapp_ordering_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}
-                            <span style={{ color: plan.whatsapp_ordering_enabled ? '#334155' : '#94A3B8' }}>WhatsApp Direct Ordering</span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: '#334155' }}>
                             {plan.counter_ordering_enabled ? <Check size={14} color="#059669" strokeWidth={2.5} /> : <Lock size={13} color="#94A3B8" />}

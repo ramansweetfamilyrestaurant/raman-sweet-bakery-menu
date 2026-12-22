@@ -125,7 +125,7 @@ export default function TermsOfService({ onOpenLogin, onStartTrial }) {
       <section id="about" className="km-legal-section">
         <h2 className="km-legal-h2">2. About TouchQR SaaS</h2>
         <p className="km-legal-p">
-          TouchQR (owned and operated by <strong>Raman Kumar</strong>) is a B2B Software-as-a-Service (SaaS) platform designed for restaurants, sweet shops, cafes, and food outlets. The Service provides digital QR menu management, direct table QR ordering tools, real-time kitchen order tickets (KOT), automated thermal billing, and customer review enhancement features.
+          TouchQR SaaS is a B2B Software-as-a-Service (SaaS) platform designed for restaurants, sweet shops, cafes, hotels, cinemas, and food outlets. The Service provides digital QR menu management, direct table QR ordering tools, real-time kitchen order tickets (KOT), automated thermal billing, and customer review enhancement features.
         </p>
       </section>
 

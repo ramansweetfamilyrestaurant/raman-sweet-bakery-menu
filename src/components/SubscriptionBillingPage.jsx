@@ -21,7 +21,6 @@ const resolveFeatureStrings = (plan) => {
   }
 
   list.push('Digital QR Menu & Mobile Ordering Interface');
-  if (plan?.features?.whatsapp_enabled || plan?.whatsapp_enabled) list.push('📱 WhatsApp Instant Order Updates');
   if (plan?.features?.direct_ordering_enabled || plan?.direct_ordering_enabled) list.push('⚡ Multi-Space QR Ordering (Tables/Rooms/Seats)');
   if (plan?.features?.kds_enabled || plan?.kds_enabled) list.push('📺 Live Kitchen Operations Display (KDS)');
   if (plan?.features?.dual_printer_enabled || plan?.dual_printer_enabled) list.push('🖨️ Dual Thermal Printer Routing (KOT + Bill)');
@@ -596,9 +595,13 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
   const monthlyPrice = hasActiveCustomDeal
     ? Number(activeResto.custom_plan_price)
     : Number(currentPlan.price ?? 999);
-  const cycleBasePrice = billingCycle === 'yearly' ? monthlyPrice * 10 : monthlyPrice;
+  const customYearlyPlan = Number(currentPlan?.yearly_price);
+  const yearlyBasePrice = (!hasActiveCustomDeal && Number.isFinite(customYearlyPlan) && customYearlyPlan > 0)
+    ? customYearlyPlan
+    : monthlyPrice * 10;
+  const cycleBasePrice = billingCycle === 'yearly' ? yearlyBasePrice : monthlyPrice;
   const effectiveMonthlyPrice = appliedCoupon ? Number(appliedCoupon.final_price) : cycleBasePrice;
-  const cycleSuffix = billingCycle === 'yearly' ? '/year' : '/month';
+  const cycleSuffix = billingCycle === 'yearly' ? '/12 mo' : '/month';
   const planFeatureStrings = useMemo(() => resolveFeatureStrings(currentPlan), [currentPlan]);
 
   const handleApplyCoupon = async () => {
@@ -781,7 +784,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
           <>
             <h1 style={{ fontSize: '1.45rem', fontWeight: 900, color: '#FFFFFF', margin: '0 0 4px 0', letterSpacing: '-0.3px' }}>
               {billingCycle === 'yearly'
-                ? 'Activate Yearly Plan (2 Months Free)'
+                ? 'Activate Yearly Plan (12 Months)'
                 : (activeResto?.mandate_status === 'one_time'
                   ? 'Switch to Monthly UPI AutoPay'
                   : `Activate ${calcDays}-Day Free Trial 🚀`)}
@@ -856,7 +859,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
               borderRadius: '999px',
               fontWeight: 900
             }}>
-              2 MONTHS FREE
+              12 MO · SAVE
             </span>
           </button>
         </div>
@@ -908,7 +911,13 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
                     {p.name?.replace(/\s*\(.*\)/, '') || p.key.toUpperCase()}
                   </span>
                   <span style={{ fontSize: '0.86rem', fontWeight: 900 }}>
-                    ₹{billingCycle === 'yearly' ? Number(p.price || 0) * 10 : p.price}{billingCycle === 'yearly' ? '/yr' : '/mo'}
+                    {(() => {
+                      const pYearly = Number(p.yearly_price) > 0 ? Number(p.yearly_price) : Number(p.price || 0) * 10;
+                      const pEffMo = Math.max(1, Math.round(pYearly / 12));
+                      return billingCycle === 'yearly'
+                        ? `₹${pEffMo.toLocaleString('en-IN')}/mo`
+                        : `₹${p.price}/mo`;
+                    })()}
                   </span>
                 </button>
               );
@@ -1063,7 +1072,7 @@ export default function SubscriptionBillingPage({ restoInfo, token, onProceedToD
             fontSize: '0.82rem'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px 8px', color: '#94A3B8' }}>
-              <span>{billingCycle === 'yearly' ? 'Annual Subscription Rate (2 Months Free):' : 'Monthly Subscription Rate:'}</span>
+              <span>{billingCycle === 'yearly' ? 'Annual Subscription Rate (12 Months):' : 'Monthly Subscription Rate:'}</span>
               <span style={{ color: '#E2E8F0', fontWeight: 700, textDecoration: appliedCoupon ? 'line-through' : 'none' }}>₹{cycleBasePrice}{cycleSuffix}</span>
             </div>
 

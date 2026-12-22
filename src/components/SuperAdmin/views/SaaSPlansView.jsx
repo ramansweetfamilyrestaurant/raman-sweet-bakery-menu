@@ -27,6 +27,9 @@ const buildPlanPayload = (plan, overrideField = null, overrideVal = null) => {
   const planInd = updated.industry || (updated.key.startsWith('hotel') ? 'hotel' : updated.key.startsWith('cinema') ? 'cinema' : 'restaurant');
   return {
     ...updated,
+    yearly_price: (updated.yearly_price !== undefined && updated.yearly_price !== null && updated.yearly_price !== '' && Number(updated.yearly_price) > 0)
+      ? Math.round(Number(updated.yearly_price) * 100) / 100
+      : null,
     industry: planInd,
     max_tables: toIntOrDefault(updated.max_tables, 9999),
     tables_enabled: toBoolInt(updated.tables_enabled, 1),
@@ -87,6 +90,7 @@ const INITIAL_CREATE_FORM = {
   key: '',
   name: '',
   price: '',
+  yearly_price: '',
   original_price: '',
   badge: '👑 PRO',
   description: '',
@@ -785,7 +789,6 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         { key: 'direct_ordering_enabled', label: '📋 Customer Dining Table QR Ordering & Live Orders Page' },
         { key: 'seat_assistance_enabled', label: '🛎️ Call Staff / Waiter Service Alerts' },
         { key: 'modifiers_enabled', label: '🌶️ Dish Modifiers & Half/Full Variants' },
-        { key: 'whatsapp_ordering_enabled', label: '💬 WhatsApp Customer Food Ordering' },
         { key: 'kds_enabled', label: '🍳 Dedicated Kitchen Display System (KDS Chef Screen)' },
         { key: 'waiter_app_enabled', label: '🧑‍🍳 Waiter Web App (Ready Alerts & Table Requests)' },
         { key: 'staff_roles_enabled', label: '👥 Team & Staff RBAC Logins (Manager & Cashier)' },
@@ -808,7 +811,6 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         { key: 'direct_ordering_enabled', label: '🚪 Guest In-Room QR Food & Beverage Dining (Room Scan)' },
         { key: 'amenities_booking_enabled', label: '🛎️ Hotel Amenities & Guest Services Booking (Spa, Laundry, Towels, Cab)' },
         { key: 'seat_assistance_enabled', label: '🛎️ Call Staff / Room Butler Service Alerts' },
-        { key: 'whatsapp_ordering_enabled', label: '💬 WhatsApp Guest Concierge & Butler Chat' },
         { key: 'kds_enabled', label: '🍳 Room Service Pantry KDS Chef Screen' },
         { key: 'staff_roles_enabled', label: '👥 Team & Staff RBAC Logins (Manager & Cashier)' },
         { key: 'bluetooth_kot_enabled', label: '🖨️ Room Service Order Receipt & Kitchen Dispatch Printing' },
@@ -832,7 +834,6 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
         { key: 'interval_rush_mode_enabled', label: '⚡ Interval Express Rush Mode (15-min interval fast-pass order queue)' },
         { key: 'seat_runner_dispatch_enabled', label: '🏃 Seat Runner Dispatch Routing (Auto-tags Audi, Row & Seat #)' },
         { key: 'seat_assistance_enabled', label: '🛎️ Call Staff / Seat Usher Assistance (Optional for Multiplexes)' },
-        { key: 'whatsapp_ordering_enabled', label: '💬 WhatsApp Concessions Express Counter Pickup' },
         { key: 'kds_enabled', label: '🍿 Popcorn & Fast Food Concessions Kitchen Screen' },
         { key: 'staff_roles_enabled', label: '👥 Team & Staff RBAC Logins (Manager & Cashier)' },
         { key: 'bluetooth_kot_enabled', label: '🖨️ Concessions Runner Dispatch Ticket Printing' },
@@ -851,7 +852,6 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
     return [
       { key: 'counter_ordering_enabled', label: '⚡ Counter Quick POS & Token Billing' },
       { key: 'direct_ordering_enabled', label: '📋 Direct Space QR Ordering (Table / Room / Seat)' },
-      { key: 'whatsapp_ordering_enabled', label: '💬 WhatsApp Ordering & Concierge' },
       { key: 'kds_enabled', label: '🍳 Kitchen / Pantry / Concessions KDS Screen' },
       { key: 'waiter_app_enabled', label: '🧑‍🍳 Waiter Web App (Dine-In Only)' },
       { key: 'staff_roles_enabled', label: '👥 Team & Staff RBAC Logins (Manager & Cashier)' },
@@ -1036,7 +1036,7 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <h4 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 900, color: '#047857' }}>🍽️ Restaurant & Cafe Vertical Plans</h4>
-                    <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Dine-In Tables Quotas, Kitchen KDS, Dual Printing & WhatsApp Ordering</span>
+                    <span style={{ fontSize: '0.72rem', color: '#64748B' }}>Dine-In Tables Quotas, Kitchen KDS, Direct Ordering & Dual Printing</span>
                   </div>
                 </div>
                 <button
@@ -1237,11 +1237,6 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                         ) : p.bluetooth_kot_enabled ? (
                           <span style={{ fontSize: '0.66rem', fontWeight: 800, background: '#F1F5F9', color: '#334155', padding: '2px 6px', borderRadius: '4px' }}>
                             🖨️ KOT Thermal
-                          </span>
-                        ) : null}
-                        {p.whatsapp_enabled ? (
-                          <span style={{ fontSize: '0.66rem', fontWeight: 800, background: '#DCFCE7', color: '#15803D', padding: '2px 6px', borderRadius: '4px' }}>
-                            💬 WhatsApp
                           </span>
                         ) : null}
                         {ind === 'hotel' && p.amenities_booking_enabled ? (
@@ -1562,11 +1557,30 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                     onChange={e => setEditingPlan({ ...editingPlan, price: parseFloat(e.target.value) || 0 })}
                     className="sa-input"
                   />
-                  {Number(editingPlan.price || 0) > 0 && (
-                    <div style={{ fontSize: '0.70rem', fontWeight: 800, color: '#059669', marginTop: '4px' }}>
-                      Yearly (10×): ₹{(Number(editingPlan.price) * 10).toLocaleString('en-IN')}/yr (2 Mo Free)
-                    </div>
-                  )}
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--sa-text-muted)', display: 'block', marginBottom: '4px' }}>YEARLY PRICE (₹) <span style={{ fontWeight: 600, opacity: 0.7 }}>(12 Mo)</span></label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder={`Auto: ₹${(Number(editingPlan.price || 0) * 10).toLocaleString('en-IN')}`}
+                    value={editingPlan.yearly_price ?? ''}
+                    onChange={e => setEditingPlan({ ...editingPlan, yearly_price: e.target.value === '' ? '' : (parseFloat(e.target.value) || 0) })}
+                    className="sa-input"
+                  />
+                  {(() => {
+                    const mPrice = Number(editingPlan.price || 0);
+                    const yPrice = Number(editingPlan.yearly_price) > 0 ? Number(editingPlan.yearly_price) : mPrice * 10;
+                    if (yPrice <= 0) return null;
+                    const effMo = Math.round(yPrice / 12);
+                    const saved = Math.max(0, mPrice * 12 - yPrice);
+                    return (
+                      <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#059669', marginTop: '4px' }}>
+                        {Number(editingPlan.yearly_price) > 0 ? 'Custom' : 'Default 10×'}: ₹{effMo.toLocaleString('en-IN')}/mo · {saved > 0 ? `Save ₹${saved.toLocaleString('en-IN')}` : '12 Mo'}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--sa-text-muted)', display: 'block', marginBottom: '4px' }}>BADGE / EMOJI</label>
@@ -1800,16 +1814,6 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                   />
                   <span>🛎️ Call Staff / Seat Usher Assistance Button</span>
                 </label>
-
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.80rem', fontWeight: 700 }}>
-                  <input
-                    type="checkbox"
-                    checked={editingPlan.whatsapp_enabled !== 0 && editingPlan.whatsapp_enabled !== false}
-                    onChange={e => setEditingPlan({ ...editingPlan, whatsapp_enabled: e.target.checked ? 1 : 0, whatsapp_ordering_enabled: e.target.checked ? 1 : 0 })}
-                    style={{ accentColor: 'var(--sa-primary)' }}
-                  />
-                  <span>💬 WhatsApp Ordering / Concierge Chat</span>
-                </label>
               </div>
 
               {/* Theme Access Dropdown */}
@@ -1964,11 +1968,32 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                     className="sa-input"
                     aria-required="true"
                   />
-                  {Number(createForm.price || 0) > 0 && (
-                    <div style={{ fontSize: '0.70rem', fontWeight: 800, color: '#059669', marginTop: '4px' }}>
-                      Yearly (10×): ₹{(Number(createForm.price) * 10).toLocaleString('en-IN')}/yr (2 Mo Free)
-                    </div>
-                  )}
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--sa-text-muted)', display: 'block', marginBottom: '4px' }}>
+                    YEARLY PRICE (₹) <span style={{ fontWeight: 600, opacity: 0.7 }}>(12 Mo)</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder={Number(createForm.price || 0) > 0 ? `Auto: ₹${(Number(createForm.price) * 10).toLocaleString('en-IN')}` : 'Optional (blank = 10×)'}
+                    value={createForm.yearly_price}
+                    onChange={e => setCreateForm({ ...createForm, yearly_price: e.target.value })}
+                    className="sa-input"
+                  />
+                  {(() => {
+                    const mPrice = Number(createForm.price || 0);
+                    const yPrice = Number(createForm.yearly_price) > 0 ? Number(createForm.yearly_price) : mPrice * 10;
+                    if (yPrice <= 0) return null;
+                    const effMo = Math.round(yPrice / 12);
+                    const saved = Math.max(0, mPrice * 12 - yPrice);
+                    return (
+                      <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#059669', marginTop: '4px' }}>
+                        {Number(createForm.yearly_price) > 0 ? 'Custom' : 'Default 10×'}: ₹{effMo.toLocaleString('en-IN')}/mo · {saved > 0 ? `Save ₹${saved.toLocaleString('en-IN')}` : '12 Mo'}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -2189,16 +2214,6 @@ export default function SaaSPlansView({ token, restaurants = [], initialPlans = 
                     style={{ accentColor: 'var(--sa-primary)' }}
                   />
                   <span>🛎️ Call Staff / Seat Usher Assistance Button</span>
-                </label>
-
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.80rem', fontWeight: 700 }}>
-                  <input
-                    type="checkbox"
-                    checked={createForm.whatsapp_enabled !== 0 && createForm.whatsapp_enabled !== false}
-                    onChange={e => setCreateForm({ ...createForm, whatsapp_enabled: e.target.checked ? 1 : 0, whatsapp_ordering_enabled: e.target.checked ? 1 : 0 })}
-                    style={{ accentColor: 'var(--sa-primary)' }}
-                  />
-                  <span>💬 WhatsApp Ordering / Concierge Chat</span>
                 </label>
               </div>
 

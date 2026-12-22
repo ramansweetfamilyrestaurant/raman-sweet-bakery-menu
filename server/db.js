@@ -1084,6 +1084,7 @@ async function createTables(options = {}) {
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS screens_enabled INT DEFAULT 1;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seats_enabled INT DEFAULT 1;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS original_price NUMERIC DEFAULT 1999;`,
+      `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS yearly_price NUMERIC DEFAULT NULL;`,
       `ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS counter_ordering_enabled INT DEFAULT 1;`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_phone VARCHAR(50);`,
       `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method VARCHAR(50) DEFAULT 'cash';`,
@@ -1367,6 +1368,19 @@ async function createTables(options = {}) {
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );`,
       `CREATE INDEX IF NOT EXISTS idx_password_reset_hash ON password_reset_tokens(token_hash);`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS email_verified INT DEFAULT 0;`,
+      `ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMP WITH TIME ZONE DEFAULT NULL;`,
+      `CREATE TABLE IF NOT EXISTS email_verification_tokens (
+        id SERIAL PRIMARY KEY,
+        restaurant_id INT NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+        email VARCHAR(255) NOT NULL,
+        token_hash VARCHAR(128) NOT NULL UNIQUE,
+        expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        used_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_email_verif_hash ON email_verification_tokens(token_hash);`,
+      `CREATE INDEX IF NOT EXISTS idx_email_verif_resto ON email_verification_tokens(restaurant_id, created_at);`,
       `CREATE TABLE IF NOT EXISTS saas_coupons (
         id SERIAL PRIMARY KEY,
         code VARCHAR(40) UNIQUE NOT NULL,
@@ -2323,6 +2337,7 @@ async function createTables(options = {}) {
       if (!planCols.some(c => c.name === 'screens_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN screens_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'seats_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN seats_enabled INTEGER DEFAULT 1");
       if (!planCols.some(c => c.name === 'original_price')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN original_price REAL DEFAULT 1999");
+      if (!planCols.some(c => c.name === 'yearly_price')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN yearly_price REAL DEFAULT NULL");
       if (!planCols.some(c => c.name === 'counter_ordering_enabled')) sqliteDb.exec("ALTER TABLE saas_plans ADD COLUMN counter_ordering_enabled INTEGER DEFAULT 1");
 
       const locCols = sqliteDb.pragma("table_info(table_location_verifications)");
@@ -2573,6 +2588,21 @@ async function createTables(options = {}) {
         );
       `);
       sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_password_reset_hash ON password_reset_tokens(token_hash)");
+      if (!restoCols.some(c => c.name === 'email_verified')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN email_verified INTEGER DEFAULT 0");
+      if (!restoCols.some(c => c.name === 'email_verified_at')) sqliteDb.exec("ALTER TABLE restaurants ADD COLUMN email_verified_at TEXT DEFAULT NULL");
+      sqliteDb.exec(`
+        CREATE TABLE IF NOT EXISTS email_verification_tokens (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+          email TEXT NOT NULL,
+          token_hash TEXT NOT NULL UNIQUE,
+          expires_at TEXT NOT NULL,
+          used_at TEXT DEFAULT NULL,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_email_verif_hash ON email_verification_tokens(token_hash)");
+      sqliteDb.exec("CREATE INDEX IF NOT EXISTS idx_email_verif_resto ON email_verification_tokens(restaurant_id, created_at)");
     sqliteDb.exec(`
       CREATE TABLE IF NOT EXISTS saas_coupons (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2893,11 +2923,12 @@ async function seedData(options = {}) {
         )
         VALUES 
         ('basic', 'Basic Starter Plan', 499, 999, '⚡ BASIC', 'Digital Menu Viewing & Custom Themes', 'restaurant', 50, 10, 3, 20, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0),
-        ('pro', 'Pro Luxury Plan', 999, 1999, '👑 PRO', 'Menu + WhatsApp Ordering + Google Reviews', 'restaurant', 500, 50, 10, 100, 1, 1, 4, 1, 2, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0),
+        ('pro', 'Pro Luxury Plan', 999, 1999, '👑 PRO', 'Digital Menu + Thermal KOT + Google Reviews', 'restaurant', 500, 50, 10, 100, 1, 1, 4, 1, 2, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0),
         ('enterprise', 'Enterprise VIP Plan', 1999, 3999, '🚀 ENTERPRISE', 'All Features + Direct Table QR KOT Ordering & Kitchen System', 'restaurant', 9999, 9999, 9999, 9999, 1, 1, 9999, 1, 9999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
       `);
       console.log('💳 Seeded default SaaS Plans into saas_plans table');
     } else {
+      await query("UPDATE saas_plans SET description = 'Digital Menu + Thermal KOT + Google Reviews' WHERE LOWER(key) = 'pro' AND LOWER(COALESCE(description, '')) LIKE '%whatsapp ordering%'").catch(() => { });
       await query("UPDATE saas_plans SET tables_enabled = 1, cabins_enabled = 0, max_cabins = 0, vip_enabled = 0, max_vip = 0 WHERE key = 'basic' AND cabins_enabled IS NULL").catch(() => { });
       await query("UPDATE saas_plans SET tables_enabled = 1, cabins_enabled = 1, max_cabins = 4, vip_enabled = 1, max_vip = 2 WHERE key = 'pro' AND (cabins_enabled IS NULL OR max_cabins = 0)").catch(() => { });
       await query("UPDATE saas_plans SET tables_enabled = 1, cabins_enabled = 1, max_cabins = 9999, vip_enabled = 1, max_vip = 9999 WHERE key = 'enterprise' AND (cabins_enabled IS NULL OR max_cabins = 0)").catch(() => { });

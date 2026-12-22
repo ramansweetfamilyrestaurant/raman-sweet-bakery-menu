@@ -95,10 +95,12 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
         : 'Could not reach support server directly — please email us below so our team receives your message.');
     }
 
-    // Auto-open WhatsApp chat with support team
-    setTimeout(() => {
-      window.open(waUrl, '_blank', 'noopener,noreferrer');
-    }, 400);
+    // Auto-open WhatsApp chat with support team only when a valid WhatsApp URL exists
+    if (waUrl) {
+      setTimeout(() => {
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+      }, 400);
+    }
   };
 
   if (hasSlug && (loadingMerchant || merchantError)) {
@@ -170,7 +172,7 @@ export default function ContactSupport({ onOpenLogin, onStartTrial }) {
               {supportEmail}
             </a>
             <div style={{ fontSize: '0.78rem', color: 'var(--km-muted)', marginTop: '4px' }}>
-              Owned &amp; Operated by Raman Kumar
+              TouchQR Official Support Desk
             </div>
           </div>
 

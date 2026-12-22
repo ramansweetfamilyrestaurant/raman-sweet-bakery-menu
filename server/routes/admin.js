@@ -1,6 +1,7 @@
 import express from 'express';
 import { addVercelDomain, removeVercelDomain, verifyVercelDomain } from '../utils/vercelDomains.js';
 import { sendPasswordResetEmail, isEmailConfigured } from '../services/emailService.js';
+import { issueOwnerEmailVerification, consumeOwnerEmailVerification } from '../services/emailVerification.js';
 import hotelStaffRouter from './admin/hotelStaff.js';
 import waitersRouter from './admin/waiters.js';
 import cinemaRunnersRouter from './admin/cinemaRunners.js';
@@ -931,12 +932,75 @@ router.post('/reset-password', adminLoginRateLimiter, async (req, res) => {
   }
 });
 
+// POST /api/admin/verify-email - Public 1-click email verification token consumer
+router.post('/verify-email', adminLoginRateLimiter, async (req, res) => {
+  try {
+    const result = await consumeOwnerEmailVerification(req.body?.token);
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error, message: result.message });
+    }
+    await logAudit(result.restaurant_id, 'tenant_admin', 'OWNER_EMAIL_VERIFIED', `Verified owner email '${result.email}'`);
+    return res.json({
+      success: true,
+      email: result.email,
+      business_name: result.business_name,
+      slug: result.slug,
+      message: 'Email verified successfully!'
+    });
+  } catch (err) {
+    console.error('Verify email error:', err.message);
+    return res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to verify email.' });
+  }
+});
+
 // =========================================================================
 // ADMINISTRATIVE ROLE BOUNDARY (P0 AUTHORIZATION GATE)
 // Every route below this boundary requires valid admin authentication.
 // Allowed roles: restaurant_admin, superadmin (kds_screen strictly excluded)
 // =========================================================================
 router.use(authenticateToken, requireAdminRole);
+
+// POST /api/admin/email/send-verification - Send 1-click verification link to current owner_email
+router.post('/email/send-verification', authenticateToken, async (req, res) => {
+  try {
+    const targetId = req.user?.restaurant_id;
+    if (!targetId) {
+      return res.status(401).json({ error: 'Restaurant identity is missing from authentication context' });
+    }
+    const rows = await query('SELECT id, name, owner_email, email_verified FROM restaurants WHERE id = $1 LIMIT 1', [targetId]);
+    const resto = rows?.[0];
+    if (!resto) {
+      return res.status(404).json({ error: 'Restaurant not found' });
+    }
+    if (Number(resto.email_verified) === 1) {
+      return res.json({ success: true, already_verified: true, message: 'Your business email is already verified.' });
+    }
+    const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
+    const host = req.get('host');
+    const appBaseUrl = process.env.APP_BASE_URL || (host ? `${proto}://${host}` : 'https://touchqr.in');
+    const sendRes = await issueOwnerEmailVerification({
+      restaurantId: resto.id,
+      email: resto.owner_email,
+      businessName: resto.name,
+      appBaseUrl
+    });
+    if (!sendRes.sent) {
+      return res.status(sendRes.status || 400).json({
+        error: sendRes.error,
+        retry_after_seconds: sendRes.retry_after_seconds,
+        message: sendRes.message
+      });
+    }
+    return res.json({
+      success: true,
+      provider: sendRes.provider || null,
+      message: `Verification link sent to ${resto.owner_email}`
+    });
+  } catch (err) {
+    console.error('Send verification email error:', err.message);
+    return res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to send verification email.' });
+  }
+});
 
 // GET /api/admin/me - Verify session and fetch current tenant details (BILLING ALLOWED)
 router.get('/me', authenticateToken, async (req, res) => {
@@ -2285,6 +2349,8 @@ const handleUpdateSettings = async (req, res) => {
       SET name = COALESCE($1, name), tagline = COALESCE($2, tagline), logo = CASE WHEN $3::text IS NOT NULL THEN $3 ELSE logo END, phone = COALESCE($4, phone), address = COALESCE($5, address), opening_hours = COALESCE($6, opening_hours), google_review_url = COALESCE($7, google_review_url), filters_visibility = COALESCE($8, filters_visibility), currency_symbol = COALESCE($9, currency_symbol), fssai_lic_no = COALESCE($10, fssai_lic_no), resto_type = COALESCE($11, resto_type), whatsapp_number = COALESCE($12, whatsapp_number), whatsapp_enabled = COALESCE($13, whatsapp_enabled), theme_color = COALESCE($14, theme_color), latitude = COALESCE($15, latitude), longitude = COALESCE($16, longitude), max_distance_meters = COALESCE($17, max_distance_meters), gst_enabled = COALESCE($18, gst_enabled), gstin_number = CASE WHEN $19::boolean THEN $20 ELSE gstin_number END, total_tables = COALESCE($21, total_tables), total_cabins = COALESCE($22, total_cabins), total_rooms = COALESCE($23, total_rooms), total_vip = COALESCE($24, total_vip), table_prefix = COALESCE($25, table_prefix), order_retention_days = COALESCE($26, order_retention_days), google_reviews_enabled = COALESCE($27, google_reviews_enabled), custom_domain = CASE WHEN $28::text IS NOT NULL THEN $28 ELSE custom_domain END, location_initialized = COALESCE($29, location_initialized), owner_name = COALESCE($30, owner_name), city = COALESCE($31, city), state = COALESCE($32, state), pincode = COALESCE($33, pincode), table_verification_mode = COALESCE($34, table_verification_mode), staff_verification_timeout_seconds = COALESCE($35, staff_verification_timeout_seconds),
           printer_mode = COALESCE($36, printer_mode), auto_print_kot = COALESCE($37, auto_print_kot), auto_print_bill = COALESCE($38, auto_print_bill), printer_paper_width = COALESCE($39, printer_paper_width),
           business_type = COALESCE($40, business_type), food_type = COALESCE($41, food_type), service_model = COALESCE($42, service_model),
+          email_verified = CASE WHEN $43::boolean AND LOWER(COALESCE(owner_email, '')) != LOWER(COALESCE($44, '')) THEN 0 ELSE email_verified END,
+          email_verified_at = CASE WHEN $43::boolean AND LOWER(COALESCE(owner_email, '')) != LOWER(COALESCE($44, '')) THEN NULL ELSE email_verified_at END,
           owner_email = CASE WHEN $43::boolean THEN $44 ELSE owner_email END,
           business_category = COALESCE($45, business_category),
           counter_ordering_enabled = COALESCE($46, counter_ordering_enabled),
@@ -2311,7 +2377,7 @@ const handleUpdateSettings = async (req, res) => {
     try {
       await query(settingsUpdateSql, updateParams);
     } catch (sqlErr) {
-      if (sqlErr.message && (sqlErr.message.includes('total_') || sqlErr.message.includes('table_prefix') || sqlErr.message.includes('column') || sqlErr.message.includes('verification') || sqlErr.message.includes('print') || sqlErr.message.includes('business_type') || sqlErr.message.includes('food_type') || sqlErr.message.includes('service_model') || sqlErr.message.includes('owner_email') || sqlErr.message.includes('business_category') || sqlErr.message.includes('upi_') || sqlErr.message.includes('ai_') || sqlErr.message.includes('menu_preferences') || sqlErr.message.includes('order_alarm_enabled') || sqlErr.message.includes('kds_') || sqlErr.message.includes('google_maps_url') || sqlErr.message.includes('inactive_spaces'))) {
+      if (sqlErr.message && (sqlErr.message.includes('total_') || sqlErr.message.includes('table_prefix') || sqlErr.message.includes('column') || sqlErr.message.includes('verification') || sqlErr.message.includes('print') || sqlErr.message.includes('business_type') || sqlErr.message.includes('food_type') || sqlErr.message.includes('service_model') || sqlErr.message.includes('owner_email') || sqlErr.message.includes('email_verified') || sqlErr.message.includes('business_category') || sqlErr.message.includes('upi_') || sqlErr.message.includes('ai_') || sqlErr.message.includes('menu_preferences') || sqlErr.message.includes('order_alarm_enabled') || sqlErr.message.includes('kds_') || sqlErr.message.includes('google_maps_url') || sqlErr.message.includes('inactive_spaces'))) {
         if (getDbType() === 'postgres') {
           try {
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS total_cabins INT DEFAULT 0");
@@ -2331,6 +2397,8 @@ const handleUpdateSettings = async (req, res) => {
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS food_type VARCHAR(50)");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS service_model VARCHAR(50)");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS owner_email VARCHAR(255) DEFAULT NULL");
+            await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS email_verified INT DEFAULT 0");
+            await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMP WITH TIME ZONE DEFAULT NULL");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS business_category VARCHAR(50) DEFAULT 'dine_in'");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS counter_ordering_enabled INT DEFAULT 1");
             await query("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS upi_id VARCHAR(100) DEFAULT NULL");

@@ -12,12 +12,14 @@ import Pricing from './components/Pricing';
 import Comparison from './components/Comparison';
 import RoiCalculator from './components/RoiCalculator';
 import OwnerGuarantees from './components/OwnerGuarantees';
+import OwnerStories from './components/OwnerStories';
 import FAQ from './components/FAQ';
 import TrustSection from './components/TrustSection';
 import Footer from './components/Footer';
 import OwnerLoginModal from './components/OwnerLoginModal';
 import StickyMobileBar from './components/StickyMobileBar';
 import WhatsAppFloat from './components/WhatsAppFloat';
+import ExitDemoNudge from './components/ExitDemoNudge';
 import './styles/LandingPage.css';
 
 export default function LandingPage({
@@ -45,7 +47,13 @@ export default function LandingPage({
   onGoogleLogin
 }) {
   const [selectedIndustry, setSelectedIndustry] = React.useState('restaurant'); // 'restaurant' | 'hotel' | 'cinema'
+  const [previewVenue, setPreviewVenue] = React.useState('restaurant'); // 'restaurant' | 'bakery' | 'hotel' | 'cinema'
   const [billingCycle, setBillingCycle] = React.useState('monthly'); // 'monthly' | 'yearly'
+  const lang = 'en';
+
+  React.useEffect(() => {
+    setPreviewVenue((prev) => (selectedIndustry === 'restaurant' && prev === 'bakery' ? 'bakery' : selectedIndustry));
+  }, [selectedIndustry]);
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const [platformLogoUrl, setPlatformLogoUrl] = React.useState(() => {
     let cached = '';
@@ -115,24 +123,32 @@ export default function LandingPage({
           onSelectIndustry={setSelectedIndustry}
           onStartTrial={() => handleStartTrial('')}
           onLiveDemo={handleLiveDemo}
+          lang={lang}
         />
 
         {/* Quiet 4-Column Highlights Strip */}
-        <TrustStats />
+        <TrustStats lang={lang} />
 
         {/* 5-Second Auto-Playing Live Order Flow */}
-        <LiveOrderFlow selectedIndustry={selectedIndustry} />
+        <LiveOrderFlow selectedIndustry={selectedIndustry} lang={lang} />
 
         {/* Dedicated Supported Businesses Directory */}
         <BusinessesGrid
           selectedIndustry={selectedIndustry}
           onSelectIndustry={setSelectedIndustry}
+          onSelectPreviewVenue={setPreviewVenue}
+          lang={lang}
         />
 
-        {/* Unified Product Showcase + 3 Simple Steps */}
+        {/* Interactive End-to-End Simulator + 3 Simple Steps */}
         <Features
           selectedIndustry={selectedIndustry}
-          onSelectIndustry={setSelectedIndustry}
+          previewVenue={previewVenue}
+          globalLang={lang}
+          onSelectPreviewVenue={(v) => {
+            setPreviewVenue(v);
+            setSelectedIndustry(v === 'bakery' ? 'restaurant' : v);
+          }}
         />
 
         {/* Single Dark Mid-Band: Hardware & Standees */}
@@ -142,7 +158,7 @@ export default function LandingPage({
         />
 
         {/* 3-Column Cost Comparison: Paper vs Commission vs TouchQR */}
-        <WhySwitch publicPlans={publicPlans} selectedIndustry={selectedIndustry} />
+        <WhySwitch publicPlans={publicPlans} selectedIndustry={selectedIndustry} lang={lang} />
 
         {/* Clean Flat Pricing */}
         <Pricing
@@ -153,6 +169,7 @@ export default function LandingPage({
           billingCycle={billingCycle}
           setBillingCycle={setBillingCycle}
           onSelectPlan={(key) => handleStartTrial(key)}
+          lang={lang}
         />
 
         {/* Collapsible Plan Comparison Matrix */}
@@ -168,19 +185,24 @@ export default function LandingPage({
         <RoiCalculator
           trialDays={trialDays}
           onStartTrial={() => handleStartTrial('')}
+          lang={lang}
         />
 
         {/* 3 Honest Owner Guarantees */}
-        <OwnerGuarantees />
+        <OwnerGuarantees lang={lang} />
+
+        {/* City-Wise Venue Stories */}
+        <OwnerStories lang={lang} />
 
         {/* 2-Column Unified FAQ */}
-        <FAQ trialDays={trialDays} />
+        <FAQ trialDays={trialDays} lang={lang} />
 
         {/* Final Rounded Forest CTA Banner */}
         <TrustSection
           trialDays={trialDays}
           onStartTrial={() => handleStartTrial('')}
           onLiveDemo={handleLiveDemo}
+          lang={lang}
         />
 
         {/* Deep Forest Footer */}
@@ -188,6 +210,7 @@ export default function LandingPage({
           logoUrl={platformLogoUrl}
           onOpenLogin={() => setShowLoginModal(true)}
           onStartTrial={() => handleStartTrial('')}
+          lang={lang}
         />
 
         {/* Sticky Mobile Action Bar (< 768px) */}
@@ -195,14 +218,24 @@ export default function LandingPage({
           trialDays={trialDays}
           onOpenLogin={() => setShowLoginModal(true)}
           onStartTrial={() => handleStartTrial('')}
+          lang={lang}
         />
 
         {/* Floating WhatsApp Quick-Chat */}
         <WhatsAppFloat />
 
+        {/* Smart Desktop Exit-Intent Demo Nudge */}
+        <ExitDemoNudge
+          trialDays={trialDays}
+          onStartTrial={() => handleStartTrial('')}
+          disabled={showLoginModal}
+          lang={lang}
+        />
+
         {/* Owner Login & Password Reset Dialog Modal */}
         <OwnerLoginModal
           show={showLoginModal}
+          trialDays={trialDays}
           onClose={() => { setShowLoginModal(false); setLoginMode('login'); setLoginErrMessage(''); setSuccessMessage(''); setAdminPasswordInput(''); }}
           mode={loginMode}
           setMode={setLoginMode}

@@ -85,7 +85,10 @@ export async function checkExpiredSubscriptions() {
           // Scheduled DOWNGRADE or lateral move (newPrice <= currentPrice):
           // The tenant has already completed their higher-tier paid cycle. At period boundary, apply the downgrade.
           const isSchedYearly = String(sub.billing_cycle || '').toLowerCase() === 'yearly';
-          const nextSubAmount = isSchedYearly ? Math.round(newPrice * 1000) / 100 : newPrice;
+          const customYearly = Number(newPlan.yearly_price);
+          const nextSubAmount = isSchedYearly
+            ? (Number.isFinite(customYearly) && customYearly > 0 ? Math.round(customYearly * 100) / 100 : Math.round(newPrice * 1000) / 100)
+            : newPrice;
           await query(
             `UPDATE subscriptions SET plan_id = $1, amount = $2, scheduled_plan_key = NULL, scheduled_plan_id = NULL, plan_change_effective_at = NULL, updated_at = $3 WHERE id = $4`,
             [newPlan.id, nextSubAmount, nowISO, sub.id]

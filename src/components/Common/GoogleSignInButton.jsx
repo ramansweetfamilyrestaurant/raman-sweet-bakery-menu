@@ -7,16 +7,26 @@ const GOOGLE_CLIENT_ID = typeof import.meta !== 'undefined' && import.meta.env
 export const isGoogleAuthEnabled = Boolean(GOOGLE_CLIENT_ID);
 
 export default function GoogleSignInButton({ onCredential, text = 'signin_with', disabled = false }) {
+  const wrapperRef = useRef(null);
   const containerRef = useRef(null);
   const onCredentialRef = useRef(onCredential);
   onCredentialRef.current = onCredential;
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || typeof window === 'undefined' || !containerRef.current) return undefined;
+    if (!GOOGLE_CLIENT_ID || typeof window === 'undefined' || !containerRef.current || !wrapperRef.current) return undefined;
 
     let cancelled = false;
-    const renderBtn = () => {
-      if (cancelled || !containerRef.current || !window.google?.accounts?.id) return;
+    let lastRenderedWidth = 0;
+    let rafId = 0;
+
+    const renderBtn = (force = false) => {
+      if (cancelled || !containerRef.current || !wrapperRef.current || !window.google?.accounts?.id) return;
+      const rawWidth = wrapperRef.current.getBoundingClientRect().width || wrapperRef.current.clientWidth || 0;
+      if (rawWidth <= 0) return;
+      const targetWidth = Math.max(200, Math.min(400, Math.floor(rawWidth)));
+      if (!force && lastRenderedWidth > 0 && Math.abs(targetWidth - lastRenderedWidth) < 12) return;
+      lastRenderedWidth = targetWidth;
+
       containerRef.current.innerHTML = '';
       window.google.accounts.id.initialize({
         client_id: GOOGLE_CLIENT_ID,
@@ -30,37 +40,68 @@ export default function GoogleSignInButton({ onCredential, text = 'signin_with',
         theme: 'outline',
         size: 'large',
         text,
-        shape: 'rectangular',
-        logo_alignment: 'left',
-        width: Math.max(220, Math.min(340, containerRef.current.parentElement?.clientWidth || 300))
+        shape: 'pill',
+        logo_alignment: 'center',
+        width: targetWidth
       });
     };
 
-    if (window.google?.accounts?.id) {
-      renderBtn();
-      return undefined;
+    const scheduleRender = (force = false) => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => renderBtn(force));
+    };
+
+    let observer = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => scheduleRender(false));
+      observer.observe(wrapperRef.current);
     }
 
-    let script = document.querySelector('script[data-tq-gsi="1"]');
-    if (!script) {
-      script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.setAttribute('data-tq-gsi', '1');
-      document.head.appendChild(script);
+    if (window.google?.accounts?.id) {
+      scheduleRender(true);
+    } else {
+      let script = document.querySelector('script[data-tq-gsi="1"]');
+      if (!script) {
+        script = document.createElement('script');
+        script.src = 'https://accounts.google.com/gsi/client';
+        script.async = true;
+        script.defer = true;
+        script.setAttribute('data-tq-gsi', '1');
+        document.head.appendChild(script);
+      }
+      const onLoad = () => scheduleRender(true);
+      script.addEventListener('load', onLoad);
+      return () => {
+        cancelled = true;
+        if (rafId) cancelAnimationFrame(rafId);
+        if (observer) observer.disconnect();
+        script.removeEventListener('load', onLoad);
+      };
     }
-    script.addEventListener('load', renderBtn);
+
     return () => {
       cancelled = true;
-      script.removeEventListener('load', renderBtn);
+      if (rafId) cancelAnimationFrame(rafId);
+      if (observer) observer.disconnect();
     };
   }, [text]);
 
   if (!GOOGLE_CLIENT_ID) return null;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', opacity: disabled ? 0.6 : 1, pointerEvents: disabled ? 'none' : 'auto' }}>
-      <div ref={containerRef} style={{ minHeight: '42px', display: 'flex', justifyContent: 'center', width: '100%' }} />
+    <div
+      ref={wrapperRef}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        width: '100%',
+        maxWidth: '100%',
+        overflow: 'hidden',
+        opacity: disabled ? 0.6 : 1,
+        pointerEvents: disabled ? 'none' : 'auto'
+      }}
+    >
+      <div ref={containerRef} style={{ minHeight: '42px', display: 'flex', justifyContent: 'center', width: '100%', maxWidth: '100%' }} />
     </div>
   );
 }

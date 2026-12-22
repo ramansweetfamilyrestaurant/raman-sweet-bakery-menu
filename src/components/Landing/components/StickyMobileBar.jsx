@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowRight, KeyRound } from 'lucide-react';
 import { LUXURY_EASE } from './motionPrimitives';
 
-export default function StickyMobileBar({ trialDays = 16, onOpenLogin, onStartTrial }) {
+export default function StickyMobileBar({ trialDays = 16, onOpenLogin, onStartTrial, lang = 'en' }) {
+  const isHi = lang === 'hi';
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -33,7 +34,7 @@ export default function StickyMobileBar({ trialDays = 16, onOpenLogin, onStartTr
             style={{ flex: '0 0 auto', minHeight: '40px', padding: '8px 14px', fontSize: '0.8rem' }}
           >
             <KeyRound size={14} />
-            <span>Sign in</span>
+            <span>{isHi ? 'लॉगिन' : 'Sign in'}</span>
           </button>
 
           <button
@@ -43,7 +44,7 @@ export default function StickyMobileBar({ trialDays = 16, onOpenLogin, onStartTr
             aria-label={`Start ${trialDays}-Day Free Trial`}
             style={{ flex: 1, minHeight: '40px', padding: '8px 14px', fontSize: '0.8rem' }}
           >
-            <span>Start {trialDays}-day free trial</span>
+            <span>{isHi ? `${trialDays}-दिन फ्री ट्रायल` : `Start ${trialDays}-day free trial`}</span>
             <ArrowRight size={14} />
           </button>
         </motion.div>

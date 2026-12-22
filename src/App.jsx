@@ -45,6 +45,7 @@ import { formatOrderLabel, resolveBusinessOrderNumber } from './utils/orderNumbe
 import { resolveComboMeta } from './utils/comboHelper';
 import { normalizeDishDietType } from './utils/dietHelper';
 import { getComboTerminology, isAuthoritativePureVeg, resolveBusinessProfile } from './utils/businessTaxonomy';
+import TouchQrLoader from './components/Common/TouchQrLoader';
 
 // Robust Lazy Loading with automatic retry on new production deploys
 const lazyWithRetry = (componentImport) =>
@@ -80,6 +81,7 @@ const AdminLogin = lazyWithRetry(() => import('./components/Admin/AdminLogin'));
 const SuperAdminLogin = lazyWithRetry(() => import('./components/SuperAdmin/SuperAdminLogin'));
 const SuperAdminDashboard = lazyWithRetry(() => import('./components/SuperAdmin/SuperAdminDashboard'));
 const RegisterPage = lazyWithRetry(() => import('./components/RegisterPage'));
+const VerifyEmailPage = lazyWithRetry(() => import('./components/VerifyEmailPage'));
 const SubscriptionBillingPage = lazyWithRetry(() => import('./components/SubscriptionBillingPage'));
 const PrivacyPolicy = lazyWithRetry(() => import('./components/Legal/PrivacyPolicy'));
 const TermsOfService = lazyWithRetry(() => import('./components/Legal/TermsOfService'));
@@ -110,7 +112,7 @@ export const getSlugFromUrl = () => {
   const querySlug = typeof window !== 'undefined'
     ? (new URLSearchParams(window.location.search).get('slug') || '').trim()
     : '';
-  if (!rawPath || path === '/' || path === '/admin' || path === '/super-admin' || path === '/superadmin' || path === '/register' || path === '/billing') {
+  if (!rawPath || path === '/' || path === '/admin' || path === '/super-admin' || path === '/superadmin' || path === '/register' || path === '/verify-email' || path === '/billing') {
     return (!rawPath || path === '/' || path === '/admin') ? querySlug : '';
   }
 
@@ -126,7 +128,7 @@ export const getSlugFromUrl = () => {
 
   const reservedSegments = [
     'menu', 'admin', 'superadmin', 'super-admin', 'api', 'uploads', 'assets',
-    'register', 'billing', 'kitchen', 'privacy', 'terms', 'privacy-policy',
+    'register', 'verify-email', 'billing', 'kitchen', 'privacy', 'terms', 'privacy-policy',
     'terms-of-service', 'refund-policy', 'refunds', 'security', 'contact', 'support',
     'table', 'cabin', 'room', 'vip', 'cinema', 'cinema_seat', 'seat', 'counter', 'takeaway'
   ];
@@ -512,6 +514,7 @@ export default function App() {
     if (path === '/refund-policy' || path === '/refunds') return 'refund-policy';
     if (path === '/security') return 'security';
     if (path === '/contact' || path === '/support') return 'contact';
+    if (path === '/verify-email') return 'verify-email';
     const isCustomDomain = typeof window !== 'undefined' && isCustomDomainHost(window.location.hostname);
     if (path === '/billing') return 'billing';
     if (!isCustomDomain && path === '/register') return 'register';
@@ -1129,87 +1132,6 @@ export default function App() {
       window.removeEventListener('keydown', handleEsc);
     };
   }, [showCategoryDrawer, showCartDrawer, orderSuccessModal, showRunningOrderModal, cinemaPrepaidOrder]);
-
-  const handleSendWhatsAppOrder = () => {
-    if (!info || cartItems.length === 0) return;
-    if (nextOfferTransitionMsRef.current && Date.now() >= nextOfferTransitionMsRef.current) {
-      nextOfferTransitionMsRef.current = null;
-      loadMenuData(info?.slug || '', true);
-      alert(lang === 'hi'
-        ? 'कुछ ऑफर का समय बदल गया है। कृपया ताज़ा कीमतें जांचकर दोबारा ऑर्डर भेजें।'
-        : 'An offer schedule just updated. Menu prices have been refreshed—please review your cart and tap Send again.');
-      return;
-    }
-    const waPhoneDigits = String(customerPhoneInput || '').replace(/\D/g, '');
-    if (waPhoneDigits.length > 0 && waPhoneDigits.length < 10) {
-      alert(lang === 'hi'
-        ? 'कृपया पूरा 10-अंकीय मोबाइल नंबर दर्ज करें (या खाली छोड़ दें)।'
-        : 'Please enter all 10 digits of your mobile number or leave it blank.');
-      return;
-    }
-    const rawPhone = info.whatsapp_number || info.phone || '';
-    const phone = rawPhone.replace(/[^0-9]/g, '');
-    if (!phone) {
-      alert('WhatsApp number is not configured for this business yet.');
-      return;
-    }
-    const locationText = getDynamicSpaceLabel() || (effectiveTableNum ? formatCustomerLocation(effectiveTableNum) : '');
-    let msg = locationText
-      ? `👋 Hello *${info.name}*!\nI would like to place an order from ${locationText}:\n\n`
-      : `👋 Hello *${info.name}*!\nI would like to place an order:\n\n`;
-    let grandTotal = 0;
-    let totalOfferSavings = 0;
-    const sym = getCurrencySymbol(info?.currency_symbol);
-    cartItems.forEach(item => {
-      const itemPrice = item.price * item.quantity;
-      grandTotal += itemPrice;
-      const itemSavings = (Number(item.discount_amount) || 0) * (Number(item.quantity) || 1);
-      if (itemSavings > 0) totalOfferSavings += itemSavings;
-      const portionText = item.portion ? ` (${item.portion})` : '';
-      const modText = (item.modifiers && Array.isArray(item.modifiers) && item.modifiers.length > 0)
-        ? `\n   ↳ Add-ons: ${item.modifiers.map(m => `+${m.name} (+${sym}${m.price})`).join(', ')}`
-        : '';
-      const comboText = (item.isCombo && item.comboIncludes)
-        ? `\n   ↳ Included: ${item.comboIncludes}`
-        : '';
-      const savingsText = item.regular_price && item.regular_price > item.price
-        ? ` _(Reg: ${sym}${formatPriceNumber(item.regular_price * item.quantity)})_`
-        : '';
-      msg += `• ${item.quantity}x *${item.dish.name}${portionText}* - ${sym}${formatPriceNumber(itemPrice)}${savingsText}${comboText}${modText}\n`;
-    });
-    if (totalOfferSavings > 0) {
-      msg += `\n🎉 *Offer Savings:* -${sym}${formatPriceNumber(totalOfferSavings)}`;
-    }
-    const isGst = isFlagEnabled(info?.gst_enabled, false);
-    if (isGst) {
-      const gstRate = Number(info?.gst_rate) > 0 ? Number(info.gst_rate) : 5;
-      const halfRate = gstRate / 200;
-      const cgst = Math.round(grandTotal * halfRate * 100) / 100;
-      const sgst = Math.round(grandTotal * halfRate * 100) / 100;
-      const finalWithGst = Math.round((grandTotal + cgst + sgst) * 100) / 100;
-      msg += `\n*Subtotal:* ${sym}${formatPriceNumber(grandTotal)}`;
-      msg += `\n*GST (${gstRate}%):* ${sym}${formatPriceNumber(cgst + sgst)}`;
-      msg += `\n*Grand Total:* ${sym}${formatPriceNumber(finalWithGst)}`;
-    } else {
-      msg += `\n*Total Amount:* ${sym}${formatPriceNumber(grandTotal)}`;
-    }
-    if (customerNameInput) {
-      msg += `\n👤 *Customer Name:* ${customerNameInput}`;
-    }
-    if (customerPhoneInput) {
-      msg += `\n📞 *Customer Phone:* ${customerPhoneInput}`;
-    }
-    const cleanWaNotes = String(orderNotesInput || '').trim().slice(0, 240);
-    if (cleanWaNotes) {
-      msg += `\n📝 *Cooking Note:* ${cleanWaNotes}`;
-    }
-    if (isCinemaVenue || currentSpaceType === 'cinema_seat') {
-      msg += `\n🎬 *Delivery Timing:* ${deliverySlotChoice === 'interval' ? 'At Movie Interval' : 'Deliver Now to Seat'}`;
-    }
-    msg += `\n\nThank you!`;
-    const targetPhone = phone.length === 10 ? `91${phone}` : phone;
-    openSafeExternalUrl(`https://wa.me/${targetPhone}?text=${encodeURIComponent(msg)}`);
-  };
 
   useEffect(() => {
     if (currentSpaceType === 'counter') {
@@ -3606,7 +3528,7 @@ export default function App() {
     }
     setRestaurantStatus('active');
     const isCustomDomainMenu = !slug && (rawPath === '' || rawPath === '/') && isCustomDomainHost(typeof window !== 'undefined' ? window.location.hostname : '');
-    const isSystemNonMenuRoute = ['/', '/register', '/billing', '/super-admin', '/superadmin', '/privacy-policy', '/privacy', '/terms', '/terms-of-service', '/refund-policy', '/refunds', '/security', '/contact', '/support'].includes(rawPath);
+    const isSystemNonMenuRoute = ['/', '/register', '/verify-email', '/billing', '/super-admin', '/superadmin', '/privacy-policy', '/privacy', '/terms', '/terms-of-service', '/refund-policy', '/refunds', '/security', '/contact', '/support'].includes(rawPath);
     if (!slug && isSystemNonMenuRoute && !isCustomDomainMenu) {
       if (reqSeq === menuLoadSeqRef.current) setLoading(false);
       return;
@@ -3944,6 +3866,7 @@ export default function App() {
       const isRefund = path === '/refund-policy' || path === '/refunds';
       const isSecurity = path === '/security';
       const isContact = path === '/contact' || path === '/support';
+      const isVerifyEmail = path === '/verify-email';
 
       if (isGenericKitchen || isKitchen) {
         setView('kitchen-kds');
@@ -3975,6 +3898,9 @@ export default function App() {
       } else if (isContact) {
         setView('contact');
         document.title = 'TouchQR - Contact & Support';
+      } else if (isVerifyEmail) {
+        setView('verify-email');
+        document.title = 'TouchQR - Verify Email';
       } else if (isSuperAdmin) {
         if (isCustomDomainHost(window.location.hostname)) {
           window.history.replaceState({}, '', '/');
@@ -4753,20 +4679,7 @@ export default function App() {
   if (view === 'landing') {
     return (
       <ErrorBoundary>
-        <Suspense fallback={
-          <div style={{
-            minHeight: '100vh', display: 'flex', flexDirection: 'column',
-            alignItems: 'center', justifyContent: 'center', background: '#F6F7F8',
-            color: '#171A1F', fontWeight: 700, fontFamily: "'Inter', sans-serif"
-          }}>
-            <div style={{
-              width: '36px', height: '36px', border: '3px solid #E6E8EB',
-              borderTopColor: '#167A55', borderRadius: '50%', marginBottom: '12px',
-              animation: 'spin 0.8s linear infinite'
-            }} />
-            <span style={{ fontSize: '0.88rem', color: '#667085' }}>Loading TouchQR...</span>
-          </div>
-        }>
+        <Suspense fallback={<TouchQrLoader label="Loading TouchQR..." />}>
           <LandingPage
             publicPlans={publicPlans}
             trialDays={trialDays}
@@ -4801,7 +4714,7 @@ export default function App() {
     return (
       <>
         <ErrorBoundary>
-          <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Privacy Policy...</div>}>
+          <Suspense fallback={<TouchQrLoader label="Loading Privacy Policy..." />}>
             <PrivacyPolicy onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
           </Suspense>
         </ErrorBoundary>
@@ -4814,7 +4727,7 @@ export default function App() {
     return (
       <>
         <ErrorBoundary>
-          <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Terms of Service...</div>}>
+          <Suspense fallback={<TouchQrLoader label="Loading Terms of Service..." />}>
             <TermsOfService onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
           </Suspense>
         </ErrorBoundary>
@@ -4827,7 +4740,7 @@ export default function App() {
     return (
       <>
         <ErrorBoundary>
-          <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Refund Policy...</div>}>
+          <Suspense fallback={<TouchQrLoader label="Loading Refund Policy..." />}>
             <RefundPolicy onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
           </Suspense>
         </ErrorBoundary>
@@ -4840,7 +4753,7 @@ export default function App() {
     return (
       <>
         <ErrorBoundary>
-          <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Security Policy...</div>}>
+          <Suspense fallback={<TouchQrLoader label="Loading Security Policy..." />}>
             <SecurityPolicy onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
           </Suspense>
         </ErrorBoundary>
@@ -4853,7 +4766,7 @@ export default function App() {
     return (
       <>
         <ErrorBoundary>
-          <Suspense fallback={<div style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0A2315', fontWeight: 800 }}>Loading Contact Support...</div>}>
+          <Suspense fallback={<TouchQrLoader label="Loading Contact Support..." />}>
             <ContactSupport onOpenLogin={() => setShowLandingLoginModal(true)} onStartTrial={() => { window.history.pushState({}, '', '/register'); window.dispatchEvent(new PopStateEvent('popstate')); }} />
           </Suspense>
         </ErrorBoundary>
@@ -4862,39 +4775,26 @@ export default function App() {
     );
   }
 
+  if (view === 'verify-email') {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<TouchQrLoader label="Verifying Email..." />}>
+          <VerifyEmailPage />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
   // Explicit Subscription Status Loading Guard (Requirement 4: Never redirect while subscription state is still loading)
   if (subscriptionLoading && adminToken) {
-    return (
-      <div style={{
-        minHeight: '100vh',
-        background: '#0A0A0A',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        color: '#DFBA67',
-        fontFamily: "'Inter', sans-serif"
-      }}>
-        <div style={{ fontSize: '2.4rem', marginBottom: '14px' }}>🔐</div>
-        <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#FFFFFF', letterSpacing: '0.2px' }}>
-          Verifying Access & Subscription Status...
-        </div>
-        <div style={{ fontSize: '0.82rem', color: '#9CA3AF', marginTop: '6px' }}>
-          Please wait while backend authorization resolves
-        </div>
-      </div>
-    );
+    return <TouchQrLoader label="Verifying Access & Subscription Status..." dark />;
   }
 
   // Register Page View — Self-Service Free Trial Registration Wizard
   if (view === 'register') {
     return (
       <ErrorBoundary>
-        <Suspense fallback={
-          <div style={{ minHeight: '100vh', background: '#F6F7F8', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#667085', fontWeight: 700, fontSize: '0.9rem' }}>
-            Loading registration...
-          </div>
-        }>
+        <Suspense fallback={<TouchQrLoader label="Preparing registration..." />}>
           <RegisterPage onRegisterSuccess={(res) => {
             setAdminToken(res.token);
             setAdminUsername(res.username || 'Admin');
@@ -4911,11 +4811,7 @@ export default function App() {
   if (view === 'billing' || view === 'subscription') {
     return (
       <ErrorBoundary>
-        <Suspense fallback={
-          <div style={{ minHeight: '100vh', background: '#F6F7F8', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#667085', fontWeight: 700, fontSize: '0.9rem' }}>
-            Loading subscription &amp; billing...
-          </div>
-        }>
+        <Suspense fallback={<TouchQrLoader label="Loading subscription & billing..." />}>
           <SubscriptionBillingPage
             restoInfo={newlyRegisteredResto}
             token={adminToken}
@@ -4932,7 +4828,7 @@ export default function App() {
   if (view === 'super-admin-login') {
     return (
       <ErrorBoundary>
-        <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F6F7F8', color: '#667085', fontWeight: 700, fontSize: '0.9rem' }}>Loading Master Portal...</div>}>
+        <Suspense fallback={<TouchQrLoader label="Loading Master Portal..." dark />}>
           <SuperAdminLogin
             onLoginSuccess={handleSuperAdminLoginSuccess}
             onCancel={() => {
@@ -4948,7 +4844,7 @@ export default function App() {
   if (view === 'super-admin-dashboard') {
     return (
       <ErrorBoundary>
-        <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F6F7F8', color: '#667085', fontWeight: 700, fontSize: '0.9rem' }}>Loading Master Dashboard...</div>}>
+        <Suspense fallback={<TouchQrLoader label="Loading Master Dashboard..." dark />}>
           <SuperAdminDashboard
             token={superToken}
             username={superUsername}
@@ -9090,33 +8986,7 @@ export default function App() {
                         );
                       })()}
 
-                      {info && isFlagEnabled(info.whatsapp_enabled, true) && (
-                        <button
-                          type="button"
-                          onClick={handleSendWhatsAppOrder}
-                          style={{
-                            width: '100%',
-                            background: '#25D366',
-                            color: '#FFFFFF',
-                            padding: '12px 18px',
-                            borderRadius: 'var(--radius-pill)',
-                            fontWeight: 800,
-                            fontSize: '0.86rem',
-                            border: 'none',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '6px',
-                            boxShadow: '0 4px 14px rgba(37, 211, 102, 0.3)'
-                          }}
-                        >
-                          <MessageSquare size={16} />
-                          <span>{lang === 'hi' ? `व्हाट्सएप से ऑर्डर करें (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})` : `Order via WhatsApp (${sym}${formatPriceNumber(isGst ? grandTotal : subtotal)})`}</span>
-                        </button>
-                      )}
-
-                      {!isDirectOrderingActive && !(info && isFlagEnabled(info.whatsapp_enabled, true)) && (
+                      {!isDirectOrderingActive && (
                         <div style={{
                           padding: '10px 12px',
                           borderRadius: '10px',

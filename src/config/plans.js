@@ -31,7 +31,7 @@ export const SAAS_PLANS = {
     price: 999,
     original_price: 1999,
     badge: '👑 PRO',
-    description: 'Digital Menu + WhatsApp Ordering + Google Reviews',
+    description: 'Digital Menu + Thermal KOT + Google Reviews',
     industry: 'restaurant',
     max_combos: 10,
     max_tables: 100,

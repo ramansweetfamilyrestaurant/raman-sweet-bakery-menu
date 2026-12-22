@@ -2137,7 +2137,6 @@ const OrdersView = React.memo(function OrdersView({
               >
                 <option value="all">All Sources</option>
                 <option value="direct">Direct QR</option>
-                <option value="whatsapp">WhatsApp Orders</option>
                 <option value="manual">Manual POS</option>
               </select>
 

@@ -14,8 +14,8 @@ export default function SecurityPolicy({ onOpenLogin, onStartTrial }) {
     { id: 'data-encryption', title: 'Data Encryption (Transit & Rest)' },
     { id: 'payment-security', title: 'PCI-DSS Payment Gateway Compliance' },
     { id: 'access-control', title: 'Authentication & Access Controls' },
-    { id: 'backup-recovery', title: 'Data Backup & Disaster Recovery' },
-    { id: 'vulnerability', title: 'Vulnerability Management & Monitoring' },
+    { id: 'infrastructure', title: 'Infrastructure & Cloud Storage' },
+    { id: 'backups', title: 'Data Backups & Reliability' },
     { id: 'reporting', title: 'Reporting Security Concerns' }
   ];
 
@@ -38,7 +38,7 @@ export default function SecurityPolicy({ onOpenLogin, onStartTrial }) {
       <section id="tenant-isolation" className="km-legal-section">
         <h2 className="km-legal-h2">2. Multi-Tenant Data Isolation</h2>
         <p className="km-legal-p">
-          TouchQR utilizes strict database-level and application-level tenant scoping (`restaurant_id` / `restaurant_slug`). Menu items, sales records, customer reviews, and kitchen order tickets belong strictly to the authenticated restaurant tenant and cannot be accessed across account boundaries.
+          TouchQR utilizes strict database-level and application-level tenant scoping (<code>restaurant_id</code> / <code>restaurant_slug</code>). Menu items, sales records, customer reviews, and kitchen order tickets belong strictly to the authenticated restaurant tenant and cannot be accessed across account boundaries.
         </p>
       </section>
 

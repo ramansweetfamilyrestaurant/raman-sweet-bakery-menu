@@ -60,7 +60,6 @@ export default function TenantDetailsView({
   const CUSTOM_OVERRIDE_FEATURES = [
     { key: 'direct_ordering_enabled', label: 'Direct Table / Space QR Ordering' },
     { key: 'counter_ordering_enabled', label: 'Counter Quick POS & Token Billing' },
-    { key: 'whatsapp_ordering_enabled', label: 'WhatsApp Direct Ordering' },
     { key: 'kds_enabled', label: 'Kitchen Display System (KDS)' },
     { key: 'waiter_app_enabled', label: 'Waiter Web App (PIN-Locked)' },
     { key: 'bluetooth_kot_enabled', label: 'Bluetooth Thermal KOT Printing' },

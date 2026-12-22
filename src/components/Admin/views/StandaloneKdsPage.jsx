@@ -1566,7 +1566,7 @@ export default function StandaloneKdsPage({ slug = '' }) {
             <input
               id="kds-slug-input"
               type="text"
-              placeholder="Enter business slug (e.g. ramansweet)"
+              placeholder="Enter business slug (e.g. royalspice)"
               value={tenantSlugInput}
               onChange={(e) => setTenantSlugInput(e.target.value)}
               style={{

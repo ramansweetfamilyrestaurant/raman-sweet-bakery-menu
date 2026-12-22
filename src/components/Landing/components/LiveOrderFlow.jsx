@@ -122,12 +122,14 @@ const FLOW_BY_INDUSTRY = {
 
 const STEP_DURATION_MS = 2200;
 
-export default function LiveOrderFlow({ selectedIndustry = 'restaurant' }) {
+export default function LiveOrderFlow({ selectedIndustry = 'restaurant', lang = 'en' }) {
+  const isHi = lang === 'hi';
   const activeKey = FLOW_BY_INDUSTRY[selectedIndustry] ? selectedIndustry : 'restaurant';
   const steps = FLOW_BY_INDUSTRY[activeKey];
   const [stepIdx, setStepIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [selectedStar, setSelectedStar] = useState(5);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -160,10 +162,10 @@ export default function LiveOrderFlow({ selectedIndustry = 'restaurant' }) {
             <div className="tq-flow-header">
               <div>
                 <span className="tq-pill-badge" style={{ marginBottom: '8px' }}>
-                  5-Second Live Preview
+                  {isHi ? '5-सेकंड लाइव झलक' : '5-Second Live Preview'}
                 </span>
                 <h2 style={{ margin: '6px 0 0', fontSize: 'clamp(1.25rem, 2.2vw, 1.55rem)', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--tq-ink)' }}>
-                  Watch one complete order happen in 4 simple steps.
+                  {isHi ? 'देखें कैसे एक पूरा ऑर्डर 4 आसान स्टेप्स में पूरा होता है।' : 'Watch one complete order happen in 4 simple steps.'}
                 </h2>
               </div>
 
@@ -175,7 +177,7 @@ export default function LiveOrderFlow({ selectedIndustry = 'restaurant' }) {
                 style={{ minHeight: '36px', padding: '6px 14px', fontSize: '0.78rem' }}
               >
                 {paused ? <Play size={13} /> : <Pause size={13} />}
-                <span>{paused ? 'Play' : 'Pause'}</span>
+                <span>{paused ? (isHi ? 'चलाएं' : 'Play') : (isHi ? 'रोकें' : 'Pause')}</span>
               </button>
             </div>
 
@@ -230,13 +232,13 @@ export default function LiveOrderFlow({ selectedIndustry = 'restaurant' }) {
                       <motion.span
                         key={`${activeKey}-${stepIdx}`}
                         className="tq-flow-progress"
-                        initial={{ width: '0%' }}
-                        animate={{ width: '100%' }}
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: 1 }}
                         transition={{ duration: STEP_DURATION_MS / 1000, ease: 'linear' }}
                       />
                     )}
                     {isActive && (paused || reducedMotion) && (
-                      <span className="tq-flow-progress" style={{ width: '100%' }} />
+                      <span className="tq-flow-progress" style={{ transform: 'scaleX(1)' }} />
                     )}
                   </button>
                 );
@@ -247,31 +249,71 @@ export default function LiveOrderFlow({ selectedIndustry = 'restaurant' }) {
               <AnimatePresence mode="wait">
                 <motion.div
                   key={`${activeKey}-${stepIdx}`}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.22, ease: LUXURY_EASE }}
-                  style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px', width: '100%' }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16, ease: LUXURY_EASE }}
+                  style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '14px', width: '100%' }}
                 >
-                  <div>
-                    <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', color: '#E8CF96', marginBottom: '2px' }}>
-                      {current.previewTag}
-                    </div>
-                    <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#FAF8F3' }}>
-                      {current.previewTitle}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: '1 1 280px' }}>
+                    {stepIdx === 0 && (
+                      <div className="tq-scan-frame" aria-hidden="true">
+                        <img src="/images/landing/demo-qr.svg" alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', display: 'block' }} />
+                        <span className="tq-scan-laser" />
+                      </div>
+                    )}
+                    <div>
+                      <div style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', color: '#E8CF96', marginBottom: '2px' }}>
+                        {current.previewTag}
+                      </div>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 600, color: '#FAF8F3' }}>
+                        {stepIdx === 3
+                          ? (selectedStar >= 4
+                            ? `${selectedStar}★ rating — guest routed straight to Google Maps!`
+                            : `${selectedStar}★ rating — private alert sent to owner. Public rating protected!`)
+                          : current.previewTitle}
+                      </div>
                     </div>
                   </div>
-                  <span style={{
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
-                    padding: '6px 12px',
-                    borderRadius: '999px',
-                    background: 'rgba(200, 164, 93, 0.2)',
-                    color: '#E8CF96',
-                    whiteSpace: 'nowrap'
-                  }}>
-                    {current.previewPill}
-                  </span>
+
+                  {stepIdx === 3 ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }} role="group" aria-label="Try smart review routing">
+                      {[1, 2, 3, 4, 5].map(star => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => { setSelectedStar(star); setPaused(true); }}
+                          aria-label={`Test ${star} star rating`}
+                          style={{
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '50%',
+                            border: star <= selectedStar ? '1px solid #EBD4A2' : '1px solid rgba(255,255,255,0.2)',
+                            background: star <= selectedStar ? 'rgba(200,164,93,0.26)' : 'rgba(255,255,255,0.06)',
+                            color: star <= selectedStar ? '#F5D68A' : 'rgba(255,255,255,0.45)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <Star size={14} fill={star <= selectedStar ? 'currentColor' : 'none'} />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <span style={{
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      padding: '6px 12px',
+                      borderRadius: '999px',
+                      background: 'rgba(200, 164, 93, 0.2)',
+                      color: '#E8CF96',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      {current.previewPill}
+                    </span>
+                  )}
                 </motion.div>
               </AnimatePresence>
             </div>

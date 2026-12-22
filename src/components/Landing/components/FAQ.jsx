@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Minus, ArrowRight } from 'lucide-react';
 import { Reveal, LUXURY_EASE } from './motionPrimitives';
 
-export default function FAQ({ trialDays = 16 }) {
+export default function FAQ({ trialDays = 16, lang = 'en' }) {
+  const isHi = lang === 'hi';
   const [openIndex, setOpenIndex] = useState(0);
 
   const navigateRoute = (path) => {
@@ -44,13 +45,13 @@ export default function FAQ({ trialDays = 16 }) {
       <div className="tq-container">
         <div className="tq-faq-split">
           <Reveal>
-            <span className="tq-pill-badge">FAQ</span>
+            <span className="tq-pill-badge">{isHi ? 'सामान्य सवाल' : 'FAQ'}</span>
             <h2 className="tq-h2" style={{ marginBottom: '12px' }}>
-              Questions owners ask
+              {isHi ? <>ओनर्स के <em>ज़रूरी सवाल</em></> : <>Questions <em>owners ask</em></>}
             </h2>
             <div style={{ width: '54px', height: '3px', borderRadius: '999px', background: 'var(--tq-emerald)', marginBottom: '14px' }} />
             <p className="tq-lead" style={{ marginBottom: '20px' }}>
-              Clear answers on setup, printers, payments, and security.
+              {isHi ? 'सेटअप, प्रिंटर, पेमेंट और डेटा सुरक्षा से जुड़े साफ जवाब।' : 'Clear answers on setup, printers, payments, and security.'}
             </p>
             <button
               type="button"
@@ -69,7 +70,7 @@ export default function FAQ({ trialDays = 16 }) {
                 gap: '5px'
               }}
             >
-              <span>Read security &amp; data protection</span>
+              <span>{isHi ? 'सुरक्षा और डेटा संरक्षण पढ़ें' : 'Read security & data protection'}</span>
               <ArrowRight size={14} />
             </button>
           </Reveal>

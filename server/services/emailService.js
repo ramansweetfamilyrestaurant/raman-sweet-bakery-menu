@@ -1,11 +1,20 @@
-// Lightweight zero-dependency Email Service via Resend HTTP API (Node 20 native fetch)
-// Configure in .env:
-//   RESEND_API_KEY=re_xxxxxxxxx
-//   EMAIL_FROM=TouchQR <billing@touchqr.in>   (optional; defaults below)
-//   APP_BASE_URL=https://touchqr.in           (optional; defaults below)
+// Lightweight zero-dependency Multi-Provider Email Service (Node 20 native fetch)
+// Supports automatic ordered failover across:
+//   1. Resend  (RESEND_API_KEY)
+//   2. Brevo   (BREVO_API_KEY)
+//   3. Mailjet (MAILJET_API_KEY + MAILJET_SECRET_KEY)
+// Optional env vars:
+//   EMAIL_FROM=TouchQR <billing@touchqr.in>
+//   EMAIL_REPLY_TO=support@touchqr.in
+//   EMAIL_PROVIDER_ORDER=resend,brevo,mailjet
+//   APP_BASE_URL=https://touchqr.in
 
 const DEFAULT_FROM = 'TouchQR <billing@touchqr.in>';
 const DEFAULT_APP_URL = 'https://touchqr.in';
+const DEFAULT_PROVIDER_ORDER = ['resend', 'brevo', 'mailjet'];
+const QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
+
+const providerCooldownUntil = new Map();
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -20,15 +29,149 @@ function sanitizeSubject(value) {
   return String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
 }
 
+function parseEmailAddress(rawValue, fallbackEmail = 'billing@touchqr.in', fallbackName = 'TouchQR') {
+  const raw = String(rawValue || '').trim();
+  const angleMatch = raw.match(/^(.*?)<([^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)>$/);
+  if (angleMatch) {
+    const parsedName = angleMatch[1].replace(/^["']|["']$/g, '').trim() || fallbackName;
+    const parsedEmail = angleMatch[2].trim();
+    return { name: parsedName, email: parsedEmail };
+  }
+  if (raw.includes('@')) {
+    return { name: fallbackName, email: raw };
+  }
+  return { name: fallbackName, email: fallbackEmail };
+}
+
+function isCooldownWorthyError(status, message) {
+  if (status === 429 || status === 402 || status === 401 || status === 403) return true;
+  const msg = String(message || '').toLowerCase();
+  return msg.includes('quota') || msg.includes('rate limit') || msg.includes('daily limit') || msg.includes('monthly limit') || msg.includes('credit');
+}
+
+function resolveProviderOrder() {
+  const raw = String(process.env.EMAIL_PROVIDER_ORDER || '').trim();
+  if (!raw) return DEFAULT_PROVIDER_ORDER;
+  const requested = raw.split(',').map((s) => s.trim().toLowerCase()).filter((s) => DEFAULT_PROVIDER_ORDER.includes(s));
+  const missing = DEFAULT_PROVIDER_ORDER.filter((p) => !requested.includes(p));
+  return [...new Set([...requested, ...missing])];
+}
+
+async function sendViaResend({ from, recipient, subject, html, replyTo }) {
+  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+  if (!apiKey) return { ok: false, skipped: true, error: 'RESEND_API_KEY_NOT_CONFIGURED' };
+
+  const payload = { from, to: [recipient], subject, html };
+  if (replyTo && replyTo.includes('@')) payload.reply_to = replyTo;
+
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const errMsg = data?.message || `HTTP_${res.status}`;
+    return { ok: false, status: res.status, error: errMsg, cooldownWorthy: isCooldownWorthyError(res.status, errMsg) };
+  }
+  return { ok: true, id: data?.id || null };
+}
+
+async function sendViaBrevo({ from, recipient, subject, html, replyTo }) {
+  const apiKey = String(process.env.BREVO_API_KEY || '').trim();
+  if (!apiKey) return { ok: false, skipped: true, error: 'BREVO_API_KEY_NOT_CONFIGURED' };
+
+  const sender = parseEmailAddress(from);
+  const payload = {
+    sender: { name: sender.name, email: sender.email },
+    to: [{ email: recipient }],
+    subject,
+    htmlContent: html
+  };
+  if (replyTo && replyTo.includes('@')) {
+    payload.replyTo = { email: parseEmailAddress(replyTo).email };
+  }
+
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const errMsg = data?.message || data?.code || `HTTP_${res.status}`;
+    return { ok: false, status: res.status, error: errMsg, cooldownWorthy: isCooldownWorthyError(res.status, errMsg) };
+  }
+  return { ok: true, id: data?.messageId || null };
+}
+
+async function sendViaMailjet({ from, recipient, subject, html, replyTo }) {
+  const apiKey = String(process.env.MAILJET_API_KEY || '').trim();
+  const apiSecret = String(process.env.MAILJET_SECRET_KEY || '').trim();
+  if (!apiKey || !apiSecret) return { ok: false, skipped: true, error: 'MAILJET_CREDENTIALS_NOT_CONFIGURED' };
+
+  const sender = parseEmailAddress(from);
+  const message = {
+    From: { Email: sender.email, Name: sender.name },
+    To: [{ Email: recipient }],
+    Subject: subject,
+    HTMLPart: html
+  };
+  if (replyTo && replyTo.includes('@')) {
+    message.ReplyTo = { Email: parseEmailAddress(replyTo).email };
+  }
+
+  const basicAuth = Buffer.from(`${apiKey}:${apiSecret}`).toString('base64');
+  const res = await fetch('https://api.mailjet.com/v3.1/send', {
+    method: 'POST',
+    headers: { Authorization: `Basic ${basicAuth}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ Messages: [message] }),
+    signal: AbortSignal.timeout(10000)
+  });
+  const data = await res.json().catch(() => ({}));
+  const firstMsg = Array.isArray(data?.Messages) ? data.Messages[0] : null;
+  if (!res.ok || String(firstMsg?.Status || '').toLowerCase() === 'error') {
+    const mjErr = firstMsg?.Errors?.[0]?.ErrorMessage || data?.ErrorMessage || `HTTP_${res.status}`;
+    return { ok: false, status: res.status, error: mjErr, cooldownWorthy: isCooldownWorthyError(res.status, mjErr) };
+  }
+  const msgId = firstMsg?.To?.[0]?.MessageID ?? null;
+  return { ok: true, id: msgId !== null ? String(msgId) : null };
+}
+
+const PROVIDERS = {
+  resend: {
+    isReady: () => Boolean(String(process.env.RESEND_API_KEY || '').trim()),
+    send: sendViaResend
+  },
+  brevo: {
+    isReady: () => Boolean(String(process.env.BREVO_API_KEY || '').trim()),
+    send: sendViaBrevo
+  },
+  mailjet: {
+    isReady: () => Boolean(String(process.env.MAILJET_API_KEY || '').trim() && String(process.env.MAILJET_SECRET_KEY || '').trim()),
+    send: sendViaMailjet
+  }
+};
+
+export function getConfiguredEmailProviders() {
+  return resolveProviderOrder().filter((name) => PROVIDERS[name]?.isReady());
+}
+
+export function resetEmailProviderCooldowns() {
+  providerCooldownUntil.clear();
+}
+
 export function isEmailConfigured() {
-  return Boolean(String(process.env.RESEND_API_KEY || '').trim());
+  return getConfiguredEmailProviders().length > 0;
 }
 
 export async function sendEmail({ to, subject, html, fromOverride, replyTo }) {
-  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+  const configured = getConfiguredEmailProviders();
   const recipient = String(to || '').trim();
-  if (!apiKey) {
-    return { sent: false, skipped: true, reason: 'RESEND_API_KEY_NOT_CONFIGURED' };
+  if (configured.length === 0) {
+    return { sent: false, skipped: true, reason: 'NO_EMAIL_PROVIDER_CONFIGURED' };
   }
   if (!recipient || !recipient.includes('@')) {
     return { sent: false, skipped: true, reason: 'INVALID_RECIPIENT' };
@@ -36,29 +179,47 @@ export async function sendEmail({ to, subject, html, fromOverride, replyTo }) {
 
   const from = String(fromOverride || process.env.EMAIL_FROM || DEFAULT_FROM).trim();
   const resolvedReplyTo = String(replyTo || process.env.EMAIL_REPLY_TO || '').trim();
-  const cleanSubject = sanitizeSubject(subject);
-  try {
-    const payload = { from, to: [recipient], subject: cleanSubject, html };
-    if (resolvedReplyTo && resolvedReplyTo.includes('@')) payload.reply_to = resolvedReplyTo;
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(10000)
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      console.warn('[EMAIL] Resend rejected email:', res.status, data?.message || data);
-      return { sent: false, status: res.status, error: data?.message || 'EMAIL_SEND_FAILED' };
+  const cleanSubject = sanitizeSubject(subject) || 'TouchQR Notification';
+  const cleanHtml = String(html ?? '');
+  const now = Date.now();
+
+  // Prefer healthy providers first; if all are in cooldown, still try them as last resort
+  const activeProviders = configured.filter((name) => (providerCooldownUntil.get(name) || 0) <= now);
+  const attemptOrder = activeProviders.length > 0 ? activeProviders : configured;
+
+  const attempts = [];
+  for (const providerName of attemptOrder) {
+    try {
+      const result = await PROVIDERS[providerName].send({
+        from,
+        recipient,
+        subject: cleanSubject,
+        html: cleanHtml,
+        replyTo: resolvedReplyTo
+      });
+      if (result.ok) {
+        providerCooldownUntil.delete(providerName);
+        return { sent: true, provider: providerName, id: result.id || null };
+      }
+      if (result.cooldownWorthy) {
+        providerCooldownUntil.set(providerName, Date.now() + QUOTA_COOLDOWN_MS);
+      }
+      attempts.push({ provider: providerName, status: result.status || null, error: result.error || 'EMAIL_SEND_FAILED' });
+      console.warn(`[EMAIL] ${providerName} failed, failing over if available:`, result.status || '', result.error || '');
+    } catch (err) {
+      const errMsg = err?.message || 'EMAIL_NETWORK_ERROR';
+      attempts.push({ provider: providerName, status: null, error: errMsg });
+      console.warn(`[EMAIL] ${providerName} threw, failing over if available:`, errMsg);
     }
-    return { sent: true, id: data?.id || null };
-  } catch (err) {
-    console.warn('[EMAIL] Send failed:', err?.message || err);
-    return { sent: false, error: err?.message || 'EMAIL_NETWORK_ERROR' };
   }
+
+  const last = attempts[attempts.length - 1];
+  return {
+    sent: false,
+    status: last?.status || null,
+    error: last?.error || 'EMAIL_SEND_FAILED',
+    attempts
+  };
 }
 
 export async function sendPaymentSuccessEmail({
@@ -427,6 +588,33 @@ export async function sendPasswordResetEmail({ to, businessName, resetUrl }) {
             <a href="${safeUrl}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 11px 20px; border-radius: 8px;">Reset Password →</a>
           </div>
           <p style="font-size: 12px; color: #64748B;">This link expires in <strong>15 minutes</strong> and can only be used once. If you didn't request this, you can safely ignore this email.</p>
+        </div>
+      </div>
+    `
+  });
+}
+
+export async function sendOwnerVerificationEmail({ to, businessName, verifyUrl }) {
+  const safeBiz = escapeHtml(businessName || 'Partner');
+  const safeUrl = escapeHtml(verifyUrl || DEFAULT_APP_URL);
+
+  return sendEmail({
+    to,
+    fromOverride: process.env.EMAIL_FROM_SUPPORT || 'TouchQR Support <support@touchqr.in>',
+    subject: 'Verify Your Email Address — TouchQR',
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 540px; margin: 0 auto; color: #0F172A; line-height: 1.5;">
+        <div style="background: #064E3B; color: #FFFFFF; padding: 18px 22px; border-radius: 12px 12px 0 0;">
+          <strong style="font-size: 20px;">Touch<span style="color: #FBBF24;">QR</span></strong>
+          <div style="font-size: 12px; color: #A7F3D0; margin-top: 2px;">Email Verification</div>
+        </div>
+        <div style="border: 1px solid #E2E8F0; border-top: none; padding: 22px; border-radius: 0 0 12px 12px;">
+          <p style="margin-top: 0;">Hi <strong>${safeBiz}</strong>,</p>
+          <p>Confirm your email address so password recovery, GST invoices, and plan renewal alerts always reach you:</p>
+          <div style="margin: 18px 0;">
+            <a href="${safeUrl}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 11px 20px; border-radius: 8px;">Verify Email Address →</a>
+          </div>
+          <p style="font-size: 12px; color: #64748B;">This link expires in <strong>24 hours</strong> and can only be used once. If you did not register on TouchQR, you can safely ignore this email.</p>
         </div>
       </div>
     `

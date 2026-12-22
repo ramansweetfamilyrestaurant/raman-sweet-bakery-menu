@@ -8,6 +8,7 @@ import {
   isChunkLoadError,
   performCacheBustedReload
 } from './utils/chunkRecovery';
+import './styles/fonts.css';
 import './styles/designTokens.css';
 import './styles/theme.css';
 

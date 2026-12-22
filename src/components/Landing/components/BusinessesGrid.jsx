@@ -43,7 +43,7 @@ const BUSINESSES = [
     industry: 'restaurant',
     icon: Store,
     title: 'Cloud Kitchens & Chains',
-    desc: 'Direct repeat takeaway QR menus, WhatsApp updates & 0% order commission.'
+    desc: 'Direct repeat takeaway QR menus, instant KOTs & 0% order commission.'
   }
 ];
 
@@ -53,7 +53,8 @@ const DEFAULT_CARD_FOR_INDUSTRY = {
   cinema: 'cinemas'
 };
 
-export default function BusinessesGrid({ selectedIndustry = 'restaurant', onSelectIndustry }) {
+export default function BusinessesGrid({ selectedIndustry = 'restaurant', onSelectIndustry, onSelectPreviewVenue, lang = 'en' }) {
+  const isHi = lang === 'hi';
   const [selectedCardId, setSelectedCardId] = React.useState(DEFAULT_CARD_FOR_INDUSTRY[selectedIndustry] || 'restaurants');
 
   React.useEffect(() => {
@@ -66,6 +67,7 @@ export default function BusinessesGrid({ selectedIndustry = 'restaurant', onSele
   const handleSelect = (biz) => {
     setSelectedCardId(biz.id);
     onSelectIndustry?.(biz.industry);
+    onSelectPreviewVenue?.(biz.id === 'bakeries' ? 'bakery' : biz.industry);
     const el = document.getElementById('features');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
@@ -75,10 +77,10 @@ export default function BusinessesGrid({ selectedIndustry = 'restaurant', onSele
       <div className="tq-container">
         <Reveal>
           <div className="tq-section-head" style={{ marginBottom: '32px' }}>
-            <span className="tq-pill-badge">Who TouchQR Is Built For</span>
-            <h2 className="tq-h2">One QR platform for every food &amp; hospitality venue.</h2>
+            <span className="tq-pill-badge">{isHi ? 'TouchQR किसके लिए है' : 'Who TouchQR Is Built For'}</span>
+            <h2 className="tq-h2">{isHi ? <>हर फ़ूड व हॉस्पिटैलिटी बिज़नेस के लिए <em>एक QR प्लेटफॉर्म।</em></> : <>One QR platform for <em>every hospitality venue.</em></>}</h2>
             <p className="tq-lead">
-              Click your business type to preview its workflow, standees, and pricing below.
+              {isHi ? 'अपने बिज़नेस पर क्लिक करें और नीचे उसका लाइव सिम्युलेटर, स्टैंडी और प्राइसिंग देखें।' : 'Click your business type to preview its workflow, standees, and pricing below.'}
             </p>
           </div>
         </Reveal>
@@ -104,7 +106,7 @@ export default function BusinessesGrid({ selectedIndustry = 'restaurant', onSele
                       <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 700, color: 'var(--tq-ink)' }}>
                         {biz.title}
                       </h3>
-                      <ArrowRight size={14} color="#0E6B4B" style={{ flexShrink: 0 }} />
+                      <ArrowRight className="tq-venue-arrow" size={14} color="#0E6B4B" style={{ flexShrink: 0 }} />
                     </div>
                     <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--tq-muted)', lineHeight: 1.5 }}>
                       {biz.desc}

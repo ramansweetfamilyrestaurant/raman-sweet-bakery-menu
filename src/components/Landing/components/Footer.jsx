@@ -2,7 +2,8 @@ import React from 'react';
 import { resolveImageUrl } from '../../../utils/imageHelper';
 import { TqSquareBadge } from '../../Common/TouchQrBrandLogo';
 
-export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
+export default function Footer({ logoUrl, onOpenLogin, onStartTrial, lang = 'en' }) {
+  const isHi = lang === 'hi';
   const [logoErr, setLogoErr] = React.useState(false);
 
   React.useEffect(() => {
@@ -58,47 +59,49 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
               </span>
             </button>
             <p style={{ margin: '0 0 10px', fontSize: '0.86rem', lineHeight: 1.6, color: '#9EB0A8', maxWidth: '290px' }}>
-              Smart QR Ordering &amp; Operations Platform for Restaurants, Hotels, Cinemas, Bakeries &amp; Retail.
+              {isHi
+                ? 'रेस्टोरेंट, होटल, सिनेमा, बेकरी और रिटेल के लिए स्मार्ट QR ऑर्डरिंग और ऑपरेशंस प्लेटफॉर्म।'
+                : <>Smart QR Ordering &amp; Operations Platform for Restaurants, Hotels, Cinemas, Bakeries &amp; Retail.</>}
             </p>
             <p style={{ margin: 0, fontSize: '0.8rem', color: '#D2DCD7', fontWeight: 600 }}>
-              Owned &amp; Operated by <span style={{ color: '#E8CF96' }}>Raman Kumar</span>
+              {isHi ? 'संचालन: ' : 'Built & Operated by '}<span style={{ color: '#E8CF96' }}>TouchQR India</span>
             </p>
           </div>
 
           <div>
-            <h4 className="tq-footer-title">Product</h4>
+            <h4 className="tq-footer-title">{isHi ? 'प्रोडक्ट' : 'Product'}</h4>
             <ul className="tq-footer-links">
-              <li><a href="#businesses" onClick={(e) => { e.preventDefault(); scrollToSection('businesses'); }}>Businesses We Serve</a></li>
-              <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>QR Ordering &amp; Staff Apps</a></li>
-              <li><a href="#hardware" onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Standees &amp; KOT Printers</a></li>
-              <li><a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a></li>
-              <li><a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a></li>
+              <li><a href="#businesses" onClick={(e) => { e.preventDefault(); scrollToSection('businesses'); }}>{isHi ? 'समर्थित बिज़नेस' : 'Businesses We Serve'}</a></li>
+              <li><a href="#features" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>{isHi ? 'QR ऑर्डरिंग और स्टाफ ऐप' : <>QR Ordering &amp; Staff Apps</>}</a></li>
+              <li><a href="#hardware" onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>{isHi ? 'स्टैंडी और KOT प्रिंटर' : <>Standees &amp; KOT Printers</>}</a></li>
+              <li><a href="#pricing" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>{isHi ? 'प्राइसिंग' : 'Pricing'}</a></li>
+              <li><a href="#faq" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>{isHi ? 'सामान्य सवाल' : 'FAQ'}</a></li>
             </ul>
           </div>
 
           <div>
-            <h4 className="tq-footer-title">Business Owners</h4>
+            <h4 className="tq-footer-title">{isHi ? 'बिज़नेस ओनर्स' : 'Business Owners'}</h4>
             <ul className="tq-footer-links">
-              <li><button type="button" onClick={onOpenLogin}>Owner Login</button></li>
-              <li><a href="/register" onClick={(e) => { e.preventDefault(); onStartTrial(); }}>Start Free Trial</a></li>
-              <li><a href="/contact" onClick={(e) => { e.preventDefault(); navigateRoute('/contact'); }}>Contact &amp; Support</a></li>
+              <li><button type="button" onClick={onOpenLogin}>{isHi ? 'ओनर लॉगिन' : 'Owner Login'}</button></li>
+              <li><a href="/register" onClick={(e) => { e.preventDefault(); onStartTrial(); }}>{isHi ? 'फ्री ट्रायल शुरू करें' : 'Start Free Trial'}</a></li>
+              <li><a href="/contact" onClick={(e) => { e.preventDefault(); navigateRoute('/contact'); }}>{isHi ? 'संपर्क और सहायता' : <>Contact &amp; Support</>}</a></li>
             </ul>
           </div>
 
           <div>
-            <h4 className="tq-footer-title">Legal &amp; Security</h4>
+            <h4 className="tq-footer-title">{isHi ? 'कानूनी और सुरक्षा' : <>Legal &amp; Security</>}</h4>
             <ul className="tq-footer-links">
-              <li><a href="/privacy-policy" onClick={(e) => { e.preventDefault(); navigateRoute('/privacy-policy'); }}>Privacy Policy</a></li>
-              <li><a href="/terms" onClick={(e) => { e.preventDefault(); navigateRoute('/terms'); }}>Terms of Service</a></li>
-              <li><a href="/refund-policy" onClick={(e) => { e.preventDefault(); navigateRoute('/refund-policy'); }}>Refund &amp; Cancellation</a></li>
-              <li><a href="/security" onClick={(e) => { e.preventDefault(); navigateRoute('/security'); }}>Security &amp; Data Protection</a></li>
+              <li><a href="/privacy-policy" onClick={(e) => { e.preventDefault(); navigateRoute('/privacy-policy'); }}>{isHi ? 'गोपनीयता नीति' : 'Privacy Policy'}</a></li>
+              <li><a href="/terms" onClick={(e) => { e.preventDefault(); navigateRoute('/terms'); }}>{isHi ? 'सेवा की शर्तें' : 'Terms of Service'}</a></li>
+              <li><a href="/refund-policy" onClick={(e) => { e.preventDefault(); navigateRoute('/refund-policy'); }}>{isHi ? 'रिफंड और रद्दीकरण' : <>Refund &amp; Cancellation</>}</a></li>
+              <li><a href="/security" onClick={(e) => { e.preventDefault(); navigateRoute('/security'); }}>{isHi ? 'सुरक्षा और डेटा संरक्षण' : <>Security &amp; Data Protection</>}</a></li>
             </ul>
           </div>
         </div>
 
         <div className="tq-footer-bottom">
           <div>
-            © {new Date().getFullYear()} TouchQR. Owned &amp; Operated by Raman Kumar. All rights reserved.
+            © {new Date().getFullYear()} TouchQR. {isHi ? 'सर्वाधिकार सुरक्षित।' : 'All rights reserved.'}
           </div>
 
           <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
@@ -108,7 +111,7 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
               style={{
                 background: 'none',
                 border: 'none',
-                padding: 0,
+                padding: '4px 2px',
                 cursor: 'pointer',
                 color: '#E8CF96',
                 fontWeight: 600,
@@ -116,15 +119,15 @@ export default function Footer({ logoUrl, onOpenLogin, onStartTrial }) {
                 fontSize: 'inherit'
               }}
             >
-              Owner Login
+              {isHi ? 'ओनर लॉगिन' : 'Owner Login'}
             </button>
             <span aria-hidden="true">•</span>
             <a
               href="/register"
               onClick={(e) => { e.preventDefault(); onStartTrial(); }}
-              style={{ cursor: 'pointer', color: '#6EE7B7', fontWeight: 600, textDecoration: 'none' }}
+              style={{ cursor: 'pointer', color: '#6EE7B7', fontWeight: 600, textDecoration: 'none', padding: '4px 2px' }}
             >
-              Start Free Trial
+              {isHi ? 'फ्री ट्रायल शुरू करें' : 'Start Free Trial'}
             </a>
           </div>
         </div>

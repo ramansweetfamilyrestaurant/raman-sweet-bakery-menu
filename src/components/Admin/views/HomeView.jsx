@@ -527,7 +527,6 @@ export default function HomeView({
     return v !== false && v !== 0 && v !== '0' && String(v).toLowerCase() !== 'false';
   };
   const isQrOrderingLive = Boolean(capabilities?.direct_ordering_enabled && isFlagOn(settingsForm?.direct_ordering_enabled, true));
-  const isWhatsappLive = Boolean(capabilities?.whatsapp_ordering_enabled && isFlagOn(settingsForm?.whatsapp_ordering_enabled, true));
   const isKdsSupported = getFeatureState('kds_enabled', capabilities, terminology.businessType, terminology.serviceModel) === FEATURE_STATES.AVAILABLE;
   const isKdsLive = Boolean(isKdsSupported && isFlagOn(settingsForm?.kds_screen_enabled, true) && isFlagOn(restaurantInfo?.kds_screen_enabled, true));
   const isSoundAlertsOn = Boolean(isAudioReady && isFlagOn(settingsForm?.order_alarm_enabled, true) && settingsForm?.sound_enabled !== false);
@@ -1761,26 +1760,6 @@ export default function HomeView({
                       borderRadius: '6px' 
                     }}>
                     {isAccountSuspended && isQrOrderingLive ? 'Suspended' : (isQrOrderingLive ? 'Enabled' : (capabilities?.direct_ordering_enabled ? 'Off' : 'Locked'))}
-                  </span>
-                </div>
-
-                {/* WhatsApp Orders */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#0F172A', fontWeight: 600 }}>
-                    <Share2 size={16} color={isAccountSuspended && isWhatsappLive ? "#DC2626" : (isWhatsappLive ? "#16A34A" : "#94A3B8")} />
-                    <span>WhatsApp Orders</span>
-                  </div>
-                  <span 
-                    title={isAccountSuspended && isWhatsappLive ? "Configured on plan, but currently unavailable because business subscription is suspended" : undefined}
-                    style={{ 
-                      fontSize: '0.70rem', 
-                      fontWeight: 700, 
-                      color: isAccountSuspended && isWhatsappLive ? '#DC2626' : (isWhatsappLive ? '#16A34A' : '#64748B'), 
-                      background: isAccountSuspended && isWhatsappLive ? '#FEE2E2' : (isWhatsappLive ? '#DCFCE7' : '#F1F5F9'), 
-                      padding: '2px 8px', 
-                      borderRadius: '6px' 
-                    }}>
-                    {isAccountSuspended && isWhatsappLive ? 'Suspended' : (isWhatsappLive ? 'Enabled' : (capabilities?.whatsapp_ordering_enabled ? 'Off' : 'Locked'))}
                   </span>
                 </div>
 

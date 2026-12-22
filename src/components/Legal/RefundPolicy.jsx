@@ -190,7 +190,7 @@ export default function RefundPolicy({ onOpenLogin, onStartTrial }) {
       <section id="contact" className="km-legal-section">
         <h2 className="km-legal-h2">9. Support Contact</h2>
         <p className="km-legal-p">
-          For any billing, cancellation, or refund assistance regarding TouchQR (owned and operated by <strong>Raman Kumar</strong>), please email us at{' '}
+          For any billing, cancellation, or refund assistance regarding TouchQR SaaS, please email us at{' '}
           <a href={`mailto:${supportEmail}`} style={{ color: 'var(--km-green)', fontWeight: 700 }}>{supportEmail}</a>{' '}
           or reach out via the <a href="/contact" style={{ color: 'var(--km-green)', fontWeight: 700 }}>TouchQR Support Center</a>.
         </p>

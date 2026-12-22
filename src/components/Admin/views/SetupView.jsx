@@ -664,6 +664,44 @@ export default function SetupView({
   const [dbActionError, setDbActionError] = useState('');
   const [dbConfirmType, setDbConfirmType] = useState(null); // 'optimize' | 'clear_logs' | 'clean_drafts' | 'purge_cache'
   const [dbLogs, setDbLogs] = useState([]);
+  const [emailVerifSending, setEmailVerifSending] = useState(false);
+  const [emailVerifMsg, setEmailVerifMsg] = useState('');
+  const [emailVerifErr, setEmailVerifErr] = useState('');
+  const [emailVerifCooldown, setEmailVerifCooldown] = useState(0);
+
+  useEffect(() => {
+    if (emailVerifCooldown <= 0) return undefined;
+    const t = setTimeout(() => setEmailVerifCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [emailVerifCooldown]);
+
+  const handleSendVerificationEmail = async () => {
+    if (!token || emailVerifSending || emailVerifCooldown > 0) return;
+    setEmailVerifSending(true);
+    setEmailVerifMsg('');
+    setEmailVerifErr('');
+    try {
+      const res = await fetch('/api/admin/email/send-verification', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setEmailVerifMsg(data.message || 'Verification link sent! Check your inbox.');
+        setEmailVerifCooldown(60);
+        if (data.already_verified && typeof onRefreshInfo === 'function') onRefreshInfo();
+      } else {
+        setEmailVerifErr(data.message || 'Could not send verification link.');
+        if (Number(data.retry_after_seconds) > 0) {
+          setEmailVerifCooldown(Number(data.retry_after_seconds));
+        }
+      }
+    } catch {
+      setEmailVerifErr('Network error while sending verification link.');
+    } finally {
+      setEmailVerifSending(false);
+    }
+  };
 
   // Business Profile Dirty-State Snapshot
   const buildProfileSnapshot = (form) => ({
@@ -3786,14 +3824,63 @@ export default function SetupView({
 
             {/* Business Email */}
             <div>
-              <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155', display: 'block', marginBottom: '6px' }}>
-                Business Email <span style={{ color: '#94A3B8', fontWeight: 500 }}>(Optional)</span>
-              </label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
+                <label style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155', margin: 0 }}>
+                  Business Email <span style={{ color: '#94A3B8', fontWeight: 500 }}>(Optional)</span>
+                </label>
+                {(() => {
+                  const savedEmail = String(restaurantInfo?.owner_email || '').trim().toLowerCase();
+                  const formEmail = String(settingsForm.owner_email || settingsForm.email || '').trim().toLowerCase();
+                  if (!formEmail) return null;
+                  const isSavedMatch = Boolean(savedEmail && savedEmail === formEmail);
+                  const isVerified = isSavedMatch && Number(restaurantInfo?.email_verified) === 1;
+                  if (isVerified) {
+                    return (
+                      <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#0E6B4B', background: '#EAF5F0', border: '1px solid #A7F3D0', padding: '2px 8px', borderRadius: '999px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <CheckCircle2 size={11} /> Verified
+                      </span>
+                    );
+                  }
+                  if (!isSavedMatch) {
+                    return (
+                      <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#B45309', background: '#FEF3C7', padding: '2px 8px', borderRadius: '999px' }}>
+                        Save profile to verify
+                      </span>
+                    );
+                  }
+                  return (
+                    <button
+                      type="button"
+                      disabled={readOnly || emailVerifSending || emailVerifCooldown > 0}
+                      onClick={handleSendVerificationEmail}
+                      style={{
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        color: '#0E6B4B',
+                        background: '#EAF5F0',
+                        border: '1px solid rgba(14, 107, 75, 0.25)',
+                        padding: '3px 10px',
+                        borderRadius: '999px',
+                        cursor: (readOnly || emailVerifSending || emailVerifCooldown > 0) ? 'not-allowed' : 'pointer',
+                        fontFamily: 'inherit'
+                      }}
+                    >
+                      {emailVerifSending
+                        ? 'Sending...'
+                        : (emailVerifCooldown > 0 ? `Resend in ${emailVerifCooldown}s` : 'Send Verification Link')}
+                    </button>
+                  );
+                })()}
+              </div>
               <input
                 type="email"
                 placeholder="contact@yourrestaurant.com"
                 value={settingsForm.owner_email || settingsForm.email || ''}
-                onChange={(e) => setSettingsForm({ ...settingsForm, owner_email: e.target.value })}
+                onChange={(e) => {
+                  setEmailVerifMsg('');
+                  setEmailVerifErr('');
+                  setSettingsForm({ ...settingsForm, owner_email: e.target.value });
+                }}
                 style={{
                   width: '100%',
                   height: '48px',
@@ -3808,6 +3895,12 @@ export default function SetupView({
                   fontFamily: 'inherit'
                 }}
               />
+              {emailVerifMsg && (
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0E6B4B', marginTop: '5px' }}>{emailVerifMsg}</div>
+              )}
+              {emailVerifErr && (
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#DC2626', marginTop: '5px' }}>{emailVerifErr}</div>
+              )}
             </div>
 
             {/* Opening Hours Row */}
@@ -6155,7 +6248,7 @@ export default function SetupView({
                     </label>
                     <input
                       type="text"
-                      placeholder="e.g. Raman Sweets & Restro"
+                      placeholder="e.g. Royal Spice Bistro"
                       value={deviceUpiPayeeName}
                       onChange={(e) => setDeviceUpiPayeeName(e.target.value)}
                       style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '0.84rem', fontWeight: 700, boxSizing: 'border-box', background: '#FFFFFF' }}
@@ -6644,11 +6737,11 @@ export default function SetupView({
         name: 'Professional',
         price: 599,
         badge: '✨ Professional',
-        description: 'Full-featured ordering, WhatsApp direct orders & live analytics',
+        description: 'Full-featured QR ordering, Kitchen Display & live analytics',
         features: [
           '20 Spaces & dining areas',
           '200 Items & categories',
-          'WhatsApp direct ordering',
+          'Direct QR ordering & KOT printing',
           'Custom brand domain & analytics'
         ]
       },
@@ -13074,7 +13167,7 @@ export default function SetupView({
                                 </label>
                                 <input
                                   type="text"
-                                  placeholder="e.g. Raman Sweets & Restro"
+                                  placeholder="e.g. Royal Spice Bistro"
                                   value={settingsForm.upi_payee_name || ''}
                                   onChange={(e) => {
                                     const val = e.target.value;
@@ -13564,7 +13657,7 @@ export default function SetupView({
                   <input
                     id="admin-upi-payee-name"
                     type="text"
-                    placeholder="e.g. Raman Sweets & Restro"
+                    placeholder="e.g. Royal Spice Bistro"
                     value={settingsForm.upi_payee_name || ''}
                     onChange={(e) => {
                       const val = e.target.value;

@@ -12,9 +12,10 @@ import { registrationRateLimiter, publicTrackingRateLimiter } from '../middlewar
 import { validateStrongPassword, verifyTurnstileToken, validateIndianMobile, validateEmailQuality, verifyGoogleIdToken, generateUniqueOwnerUsername } from '../utils/authSecurity.js';
 import { ensureOrderColumns } from './api.js';
 import { resolveBusinessCategoryFromType, resolveBusinessProfile } from '../config/businessTaxonomy.js';
-import { isAuthoritativeComplimentaryTenant, parseFlexibleDate, resolveEffectiveMonthlyPrice, hasCustomPlanPrice } from '../services/subscriptionState.js';
+import { isAuthoritativeComplimentaryTenant, parseFlexibleDate, resolveEffectiveMonthlyPrice, resolveEffectiveYearlyPrice, hasCustomPlanPrice } from '../services/subscriptionState.js';
 import { generateRestaurantQrSecret, isReservedSlug, sanitizeTenantSlug, RESERVED_PLATFORM_SLUGS } from '../utils/qrSecurity.js';
 import { sendPaymentSuccessEmail, sendPaymentFailedEmail, sendWelcomeEmail, sendSubscriptionCancelledEmail, sendNewSignupAlertEmail } from '../services/emailService.js';
+import { issueOwnerEmailVerification } from '../services/emailVerification.js';
 import { publishOrderLiveEvent } from '../utils/orderLiveBus.js';
 import { dispatchRestaurantPushSafe } from '../services/pushService.js';
 import { allocateRestaurantOrderNumbers } from '../utils/orderNumbering.js';
@@ -145,7 +146,7 @@ router.post('/checkout-pre-register/validate-coupon', registrationRateLimiter, a
   try {
     const planKey = String(req.body?.plan_tier || 'pro').trim().toLowerCase();
     const billingCycle = String(req.body?.billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
-    const planRows = await query('SELECT key, price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
+    const planRows = await query('SELECT key, price, yearly_price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
     if (!planRows || planRows.length === 0) {
       return res.status(400).json({ valid: false, error: 'Selected plan not found.' });
     }
@@ -153,7 +154,7 @@ router.post('/checkout-pre-register/validate-coupon', registrationRateLimiter, a
       ? await query('SELECT plan_tier, plan_price, custom_plan_price FROM restaurants WHERE id = $1 LIMIT 1', [req.user.restaurant_id])
       : [];
     const monthlyBase = resolveEffectiveMonthlyPrice(restoRows[0] || {}, planRows[0], planKey);
-    const basePrice = billingCycle === 'yearly' ? monthlyBase * 10 : monthlyBase;
+    const basePrice = billingCycle === 'yearly' ? resolveEffectiveYearlyPrice(restoRows[0] || {}, planRows[0], planKey) : monthlyBase;
     const result = await resolveValidSaasCoupon(req.body?.code, basePrice);
     if (result.error) {
       return res.status(400).json({ valid: false, error: result.error });
@@ -375,7 +376,7 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
     const returnUrl = `${baseUrl}/api/payment/register-return?reg_id=${regId}`;
 
     const monthlyBasePrice = Number(dbPlan.price) || 999;
-    const originalCyclePrice = billingCycle === 'yearly' ? monthlyBasePrice * 10 : monthlyBasePrice;
+    const originalCyclePrice = billingCycle === 'yearly' ? resolveEffectiveYearlyPrice({}, dbPlan, cleanPlanKey) : monthlyBasePrice;
     let checkoutCyclePrice = originalCyclePrice;
     let appliedPreRegCoupon = null;
     if (coupon_code && String(coupon_code).trim()) {
@@ -459,6 +460,7 @@ router.post('/checkout-pre-register', registrationRateLimiter, async (req, res) 
       name: name.trim(),
       owner_name: (owner_name || '').trim(),
       owner_email: cleanOwnerEmail,
+      email_verified: Boolean(verifiedGoogleEmail),
       phone: cleanPhone,
       owner_username: cleanOwnerUsername,
       plan_tier: dbPlan.key,
@@ -704,10 +706,11 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
       : 'GPS_WITH_STAFF_FALLBACK';
 
     const restoPlanPrice = isOneTimeOrder ? Number(dbPlan.price) : (regData.plan_price || dbPlan.price);
+    const isEmailVerified = Boolean(regData.email_verified);
     const restoRes = await txQuery(`
       INSERT INTO restaurants (
-        name, slug, tagline, logo, phone, address, opening_hours, plan_tier, plan_price, plan_expires_at, trial_started_at, trial_ends_at, whatsapp_number, theme_color, business_type, service_model, business_category, active, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats, mandate_status, mandate_id, auto_debit_enabled, onboarding_completed, location_initialized, owner_name, owner_email, gstin_number, subscription_type, qr_secret, table_verification_mode
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35) RETURNING id
+        name, slug, tagline, logo, phone, address, opening_hours, plan_tier, plan_price, plan_expires_at, trial_started_at, trial_ends_at, whatsapp_number, theme_color, business_type, service_model, business_category, active, total_tables, total_cabins, total_rooms, total_vip, total_screens, total_seats, mandate_status, mandate_id, auto_debit_enabled, onboarding_completed, location_initialized, owner_name, owner_email, email_verified, email_verified_at, gstin_number, subscription_type, qr_secret, table_verification_mode
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37) RETURNING id
     `, [
       regData.name, cleanSlug, regData.tagline || '100% Fresh & Authentic Food',
       '/images/default-logo.webp',
@@ -725,6 +728,8 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
       Number(regData.total_seats) || 0,
       mandateStatus, targetSubId || null, autoDebitEnabled, false, false, regData.owner_name || '',
       regData.owner_email || null,
+      isEmailVerified ? 1 : 0,
+      isEmailVerified ? nowISO : null,
       regData.gstin_number ? String(regData.gstin_number).trim().toUpperCase() : null,
       subType,
       qrSecret,
@@ -734,7 +739,7 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
     const newRestoId = restoRes[0]?.id || restoRes.lastInsertRowid;
 
     const subAmount = isOneTimeOrder
-      ? Number(regData.plan_price || cfStatus.order_amount || Number(dbPlan.price) * 10)
+      ? Number(regData.plan_price || cfStatus.order_amount || resolveEffectiveYearlyPrice({}, dbPlan, regData.plan_tier))
       : (regData.plan_price || dbPlan.price);
     const subInsRes = await txQuery(`
       INSERT INTO subscriptions (
@@ -792,7 +797,7 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
   if (!outerTxQuery && result?.newRestoId) {
     (async () => {
       try {
-        const rRows = await query('SELECT name, owner_email, phone, plan_tier, slug, trial_ends_at FROM restaurants WHERE id = $1 LIMIT 1', [result.newRestoId]);
+        const rRows = await query('SELECT name, owner_email, email_verified, phone, plan_tier, slug, trial_ends_at FROM restaurants WHERE id = $1 LIMIT 1', [result.newRestoId]);
         const rInfo = rRows?.[0];
         if (!rInfo) return;
         const daysLeft = rInfo.trial_ends_at
@@ -805,6 +810,14 @@ export async function finalizePendingRegistration(reg_id, inputSubId = null, out
             slug: rInfo.slug || result.cleanSlug,
             trialDays: daysLeft
           });
+          if (Number(rInfo.email_verified) !== 1) {
+            await issueOwnerEmailVerification({
+              restaurantId: result.newRestoId,
+              email: rInfo.owner_email,
+              businessName: rInfo.name,
+              appBaseUrl: getAppBaseUrl(req)
+            }).catch(() => {});
+          }
         }
         await sendNewSignupAlertEmail({
           businessName: rInfo.name,
@@ -914,7 +927,7 @@ router.post('/validate-coupon', authenticateToken, requireOwnerRole, async (req,
   try {
     const planKey = String(req.body?.plan_tier || 'pro').trim().toLowerCase();
     const billingCycle = String(req.body?.billing_cycle || 'monthly').toLowerCase() === 'yearly' ? 'yearly' : 'monthly';
-    const planRows = await query('SELECT key, price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
+    const planRows = await query('SELECT key, price, yearly_price, name FROM saas_plans WHERE LOWER(key) = $1 LIMIT 1', [planKey]);
     if (!planRows || planRows.length === 0) {
       return res.status(400).json({ valid: false, error: 'Selected plan not found.' });
     }
@@ -922,7 +935,7 @@ router.post('/validate-coupon', authenticateToken, requireOwnerRole, async (req,
       ? await query('SELECT plan_tier, plan_price, custom_plan_price FROM restaurants WHERE id = $1 LIMIT 1', [req.user.restaurant_id])
       : [];
     const monthlyBase = resolveEffectiveMonthlyPrice(restoRows[0] || {}, planRows[0], planKey);
-    const basePrice = billingCycle === 'yearly' ? monthlyBase * 10 : monthlyBase;
+    const basePrice = billingCycle === 'yearly' ? resolveEffectiveYearlyPrice(restoRows[0] || {}, planRows[0], planKey) : monthlyBase;
     const result = await resolveValidSaasCoupon(req.body?.code, basePrice);
     if (result.error) {
       return res.status(400).json({ valid: false, error: result.error });
@@ -1005,7 +1018,7 @@ const handleCreateSubscription = async (req, res) => {
     }
 
     const monthlyOriginalPrice = resolveEffectiveMonthlyPrice(resto, dbPlan, requestedPlanKey);
-    const originalPrice = billingCycle === 'yearly' ? monthlyOriginalPrice * 10 : monthlyOriginalPrice;
+    const originalPrice = billingCycle === 'yearly' ? resolveEffectiveYearlyPrice(resto, dbPlan, requestedPlanKey) : monthlyOriginalPrice;
     let appliedCoupon = null;
     let checkoutPrice = originalPrice;
     if (coupon_code && String(coupon_code).trim()) {
@@ -1418,7 +1431,7 @@ router.post('/create-renewal-order', authenticateToken, requireOwnerRole, async 
     }
 
     const monthlyOriginalPrice = resolveEffectiveMonthlyPrice(resto, dbPlan, requestedPlanKey);
-    const originalPrice = billingCycle === 'yearly' ? monthlyOriginalPrice * 10 : monthlyOriginalPrice;
+    const originalPrice = billingCycle === 'yearly' ? resolveEffectiveYearlyPrice(resto, dbPlan, requestedPlanKey) : monthlyOriginalPrice;
     let checkoutPrice = originalPrice;
     let appliedRenewalCoupon = null;
     if (coupon_code && String(coupon_code).trim()) {
@@ -2523,7 +2536,7 @@ export const handleCashfreeWebhook = async (req, res) => {
               const schedPlan = scheduledPlanRows[0];
               const isYearlySched = String(subDbRecord?.billing_cycle || '').toLowerCase() === 'yearly';
               const schedMonthlyPrice = Number(schedPlan.price);
-              const schedCyclePrice = isYearlySched ? schedMonthlyPrice * 10 : schedMonthlyPrice;
+              const schedCyclePrice = isYearlySched ? resolveEffectiveYearlyPrice({}, schedPlan, schedPlan.key) : schedMonthlyPrice;
               if (schedPlan && payAmount >= schedCyclePrice) {
                 await txQuery(`
                   UPDATE subscriptions SET 
@@ -3736,7 +3749,7 @@ router.post('/change-plan', authenticateToken, requireOwnerRole, requireNonImper
     const currentPrice = Number(currentPlanRows[0]?.price ?? sub.amount ?? 0);
     const isHigherPrice = targetPrice > currentPrice;
     const isYearlySub = String(sub.billing_cycle || '').toLowerCase() === 'yearly' || String(currentRestoForPlan.mandate_status || '').toLowerCase() === 'one_time';
-    const effectiveCyclePrice = isYearlySub ? targetPrice * 10 : targetPrice;
+    const effectiveCyclePrice = isYearlySub ? resolveEffectiveYearlyPrice(currentRestoForPlan, targetPlan, targetPlanKey) : targetPrice;
     const effectiveCycleUnit = isYearlySub ? 'year' : 'month';
 
     // TRIAL: Immediate plan change for same/lower price; higher price schedules pending Cashfree re-auth

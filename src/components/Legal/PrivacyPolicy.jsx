@@ -172,7 +172,7 @@ export default function PrivacyPolicy({ onOpenLogin, onStartTrial }) {
           <li>Render high-speed digital menus and route order tickets to fulfillment displays in real time.</li>
           <li>Process monthly or annual SaaS subscription plan renewals.</li>
           <li>Generate sales analytics, item popularity insights, and revenue reports for business owners.</li>
-          <li>Provide customer support, WhatsApp order notifications, and technical troubleshooting.</li>
+          <li>Provide customer support, real-time order status notifications, and technical troubleshooting.</li>
         </ul>
       </section>
 
@@ -262,7 +262,7 @@ export default function PrivacyPolicy({ onOpenLogin, onStartTrial }) {
           In accordance with the Digital Personal Data Protection Act, 2023 (DPDPA), TouchQR has established a dedicated Grievance Redressal mechanism for all data privacy inquiries, complaints, and statutory data principal requests.
         </p>
         <p className="km-legal-p">
-          <strong>Grievance Redressal Officer / Proprietor:</strong> Raman Kumar<br />
+          <strong>Grievance Redressal Officer:</strong> TouchQR Compliance Desk<br />
           Email: <a href="mailto:grievance@touchqr.in" style={{ color: 'var(--km-green)', fontWeight: 700 }}>grievance@touchqr.in</a> or <a href="mailto:support@touchqr.in" style={{ color: 'var(--km-green)', fontWeight: 700 }}>support@touchqr.in</a><br />
           Direct Helpdesk: <a href="/contact" style={{ color: 'var(--km-green)', fontWeight: 700 }}>Support Contact Page</a>
         </p>

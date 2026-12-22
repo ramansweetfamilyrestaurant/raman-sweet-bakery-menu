@@ -172,7 +172,9 @@ function projectTenantSummary(r, sub, countMap, adminMap, planMap, paidSub = nul
     recurring_amount: isVip
       ? 0
       : (String(sub?.billing_cycle || '').toLowerCase() === 'yearly'
-        ? (Number(sub?.amount) >= effectivePlanPrice * 5 ? Number(sub.amount) : effectivePlanPrice * 10)
+        ? (Number(sub?.amount) >= effectivePlanPrice * 5
+          ? Number(sub.amount)
+          : ((!hasCustomPlanPrice(r) && Number(saasPlan?.yearly_price) > 0) ? Number(saasPlan.yearly_price) : effectivePlanPrice * 10))
         : effectivePlanPrice),
     cancel_requested_at: sub?.cancel_requested_at || null,
     auto_renew: effectiveAutoRenew,
@@ -2120,7 +2122,7 @@ router.get('/plans', authenticateToken, requireSuperAdmin, async (req, res) => {
 router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => {
   try {
     const { 
-      key, name, price, original_price, badge, description, 
+      key, name, price, yearly_price, original_price, badge, description, 
       whatsapp_enabled, whatsapp_ordering_enabled, direct_ordering_enabled, counter_ordering_enabled, google_reviews_enabled, 
       presence_verification_enabled, allowed_verification_modes,
       theme_color, allowed_themes, industry, max_tables, max_rooms, max_screens, max_seats,
@@ -2145,6 +2147,14 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
     if (!Number.isFinite(numericPrice) || numericPrice < 0) {
       return res.status(400).json({ error: 'Plan price must be a non-negative number' });
     }
+    let numericYearlyPrice = null;
+    if (yearly_price !== undefined && yearly_price !== null && yearly_price !== '') {
+      const parsedY = Number(yearly_price);
+      if (!Number.isFinite(parsedY) || parsedY < 0) {
+        return res.status(400).json({ error: 'Plan yearly price must be a non-negative number' });
+      }
+      numericYearlyPrice = parsedY > 0 ? Math.round(parsedY * 100) / 100 : null;
+    }
     const numericOriginalPrice = (original_price !== undefined && original_price !== null && original_price !== '')
       ? Number(original_price)
       : (numericPrice > 0 ? numericPrice * 2 - 1 : 0);
@@ -2158,9 +2168,11 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
     };
     const wVal = toBoolInt(whatsapp_ordering_enabled !== undefined ? whatsapp_ordering_enabled : whatsapp_enabled, 1);
 
+    await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS yearly_price NUMERIC DEFAULT NULL;').catch(() => {});
+
     await query(`
       INSERT INTO saas_plans (
-        key, name, price, original_price, badge, description, 
+        key, name, price, yearly_price, original_price, badge, description, 
         whatsapp_enabled, whatsapp_ordering_enabled, direct_ordering_enabled, counter_ordering_enabled,
         google_reviews_enabled, presence_verification_enabled, allowed_verification_modes,
         theme_color, allowed_themes, industry, max_tables, max_rooms, max_screens, max_seats,
@@ -2176,12 +2188,13 @@ router.post('/plans', authenticateToken, requireSuperAdmin, async (req, res) => 
         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
         $21, $22, $23, $24, $25, $26, $27, $28, $29, $30,
         $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41,
-        $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52
+        $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53
       )
     `, [
       cleanKey,
       name.trim(),
       numericPrice,
+      numericYearlyPrice,
       numericOriginalPrice,
       badge || '👑 CUSTOM',
       description || '',
@@ -2268,6 +2281,12 @@ router.put('/plans/batch', authenticateToken, requireSuperAdmin, async (req, res
           return res.status(400).json({ error: `Invalid negative or non-numeric price for plan '${p.key || 'unknown'}'` });
         }
       }
+      if (p && p.yearly_price !== undefined && p.yearly_price !== null && p.yearly_price !== '') {
+        const numY = Number(p.yearly_price);
+        if (!Number.isFinite(numY) || numY < 0) {
+          return res.status(400).json({ error: `Invalid negative or non-numeric yearly price for plan '${p.key || 'unknown'}'` });
+        }
+      }
     }
 
     // Execute all plan updates concurrently in parallel
@@ -2284,8 +2303,8 @@ router.put('/plans/batch', authenticateToken, requireSuperAdmin, async (req, res
           tables_enabled = $36, cabins_enabled = $37, max_cabins = $38, vip_enabled = $39, max_vip = $40,
           rooms_enabled = $41, screens_enabled = $42, seats_enabled = $43,
           amenities_booking_enabled = $44, seat_runner_dispatch_enabled = $45, interval_rush_mode_enabled = $46,
-          seat_assistance_enabled = $47, counter_ordering_enabled = $48, waiter_app_enabled = $49
-      WHERE id = $50
+          seat_assistance_enabled = $47, counter_ordering_enabled = $48, waiter_app_enabled = $49, yearly_price = $50
+      WHERE id = $51
     `;
     let batchSchemaHealed = false;
     await Promise.all(plans.map(async (p) => {
@@ -2343,6 +2362,9 @@ router.put('/plans/batch', authenticateToken, requireSuperAdmin, async (req, res
         toBoolInt(p.seat_assistance_enabled, existingPlan.seat_assistance_enabled ?? ((String(existingPlan.industry || '').toLowerCase() === 'cinema' || String(existingPlan.key || '').toLowerCase().startsWith('cinema_')) ? 0 : 1)),
         toBoolInt(p.counter_ordering_enabled, existingPlan.counter_ordering_enabled ?? 0),
         toBoolInt(p.waiter_app_enabled, existingPlan.waiter_app_enabled ?? 0),
+        p.yearly_price !== undefined
+          ? (p.yearly_price === null || p.yearly_price === '' || Number(p.yearly_price) <= 0 ? null : Math.round(Number(p.yearly_price) * 100) / 100)
+          : (existingPlan.yearly_price ?? null),
         existingPlan.id
       ];
 
@@ -2351,6 +2373,7 @@ router.put('/plans/batch', authenticateToken, requireSuperAdmin, async (req, res
       } catch (batchItemErr) {
         if (!batchSchemaHealed) {
           batchSchemaHealed = true;
+          await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS yearly_price NUMERIC DEFAULT NULL;').catch(() => {});
           await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seat_assistance_enabled INT DEFAULT 1;').catch(() => {});
           await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS amenities_booking_enabled INT DEFAULT 1;').catch(() => {});
           await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seat_runner_dispatch_enabled INT DEFAULT 1;').catch(() => {});
@@ -2394,7 +2417,7 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
     const existingPlan = existingPlanRows[0];
 
     const {
-      name, price, badge, description,
+      name, price, yearly_price, badge, description,
       max_dishes, max_categories, max_combos, max_tables, max_staff_accounts, order_retention_days,
       modifiers_enabled, staff_roles_enabled, whatsapp_ordering_enabled, direct_ordering_enabled,
       audio_alarm_enabled, order_status_whatsapp_enabled, kds_enabled, bluetooth_kot_enabled,
@@ -2421,6 +2444,19 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
         return res.status(400).json({ error: 'Plan price must be a non-negative number' });
       }
       resolvedPrice = parsedP;
+    }
+
+    let resolvedYearlyPrice = existingPlan.yearly_price ?? null;
+    if (yearly_price !== undefined) {
+      if (yearly_price === null || yearly_price === '') {
+        resolvedYearlyPrice = null;
+      } else {
+        const parsedY = Number(yearly_price);
+        if (!Number.isFinite(parsedY) || parsedY < 0) {
+          return res.status(400).json({ error: 'Plan yearly price must be a non-negative number' });
+        }
+        resolvedYearlyPrice = parsedY > 0 ? Math.round(parsedY * 100) / 100 : null;
+      }
     }
 
     const queryParams = [
@@ -2473,6 +2509,7 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
       toBoolInt(seat_assistance_enabled, existingPlan.seat_assistance_enabled ?? ((String(existingPlan.industry || '').toLowerCase() === 'cinema' || String(existingPlan.key || '').toLowerCase().startsWith('cinema_')) ? 0 : 1)),
       toBoolInt(counter_ordering_enabled, existingPlan.counter_ordering_enabled ?? 0),
       toBoolInt(waiter_app_enabled, existingPlan.waiter_app_enabled ?? 0),
+      resolvedYearlyPrice,
       existingPlan.id
     ];
 
@@ -2490,11 +2527,12 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
             tables_enabled = $36, cabins_enabled = $37, max_cabins = $38, vip_enabled = $39, max_vip = $40,
             rooms_enabled = $41, screens_enabled = $42, seats_enabled = $43,
             amenities_booking_enabled = $44, seat_runner_dispatch_enabled = $45, interval_rush_mode_enabled = $46,
-            seat_assistance_enabled = $47, counter_ordering_enabled = $48, waiter_app_enabled = $49
-        WHERE id = $50
+            seat_assistance_enabled = $47, counter_ordering_enabled = $48, waiter_app_enabled = $49, yearly_price = $50
+        WHERE id = $51
       `, queryParams);
     } catch (dbErr) {
       console.warn('[SAAS PLAN MATRIX] Auto-healing table schema for missing columns...', dbErr.message);
+      await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS yearly_price NUMERIC DEFAULT NULL;').catch(() => {});
       await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS seat_assistance_enabled INT DEFAULT 1;').catch(() => {});
       await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS dual_printer_enabled INT DEFAULT 0;').catch(() => {});
       await query('ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS bluetooth_kot_enabled INT DEFAULT 1;').catch(() => {});
@@ -2522,6 +2560,7 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
       await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS interval_rush_mode_enabled INT DEFAULT 1;").catch(() => {});
       await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS counter_ordering_enabled INT DEFAULT 1;").catch(() => {});
       await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS waiter_app_enabled INT DEFAULT 0;").catch(() => {});
+      await query("ALTER TABLE saas_plans ADD COLUMN IF NOT EXISTS yearly_price NUMERIC DEFAULT NULL;").catch(() => {});
       
       await query(`
         UPDATE saas_plans
@@ -2536,8 +2575,8 @@ router.put('/plans/:key', authenticateToken, requireSuperAdmin, async (req, res)
             tables_enabled = $36, cabins_enabled = $37, max_cabins = $38, vip_enabled = $39, max_vip = $40,
             rooms_enabled = $41, screens_enabled = $42, seats_enabled = $43,
             amenities_booking_enabled = $44, seat_runner_dispatch_enabled = $45, interval_rush_mode_enabled = $46,
-            seat_assistance_enabled = $47, counter_ordering_enabled = $48, waiter_app_enabled = $49
-        WHERE id = $50
+            seat_assistance_enabled = $47, counter_ordering_enabled = $48, waiter_app_enabled = $49, yearly_price = $50
+        WHERE id = $51
       `, queryParams);
     }
 
@@ -3912,13 +3951,16 @@ router.post('/email/test', authenticateToken, requireSuperAdmin, async (req, res
       return res.status(400).json({ error: 'INVALID_EMAIL', message: 'Valid recipient email is required.' });
     }
     if (!isEmailConfigured()) {
-      return res.status(400).json({ error: 'EMAIL_NOT_CONFIGURED', message: 'RESEND_API_KEY is not set in environment.' });
+      return res.status(400).json({
+        error: 'EMAIL_NOT_CONFIGURED',
+        message: 'No email provider configured (set RESEND_API_KEY, BREVO_API_KEY, or MAILJET_API_KEY + MAILJET_SECRET_KEY).'
+      });
     }
     const result = await sendTestEmail({ to });
     if (!result.sent) {
       return res.status(502).json({ error: 'EMAIL_SEND_FAILED', message: result.error || 'Failed to send test email.' });
     }
-    return res.json({ success: true, id: result.id, message: `Test email sent to ${to}` });
+    return res.json({ success: true, id: result.id, provider: result.provider || null, message: `Test email sent to ${to} via ${result.provider || 'email provider'}` });
   } catch (err) {
     console.error('Super Admin test email error:', err.message);
     return res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to send test email.' });

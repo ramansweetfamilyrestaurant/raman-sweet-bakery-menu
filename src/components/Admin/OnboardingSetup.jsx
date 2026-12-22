@@ -641,7 +641,7 @@ export default function OnboardingSetup({ token, restaurantInfo, setRestaurantIn
 
                 <div style={{ minWidth: 0 }}>
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 800, color: '#E2E8F0', marginBottom: '6px' }}>
-                    WhatsApp Ordering Number
+                    Business WhatsApp Number
                   </label>
                   <input
                     type="text"

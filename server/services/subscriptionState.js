@@ -83,6 +83,20 @@ export function resolveEffectiveMonthlyPrice(resto = {}, dbPlan = null, targetPl
   return catalogPrice;
 }
 
+export function resolveEffectiveYearlyPrice(resto = {}, dbPlan = null, targetPlanKey = null) {
+  const monthlyBase = resolveEffectiveMonthlyPrice(resto, dbPlan, targetPlanKey);
+  const currentTier = String(resto?.plan_tier || '').toLowerCase().trim();
+  const reqTier = String(targetPlanKey || currentTier).toLowerCase().trim();
+  if (reqTier && currentTier && reqTier === currentTier && hasCustomPlanPrice(resto)) {
+    return Math.round(monthlyBase * 1000) / 100;
+  }
+  const customYearly = Number(dbPlan?.yearly_price);
+  if (dbPlan?.yearly_price !== undefined && dbPlan?.yearly_price !== null && dbPlan?.yearly_price !== '' && Number.isFinite(customYearly) && customYearly > 0) {
+    return Math.round(customYearly * 100) / 100;
+  }
+  return Math.round(monthlyBase * 1000) / 100;
+}
+
 /**
  * Maps a tenant's raw plan_tier + industry vertical to the canonical saas_plans.key
  * (matching SuperAdmin SaaS Plans Matrix grouping for Hotels, Cinemas & VIP tenants).

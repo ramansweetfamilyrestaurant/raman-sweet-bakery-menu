@@ -264,7 +264,7 @@ async function runTests() {
   test('App.jsx normalizes gst_enabled consistently and keeps stable tenant storage scope', () => {
     const appSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/App.jsx'), 'utf8');
     assert.ok(!appSrc.includes('Boolean(info?.gst_enabled)'), 'App.jsx must not use Boolean(info?.gst_enabled) for checkout totals');
-    assert.ok(appSrc.includes('isFlagEnabled(info?.gst_enabled, false)'), 'App.jsx must normalize gst_enabled with isFlagEnabled(..., false)');
+    assert.ok(/isFlagEnabled\((?:info|restoInfo)\?\.gst_enabled,\s*false\)/.test(appSrc), 'App.jsx must normalize gst_enabled with isFlagEnabled(..., false)');
 
     const slugHelperIdx = appSrc.indexOf('const getActiveStorageTenantSlug = () =>');
     assert.notEqual(slugHelperIdx, -1);
@@ -370,11 +370,11 @@ async function runTests() {
     }
   });
 
-  test('App.jsx forwards trimmed cooking notes to direct order, retry payload, and WhatsApp order', () => {
+  test('App.jsx forwards trimmed cooking notes to direct order and retry payload without WhatsApp ordering', () => {
     const appSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/App.jsx'), 'utf8');
     assert.ok(appSrc.includes("const [orderNotesInput, setOrderNotesInput] = useState('')"), 'App.jsx must maintain orderNotesInput state');
     assert.ok(appSrc.includes('...(trimmedNotes ? { notes: trimmedNotes } : {})'), 'Direct order and retry payloads must forward trimmed notes');
-    assert.ok(appSrc.includes('Cooking Note:'), 'WhatsApp order formatter must append cooking notes');
+    assert.ok(!appSrc.includes('Order via WhatsApp'), 'App.jsx must not expose removed WhatsApp ordering CTA');
   });
 
   test('App.jsx keeps orderSuccessModal free of premature review prompts and shows View Order tracker action', () => {

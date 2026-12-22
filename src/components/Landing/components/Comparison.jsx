@@ -27,7 +27,6 @@ const INDUSTRY_DATA = {
       { feature: 'Digital QR Menus & Themes', basic: true, pro: true, enterprise: true },
       { feature: 'Menu Items Limit', basic: 'Up to 50 Items', pro: 'Up to 500 Items', enterprise: 'Unlimited' },
       { feature: 'Smart Google Reviews Booster', basic: false, pro: true, enterprise: true },
-      { feature: 'WhatsApp Order Confirmations', basic: false, pro: true, enterprise: true },
       { feature: 'Direct Customer Table Ordering', basic: false, pro: false, enterprise: true },
       { feature: 'Live Kitchen Display (KDS)', basic: false, pro: true, enterprise: true },
       { feature: 'Thermal Printer KOT', basic: false, pro: 'Single KOT', enterprise: 'Dual (Kitchen + Counter)' },
@@ -56,7 +55,7 @@ const INDUSTRY_DATA = {
       { feature: 'English + Hindi Guest Menu', basic: true, pro: true, enterprise: true },
       { feature: 'Live Kitchen & Pantry KDS', basic: false, pro: true, enterprise: true },
       { feature: 'Thermal Printer Routing', basic: false, pro: 'Single KOT', enterprise: 'Dual (Kitchen + Desk)' },
-      { feature: 'WhatsApp Guest Updates', basic: true, pro: true, enterprise: true }
+      { feature: 'Direct UPI Payments (0% Fee)', basic: true, pro: true, enterprise: true }
     ]
   },
   cinema: {
@@ -74,7 +73,7 @@ const INDUSTRY_DATA = {
       { feature: 'Live Concessions KDS', basic: false, pro: true, enterprise: true },
       { feature: 'Interval Rush Management', basic: false, pro: true, enterprise: true },
       { feature: 'Dual Dispatch Printers', basic: false, pro: false, enterprise: true },
-      { feature: 'WhatsApp Order Updates', basic: true, pro: true, enterprise: true },
+      { feature: 'Direct UPI Payments (0% Fee)', basic: true, pro: true, enterprise: true },
       { feature: 'GST F&B Invoicing', basic: false, pro: true, enterprise: true },
       { feature: 'Popcorn & Beverage Combos', basic: 'Up to 5', pro: 'Up to 20', enterprise: 'Unlimited' }
     ]
@@ -110,9 +109,6 @@ const resolveLiveCell = (feature, p, fallbackVal) => {
     case 'Dining Tables Capacity': return cap(p.max_tables, 'Tables', 'Unlimited Tables');
     case 'Menu Items Limit': return cap(p.max_dishes, 'Items', 'Unlimited');
     case 'Smart Google Reviews Booster': return p.ai_review_enabled ?? p.google_reviews_enabled ?? fallbackVal;
-    case 'WhatsApp Order Confirmations':
-    case 'WhatsApp Guest Updates':
-    case 'WhatsApp Order Updates': return p.whatsapp_ordering_enabled ?? p.whatsapp_enabled ?? fallbackVal;
     case 'Direct Customer Table Ordering':
     case 'Direct In-Room Ordering':
     case 'In-Seat Delivery (4-Digit Code)':
@@ -178,8 +174,8 @@ export default function Comparison({
 
   const sourcePlans = (Array.isArray(publicPlans) && publicPlans.length > 0) ? publicPlans : fetchedPlans;
   const isYearly = billingCycle === 'yearly';
-  const unitShort = isYearly ? '/yr' : '/mo';
-  const unitLong = isYearly ? '/year' : '/month';
+  const unitShort = '/mo';
+  const unitLong = isYearly ? '/mo (12 mo)' : '/month';
   const currentData = INDUSTRY_DATA[selectedIndustry] || INDUSTRY_DATA.restaurant;
 
   const planTabs = useMemo(() => {
@@ -199,8 +195,10 @@ export default function Comparison({
       const monthlyNum = livePlan && Number.isFinite(Number(livePlan.price))
         ? Number(livePlan.price)
         : Number(fallbackTab?.price || 0);
+      const customYearly = Number(livePlan?.yearly_price);
+      const yearlyTotal = Number.isFinite(customYearly) && customYearly > 0 ? customYearly : monthlyNum * 10;
       const cyclePrice = Number.isFinite(monthlyNum) && monthlyNum > 0
-        ? (isYearly ? monthlyNum * 10 : monthlyNum)
+        ? (isYearly ? Math.max(1, Math.round(yearlyTotal / 12)) : monthlyNum)
         : null;
       const popular = Boolean(
         livePlan?.popular === true ||
@@ -362,7 +360,7 @@ export default function Comparison({
                       {isYearly && (
                         <motion.span layoutId="compare-cycle-pill" className="tq-seg-pill" transition={LUXURY_SPRING} />
                       )}
-                      <span>Yearly · 2 Mo Free</span>
+                      <span>Yearly · 12 Mo · Save</span>
                     </button>
                   </div>
                 </div>

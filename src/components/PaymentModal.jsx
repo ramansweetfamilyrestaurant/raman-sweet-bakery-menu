@@ -53,10 +53,14 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
       : (liveDbPlan?.price !== undefined && liveDbPlan?.price !== null
         ? Number(liveDbPlan.price)
         : (planDetails?.price ?? Number(restoInfo?.plan_price) ?? 999)));
-  const resolvedPlanPrice = billingCycle === 'yearly' ? monthlyBasePrice * 10 : monthlyBasePrice;
-  const cycleSuffix = billingCycle === 'yearly' ? '/ year' : '/ month';
+  const customYearlyPlanPrice = Number(liveDbPlan?.yearly_price);
+  const yearlyPlanTotal = (!(isSameCurrentPlan && Number(restoInfo?.custom_plan_price) > 0) && Number.isFinite(customYearlyPlanPrice) && customYearlyPlanPrice > 0)
+    ? customYearlyPlanPrice
+    : monthlyBasePrice * 10;
+  const resolvedPlanPrice = billingCycle === 'yearly' ? yearlyPlanTotal : monthlyBasePrice;
+  const cycleSuffix = billingCycle === 'yearly' ? '/ 12 mo' : '/ month';
   const yearlyStrikePrice = monthlyBasePrice * 12;
-  const yearlySaveAmount = monthlyBasePrice * 2;
+  const yearlySaveAmount = Math.max(0, yearlyStrikePrice - yearlyPlanTotal);
   const effectiveCheckoutPrice = appliedCoupon ? Number(appliedCoupon.final_price) : resolvedPlanPrice;
   const isExpiredRenewal = Boolean(
     restoInfo?.active === false ||
@@ -361,7 +365,7 @@ export default function PaymentModal({ restoInfo, token: propToken, planTier = '
                   color: billingCycle === 'yearly' ? '#FFFFFF' : '#167A55'
                 }}
               >
-                Yearly · 2 MO FREE
+                Yearly · 12 MO · SAVE
               </button>
             </div>
           </div>

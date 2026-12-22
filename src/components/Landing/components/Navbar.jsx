@@ -3,9 +3,10 @@ import { Menu, X, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { resolveImageUrl } from '../../../utils/imageHelper';
 import { TqSquareBadge } from '../../Common/TouchQrBrandLogo';
-import { LUXURY_EASE } from './motionPrimitives';
+import { LUXURY_EASE, ScrollProgressBar } from './motionPrimitives';
 
-export default function Navbar({ onOpenLogin, onStartTrial, logoUrl, onMobileMenuChange }) {
+export default function Navbar({ onOpenLogin, onStartTrial, logoUrl, onMobileMenuChange, lang = 'en', onChangeLang }) {
+  const isHi = lang === 'hi';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [logoErr, setLogoErr] = useState(false);
@@ -22,10 +23,18 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl, onMobileMen
   useEffect(() => { setLogoErr(false); }, [effectiveLogoUrl]);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
+    const onScroll = () => {
+      const hero = document.querySelector('.tq-hero');
+      const threshold = hero ? Math.max(220, hero.offsetHeight - 84) : 480;
+      setScrolled(window.scrollY > threshold);
+    };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
   }, []);
 
   useEffect(() => {
@@ -65,7 +74,7 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl, onMobileMen
               src={resolvedUrl}
               alt="TouchQR Logo"
               loading="eager"
-              fetchpriority="high"
+              fetchPriority="high"
               decoding="sync"
               referrerPolicy="no-referrer"
               onError={() => setLogoErr(true)}
@@ -80,20 +89,20 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl, onMobileMen
         </button>
 
         <ul className="tq-nav-links">
-          <li><a href="#businesses" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('businesses'); }}>Businesses</a></li>
-          <li><a href="#features" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Product</a></li>
-          <li><a href="#hardware" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Hardware</a></li>
-          <li><a href="#pricing" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a></li>
-          <li><a href="#faq" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a></li>
-          <li><a href="/contact" className="tq-nav-link" onClick={goContact}>Contact</a></li>
+          <li><a href="#businesses" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('businesses'); }}>{isHi ? 'बिज़नेस' : 'Businesses'}</a></li>
+          <li><a href="#features" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>{isHi ? 'प्रोडक्ट' : 'Product'}</a></li>
+          <li><a href="#hardware" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>{isHi ? 'हार्डवेयर' : 'Hardware'}</a></li>
+          <li><a href="#pricing" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>{isHi ? 'प्राइसिंग' : 'Pricing'}</a></li>
+          <li><a href="#faq" className="tq-nav-link" onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>{isHi ? 'सवाल' : 'FAQ'}</a></li>
+          <li><a href="/contact" className="tq-nav-link" onClick={goContact}>{isHi ? 'संपर्क' : 'Contact'}</a></li>
         </ul>
 
         <div className="tq-nav-actions">
-          <button type="button" className="tq-btn tq-btn-ghost tq-nav-btn" onClick={onOpenLogin}>
-            Sign in
+          <button type="button" className="tq-btn tq-nav-btn tq-nav-signin" onClick={onOpenLogin}>
+            {isHi ? 'लॉगिन' : 'Sign in'}
           </button>
-          <button type="button" className="tq-btn tq-btn-forest tq-nav-btn" onClick={onStartTrial}>
-            Start free trial <ArrowRight size={14} />
+          <button type="button" className="tq-btn tq-nav-btn tq-nav-cta" onClick={onStartTrial}>
+            {isHi ? 'फ्री ट्रायल शुरू करें' : 'Start free trial'} <ArrowRight size={14} />
           </button>
           <button
             type="button"
@@ -117,22 +126,23 @@ export default function Navbar({ onOpenLogin, onStartTrial, logoUrl, onMobileMen
             transition={{ duration: 0.2, ease: LUXURY_EASE }}
             style={{ overflow: 'hidden' }}
           >
-            <a href="#businesses" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('businesses'); }}>Businesses</a>
-            <a href="#features" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>Product</a>
-            <a href="#hardware" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>Hardware</a>
-            <a href="#pricing" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>Pricing</a>
-            <a href="#faq" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>FAQ</a>
-            <a href="/contact" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={goContact}>Contact</a>
+            <a href="#businesses" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('businesses'); }}>{isHi ? 'बिज़नेस' : 'Businesses'}</a>
+            <a href="#features" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('features'); }}>{isHi ? 'प्रोडक्ट' : 'Product'}</a>
+            <a href="#hardware" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('hardware'); }}>{isHi ? 'हार्डवेयर' : 'Hardware'}</a>
+            <a href="#pricing" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('pricing'); }}>{isHi ? 'प्राइसिंग' : 'Pricing'}</a>
+            <a href="#faq" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={(e) => { e.preventDefault(); scrollToSection('faq'); }}>{isHi ? 'सवाल' : 'FAQ'}</a>
+            <a href="/contact" className="tq-nav-link" style={{ padding: '6px 0' }} onClick={goContact}>{isHi ? 'संपर्क' : 'Contact'}</a>
             <div style={{ height: '1px', background: 'var(--tq-line)', margin: '4px 0' }} />
             <button type="button" className="tq-btn tq-btn-ghost" onClick={() => { setMobileMenuOpen(false); onOpenLogin(); }}>
-              Sign in
+              {isHi ? 'ओनर लॉगिन' : 'Sign in'}
             </button>
             <button type="button" className="tq-btn tq-btn-forest" onClick={() => { setMobileMenuOpen(false); onStartTrial(); }}>
-              Start free trial <ArrowRight size={15} />
+              {isHi ? 'फ्री ट्रायल शुरू करें' : 'Start free trial'} <ArrowRight size={15} />
             </button>
           </motion.div>
         )}
       </AnimatePresence>
+      <ScrollProgressBar />
     </header>
   );
 }
