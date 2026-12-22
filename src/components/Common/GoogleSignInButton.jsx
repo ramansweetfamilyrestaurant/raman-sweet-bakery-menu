@@ -18,13 +18,13 @@ export default function GoogleSignInButton({ onCredential, text = 'signin_with',
     let cancelled = false;
     let lastRenderedWidth = 0;
     let rafId = 0;
+    let resizeTimer = 0;
 
     const renderBtn = (force = false) => {
       if (cancelled || !containerRef.current || !wrapperRef.current || !window.google?.accounts?.id) return;
-      const rawWidth = wrapperRef.current.getBoundingClientRect().width || wrapperRef.current.clientWidth || 0;
-      if (rawWidth <= 0) return;
-      const targetWidth = Math.max(200, Math.min(400, Math.floor(rawWidth)));
-      if (!force && lastRenderedWidth > 0 && Math.abs(targetWidth - lastRenderedWidth) < 12) return;
+      const rawWidth = wrapperRef.current.getBoundingClientRect().width || wrapperRef.current.clientWidth || 300;
+      const targetWidth = Math.max(200, Math.min(340, Math.floor(rawWidth) - 4));
+      if (!force && lastRenderedWidth > 0 && Math.abs(targetWidth - lastRenderedWidth) < 20) return;
       lastRenderedWidth = targetWidth;
 
       containerRef.current.innerHTML = '';
@@ -51,11 +51,11 @@ export default function GoogleSignInButton({ onCredential, text = 'signin_with',
       rafId = requestAnimationFrame(() => renderBtn(force));
     };
 
-    let observer = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(() => scheduleRender(false));
-      observer.observe(wrapperRef.current);
-    }
+    const onResize = () => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => scheduleRender(false), 180);
+    };
+    window.addEventListener('resize', onResize);
 
     if (window.google?.accounts?.id) {
       scheduleRender(true);
@@ -74,7 +74,8 @@ export default function GoogleSignInButton({ onCredential, text = 'signin_with',
       return () => {
         cancelled = true;
         if (rafId) cancelAnimationFrame(rafId);
-        if (observer) observer.disconnect();
+        if (resizeTimer) clearTimeout(resizeTimer);
+        window.removeEventListener('resize', onResize);
         script.removeEventListener('load', onLoad);
       };
     }
@@ -82,7 +83,8 @@ export default function GoogleSignInButton({ onCredential, text = 'signin_with',
     return () => {
       cancelled = true;
       if (rafId) cancelAnimationFrame(rafId);
-      if (observer) observer.disconnect();
+      if (resizeTimer) clearTimeout(resizeTimer);
+      window.removeEventListener('resize', onResize);
     };
   }, [text]);
 
@@ -91,17 +93,20 @@ export default function GoogleSignInButton({ onCredential, text = 'signin_with',
     <div
       ref={wrapperRef}
       style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
         width: '100%',
-        maxWidth: '100%',
-        overflow: 'hidden',
+        textAlign: 'center',
         opacity: disabled ? 0.6 : 1,
         pointerEvents: disabled ? 'none' : 'auto'
       }}
     >
-      <div ref={containerRef} style={{ minHeight: '42px', display: 'flex', justifyContent: 'center', width: '100%', maxWidth: '100%' }} />
+      <div
+        ref={containerRef}
+        style={{
+          display: 'inline-block',
+          minHeight: '44px',
+          margin: '0 auto'
+        }}
+      />
     </div>
   );
 }
