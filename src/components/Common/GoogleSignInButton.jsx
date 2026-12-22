@@ -22,8 +22,11 @@ export default function GoogleSignInButton({ onCredential, text = 'signin_with',
 
     const renderBtn = (force = false) => {
       if (cancelled || !containerRef.current || !wrapperRef.current || !window.google?.accounts?.id) return;
-      const rawWidth = wrapperRef.current.getBoundingClientRect().width || wrapperRef.current.clientWidth || 300;
-      const targetWidth = Math.max(200, Math.min(340, Math.floor(rawWidth) - 4));
+      const rawWidth = wrapperRef.current.getBoundingClientRect().width || wrapperRef.current.clientWidth || 260;
+      const isCompact = rawWidth < 340;
+      const targetWidth = isCompact
+        ? Math.max(200, Math.min(250, Math.floor(rawWidth) - 24))
+        : Math.max(220, Math.min(320, Math.floor(rawWidth) - 16));
       if (!force && lastRenderedWidth > 0 && Math.abs(targetWidth - lastRenderedWidth) < 20) return;
       lastRenderedWidth = targetWidth;
 
