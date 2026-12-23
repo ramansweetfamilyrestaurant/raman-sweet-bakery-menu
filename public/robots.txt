@@ -1,7 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /register
 Allow: /touchqr-demo
-Allow: /pricing
 Allow: /terms
 Allow: /privacy
 Allow: /refund-policy
@@ -15,4 +15,4 @@ Disallow: /admin
 Disallow: /*/kitchen
 Disallow: /kitchen
 
-Sitemap: https://touchqr.in/sitemap.xml
+Sitemap: https://www.touchqr.in/sitemap.xml
