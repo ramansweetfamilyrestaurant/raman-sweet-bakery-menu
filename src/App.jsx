@@ -4633,6 +4633,7 @@ export default function App() {
       const t = setTimeout(() => {
         import('./components/Landing/components/OwnerLoginModal').catch(() => {});
         import('./components/RegisterPage').catch(() => {});
+        import('./components/Admin/AdminLogin').catch(() => {});
       }, 700);
       return () => clearTimeout(t);
     }
@@ -4785,8 +4786,8 @@ export default function App() {
     );
   }
 
-  // Explicit Subscription Status Loading Guard (Requirement 4: Never redirect while subscription state is still loading)
-  if (subscriptionLoading && adminToken) {
+  // Explicit Subscription Status Loading Guard (only for authenticated dashboard/billing views)
+  if (subscriptionLoading && adminToken && ['admin-dashboard', 'admin-setup', 'billing', 'subscription'].includes(view)) {
     return <TouchQrLoader label="Verifying Access & Subscription Status..." dark />;
   }
 
@@ -4794,7 +4795,7 @@ export default function App() {
   if (view === 'register') {
     return (
       <ErrorBoundary>
-        <Suspense fallback={<TouchQrLoader label="Preparing registration..." />}>
+        <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'linear-gradient(160deg, #FBF9F5 0%, #EAF5F0 100%)' }} />}>
           <RegisterPage onRegisterSuccess={(res) => {
             setAdminToken(res.token);
             setAdminUsername(res.username || 'Admin');
@@ -5191,25 +5192,9 @@ export default function App() {
 
   // Restaurant Admin View Render
   if (view === 'admin-login') {
-    if (loading) {
-      return (
-        <div style={{
-          minHeight: '100vh', display: 'flex', flexDirection: 'column',
-          alignItems: 'center', justifyContent: 'center', background: '#F6F7F8',
-          color: '#171A1F', fontFamily: "'Inter', sans-serif", fontWeight: 700
-        }}>
-          <div style={{
-            width: '44px', height: '44px', border: '3.5px solid rgba(223,186,103,0.2)',
-            borderTopColor: '#DFBA67', borderRadius: '50%', marginBottom: '16px',
-            animation: 'spin 0.8s linear infinite'
-          }} />
-          <span style={{ fontSize: '0.92rem' }}>🔑 Verifying Portal Security...</span>
-        </div>
-      );
-    }
     return (
       <ErrorBoundary>
-        <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F6F7F8', color: '#667085', fontWeight: 700, fontSize: '0.9rem' }}>Loading Sign In...</div>}>
+        <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'linear-gradient(160deg, #FBF9F5 0%, #EAF5F0 100%)' }} />}>
           <AdminLogin
             restaurantName={info?.name}
             targetSlug={getSlugFromUrl() || (info && info.slug) || ''}

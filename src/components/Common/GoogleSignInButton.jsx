@@ -80,7 +80,19 @@ export default function GoogleSignInButton({ onCredential, text = 'signin_with',
           minHeight: '44px',
           margin: '0 auto'
         }}
-      />
+      >
+        <div
+          aria-hidden="true"
+          style={{
+            width: '220px',
+            height: '40px',
+            borderRadius: '999px',
+            border: '1px solid #DCD6CA',
+            background: '#FFFFFF',
+            opacity: 0.7
+          }}
+        />
+      </div>
     </div>
   );
 }

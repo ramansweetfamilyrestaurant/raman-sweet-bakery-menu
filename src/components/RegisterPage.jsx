@@ -50,7 +50,14 @@ export default function RegisterPage({ onRegisterSuccess }) {
     agree_terms: false
   });
 
-  const [trialDays, setTrialDays] = useState(16);
+  const [trialDays, setTrialDays] = useState(() => {
+    try {
+      const cached = parseInt(localStorage.getItem('touchqr_trial_days') || '', 10);
+      return (!isNaN(cached) && cached > 0) ? cached : 7;
+    } catch {
+      return 7;
+    }
+  });
   const [plans, setPlans] = useState([]);
   const [billingCycle, setBillingCycle] = useState(() => {
     try { return sessionStorage.getItem('selected_billing_cycle') === 'yearly' ? 'yearly' : 'monthly'; } catch { return 'monthly'; }
@@ -245,7 +252,10 @@ export default function RegisterPage({ onRegisterSuccess }) {
         if (data) {
           if (data.default_trial_days) {
             const days = parseInt(data.default_trial_days, 10);
-            if (!isNaN(days) && days > 0) setTrialDays(days);
+            if (!isNaN(days) && days > 0) {
+              setTrialDays(days);
+              try { localStorage.setItem('touchqr_trial_days', String(days)); } catch {}
+            }
           }
           if (typeof data.platform_logo_url === 'string') {
             if (data.platform_logo_url.trim() !== '') {
