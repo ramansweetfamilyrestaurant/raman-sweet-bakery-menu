@@ -321,6 +321,8 @@ export default function OwnerLoginModal({
                   )}
                   <input
                     id="owner-login-username"
+                    name="username"
+                    autoComplete="username"
                     className="tq-auth-input"
                     type="text"
                     required
@@ -410,6 +412,8 @@ export default function OwnerLoginModal({
                   <div style={{ position: 'relative' }}>
                     <input
                       id="owner-login-password"
+                      name="password"
+                      autoComplete="current-password"
                       className="tq-auth-input"
                       type={showPassword ? 'text' : 'password'}
                       required

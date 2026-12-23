@@ -705,6 +705,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 <Store size={16} color="#64748B" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input
                   id="reg-name"
+                  name="business_name"
+                  autoComplete="organization"
                   type="text"
                   required
                   placeholder="Enter your business or outlet name"
@@ -732,6 +734,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   <User size={15} color="#64748B" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)' }} />
                   <input
                     id="reg-owner-name"
+                    name="owner_name"
+                    autoComplete="name"
                     type="text"
                     required
                     placeholder="Your full name"
@@ -754,6 +758,7 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   <Phone size={15} color="#64748B" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)' }} />
                   <input
                     id="reg-phone"
+                    name="phone"
                     type="tel"
                     inputMode="numeric"
                     autoComplete="tel-national"
@@ -781,6 +786,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
                 <Mail size={15} color="#64748B" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input
                   id="reg-email"
+                  name="owner_email"
+                  autoComplete="email"
                   type="email"
                   placeholder="you@business.com"
                   value={formData.owner_email || ''}
@@ -805,6 +812,8 @@ export default function RegisterPage({ onRegisterSuccess }) {
                   <Lock size={15} color="#64748B" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
                   <input
                     id="reg-password"
+                    name="owner_password"
+                    autoComplete="new-password"
                     type={showPassword ? 'text' : 'password'}
                     required
                     placeholder="8+ chars (A-z, 0-9)"
